@@ -1,0 +1,128 @@
+package eu.hexasis.baseline.fabric;
+
+import com.mojang.logging.LogUtils;
+import eu.hexasis.baseline.client.BaselineChatMessage;
+import eu.hexasis.baseline.client.BaselineClientConfig;
+import eu.hexasis.baseline.client.BaselineConnection;
+import eu.hexasis.baseline.client.BaselineLogger;
+import eu.hexasis.baseline.protocol.BaselineProtocol;
+import net.fabricmc.api.DedicatedServerModInitializer;
+import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.ChatFormatting;
+import org.slf4j.Logger;
+
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+public final class BaselineFabricMod implements DedicatedServerModInitializer {
+	private static final Logger LOGGER = LogUtils.getLogger();
+	private static final Set<UUID> OFFLINE_WARNED_PLAYERS = ConcurrentHashMap.newKeySet();
+	private static BaselineConnection connection;
+	private static BaselineClientConfig config;
+
+	@Override
+	public void onInitializeServer() {
+		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+			config = createConfig();
+			connection = createConnection(server, config);
+			connection.start();
+		});
+		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+			if (connection != null) {
+				connection.stop();
+				connection = null;
+			}
+		});
+		ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, sender, parameters) -> {
+			if (connection == null) {
+				BaselineClientConfig currentConfig = config == null ? createConfig() : config;
+				if (!BaselineConnection.normalizeMessage(message.signedContent()).isBlank()) {
+					displayOfflineMessage(sender.level().getServer(), currentConfig,
+							BaselineConnection.offlineChatMessage(currentConfig, sender.getUUID(),
+									sender.getName().getString(), message.signedContent()));
+				}
+				return false;
+			}
+			BaselineConnection.SendResult result =
+					connection.sendChat(sender.getUUID(), sender.getName().getString(), message.signedContent());
+			if (result == BaselineConnection.SendResult.QUEUE_FULL) {
+				sender.sendSystemMessage(sendWarning("Baseline is busy."));
+			}
+			return false;
+		});
+	}
+
+	private static BaselineClientConfig createConfig() {
+		return BaselineClientConfig.fromEnvironment(
+				"fabric-server", "Fabric Server", "F", BaselineProtocol.serverColorHex("fabric-server"));
+	}
+
+	private static Component sendWarning(String reason) {
+		return Component.literal("Your message could not be sent to other servers: " + reason)
+				.withStyle(ChatFormatting.RED);
+	}
+
+	private static BaselineConnection createConnection(MinecraftServer server, BaselineClientConfig config) {
+		BaselineLogger logger = new BaselineLogger() {
+			@Override
+			public void info(String message) {
+				LOGGER.info("{}", message);
+			}
+
+			@Override
+			public void warn(String message) {
+				LOGGER.warn("{}", message);
+			}
+
+			@Override
+			public void warn(String message, Throwable error) {
+				LOGGER.warn(message, error);
+			}
+		};
+		return new BaselineConnection(config, logger,
+				message -> server.execute(() -> displayMessage(server, config, message)));
+	}
+
+	private static void displayMessage(
+			MinecraftServer server, BaselineClientConfig config, BaselineChatMessage message) {
+		if (BaselineProtocol.isOfflineChannel(message.channel())
+				&& OFFLINE_WARNED_PLAYERS.add(message.playerUuid())) {
+			var player = server.getPlayerList().getPlayer(message.playerUuid());
+			if (player != null) {
+				player.sendSystemMessage(sendWarning("Baseline is not connected."));
+			}
+		}
+		server.getPlayerList().broadcastSystemMessage(formatMessage(config, message), false);
+	}
+
+	private static void displayOfflineMessage(
+			MinecraftServer server, BaselineClientConfig config, BaselineChatMessage message) {
+		displayMessage(server, config, message);
+	}
+
+	private static Component formatMessage(BaselineClientConfig config, BaselineChatMessage message) {
+		Component player = Component.literal(message.playerName()).withStyle(style -> style.withHoverEvent(
+				new HoverEvent.ShowEntity(new HoverEvent.EntityTooltipInfo(
+						BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.withDefaultNamespace("player")),
+						message.playerUuid(), Component.literal(message.playerName())))));
+		boolean offline = BaselineProtocol.isOfflineChannel(message.channel());
+		boolean ownChannel = message.channel().equals(BaselineProtocol.channelForServer(config.serverId()));
+		String labelText = offline ? "/" : ownChannel ? config.channelLabel()
+				: BaselineProtocol.channelLabel(message.channel());
+		String colorHex = offline ? BaselineProtocol.OFFLINE_COLOR_HEX : ownChannel ? config.channelColorHex()
+				: BaselineProtocol.channelColorHex(message.channel());
+		int color = Integer.parseInt(colorHex.substring(1), 16);
+		Component label = Component.literal(labelText)
+				.withStyle(style -> style.withColor(color)
+						.withHoverEvent(new HoverEvent.ShowText(Component.literal(message.channel()))));
+		return Component.literal("[").append(label).append(Component.literal("] <"))
+				.append(player).append(Component.literal("> " + message.message()));
+	}
+}

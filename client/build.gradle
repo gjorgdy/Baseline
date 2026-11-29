@@ -1,0 +1,11 @@
+plugins {
+	id 'java-library'
+}
+
+base {
+	archivesName = 'baseline-client'
+}
+
+dependencies {
+	api project(':core')
+}

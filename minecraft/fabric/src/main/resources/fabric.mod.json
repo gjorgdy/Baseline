@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "baseline",
+  "version": "${version}",
+  "name": "Baseline",
+  "authors": [
+    "Gjorgdy"
+  ],
+  "description": "Connects this Minecraft server to the Baseline chat relay.",
+  "environment": "server",
+  "entrypoints": {
+    "server": [
+      "eu.hexasis.baseline.fabric.BaselineFabricMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

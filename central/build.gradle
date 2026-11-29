@@ -1,0 +1,11 @@
+plugins {
+	id 'application'
+}
+
+dependencies {
+	implementation project(':core')
+}
+
+application {
+	mainClass = 'eu.hexasis.baseline.central.Main'
+}

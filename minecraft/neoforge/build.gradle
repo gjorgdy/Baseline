@@ -1,0 +1,37 @@
+plugins {
+	id 'net.neoforged.moddev'
+}
+
+base {
+	archivesName = 'baseline-neoforge'
+}
+
+dependencies {
+	implementation project(':core')
+	implementation project(':client')
+}
+
+neoForge {
+	version = neoforge_version
+
+	runs {
+		server {
+			server()
+			programArgument '--nogui'
+			gameDirectory = project.file('run')
+		}
+	}
+
+	mods {
+		baseline {
+			sourceSet sourceSets.main
+			sourceSet project(':core').sourceSets.main
+			sourceSet project(':client').sourceSets.main
+		}
+	}
+}
+
+jar {
+	from project(':core').sourceSets.main.output
+	from project(':client').sourceSets.main.output
+}

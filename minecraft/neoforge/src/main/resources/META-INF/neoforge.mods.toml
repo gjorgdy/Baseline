@@ -1,0 +1,24 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="baseline"
+version="${file.jarVersion}"
+displayName="Baseline"
+authors="Gjorgdy"
+description='''Connects this Minecraft server to the Baseline chat relay.'''
+
+[[dependencies.baseline]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.0,)"
+ordering="NONE"
+side="SERVER"
+
+[[dependencies.baseline]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.22)"
+ordering="NONE"
+side="SERVER"
