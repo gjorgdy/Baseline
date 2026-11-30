@@ -11,11 +11,14 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.ServerChatEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.ChatFormatting;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.world.entity.EntityType;
 import org.slf4j.Logger;
 
@@ -36,6 +39,7 @@ public final class BaselineNeoForgeMod {
 		NeoForge.EVENT_BUS.addListener(this::onServerStarted);
 		NeoForge.EVENT_BUS.addListener(this::onServerStopping);
 		NeoForge.EVENT_BUS.addListener(this::onServerChat);
+		NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedIn);
 	}
 
 	private void onServerStarted(ServerStartedEvent event) {
@@ -51,6 +55,13 @@ public final class BaselineNeoForgeMod {
 		}
 	}
 
+	private void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+		if (connection != null && event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
+			BookNicknameUpdater.refreshInventory(player);
+			connection.requestNickname(player.getUUID());
+		}
+	}
+
 	private void onServerChat(ServerChatEvent event) {
 		event.setCanceled(true);
 		if (connection == null) {
@@ -58,12 +69,13 @@ public final class BaselineNeoForgeMod {
 			if (!BaselineConnection.normalizeMessage(event.getRawText()).isBlank()) {
 				displayMessage(event.getPlayer().level().getServer(), currentConfig,
 						BaselineConnection.offlineChatMessage(currentConfig, event.getPlayer().getUUID(),
-								event.getUsername(), event.getRawText()));
+								event.getPlayer().getGameProfile().getName(), event.getRawText()));
 			}
 			return;
 		}
 		BaselineConnection.SendResult result =
-				connection.sendChat(event.getPlayer().getUUID(), event.getUsername(), event.getRawText());
+				connection.sendChat(event.getPlayer().getUUID(),
+						event.getPlayer().getGameProfile().getName(), event.getRawText());
 		if (result == BaselineConnection.SendResult.QUEUE_FULL) {
 			event.getPlayer().sendSystemMessage(sendWarning("Baseline is busy."));
 		}
@@ -97,7 +109,22 @@ public final class BaselineNeoForgeMod {
 			}
 		};
 		return new BaselineConnection(config, logger,
-				message -> server.execute(() -> displayMessage(server, config, message)));
+				message -> server.execute(() -> displayMessage(server, config, message)),
+				playerId -> server.execute(() -> {
+					refreshPlayerList(server, playerId);
+					server.getPlayerList().getPlayers().forEach(
+							viewer -> BookNicknameUpdater.refreshBooksForAuthor(viewer, playerId));
+				}));
+	}
+
+	private static void refreshPlayerList(MinecraftServer server, UUID playerId) {
+		var player = server.getPlayerList().getPlayer(playerId);
+		if (player == null) {
+			return;
+		}
+		server.getPlayerList().broadcastAll(new ClientboundPlayerInfoRemovePacket(java.util.List.of(playerId)));
+		server.getPlayerList().broadcastAll(
+				ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(java.util.List.of(player)));
 	}
 
 	private static void displayMessage(

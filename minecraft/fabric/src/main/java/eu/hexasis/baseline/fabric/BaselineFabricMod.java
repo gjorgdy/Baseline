@@ -7,6 +7,7 @@ import eu.hexasis.baseline.client.BaselineConnection;
 import eu.hexasis.baseline.client.BaselineLogger;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import net.fabricmc.api.DedicatedServerModInitializer;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.network.chat.Component;
@@ -14,6 +15,9 @@ import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.ChatFormatting;
 import org.slf4j.Logger;
 
@@ -29,6 +33,12 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 
 	@Override
 	public void onInitializeServer() {
+		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+			BookNicknameUpdater.refreshInventory(handler.player);
+			if (connection != null) {
+				connection.requestNickname(handler.player.getUUID());
+			}
+		});
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			config = createConfig();
 			connection = createConnection(server, config);
@@ -46,12 +56,12 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 				if (!BaselineConnection.normalizeMessage(message.signedContent()).isBlank()) {
 					displayOfflineMessage(sender.level().getServer(), currentConfig,
 							BaselineConnection.offlineChatMessage(currentConfig, sender.getUUID(),
-									sender.getName().getString(), message.signedContent()));
+									sender.getGameProfile().name(), message.signedContent()));
 				}
 				return false;
 			}
 			BaselineConnection.SendResult result =
-					connection.sendChat(sender.getUUID(), sender.getName().getString(), message.signedContent());
+					connection.sendChat(sender.getUUID(), sender.getGameProfile().name(), message.signedContent());
 			if (result == BaselineConnection.SendResult.QUEUE_FULL) {
 				sender.sendSystemMessage(sendWarning("Baseline is busy."));
 			}
@@ -87,7 +97,22 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 			}
 		};
 		return new BaselineConnection(config, logger,
-				message -> server.execute(() -> displayMessage(server, config, message)));
+				message -> server.execute(() -> displayMessage(server, config, message)),
+				playerId -> server.execute(() -> {
+					refreshPlayerList(server, playerId);
+					server.getPlayerList().getPlayers().forEach(
+							viewer -> BookNicknameUpdater.refreshBooksForAuthor(viewer, playerId));
+				}));
+	}
+
+	private static void refreshPlayerList(MinecraftServer server, UUID playerId) {
+		ServerPlayer player = server.getPlayerList().getPlayer(playerId);
+		if (player == null) {
+			return;
+		}
+		server.getPlayerList().broadcastAll(new ClientboundPlayerInfoRemovePacket(java.util.List.of(playerId)));
+		server.getPlayerList().broadcastAll(
+				ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(java.util.List.of(player)));
 	}
 
 	private static void displayMessage(

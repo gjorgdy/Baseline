@@ -20,21 +20,28 @@ import java.util.concurrent.Executors;
 
 final class BaselineServer {
 	private static final int HANDSHAKE_TIMEOUT_MILLIS = 10_000;
+	private static final String CONSOLE_SERVER_ID = "baseline-central";
+	private static final String CONSOLE_SERVER_NAME = "Baseline";
+	private static final UUID CONSOLE_PLAYER_UUID =
+			UUID.nameUUIDFromBytes("baseline-central-console".getBytes(StandardCharsets.UTF_8));
 
 	private final String host;
 	private final int port;
+	private final NicknameStore nicknameStore;
 	private final Map<String, ClientConnection> clients = new ConcurrentHashMap<>();
 	private final ExecutorService clientExecutor = Executors.newCachedThreadPool();
 
-	BaselineServer(String host, int port) {
+	BaselineServer(String host, int port, NicknameStore nicknameStore) {
 		this.host = host;
 		this.port = port;
+		this.nicknameStore = nicknameStore;
 	}
 
 	void run() throws IOException {
 		try (ServerSocket serverSocket = new ServerSocket()) {
 			serverSocket.bind(new InetSocketAddress(host, port));
 			System.out.printf("Baseline server listening on %s:%d%n", host, port);
+			startConsole();
 			while (!serverSocket.isClosed()) {
 				clientExecutor.execute(new ClientConnection(serverSocket.accept()));
 			}
@@ -44,6 +51,67 @@ final class BaselineServer {
 				client.close();
 			}
 		}
+	}
+
+	private void startConsole() {
+		Thread consoleThread = new Thread(() -> {
+			try (BufferedReader console = new BufferedReader(
+					new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
+				String line;
+				while ((line = console.readLine()) != null) {
+					handleConsoleCommand(line);
+				}
+			} catch (IOException e) {
+				System.err.println("Central console input failed: " + e.getMessage());
+			}
+		}, "baseline-console");
+		consoleThread.setDaemon(true);
+		consoleThread.start();
+	}
+
+	private void handleConsoleCommand(String line) {
+		String trimmedLine = line.strip();
+		if (!trimmedLine.startsWith("say ") && !trimmedLine.startsWith("/say ")) {
+			if (!trimmedLine.isEmpty()) {
+				System.out.println("Usage: say <channel> <message>");
+			}
+			return;
+		}
+
+		String arguments = trimmedLine.startsWith("/") ? trimmedLine.substring(1) : trimmedLine;
+		String[] fields = arguments.split("\\s+", 3);
+		if (fields.length < 3 || fields[2].isBlank()) {
+			System.out.println("Usage: say <channel> <message>");
+			return;
+		}
+		String channel = resolveConsoleChannel(fields[1]);
+		String message = fields[2].strip();
+		if (message.length() > BaselineProtocol.MAX_MESSAGE_LENGTH) {
+			System.out.println("Message must be 1-2000 characters");
+			return;
+		}
+
+		System.out.printf("[%s] %s: %s%n", channel, CONSOLE_SERVER_NAME, message);
+		broadcast("CHAT\t" + BaselineProtocol.encode(CONSOLE_SERVER_ID) + "\t"
+				+ BaselineProtocol.encode(CONSOLE_SERVER_NAME) + "\t"
+				+ BaselineProtocol.encode(channel) + "\t"
+				+ BaselineProtocol.encode(CONSOLE_PLAYER_UUID.toString()) + "\t"
+				+ BaselineProtocol.encode(CONSOLE_SERVER_NAME) + "\t"
+				+ BaselineProtocol.encode(message));
+	}
+
+	private String resolveConsoleChannel(String channelName) {
+		if (channelName.equalsIgnoreCase("global")
+				|| channelName.equalsIgnoreCase(BaselineProtocol.GLOBAL_CHANNEL)) {
+			return BaselineProtocol.GLOBAL_CHANNEL;
+		}
+
+		String serverId = channelName.startsWith("baseline/")
+				? channelName.substring("baseline/".length()) : channelName;
+		if (BaselineProtocol.isValidServerId(serverId) && clients.containsKey(serverId)) {
+			return BaselineProtocol.channelForServer(serverId);
+		}
+		return BaselineProtocol.GLOBAL_CHANNEL;
 	}
 
 	private void broadcast(String line) {
@@ -133,12 +201,21 @@ final class BaselineServer {
 					return false;
 				}
 				send("WELCOME");
+				for (Map.Entry<UUID, String> nickname : nicknameStore.all().entrySet()) {
+					send("NICK\t" + BaselineProtocol.encode(nickname.getKey().toString())
+							+ "\t" + BaselineProtocol.encode(nickname.getValue()));
+				}
+				send("NICK_END");
 			}
 			return true;
 		}
 
 		private void handleMessage(String line) throws IOException {
 			String[] fields = line.split("\t", -1);
+			if (fields.length == 2 && fields[0].equals("NICK_REQUEST")) {
+				handleNicknameRequest(fields[1]);
+				return;
+			}
 			if (fields.length != 5 || !fields[0].equals("MESSAGE")) {
 				sendError("Expected MESSAGE, channel, player UUID, player name, and message text");
 				return;
@@ -166,13 +243,30 @@ final class BaselineServer {
 					sendError("Message must be 1-2000 characters");
 					return;
 				}
-				System.out.printf("[%s] %s: %s%n", channel, playerName, message);
+				String displayName = nicknameStore.nicknameFor(UUID.fromString(playerUuid), playerName);
+				System.out.printf("[%s] %s: %s%n", channel, displayName, message);
 				broadcast("CHAT\t" + BaselineProtocol.encode(id) + "\t"
 						+ BaselineProtocol.encode(name) + "\t" + BaselineProtocol.encode(channel)
 						+ "\t" + BaselineProtocol.encode(playerUuid) + "\t"
-						+ BaselineProtocol.encode(playerName) + "\t" + BaselineProtocol.encode(message));
+						+ BaselineProtocol.encode(displayName) + "\t" + BaselineProtocol.encode(message));
 			} catch (IllegalArgumentException e) {
 				sendError("Message fields must be valid URL-safe Base64 and player UUID");
+			}
+		}
+
+		private void handleNicknameRequest(String encodedPlayerUuid) throws IOException {
+			try {
+				String playerUuid = BaselineProtocol.decode(encodedPlayerUuid);
+				UUID uuid = UUID.fromString(playerUuid);
+				if (!uuid.toString().equalsIgnoreCase(playerUuid)) {
+					sendError("Player UUID must be canonical");
+					return;
+				}
+				String nickname = nicknameStore.nicknameFor(uuid, "");
+				send("NICK\t" + BaselineProtocol.encode(uuid.toString())
+						+ "\t" + BaselineProtocol.encode(nickname));
+			} catch (IllegalArgumentException e) {
+				sendError("Nickname request must contain a valid URL-safe Base64 player UUID");
 			}
 		}
 

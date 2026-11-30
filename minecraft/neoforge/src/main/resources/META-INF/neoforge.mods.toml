@@ -9,6 +9,9 @@ displayName="Baseline"
 authors="Gjorgdy"
 description='''Connects this Minecraft server to the Baseline chat relay.'''
 
+[[mixins]]
+config="baseline.mixins.json"
+
 [[dependencies.baseline]]
 modId="neoforge"
 type="required"

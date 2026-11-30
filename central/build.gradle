@@ -4,8 +4,13 @@ plugins {
 
 dependencies {
 	implementation project(':core')
+	implementation 'com.google.code.gson:gson:2.13.1'
 }
 
 application {
 	mainClass = 'eu.hexasis.baseline.central.Main'
+}
+
+tasks.named('run', JavaExec) {
+	workingDir rootProject.projectDir
 }

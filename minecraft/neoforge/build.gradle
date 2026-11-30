@@ -9,6 +9,7 @@ base {
 dependencies {
 	implementation project(':core')
 	implementation project(':client')
+	compileOnly 'org.spongepowered:mixin:0.8.7'
 }
 
 neoForge {

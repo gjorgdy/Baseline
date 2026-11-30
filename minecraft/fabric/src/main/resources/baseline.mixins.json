@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "package": "eu.hexasis.baseline.fabric.mixin",
+  "mixins": [
+    "PlayerNicknameMixin",
+    "EntityArgumentNicknameSuggestionsMixin",
+    "BookNicknameMixin",
+    "ServerPlayerBookNicknameMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -10,7 +10,10 @@ import java.io.OutputStreamWriter;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.UUID;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -28,7 +31,9 @@ public final class BaselineConnection {
 	private final BaselineClientConfig config;
 	private final BaselineLogger logger;
 	private final Consumer<BaselineChatMessage> chatHandler;
+	private final Consumer<UUID> nicknameUpdateHandler;
 	private final LinkedBlockingQueue<String> outbound = new LinkedBlockingQueue<>(OUTBOUND_QUEUE_CAPACITY);
+	private final Set<UUID> pendingNicknameLookups = ConcurrentHashMap.newKeySet();
 	private final Object connectionLock = new Object();
 	private volatile boolean running = true;
 	private boolean connected;
@@ -38,9 +43,18 @@ public final class BaselineConnection {
 			BaselineClientConfig config,
 			BaselineLogger logger,
 			Consumer<BaselineChatMessage> chatHandler) {
+		this(config, logger, chatHandler, ignored -> { });
+	}
+
+	public BaselineConnection(
+			BaselineClientConfig config,
+			BaselineLogger logger,
+			Consumer<BaselineChatMessage> chatHandler,
+			Consumer<UUID> nicknameUpdateHandler) {
 		this.config = config;
 		this.logger = logger;
 		this.chatHandler = chatHandler;
+		this.nicknameUpdateHandler = nicknameUpdateHandler;
 	}
 
 	public void start() {
@@ -50,6 +64,7 @@ public final class BaselineConnection {
 	}
 
 	public SendResult sendChat(UUID playerUuid, String playerName, String text) {
+		String displayName = NicknameRegistry.displayNameFor(playerUuid, playerName);
 		boolean global = text.startsWith("!");
 		String message = normalizeMessage(text);
 		if (message.isBlank()) {
@@ -60,26 +75,34 @@ public final class BaselineConnection {
 				: BaselineProtocol.channelForServer(config.serverId());
 		synchronized (connectionLock) {
 			if (!connected) {
-				chatHandler.accept(offlineChatMessage(config, playerUuid, playerName, text));
+				chatHandler.accept(offlineChatMessage(config, playerUuid, displayName, text));
 				return SendResult.NOT_CONNECTED;
 			}
 			if (!outbound.offer("MESSAGE\t" + BaselineProtocol.encode(channel)
 					+ "\t" + BaselineProtocol.encode(playerUuid.toString())
-					+ "\t" + BaselineProtocol.encode(playerName)
+					+ "\t" + BaselineProtocol.encode(displayName)
 					+ "\t" + BaselineProtocol.encode(message))) {
 				return SendResult.QUEUE_FULL;
 			}
 		}
 		chatHandler.accept(new BaselineChatMessage(
-				config.serverId(), config.serverName(), channel, playerUuid, playerName, message));
+				config.serverId(), config.serverName(), channel, playerUuid, displayName, message));
 		return SendResult.ACCEPTED;
+	}
+
+	public void requestNickname(UUID playerUuid) {
+		pendingNicknameLookups.add(playerUuid);
+		synchronized (connectionLock) {
+			enqueuePendingNicknameLookups();
+		}
 	}
 
 	public static BaselineChatMessage offlineChatMessage(
 			BaselineClientConfig config, UUID playerUuid, String playerName, String text) {
 		String message = normalizeMessage(text);
 		return new BaselineChatMessage(config.serverId(), config.serverName(),
-				BaselineProtocol.offlineChannelForServer(config.serverId()), playerUuid, playerName, message);
+				BaselineProtocol.offlineChannelForServer(config.serverId()), playerUuid,
+				NicknameRegistry.displayNameFor(playerUuid, playerName), message);
 	}
 
 	public static String normalizeMessage(String text) {
@@ -120,9 +143,23 @@ public final class BaselineConnection {
 					throw new IOException(response == null
 							? "Baseline closed the connection during registration" : response);
 				}
+				NicknameRegistry.clear();
+				String initialMessage;
+				while ((initialMessage = reader.readLine()) != null && !initialMessage.equals("NICK_END")) {
+					handleServerLine(initialMessage);
+				}
+				if (initialMessage == null) {
+					throw new IOException("Baseline closed the connection during nickname synchronization");
+				}
+				logger.info("Synchronized " + NicknameRegistry.size() + " nickname(s) from Baseline.");
+				NicknameRegistry.snapshot().entrySet().stream()
+						.sorted(Map.Entry.comparingByKey())
+						.forEach(entry -> logger.info(
+								"Nickname: " + entry.getKey() + " -> " + entry.getValue()));
 
 				synchronized (connectionLock) {
 					connected = true;
+					enqueuePendingNicknameLookups();
 				}
 				failureWarningLogged = false;
 				logger.info("Connected to Baseline at " + config.host() + ":" + config.port()
@@ -172,6 +209,9 @@ public final class BaselineConnection {
 					String line = outbound.poll(1, TimeUnit.SECONDS);
 					if (line != null) {
 						writeLine(writer, line);
+						synchronized (connectionLock) {
+							enqueuePendingNicknameLookups();
+						}
 					}
 				}
 			} catch (IOException e) {
@@ -200,7 +240,12 @@ public final class BaselineConnection {
 				String sourceServerName = BaselineProtocol.decode(fields[2]);
 				String channel = BaselineProtocol.decode(fields[3]);
 				UUID playerUuid = UUID.fromString(BaselineProtocol.decode(fields[4]));
-				String playerName = BaselineProtocol.decode(fields[5]);
+				String playerName = NicknameRegistry.displayNameFor(
+						playerUuid, BaselineProtocol.decode(fields[5]));
+				if (NicknameRegistry.setNickname(playerUuid, playerName)) {
+					nicknameUpdateHandler.accept(playerUuid);
+				}
+				pendingNicknameLookups.remove(playerUuid);
 				String message = BaselineProtocol.decode(fields[6]);
 				if (config.serverId().equals(sourceServerId)) {
 					return;
@@ -216,6 +261,30 @@ public final class BaselineConnection {
 			} catch (IllegalArgumentException e) {
 				logger.warn("Received malformed error from Baseline.", e);
 			}
+		} else if (fields.length == 3 && fields[0].equals("NICK")) {
+			try {
+				UUID playerId = UUID.fromString(BaselineProtocol.decode(fields[1]));
+				String nickname = BaselineProtocol.decode(fields[2]);
+				if (NicknameRegistry.setNickname(playerId, nickname)) {
+					nicknameUpdateHandler.accept(playerId);
+				}
+				pendingNicknameLookups.remove(playerId);
+			} catch (IllegalArgumentException e) {
+				logger.warn("Ignoring malformed nickname from Baseline.", e);
+			}
+		}
+	}
+
+	private void enqueuePendingNicknameLookups() {
+		if (!connected) {
+			return;
+		}
+		for (UUID playerId : pendingNicknameLookups) {
+			String request = "NICK_REQUEST\t" + BaselineProtocol.encode(playerId.toString());
+			if (!outbound.offer(request)) {
+				return;
+			}
+			pendingNicknameLookups.remove(playerId);
 		}
 	}
 

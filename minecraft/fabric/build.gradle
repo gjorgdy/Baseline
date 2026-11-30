@@ -18,6 +18,8 @@ dependencies {
 	minecraft "com.mojang:minecraft:${fabric_minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+	implementation 'net.fabricmc:sponge-mixin:0.16.5+mixin.0.8.7'
+	annotationProcessor 'net.fabricmc:sponge-mixin:0.16.5+mixin.0.8.7'
 	implementation project(':core')
 	implementation project(':client')
 	include project(':core')

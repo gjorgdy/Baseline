@@ -13,6 +13,9 @@
       "eu.hexasis.baseline.fabric.BaselineFabricMod"
     ]
   },
+  "mixins": [
+    "baseline.mixins.json"
+  ],
   "depends": {
     "fabricloader": ">=0.20.1",
     "minecraft": "~${minecraft_version}",
