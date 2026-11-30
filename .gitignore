@@ -5,6 +5,9 @@ target/
 .gradle/
 **/run/
 config/baseline-client.json
+data/*.sqlite
+data/*.sqlite-shm
+data/*.sqlite-wal
 !**/src/main/**/out/
 !**/src/test/**/out/
 .kotlin

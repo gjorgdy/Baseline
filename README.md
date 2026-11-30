@@ -52,9 +52,33 @@ The loader jars target different Minecraft versions and are **not interchangeabl
 
 The Fabric 26.3 Loom plugin requires Gradle to run on Java 25 or newer. In IntelliJ IDEA, set **Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JVM** to JDK 25+. This project sets its IntelliJ Gradle JVM and project SDK to JDK 25; install/register a JDK 25 SDK if IDEA cannot resolve that project SDK name.
 
-### Configure player nicknames
+### Baseline accounts
 
-The central service loads the repository-root `nicknames.json` in a project checkout, or `nicknames.json` in its working directory when run as a distribution. The tracked file is a template:
+The central service stores Baseline accounts in `data/baseline.sqlite` (relative to its working directory). Every account has a unique UUID. Minecraft and Discord identities can each link to one account; identities cannot be shared between accounts. Server roles are scoped by server ID and role ID, such as `fabric-server/whitelist` and `fabric-server/chat`.
+
+Manage accounts from the central service console with `account <command>`, or from a separate local terminal while the relay is running:
+
+```powershell
+account create
+account link <account-id> minecraft <minecraft-uuid>
+account role grant <account-id> fabric-server whitelist
+account show <account-id>
+```
+
+Or run account commands through the central program's main entry point:
+
+```powershell
+.\gradlew.bat :central:run --args="account create"
+.\gradlew.bat :central:run --args="account link <account-id> minecraft <minecraft-uuid>"
+.\gradlew.bat :central:run --args="account link <account-id> discord <discord-user-id>"
+.\gradlew.bat :central:run --args="account nickname <account-id> Example Name"
+.\gradlew.bat :central:run --args="account role grant <account-id> fabric-server whitelist"
+.\gradlew.bat :central:run --args="account show <account-id>"
+```
+
+Use `account help` in the central console or `.\gradlew.bat :central:run --args="account help"` for all commands. Merge two accounts with `merge <account-id> <account-id>`; the oldest account ID is retained, links and roles are combined, and its nickname takes precedence (the other nickname is used if the oldest has none). Account changes are stored transactionally. This initial slice stores server roles but does not yet enforce whitelist/chat permissions or synchronize Discord roles. Account management is intended for trusted local operators; it has no remote admin authentication.
+
+Existing UUID nicknames in the repository-root `nicknames.json` (or `nicknames.json` in the service working directory) remain as a fallback. An account nickname takes precedence for linked Minecraft identities:
 
 ```json
 {
@@ -64,9 +88,7 @@ The central service loads the repository-root `nicknames.json` in a project chec
 }
 ```
 
-Use canonical player UUIDs as keys. Nicknames can be 1–32 characters and contain letters, numbers, underscores, and spaces; leading and trailing spaces aren't allowed. The service logs which file it loaded and how many entries it found. Override the location with `--nicknames <path>`.
-
-Restart the central service after editing the file. Connected servers receive the nickname map on connection and request an individual player's current nickname when they join.
+Legacy nickname files accept canonical player UUIDs and names of 1–32 characters using letters, numbers, underscores, and spaces, with no leading or trailing spaces. Override the file with `--nicknames <path>` and the database with `--database <path>`.
 
 ### Start the central relay
 
@@ -76,7 +98,7 @@ In one terminal:
 .\gradlew.bat :central:run --args="--host 127.0.0.1 --port 25579"
 ```
 
-The first launch creates the nickname template if it's missing. The relay listens for WebSocket connections on `127.0.0.1:25579` by default. When Caddy is on the same machine, keep it bound to loopback and proxy the WebSocket path:
+The first launch creates the SQLite database and nickname template if they are missing. The relay listens for WebSocket connections on `127.0.0.1:25579` by default. When Caddy is on the same machine, keep it bound to loopback and proxy the WebSocket path:
 
 ```caddyfile
 chat.example.com {

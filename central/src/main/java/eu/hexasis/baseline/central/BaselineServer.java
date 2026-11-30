@@ -11,7 +11,9 @@ import org.java_websocket.server.WebSocketServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -28,12 +30,14 @@ final class BaselineServer {
 	private final String host;
 	private final int port;
 	private final NicknameStore nicknameStore;
+	private final AccountStore accountStore;
 	private RelaySocketServer relay;
 
-	BaselineServer(String host, int port, NicknameStore nicknameStore) {
+	BaselineServer(String host, int port, NicknameStore nicknameStore, AccountStore accountStore) {
 		this.host = host;
 		this.port = port;
 		this.nicknameStore = nicknameStore;
+		this.accountStore = accountStore;
 	}
 
 	void run() throws IOException, InterruptedException {
@@ -70,6 +74,16 @@ final class BaselineServer {
 
 	private void handleConsoleCommand(String line) {
 		String trimmedLine = line.strip();
+		String accountCommand = accountCommand(trimmedLine);
+		if (accountCommand != null) {
+			try {
+				AccountManagementCli.run(accountStore,
+						accountCommand.isEmpty() ? new String[0] : accountCommand.split("\\s+"));
+			} catch (SQLException | IllegalArgumentException e) {
+				System.err.println("Account command failed: " + e.getMessage());
+			}
+			return;
+		}
 		if (!trimmedLine.startsWith("say ") && !trimmedLine.startsWith("/say ")) {
 			if (!trimmedLine.isEmpty()) {
 				System.out.println("Usage: say <channel> <message>");
@@ -94,6 +108,22 @@ final class BaselineServer {
 		relay.broadcastFrame(BaselineProtocol.encodeChat(new BaselineChatMessage(
 				CONSOLE_SERVER_ID, CONSOLE_SERVER_NAME, channel, CONSOLE_PLAYER_UUID,
 				CONSOLE_SERVER_NAME, message)));
+	}
+
+	private static String accountCommand(String line) {
+		String commandLine = line.startsWith("/") ? line.substring(1).stripLeading() : line;
+		if (commandLine.equalsIgnoreCase("account")) {
+			return "help";
+		}
+		if (commandLine.regionMatches(true, 0, "account ", 0, "account ".length())) {
+			return commandLine.substring("account ".length()).strip();
+		}
+		String command = commandLine.split("\\s+", 2)[0].toLowerCase(java.util.Locale.ROOT);
+		return switch (command) {
+			case "help", "create", "list", "show", "merge", "link", "unlink",
+					"nickname", "clear-nickname", "role" -> commandLine;
+			default -> null;
+		};
 	}
 
 	private String resolveConsoleChannel(String channelName) {
@@ -163,6 +193,7 @@ final class BaselineServer {
 					socket.close();
 				}
 			} catch (IOException e) {
+				System.err.println("Baseline request failed: " + e.getMessage());
 				socket.close();
 			}
 		}
@@ -222,7 +253,13 @@ final class BaselineServer {
 					return;
 				}
 				send(BaselineProtocol.frame("WELCOME", Map.of()));
-				for (Map.Entry<UUID, String> nickname : nicknameStore.all().entrySet()) {
+				Map<UUID, String> nicknames = new HashMap<>(nicknameStore.all());
+				try {
+					nicknames.putAll(accountStore.minecraftNicknames());
+				} catch (SQLException e) {
+					throw new IOException("Could not load account nicknames", e);
+				}
+				for (Map.Entry<UUID, String> nickname : nicknames.entrySet()) {
 					send(BaselineProtocol.frame("NICK", Map.of(
 							"player_uuid", nickname.getKey().toString(),
 							"nickname", nickname.getValue())));
@@ -266,7 +303,8 @@ final class BaselineServer {
 					return;
 				}
 				UUID parsedPlayerUuid = UUID.fromString(playerUuid);
-				String displayName = nicknameStore.nicknameFor(parsedPlayerUuid, playerName);
+				String displayName = resolveNickname(parsedPlayerUuid,
+						nicknameStore.nicknameFor(parsedPlayerUuid, playerName));
 				System.out.printf("[%s] %s: %s%n", channel, displayName, message);
 				relay.broadcastFrame(BaselineProtocol.encodeChat(new BaselineChatMessage(
 						id, name, channel, parsedPlayerUuid, displayName, message)));
@@ -282,7 +320,7 @@ final class BaselineServer {
 					sendError("Player UUID must be canonical");
 					return;
 				}
-				String nickname = nicknameStore.nicknameFor(uuid, "");
+				String nickname = resolveNickname(uuid, nicknameStore.nicknameFor(uuid, ""));
 				send(BaselineProtocol.frame("NICK", Map.of(
 						"player_uuid", uuid.toString(),
 						"nickname", nickname)));
@@ -299,6 +337,14 @@ final class BaselineServer {
 
 		private void sendError(String message) {
 			send(BaselineProtocol.frame("ERROR", Map.of("message", message)));
+		}
+	}
+
+	private String resolveNickname(UUID playerId, String fallback) throws IOException {
+		try {
+			return accountStore.nicknameForMinecraft(playerId, fallback);
+		} catch (SQLException e) {
+			throw new IOException("Could not look up account nickname for " + playerId, e);
 		}
 	}
 }

@@ -7,14 +7,29 @@ dependencies {
 	implementation project(':client')
 	implementation 'com.google.code.gson:gson:2.13.1'
 	implementation 'org.java-websocket:Java-WebSocket:1.5.7'
+	runtimeOnly 'org.slf4j:slf4j-nop:2.0.6'
+	implementation 'org.xerial:sqlite-jdbc:3.50.2.0'
+	testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.12.2'
 }
 
 application {
 	mainClass = 'eu.hexasis.baseline.central.Main'
+	applicationDefaultJvmArgs = ['--enable-native-access=ALL-UNNAMED']
+}
+
+tasks.withType(JavaExec).configureEach {
+	jvmArgs '--enable-native-access=ALL-UNNAMED'
 }
 
 tasks.named('run', JavaExec) {
 	workingDir rootProject.projectDir
+	standardInput = System.in
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+	jvmArgs '--enable-native-access=ALL-UNNAMED'
 }
 
 tasks.register('cli', JavaExec) {
