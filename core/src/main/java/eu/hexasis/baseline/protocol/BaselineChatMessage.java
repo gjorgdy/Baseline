@@ -1,4 +1,4 @@
-package eu.hexasis.baseline.client;
+package eu.hexasis.baseline.protocol;
 
 import java.util.UUID;
 

@@ -1,6 +1,7 @@
 package eu.hexasis.baseline.central;
 
 import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.BaselineChatMessage;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -92,12 +93,9 @@ final class BaselineServer {
 		}
 
 		System.out.printf("[%s] %s: %s%n", channel, CONSOLE_SERVER_NAME, message);
-		broadcast("CHAT\t" + BaselineProtocol.encode(CONSOLE_SERVER_ID) + "\t"
-				+ BaselineProtocol.encode(CONSOLE_SERVER_NAME) + "\t"
-				+ BaselineProtocol.encode(channel) + "\t"
-				+ BaselineProtocol.encode(CONSOLE_PLAYER_UUID.toString()) + "\t"
-				+ BaselineProtocol.encode(CONSOLE_SERVER_NAME) + "\t"
-				+ BaselineProtocol.encode(message));
+		broadcast(BaselineProtocol.encodeChat(new BaselineChatMessage(
+				CONSOLE_SERVER_ID, CONSOLE_SERVER_NAME, channel, CONSOLE_PLAYER_UUID,
+				CONSOLE_SERVER_NAME, message)));
 	}
 
 	private String resolveConsoleChannel(String channelName) {
@@ -243,12 +241,11 @@ final class BaselineServer {
 					sendError("Message must be 1-2000 characters");
 					return;
 				}
-				String displayName = nicknameStore.nicknameFor(UUID.fromString(playerUuid), playerName);
+				UUID parsedPlayerUuid = UUID.fromString(playerUuid);
+				String displayName = nicknameStore.nicknameFor(parsedPlayerUuid, playerName);
 				System.out.printf("[%s] %s: %s%n", channel, displayName, message);
-				broadcast("CHAT\t" + BaselineProtocol.encode(id) + "\t"
-						+ BaselineProtocol.encode(name) + "\t" + BaselineProtocol.encode(channel)
-						+ "\t" + BaselineProtocol.encode(playerUuid) + "\t"
-						+ BaselineProtocol.encode(displayName) + "\t" + BaselineProtocol.encode(message));
+				broadcast(BaselineProtocol.encodeChat(new BaselineChatMessage(
+						id, name, channel, parsedPlayerUuid, displayName, message)));
 			} catch (IllegalArgumentException e) {
 				sendError("Message fields must be valid URL-safe Base64 and player UUID");
 			}

@@ -1,11 +1,11 @@
 package eu.hexasis.baseline.neoforge;
 
 import com.mojang.logging.LogUtils;
-import eu.hexasis.baseline.client.BaselineChatMessage;
 import eu.hexasis.baseline.client.BaselineClientConfig;
 import eu.hexasis.baseline.client.BaselineConnection;
 import eu.hexasis.baseline.client.BaselineLogger;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;

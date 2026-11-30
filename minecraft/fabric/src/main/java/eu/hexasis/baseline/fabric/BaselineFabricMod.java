@@ -1,11 +1,11 @@
 package eu.hexasis.baseline.fabric;
 
 import com.mojang.logging.LogUtils;
-import eu.hexasis.baseline.client.BaselineChatMessage;
 import eu.hexasis.baseline.client.BaselineClientConfig;
 import eu.hexasis.baseline.client.BaselineConnection;
 import eu.hexasis.baseline.client.BaselineLogger;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import net.fabricmc.api.DedicatedServerModInitializer;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;

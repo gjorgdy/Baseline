@@ -1,6 +1,7 @@
 package eu.hexasis.baseline.client;
 
 import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.BaselineChatMessage;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -234,24 +235,22 @@ public final class BaselineConnection {
 
 	private void handleServerLine(String line) {
 		String[] fields = line.split("\t", -1);
-		if (fields.length == 7 && fields[0].equals("CHAT")) {
+		if (fields.length > 0 && fields[0].equals("CHAT")) {
 			try {
-				String sourceServerId = BaselineProtocol.decode(fields[1]);
-				String sourceServerName = BaselineProtocol.decode(fields[2]);
-				String channel = BaselineProtocol.decode(fields[3]);
-				UUID playerUuid = UUID.fromString(BaselineProtocol.decode(fields[4]));
+				BaselineChatMessage received = BaselineProtocol.decodeChat(line);
+				UUID playerUuid = received.playerUuid();
 				String playerName = NicknameRegistry.displayNameFor(
-						playerUuid, BaselineProtocol.decode(fields[5]));
+						playerUuid, received.playerName());
 				if (NicknameRegistry.setNickname(playerUuid, playerName)) {
 					nicknameUpdateHandler.accept(playerUuid);
 				}
 				pendingNicknameLookups.remove(playerUuid);
-				String message = BaselineProtocol.decode(fields[6]);
-				if (config.serverId().equals(sourceServerId)) {
+				if (config.serverId().equals(received.sourceServerId())) {
 					return;
 				}
 				chatHandler.accept(new BaselineChatMessage(
-						sourceServerId, sourceServerName, channel, playerUuid, playerName, message));
+						received.sourceServerId(), received.sourceServerName(), received.channel(),
+						playerUuid, playerName, received.message()));
 			} catch (IllegalArgumentException e) {
 				logger.warn("Ignoring malformed chat from Baseline.", e);
 			}

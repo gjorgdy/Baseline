@@ -3,6 +3,7 @@ package eu.hexasis.baseline.protocol;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 public final class BaselineProtocol {
@@ -23,6 +24,29 @@ public final class BaselineProtocol {
 
 	public static String decode(String value) {
 		return new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8);
+	}
+
+	public static String encodeChat(BaselineChatMessage message) {
+		return "CHAT\t" + encode(message.sourceServerId())
+				+ "\t" + encode(message.sourceServerName())
+				+ "\t" + encode(message.channel())
+				+ "\t" + encode(message.playerUuid().toString())
+				+ "\t" + encode(message.playerName())
+				+ "\t" + encode(message.message());
+	}
+
+	public static BaselineChatMessage decodeChat(String line) {
+		String[] fields = line.split("\t", -1);
+		if (fields.length != 7 || !fields[0].equals("CHAT")) {
+			throw new IllegalArgumentException("Expected a CHAT frame with seven fields");
+		}
+		return new BaselineChatMessage(
+				decode(fields[1]),
+				decode(fields[2]),
+				decode(fields[3]),
+				UUID.fromString(decode(fields[4])),
+				decode(fields[5]),
+				decode(fields[6]));
 	}
 
 	public static boolean isValidServerId(String serverId) {
