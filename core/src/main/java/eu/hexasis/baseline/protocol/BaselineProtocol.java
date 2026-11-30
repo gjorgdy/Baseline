@@ -1,52 +1,104 @@
 package eu.hexasis.baseline.protocol;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
+import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
 public final class BaselineProtocol {
+	public static final int VERSION = 1;
 	public static final String GLOBAL_CHANNEL = "baseline/global";
 	public static final String GLOBAL_COLOR_HEX = "#55FFFF";
 	public static final String OFFLINE_COLOR_HEX = "#FF5555";
-	public static final int MAX_LINE_LENGTH = 16_384;
+	public static final int MAX_FRAME_LENGTH = 16_384;
 	public static final int MAX_MESSAGE_LENGTH = 2000;
 	private static final Pattern SERVER_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
+	private static final Gson GSON = new Gson();
 
 	private BaselineProtocol() {
 	}
 
-	public static String encode(String value) {
-		return Base64.getUrlEncoder().withoutPadding()
-				.encodeToString(value.getBytes(StandardCharsets.UTF_8));
+	public record Frame(String type, JsonObject data, long timestamp) {
 	}
 
-	public static String decode(String value) {
-		return new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8);
+	public static String frame(String type, Object data) {
+		JsonObject envelope = new JsonObject();
+		envelope.addProperty("version", VERSION);
+		envelope.addProperty("type", type);
+		envelope.add("data", GSON.toJsonTree(data));
+		envelope.addProperty("timestamp", System.currentTimeMillis());
+		return GSON.toJson(envelope);
+	}
+
+	public static Frame parseFrame(String json) {
+		if (json.length() > MAX_FRAME_LENGTH) {
+			throw new IllegalArgumentException("Frame is too long");
+		}
+		try {
+			JsonElement parsed = JsonParser.parseString(json);
+			if (!parsed.isJsonObject()) {
+				throw new IllegalArgumentException("Frame must be a JSON object");
+			}
+			JsonObject envelope = parsed.getAsJsonObject();
+			if (!envelope.has("version") || !envelope.get("version").isJsonPrimitive()
+					|| !envelope.getAsJsonPrimitive("version").isNumber()
+					|| envelope.get("version").getAsInt() != VERSION) {
+				throw new IllegalArgumentException("Unsupported or missing protocol version");
+			}
+			String type = requireString(envelope, "type");
+			if (!envelope.has("data") || !envelope.get("data").isJsonObject()) {
+				throw new IllegalArgumentException("Frame data must be a JSON object");
+			}
+			if (!envelope.has("timestamp") || !envelope.get("timestamp").isJsonPrimitive()
+					|| !envelope.getAsJsonPrimitive("timestamp").isNumber()) {
+				throw new IllegalArgumentException("Frame timestamp must be a number");
+			}
+			return new Frame(type, envelope.getAsJsonObject("data"), envelope.get("timestamp").getAsLong());
+		} catch (JsonParseException | NumberFormatException e) {
+			throw new IllegalArgumentException("Malformed JSON frame", e);
+		}
+	}
+
+	public static String requireString(JsonObject data, String key) {
+		JsonElement value = data.get(key);
+		if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+			throw new IllegalArgumentException("Frame field '" + key + "' must be a string");
+		}
+		return value.getAsString();
 	}
 
 	public static String encodeChat(BaselineChatMessage message) {
-		return "CHAT\t" + encode(message.sourceServerId())
-				+ "\t" + encode(message.sourceServerName())
-				+ "\t" + encode(message.channel())
-				+ "\t" + encode(message.playerUuid().toString())
-				+ "\t" + encode(message.playerName())
-				+ "\t" + encode(message.message());
+		return frame("CHAT", Map.of(
+				"source_server_id", message.sourceServerId(),
+				"source_server_name", message.sourceServerName(),
+				"channel", message.channel(),
+				"player_uuid", message.playerUuid().toString(),
+				"player_name", message.playerName(),
+				"message", message.message()));
 	}
 
-	public static BaselineChatMessage decodeChat(String line) {
-		String[] fields = line.split("\t", -1);
-		if (fields.length != 7 || !fields[0].equals("CHAT")) {
-			throw new IllegalArgumentException("Expected a CHAT frame with seven fields");
+	public static BaselineChatMessage decodeChat(String json) {
+		return decodeChat(parseFrame(json));
+	}
+
+	public static BaselineChatMessage decodeChat(Frame frame) {
+		if (!frame.type().equals("CHAT")) {
+			throw new IllegalArgumentException("Expected a CHAT frame");
 		}
+		JsonObject data = frame.data();
 		return new BaselineChatMessage(
-				decode(fields[1]),
-				decode(fields[2]),
-				decode(fields[3]),
-				UUID.fromString(decode(fields[4])),
-				decode(fields[5]),
-				decode(fields[6]));
+				requireString(data, "source_server_id"),
+				requireString(data, "source_server_name"),
+				requireString(data, "channel"),
+				UUID.fromString(requireString(data, "player_uuid")),
+				requireString(data, "player_name"),
+				requireString(data, "message"));
 	}
 
 	public static boolean isValidServerId(String serverId) {

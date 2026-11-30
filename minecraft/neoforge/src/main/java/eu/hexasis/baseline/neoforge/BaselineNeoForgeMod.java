@@ -8,6 +8,7 @@ import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
@@ -23,6 +24,7 @@ import net.minecraft.world.entity.EntityType;
 import org.slf4j.Logger;
 
 import java.util.Optional;
+import java.io.IOException;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -82,8 +84,14 @@ public final class BaselineNeoForgeMod {
 	}
 
 	private static BaselineClientConfig createConfig() {
-		return BaselineClientConfig.fromEnvironment(
-				"neoforge-server", "NeoForge Server", "N", BaselineProtocol.serverColorHex("neoforge-server"));
+		try {
+			return BaselineClientConfig.loadOrCreate(
+					FMLPaths.CONFIGDIR.get().resolve("baseline.json"),
+					"neoforge-server", "NeoForge Server", "N",
+					BaselineProtocol.serverColorHex("neoforge-server"));
+		} catch (IOException e) {
+			throw new IllegalStateException("Could not load Baseline config.", e);
+		}
 	}
 
 	private static Component sendWarning(String reason) {

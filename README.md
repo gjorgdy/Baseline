@@ -76,35 +76,59 @@ In one terminal:
 .\gradlew.bat :central:run --args="--host 127.0.0.1 --port 25579"
 ```
 
-The first launch creates the nickname template if it's missing. By default, the relay listens only on `127.0.0.1`; set `--host` to an appropriate interface when connecting servers on another machine.
+The first launch creates the nickname template if it's missing. The relay listens for WebSocket connections on `127.0.0.1:25579` by default. When Caddy is on the same machine, keep it bound to loopback and proxy the WebSocket path:
 
-### Connect Minecraft servers
+```caddyfile
+chat.example.com {
+    reverse_proxy /baseline* 127.0.0.1:25579
+}
+```
 
-Set a unique server ID for every server. IDs use lowercase letters and numbers with single hyphens, such as `creative` or `survival-2`.
+Caddy handles HTTPS and the WebSocket upgrade. Point Minecraft servers at the public WSS URL, for example `wss://chat.example.com/baseline`. For a direct local connection, use `ws://127.0.0.1:25579/baseline`.
+
+### Configure Minecraft servers
+
+On first startup, Baseline creates `config/baseline.json` in the Minecraft server directory. Edit it while the server is stopped. Each server needs its own unique `server_id`, using lowercase letters and numbers with single hyphens, such as `creative` or `survival-2`.
+
+Example for a Fabric server:
+
+```json
+{
+  "url": "ws://127.0.0.1:25579/baseline",
+  "server_id": "survival",
+  "server_name": "Survival",
+  "channel_label": "S",
+  "channel_color": "#55AAFF"
+}
+```
+
+Keep the default `ws://127.0.0.1:25579/baseline` URL for local development when the central relay is on the same machine. For a Caddy deployment, change `url` to `wss://chat.example.com/baseline`. `server_name`, `channel_label`, and `channel_color` are also configured in this file. NeoForge creates the same file with NeoForge-specific default ID, name, and label.
 
 **Fabric 26.3:**
 
 ```powershell
-$env:BASELINE_SERVER_ID = "survival"
-$env:BASELINE_SERVER_NAME = "Survival"
-$env:BASELINE_HOST = "127.0.0.1"
-$env:BASELINE_PORT = "25579"
 .\gradlew.bat :minecraft:fabric:runServer
 ```
 
 **NeoForge 1.21.1:**
 
 ```powershell
-$env:BASELINE_SERVER_ID = "creative"
-$env:BASELINE_SERVER_NAME = "Creative"
-$env:BASELINE_HOST = "127.0.0.1"
-$env:BASELINE_PORT = "25579"
 .\gradlew.bat :minecraft:neoforge:runServer
 ```
 
 The first development-server launch creates `eula.txt`. Set `eula=true` only after reviewing and accepting the EULA, then launch again.
 
-Install the matching built mod jar on a dedicated server, or use the Gradle development tasks above. Configure production servers with `BASELINE_SERVER_ID`, `BASELINE_SERVER_NAME`, `BASELINE_HOST`, and `BASELINE_PORT`.
+Install the matching built mod jar on a dedicated server, or use the Gradle development tasks above. For dedicated servers, edit `config/baseline.json` in the Minecraft server directory. Restart after changing the file.
+
+### Command-line client
+
+Run the optional console client with:
+
+```powershell
+.\gradlew.bat :central:cli
+```
+
+It creates `config/baseline-client.json` in the repository root with the localhost URL and default identity if the file is missing. Available commands are `/help`, `/say <message>`, `/global <message>`, and `/quit`. Plain text sends to the client's server channel; prefix it with `!` to send globally. Give the CLI a unique `server_id` in its config if it is running alongside another client using the default ID.
 
 ## How chat works
 
@@ -118,7 +142,7 @@ Install the matching built mod jar on a dedicated server, or use the Gradle deve
 
 - `core` — shared protocol, channel utilities, and chat-message model.
 - `client` — loader-independent relay connection, nickname registry, and chat dispatch.
-- `central` — TCP relay, nickname file loading, console announcements, and a small console client.
+- `central` — WebSocket relay, nickname file loading, console announcements, and a small console client.
 - `minecraft/fabric` — Fabric 26.3 dedicated-server mod.
 - `minecraft/neoforge` — NeoForge 1.21.1 dedicated-server mod.
 
@@ -128,4 +152,4 @@ Minecraft integration is server-side. The Fabric and NeoForge modules adapt thei
 
 See [PROTOCOL.md](PROTOCOL.md) for wire-message formats, directions, fields, and validation rules.
 
-The relay currently has **no authentication or encryption**: keep it on a trusted network or protect it with suitable network controls. Accounts, Discord integration, roles, and production credentials are not implemented.
+The relay has **no application-level authentication**. WSS encrypts traffic between clients and Caddy, but the Caddy-to-relay connection is plain WebSocket; keep the relay bound to loopback or use a trusted network. Accounts, Discord integration, roles, and production credentials are not implemented.

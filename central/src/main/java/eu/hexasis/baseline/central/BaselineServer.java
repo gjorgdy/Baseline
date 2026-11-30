@@ -1,26 +1,25 @@
 package eu.hexasis.baseline.central;
 
-import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
+import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
+import org.java_websocket.WebSocket;
+import org.java_websocket.drafts.Draft_6455;
+import org.java_websocket.handshake.ClientHandshake;
+import org.java_websocket.server.WebSocketServer;
 
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
 import java.net.InetSocketAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 final class BaselineServer {
-	private static final int HANDSHAKE_TIMEOUT_MILLIS = 10_000;
 	private static final String CONSOLE_SERVER_ID = "baseline-central";
 	private static final String CONSOLE_SERVER_NAME = "Baseline";
 	private static final UUID CONSOLE_PLAYER_UUID =
@@ -29,8 +28,7 @@ final class BaselineServer {
 	private final String host;
 	private final int port;
 	private final NicknameStore nicknameStore;
-	private final Map<String, ClientConnection> clients = new ConcurrentHashMap<>();
-	private final ExecutorService clientExecutor = Executors.newCachedThreadPool();
+	private RelaySocketServer relay;
 
 	BaselineServer(String host, int port, NicknameStore nicknameStore) {
 		this.host = host;
@@ -38,26 +36,26 @@ final class BaselineServer {
 		this.nicknameStore = nicknameStore;
 	}
 
-	void run() throws IOException {
-		try (ServerSocket serverSocket = new ServerSocket()) {
-			serverSocket.bind(new InetSocketAddress(host, port));
-			System.out.printf("Baseline server listening on %s:%d%n", host, port);
-			startConsole();
-			while (!serverSocket.isClosed()) {
-				clientExecutor.execute(new ClientConnection(serverSocket.accept()));
-			}
+	void run() throws IOException, InterruptedException {
+		relay = new RelaySocketServer(new InetSocketAddress(host, port));
+		relay.start();
+		if (!relay.awaitStarted()) {
+			relay.stop(1000);
+			throw new IOException("Timed out starting Baseline WebSocket server");
+		}
+		System.out.printf("Baseline WebSocket server listening on %s:%d%n", host, port);
+		startConsole();
+		try {
+			new CountDownLatch(1).await();
 		} finally {
-			clientExecutor.shutdownNow();
-			for (ClientConnection client : clients.values()) {
-				client.close();
-			}
+			relay.stop(1000);
 		}
 	}
 
 	private void startConsole() {
 		Thread consoleThread = new Thread(() -> {
-			try (BufferedReader console = new BufferedReader(
-					new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
+			try (java.io.BufferedReader console = new java.io.BufferedReader(
+					new java.io.InputStreamReader(System.in, StandardCharsets.UTF_8))) {
 				String line;
 				while ((line = console.readLine()) != null) {
 					handleConsoleCommand(line);
@@ -93,7 +91,7 @@ final class BaselineServer {
 		}
 
 		System.out.printf("[%s] %s: %s%n", channel, CONSOLE_SERVER_NAME, message);
-		broadcast(BaselineProtocol.encodeChat(new BaselineChatMessage(
+		relay.broadcastFrame(BaselineProtocol.encodeChat(new BaselineChatMessage(
 				CONSOLE_SERVER_ID, CONSOLE_SERVER_NAME, channel, CONSOLE_PLAYER_UUID,
 				CONSOLE_SERVER_NAME, message)));
 	}
@@ -106,124 +104,150 @@ final class BaselineServer {
 
 		String serverId = channelName.startsWith("baseline/")
 				? channelName.substring("baseline/".length()) : channelName;
-		if (BaselineProtocol.isValidServerId(serverId) && clients.containsKey(serverId)) {
+		if (BaselineProtocol.isValidServerId(serverId) && relay.clients.containsKey(serverId)) {
 			return BaselineProtocol.channelForServer(serverId);
 		}
 		return BaselineProtocol.GLOBAL_CHANNEL;
 	}
 
-	private void broadcast(String line) {
-		ArrayList<ClientConnection> recipients;
-		synchronized (clients) {
-			recipients = new ArrayList<>(clients.values());
+	private final class RelaySocketServer extends WebSocketServer {
+		private final Map<String, ClientConnection> clients = new ConcurrentHashMap<>();
+		private final Map<WebSocket, ClientConnection> connections = new ConcurrentHashMap<>();
+		private final CountDownLatch started = new CountDownLatch(1);
+
+		private RelaySocketServer(InetSocketAddress address) {
+			super(address, List.of(new Draft_6455(List.of(), BaselineProtocol.MAX_FRAME_LENGTH)));
 		}
-		for (ClientConnection client : recipients) {
+
+		@Override
+		public void onOpen(WebSocket socket, ClientHandshake handshake) {
+			connections.put(socket, new ClientConnection(socket));
+		}
+
+		@Override
+		public void onClose(WebSocket socket, int code, String reason, boolean remote) {
+			ClientConnection client = connections.remove(socket);
+			if (client != null && client.id != null) {
+				clients.remove(client.id, client);
+				System.out.printf("Disconnected: %s (%s)%n", client.name, client.id);
+			}
+		}
+
+		@Override
+		public void onMessage(WebSocket socket, String json) {
+			ClientConnection client = connections.get(socket);
+			if (client == null) {
+				socket.close();
+				return;
+			}
+			if (json.length() > BaselineProtocol.MAX_FRAME_LENGTH) {
+				client.sendError("Protocol frame is too long");
+				socket.close();
+				return;
+			}
 			try {
-				client.send(line);
+				Frame frame = BaselineProtocol.parseFrame(json);
+				if (client.id == null) {
+					if (!frame.type().equals("HELLO")) {
+						client.sendError("Expected HELLO before other frames");
+						socket.close();
+					} else {
+						client.register(frame);
+					}
+				} else {
+					client.handleFrame(frame);
+				}
+			} catch (IllegalArgumentException e) {
+				client.sendError(e.getMessage());
+				if (client.id == null) {
+					socket.close();
+				}
 			} catch (IOException e) {
-				client.close();
+				socket.close();
+			}
+		}
+
+		@Override
+		public void onError(WebSocket socket, Exception error) {
+			System.err.println("Baseline WebSocket error: " + error.getMessage());
+		}
+
+		@Override
+		public void onStart() {
+			started.countDown();
+		}
+
+		private boolean awaitStarted() throws InterruptedException {
+			return started.await(10, TimeUnit.SECONDS);
+		}
+
+		private void broadcastFrame(String json) {
+			ArrayList<ClientConnection> recipients;
+			synchronized (clients) {
+				recipients = new ArrayList<>(clients.values());
+			}
+			for (ClientConnection client : recipients) {
+				try {
+					client.send(json);
+				} catch (RuntimeException e) {
+					client.socket.close();
+				}
 			}
 		}
 	}
 
-	private final class ClientConnection implements Runnable {
-		private final Socket socket;
-		private BufferedReader reader;
-		private BufferedWriter writer;
+	private final class ClientConnection {
+		private final WebSocket socket;
 		private String id;
 		private String name;
 
-		private ClientConnection(Socket socket) {
+		private ClientConnection(WebSocket socket) {
 			this.socket = socket;
 		}
 
-		@Override
-		public void run() {
-			try {
-				socket.setSoTimeout(HANDSHAKE_TIMEOUT_MILLIS);
-				reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-				writer = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
-
-				String hello = readLine();
-				if (!register(hello)) {
-					return;
-				}
-				socket.setSoTimeout(0);
-				System.out.printf("Connected: %s (%s)%n", name, id);
-
-				String line;
-				while ((line = readLine()) != null) {
-					if (line.equals("QUIT")) {
-						break;
-					}
-					handleMessage(line);
-				}
-			} catch (IOException e) {
-				if (id != null) {
-					System.out.printf("Disconnected: %s (%s)%n", name, id);
-				}
-			} finally {
-				if (id != null) {
-					clients.remove(id, this);
-				}
-				close();
-			}
-		}
-
-		private boolean register(String hello) throws IOException {
-			if (hello == null) {
-				return false;
-			}
-
-			String[] fields = hello.split("\t", -1);
-			if (fields.length != 3 || !fields[0].equals("HELLO")) {
-				sendError("Expected HELLO, server-id, and server-name");
-				return false;
-			}
-
-			try {
-				id = BaselineProtocol.decode(fields[1]);
-				name = BaselineProtocol.decode(fields[2]);
-			} catch (IllegalArgumentException e) {
-				sendError("Server ID and name must be URL-safe Base64");
-				return false;
-			}
-
+		private void register(Frame frame) throws IOException {
+			id = BaselineProtocol.requireString(frame.data(), "server_id");
+			name = BaselineProtocol.requireString(frame.data(), "server_name");
 			if (!BaselineProtocol.isValidServerId(id) || name.isBlank() || name.length() > 128) {
 				sendError("Server ID must be kebab case (lowercase letters, numbers, and single hyphens); name must be 1-128 characters");
-				return false;
+				socket.close();
+				return;
 			}
-			synchronized (clients) {
-				if (clients.putIfAbsent(id, this) != null) {
+
+			synchronized (relay.clients) {
+				if (relay.clients.putIfAbsent(id, this) != null) {
+					id = null;
 					sendError("Server ID is already connected");
-					return false;
+					socket.close();
+					return;
 				}
-				send("WELCOME");
+				send(BaselineProtocol.frame("WELCOME", Map.of()));
 				for (Map.Entry<UUID, String> nickname : nicknameStore.all().entrySet()) {
-					send("NICK\t" + BaselineProtocol.encode(nickname.getKey().toString())
-							+ "\t" + BaselineProtocol.encode(nickname.getValue()));
+					send(BaselineProtocol.frame("NICK", Map.of(
+							"player_uuid", nickname.getKey().toString(),
+							"nickname", nickname.getValue())));
 				}
-				send("NICK_END");
+				send(BaselineProtocol.frame("NICK_END", Map.of()));
 			}
-			return true;
+			System.out.printf("Connected: %s (%s)%n", name, id);
 		}
 
-		private void handleMessage(String line) throws IOException {
-			String[] fields = line.split("\t", -1);
-			if (fields.length == 2 && fields[0].equals("NICK_REQUEST")) {
-				handleNicknameRequest(fields[1]);
-				return;
+		private void handleFrame(Frame frame) throws IOException {
+			switch (frame.type()) {
+				case "QUIT" -> socket.close();
+				case "NICK_REQUEST" -> handleNicknameRequest(
+						BaselineProtocol.requireString(frame.data(), "player_uuid"));
+				case "MESSAGE" -> handleMessage(frame);
+				default -> sendError("Expected MESSAGE, NICK_REQUEST, or QUIT");
 			}
-			if (fields.length != 5 || !fields[0].equals("MESSAGE")) {
-				sendError("Expected MESSAGE, channel, player UUID, player name, and message text");
-				return;
-			}
+		}
 
+		private void handleMessage(Frame frame) throws IOException {
 			try {
-				String channel = BaselineProtocol.decode(fields[1]);
-				String playerUuid = BaselineProtocol.decode(fields[2]);
-				String playerName = BaselineProtocol.decode(fields[3]);
-				String message = BaselineProtocol.decode(fields[4]);
+				String channel = BaselineProtocol.requireString(frame.data(), "channel");
+				String playerUuid = BaselineProtocol.requireString(frame.data(), "player_uuid");
+				String playerName = BaselineProtocol.requireString(frame.data(), "player_name");
+				String message = BaselineProtocol.requireString(frame.data(), "message");
 				if (!BaselineProtocol.isGlobalChannel(channel)
 						&& !channel.equals(BaselineProtocol.channelForServer(id))) {
 					sendError("Channel is not available to this server");
@@ -244,62 +268,37 @@ final class BaselineServer {
 				UUID parsedPlayerUuid = UUID.fromString(playerUuid);
 				String displayName = nicknameStore.nicknameFor(parsedPlayerUuid, playerName);
 				System.out.printf("[%s] %s: %s%n", channel, displayName, message);
-				broadcast(BaselineProtocol.encodeChat(new BaselineChatMessage(
+				relay.broadcastFrame(BaselineProtocol.encodeChat(new BaselineChatMessage(
 						id, name, channel, parsedPlayerUuid, displayName, message)));
 			} catch (IllegalArgumentException e) {
-				sendError("Message fields must be valid URL-safe Base64 and player UUID");
+				sendError(e.getMessage());
 			}
 		}
 
-		private void handleNicknameRequest(String encodedPlayerUuid) throws IOException {
+		private void handleNicknameRequest(String playerUuid) throws IOException {
 			try {
-				String playerUuid = BaselineProtocol.decode(encodedPlayerUuid);
 				UUID uuid = UUID.fromString(playerUuid);
 				if (!uuid.toString().equalsIgnoreCase(playerUuid)) {
 					sendError("Player UUID must be canonical");
 					return;
 				}
 				String nickname = nicknameStore.nicknameFor(uuid, "");
-				send("NICK\t" + BaselineProtocol.encode(uuid.toString())
-						+ "\t" + BaselineProtocol.encode(nickname));
+				send(BaselineProtocol.frame("NICK", Map.of(
+						"player_uuid", uuid.toString(),
+						"nickname", nickname)));
 			} catch (IllegalArgumentException e) {
-				sendError("Nickname request must contain a valid URL-safe Base64 player UUID");
+				sendError("Nickname request must contain a valid player UUID");
 			}
 		}
 
-		private String readLine() throws IOException {
-			StringBuilder line = new StringBuilder();
-			int character;
-			while ((character = reader.read()) != -1) {
-				if (character == '\n') {
-					return line.toString();
-				}
-				if (character != '\r') {
-					line.append((char) character);
-					if (line.length() > BaselineProtocol.MAX_LINE_LENGTH) {
-						throw new IOException("Protocol line is too long");
-					}
-				}
+		private synchronized void send(String json) {
+			if (socket.isOpen()) {
+				socket.send(json);
 			}
-			return line.isEmpty() ? null : line.toString();
 		}
 
-		private synchronized void send(String line) throws IOException {
-			writer.write(line);
-			writer.newLine();
-			writer.flush();
-		}
-
-		private void sendError(String message) throws IOException {
-			send("ERROR\t" + BaselineProtocol.encode(message));
-		}
-
-		private void close() {
-			try {
-				socket.close();
-			} catch (IOException ignored) {
-				// Closing a connection during shutdown is best-effort.
-			}
+		private void sendError(String message) {
+			send(BaselineProtocol.frame("ERROR", Map.of("message", message)));
 		}
 	}
 }

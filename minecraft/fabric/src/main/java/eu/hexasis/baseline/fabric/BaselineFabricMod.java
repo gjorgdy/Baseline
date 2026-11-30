@@ -7,6 +7,7 @@ import eu.hexasis.baseline.client.BaselineLogger;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import net.fabricmc.api.DedicatedServerModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -22,6 +23,7 @@ import net.minecraft.ChatFormatting;
 import org.slf4j.Logger;
 
 import java.util.Set;
+import java.io.IOException;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -70,8 +72,13 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 	}
 
 	private static BaselineClientConfig createConfig() {
-		return BaselineClientConfig.fromEnvironment(
-				"fabric-server", "Fabric Server", "F", BaselineProtocol.serverColorHex("fabric-server"));
+		try {
+			return BaselineClientConfig.loadOrCreate(
+					FabricLoader.getInstance().getConfigDir().resolve("baseline.json"),
+					"fabric-server", "Fabric Server", "F", BaselineProtocol.serverColorHex("fabric-server"));
+		} catch (IOException e) {
+			throw new IllegalStateException("Could not load Baseline config.", e);
+		}
 	}
 
 	private static Component sendWarning(String reason) {

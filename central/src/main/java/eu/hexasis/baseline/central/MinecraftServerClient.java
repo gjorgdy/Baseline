@@ -1,102 +1,181 @@
 package eu.hexasis.baseline.central;
 
 import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
+import eu.hexasis.baseline.client.BaselineClientConfig;
 
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
-import java.net.InetSocketAddress;
-import java.net.Socket;
+import java.net.http.HttpClient;
+import java.net.http.WebSocket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.TimeUnit;
 
 public final class MinecraftServerClient {
 	private MinecraftServerClient() {
 	}
 
 	public static void main(String[] args) throws Exception {
-		if (args.length < 2 || args.length > 4) {
-			System.err.println("Usage: MinecraftServerClient <server-id> <server-name> [host] [port]");
-			System.exit(2);
+		if (args.length != 0) {
+			throw new IllegalArgumentException("Configure the console client in config/baseline-client.json");
 		}
+		BaselineClientConfig config = BaselineClientConfig.loadOrCreate(
+				Path.of("config", "baseline-client.json"),
+				"console-client", "Console Client", "C",
+				BaselineProtocol.serverColorHex("console-client"));
+		UUID playerUuid = UUID.nameUUIDFromBytes(
+				(config.serverId() + ":" + config.serverName()).getBytes(StandardCharsets.UTF_8));
+		try (HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()) {
+			ClientListener listener = new ClientListener(config.serverId(), config.serverName());
+			WebSocket socket = httpClient.newWebSocketBuilder()
+					.connectTimeout(Duration.ofSeconds(5))
+					.buildAsync(config.endpoint(), listener)
+					.get(10, TimeUnit.SECONDS);
+			listener.registered.get(10, TimeUnit.SECONDS);
+			System.out.printf("Connected to Baseline as %s (%s). Type a message or /quit.%n",
+					config.serverName(), config.serverId());
+			printHelp();
 
-		String id = args[0];
-		String name = args[1];
-		UUID playerUuid = UUID.nameUUIDFromBytes((id + ":" + name).getBytes(StandardCharsets.UTF_8));
-		String host = args.length >= 3 ? args[2] : "127.0.0.1";
-		int port = args.length == 4 ? Integer.parseInt(args[3]) : 25579;
-		new MinecraftServerClient().connect(id, name, playerUuid, host, port);
-	}
+			try (java.io.BufferedReader console = new java.io.BufferedReader(
+					new java.io.InputStreamReader(System.in, StandardCharsets.UTF_8))) {
+				String input;
+				while ((input = console.readLine()) != null) {
+					String commandLine = input.strip();
+					if (commandLine.isEmpty()) {
+						continue;
+					}
 
-	private void connect(String id, String name, UUID playerUuid, String host, int port) throws IOException {
-		try (Socket socket = new Socket()) {
-			socket.connect(new InetSocketAddress(host, port), 5_000);
-			BufferedReader serverInput = new BufferedReader(
-					new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-			BufferedWriter serverOutput = new BufferedWriter(
-					new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
+					String command = commandLine.startsWith("/")
+							? commandLine.substring(1) : commandLine;
+					int separator = command.indexOf(' ');
+					String name = separator < 0 ? command : command.substring(0, separator);
+					String argument = separator < 0 ? "" : command.substring(separator + 1).stripLeading();
 
-			send(serverOutput, "HELLO\t" + BaselineProtocol.encode(id) + "\t" + BaselineProtocol.encode(name));
-			String response = serverInput.readLine();
-			if (!"WELCOME".equals(response)) {
-				throw new IOException(response == null ? "Baseline server closed the connection" : response);
-			}
-
-			System.out.printf("Connected to Baseline as %s (%s). Type a message or /quit.%n", name, id);
-			Thread listener = new Thread(() -> listen(serverInput), "baseline-client-listener");
-			listener.setDaemon(true);
-			listener.start();
-
-			try (BufferedReader console = new BufferedReader(new InputStreamReader(System.in))) {
-				String message;
-				while ((message = console.readLine()) != null && !message.equals("/quit")) {
-					if (!message.isBlank()) {
-						boolean global = message.startsWith("!");
-						String text = global ? message.substring(1).stripLeading() : message;
-						if (!text.isBlank()) {
-							String channel = global ? BaselineProtocol.GLOBAL_CHANNEL
-									: BaselineProtocol.channelForServer(id);
-							send(serverOutput, "MESSAGE\t" + BaselineProtocol.encode(channel)
-									+ "\t" + BaselineProtocol.encode(playerUuid.toString())
-									+ "\t" + BaselineProtocol.encode(name)
-									+ "\t" + BaselineProtocol.encode(text));
+					switch (name.toLowerCase(java.util.Locale.ROOT)) {
+						case "help" -> printHelp();
+						case "quit", "exit" -> {
+							socket.sendText(BaselineProtocol.frame("QUIT", Map.of()), true).join();
+							socket.sendClose(WebSocket.NORMAL_CLOSURE, "client quit").join();
+							return;
+						}
+						case "say" -> sendMessage(socket, config, playerUuid,
+								BaselineProtocol.channelForServer(config.serverId()), argument);
+						case "global" -> sendMessage(socket, config, playerUuid,
+								BaselineProtocol.GLOBAL_CHANNEL, argument);
+						default -> {
+							if (input.startsWith("/")) {
+								System.out.println("Unknown command. Type /help for commands.");
+							} else if (input.startsWith("!")) {
+								sendMessage(socket, config, playerUuid, BaselineProtocol.GLOBAL_CHANNEL,
+										input.substring(1).stripLeading());
+							} else {
+								sendMessage(socket, config, playerUuid,
+										BaselineProtocol.channelForServer(config.serverId()), input);
+							}
 						}
 					}
 				}
 			}
-			send(serverOutput, "QUIT");
+			socket.sendText(BaselineProtocol.frame("QUIT", Map.of()), true).join();
+			socket.sendClose(WebSocket.NORMAL_CLOSURE, "client quit").join();
 		}
 	}
 
-	private void listen(BufferedReader serverInput) {
-		try {
-			String line;
-			while ((line = serverInput.readLine()) != null) {
-				String[] fields = line.split("\t", -1);
-				if (fields.length == 7 && fields[0].equals("CHAT")) {
-					String channel = BaselineProtocol.decode(fields[3]);
-					String player = BaselineProtocol.decode(fields[5]);
-					String message = BaselineProtocol.decode(fields[6]);
-					if (BaselineProtocol.isGlobalChannel(channel)) {
-						System.out.printf("[%s] G/<%s> (%s)%n", channel, player, message);
-					} else {
-						System.out.printf("[%s] %s: %s%n", channel, player, message);
+	private static void sendMessage(
+			WebSocket socket, BaselineClientConfig config, UUID playerUuid, String channel, String message) {
+		if (message.isBlank()) {
+			System.out.println("Message cannot be empty.");
+			return;
+		}
+		socket.sendText(BaselineProtocol.frame("MESSAGE", Map.of(
+				"channel", channel,
+				"player_uuid", playerUuid.toString(),
+				"player_name", config.serverName(),
+				"message", message)), true).join();
+	}
+
+	private static void printHelp() {
+		System.out.println("""
+				Commands:
+				  /help              Show this help
+				  /say <message>     Send to this server's channel
+				  /global <message>  Send to the global channel
+				  /quit              Disconnect and exit
+
+				You can also type a message directly; prefix it with ! for global chat.
+				""");
+	}
+
+	private static final class ClientListener implements WebSocket.Listener {
+		private final String id;
+		private final String name;
+		private final CompletableFuture<Void> registered = new CompletableFuture<>();
+		private final StringBuilder text = new StringBuilder();
+		private boolean welcomed;
+
+		private ClientListener(String id, String name) {
+			this.id = id;
+			this.name = name;
+		}
+
+		@Override
+		public void onOpen(WebSocket webSocket) {
+			webSocket.sendText(BaselineProtocol.frame("HELLO", Map.of(
+					"server_id", id,
+					"server_name", name)), true);
+			webSocket.request(1);
+		}
+
+		@Override
+		public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+			text.append(data);
+			if (text.length() > BaselineProtocol.MAX_FRAME_LENGTH) {
+				registered.completeExceptionally(new IllegalArgumentException("Frame is too long"));
+				webSocket.abort();
+				return CompletableFuture.completedFuture(null);
+			}
+			if (last) {
+				try {
+					Frame frame = BaselineProtocol.parseFrame(text.toString());
+					text.setLength(0);
+					if (!welcomed && frame.type().equals("WELCOME")) {
+						welcomed = true;
+					} else if (frame.type().equals("NICK_END")) {
+						registered.complete(null);
+					} else if (frame.type().equals("CHAT")) {
+						var chat = BaselineProtocol.decodeChat(frame);
+						System.out.printf("[%s] %s: %s%n",
+								chat.channel(), chat.playerName(), chat.message());
+					} else if (frame.type().equals("ERROR")) {
+						String message = BaselineProtocol.requireString(frame.data(), "message");
+						System.err.println("Baseline server: " + message);
+						if (!welcomed) {
+							registered.completeExceptionally(new IllegalStateException(message));
+						}
 					}
-				} else if (fields.length == 2 && fields[0].equals("ERROR")) {
-					System.err.println("Baseline server: " + BaselineProtocol.decode(fields[1]));
+				} catch (RuntimeException e) {
+					registered.completeExceptionally(e);
+					webSocket.abort();
 				}
 			}
-			System.out.println("Disconnected from Baseline.");
-		} catch (IOException | IllegalArgumentException e) {
-			System.err.println("Baseline connection failed: " + e.getMessage());
+			webSocket.request(1);
+			return CompletableFuture.completedFuture(null);
 		}
-	}
 
-	private static void send(BufferedWriter writer, String line) throws IOException {
-		writer.write(line);
-		writer.newLine();
-		writer.flush();
+		@Override
+		public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
+			registered.completeExceptionally(
+					new IllegalStateException("Baseline closed the connection: " + reason));
+			return CompletableFuture.completedFuture(null);
+		}
+
+		@Override
+		public void onError(WebSocket webSocket, Throwable error) {
+			registered.completeExceptionally(error);
+		}
 	}
 }

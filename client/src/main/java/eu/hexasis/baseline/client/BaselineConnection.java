@@ -1,27 +1,31 @@
 package eu.hexasis.baseline.client;
 
+import com.google.gson.JsonObject;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
-import java.net.InetSocketAddress;
-import java.net.Socket;
-import java.nio.charset.StandardCharsets;
+import java.net.http.HttpClient;
+import java.net.http.WebSocket;
+import java.time.Duration;
+import java.util.Set;
 import java.util.Map;
 import java.util.UUID;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 
 public final class BaselineConnection {
 	private static final int RECONNECT_DELAY_SECONDS = 5;
 	private static final int OUTBOUND_QUEUE_CAPACITY = 256;
+	private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
+			.connectTimeout(Duration.ofSeconds(5))
+			.build();
 
 	public enum SendResult {
 		ACCEPTED,
@@ -34,11 +38,11 @@ public final class BaselineConnection {
 	private final Consumer<BaselineChatMessage> chatHandler;
 	private final Consumer<UUID> nicknameUpdateHandler;
 	private final LinkedBlockingQueue<String> outbound = new LinkedBlockingQueue<>(OUTBOUND_QUEUE_CAPACITY);
-	private final Set<UUID> pendingNicknameLookups = ConcurrentHashMap.newKeySet();
+	private final Set<UUID> pendingNicknameLookups = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	private final Object connectionLock = new Object();
 	private volatile boolean running = true;
 	private boolean connected;
-	private volatile Socket activeSocket;
+	private volatile WebSocket activeSocket;
 
 	public BaselineConnection(
 			BaselineClientConfig config,
@@ -79,10 +83,12 @@ public final class BaselineConnection {
 				chatHandler.accept(offlineChatMessage(config, playerUuid, displayName, text));
 				return SendResult.NOT_CONNECTED;
 			}
-			if (!outbound.offer("MESSAGE\t" + BaselineProtocol.encode(channel)
-					+ "\t" + BaselineProtocol.encode(playerUuid.toString())
-					+ "\t" + BaselineProtocol.encode(displayName)
-					+ "\t" + BaselineProtocol.encode(message))) {
+			String frame = BaselineProtocol.frame("MESSAGE", Map.of(
+					"channel", channel,
+					"player_uuid", playerUuid.toString(),
+					"player_name", displayName,
+					"message", message));
+			if (!outbound.offer(frame)) {
 				return SendResult.QUEUE_FULL;
 			}
 		}
@@ -116,78 +122,52 @@ public final class BaselineConnection {
 			connected = false;
 			outbound.clear();
 		}
-		Socket socket = activeSocket;
+		WebSocket socket = activeSocket;
 		if (socket != null) {
-			try {
-				socket.close();
-			} catch (IOException e) {
-				logger.warn("Error closing Baseline connection.", e);
-			}
+			socket.abort();
 		}
 	}
 
 	private void connectLoop() {
 		boolean failureWarningLogged = false;
 		while (running) {
-			try (Socket socket = new Socket()) {
+			SocketListener listener = new SocketListener();
+			try {
+				WebSocket socket = HTTP_CLIENT.newWebSocketBuilder()
+						.connectTimeout(Duration.ofSeconds(5))
+						.buildAsync(config.endpoint(), listener)
+						.get(10, TimeUnit.SECONDS);
 				activeSocket = socket;
-				socket.connect(new InetSocketAddress(config.host(), config.port()), 5_000);
-				BufferedReader reader = new BufferedReader(
-						new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-				BufferedWriter writer = new BufferedWriter(
-						new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
-
-				writeLine(writer, "HELLO\t" + BaselineProtocol.encode(config.serverId())
-						+ "\t" + BaselineProtocol.encode(config.serverName()));
-				String response = reader.readLine();
-				if (!"WELCOME".equals(response)) {
-					throw new IOException(response == null
-							? "Baseline closed the connection during registration" : response);
-				}
-				NicknameRegistry.clear();
-				String initialMessage;
-				while ((initialMessage = reader.readLine()) != null && !initialMessage.equals("NICK_END")) {
-					handleServerLine(initialMessage);
-				}
-				if (initialMessage == null) {
-					throw new IOException("Baseline closed the connection during nickname synchronization");
-				}
-				logger.info("Synchronized " + NicknameRegistry.size() + " nickname(s) from Baseline.");
-				NicknameRegistry.snapshot().entrySet().stream()
-						.sorted(Map.Entry.comparingByKey())
-						.forEach(entry -> logger.info(
-								"Nickname: " + entry.getKey() + " -> " + entry.getValue()));
+				listener.registration.get(10, TimeUnit.SECONDS);
 
 				synchronized (connectionLock) {
 					connected = true;
 					enqueuePendingNicknameLookups();
 				}
 				failureWarningLogged = false;
-				logger.info("Connected to Baseline at " + config.host() + ":" + config.port()
+				logger.info("Connected to Baseline at " + config.endpoint()
 						+ " as " + config.serverId() + ".");
-				Thread writerThread = startWriter(socket, writer);
+				Thread writerThread = startWriter(socket);
 				try {
-					String line;
-					while (running && (line = reader.readLine()) != null) {
-						handleServerLine(line);
-					}
+					listener.closed.get();
 				} finally {
 					synchronized (connectionLock) {
 						connected = false;
 						outbound.clear();
 					}
-					socket.close();
+					socket.abort();
 					writerThread.interrupt();
 					writerThread.join(1000);
-				}
-			} catch (IOException e) {
-				if (running && !failureWarningLogged) {
-					logger.warn("Baseline connection failed: " + e.getMessage());
-					failureWarningLogged = true;
 				}
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
 				return;
+			} catch (ExecutionException | TimeoutException e) {
+				listener.abort();
+				if (running && !failureWarningLogged) {
+					logger.warn("Baseline connection failed: " + e.getMessage());
+					failureWarningLogged = true;
+				}
 			} finally {
 				activeSocket = null;
 			}
@@ -203,29 +183,26 @@ public final class BaselineConnection {
 		}
 	}
 
-	private Thread startWriter(Socket socket, BufferedWriter writer) {
+	private Thread startWriter(WebSocket socket) {
 		Thread thread = new Thread(() -> {
 			try {
-				while (running && !socket.isClosed()) {
-					String line = outbound.poll(1, TimeUnit.SECONDS);
-					if (line != null) {
-						writeLine(writer, line);
+				while (running && !socket.isOutputClosed()) {
+					String frame = outbound.poll(1, TimeUnit.SECONDS);
+					if (frame != null) {
+						socket.sendText(frame, true).join();
 						synchronized (connectionLock) {
 							enqueuePendingNicknameLookups();
 						}
 					}
 				}
-			} catch (IOException e) {
-				if (running && !socket.isClosed()) {
+			} catch (RuntimeException | InterruptedException e) {
+				if (running && !socket.isOutputClosed()) {
 					logger.warn("Failed to send chat to Baseline: " + e.getMessage());
 				}
-				try {
-					socket.close();
-				} catch (IOException closeError) {
-					logger.warn("Error closing failed Baseline connection.", closeError);
+				socket.abort();
+				if (e instanceof InterruptedException) {
+					Thread.currentThread().interrupt();
 				}
-			} catch (InterruptedException e) {
-				Thread.currentThread().interrupt();
 			}
 		}, "baseline-writer");
 		thread.setDaemon(true);
@@ -233,43 +210,43 @@ public final class BaselineConnection {
 		return thread;
 	}
 
-	private void handleServerLine(String line) {
-		String[] fields = line.split("\t", -1);
-		if (fields.length > 0 && fields[0].equals("CHAT")) {
-			try {
-				BaselineChatMessage received = BaselineProtocol.decodeChat(line);
-				UUID playerUuid = received.playerUuid();
-				String playerName = NicknameRegistry.displayNameFor(
-						playerUuid, received.playerName());
-				if (NicknameRegistry.setNickname(playerUuid, playerName)) {
-					nicknameUpdateHandler.accept(playerUuid);
+	private void handleServerFrame(Frame frame) {
+		JsonObject data = frame.data();
+		switch (frame.type()) {
+			case "CHAT" -> {
+				try {
+					BaselineChatMessage received = BaselineProtocol.decodeChat(frame);
+					UUID playerUuid = received.playerUuid();
+					String playerName = NicknameRegistry.displayNameFor(
+							playerUuid, received.playerName());
+					if (NicknameRegistry.setNickname(playerUuid, playerName)) {
+						nicknameUpdateHandler.accept(playerUuid);
+					}
+					pendingNicknameLookups.remove(playerUuid);
+					if (config.serverId().equals(received.sourceServerId())) {
+						return;
+					}
+					chatHandler.accept(new BaselineChatMessage(
+							received.sourceServerId(), received.sourceServerName(), received.channel(),
+							playerUuid, playerName, received.message()));
+				} catch (IllegalArgumentException e) {
+					logger.warn("Ignoring malformed chat from Baseline.", e);
 				}
-				pendingNicknameLookups.remove(playerUuid);
-				if (config.serverId().equals(received.sourceServerId())) {
-					return;
-				}
-				chatHandler.accept(new BaselineChatMessage(
-						received.sourceServerId(), received.sourceServerName(), received.channel(),
-						playerUuid, playerName, received.message()));
-			} catch (IllegalArgumentException e) {
-				logger.warn("Ignoring malformed chat from Baseline.", e);
 			}
-		} else if (fields.length == 2 && fields[0].equals("ERROR")) {
-			try {
-				logger.warn("Baseline: " + BaselineProtocol.decode(fields[1]));
-			} catch (IllegalArgumentException e) {
-				logger.warn("Received malformed error from Baseline.", e);
-			}
-		} else if (fields.length == 3 && fields[0].equals("NICK")) {
-			try {
-				UUID playerId = UUID.fromString(BaselineProtocol.decode(fields[1]));
-				String nickname = BaselineProtocol.decode(fields[2]);
-				if (NicknameRegistry.setNickname(playerId, nickname)) {
-					nicknameUpdateHandler.accept(playerId);
+			case "ERROR" -> logger.warn("Baseline: " + BaselineProtocol.requireString(data, "message"));
+			case "NICK" -> {
+				try {
+					UUID playerId = UUID.fromString(BaselineProtocol.requireString(data, "player_uuid"));
+					String nickname = BaselineProtocol.requireString(data, "nickname");
+					if (NicknameRegistry.setNickname(playerId, nickname)) {
+						nicknameUpdateHandler.accept(playerId);
+					}
+					pendingNicknameLookups.remove(playerId);
+				} catch (IllegalArgumentException e) {
+					logger.warn("Ignoring malformed nickname from Baseline.", e);
 				}
-				pendingNicknameLookups.remove(playerId);
-			} catch (IllegalArgumentException e) {
-				logger.warn("Ignoring malformed nickname from Baseline.", e);
+			}
+			default -> {
 			}
 		}
 	}
@@ -279,7 +256,7 @@ public final class BaselineConnection {
 			return;
 		}
 		for (UUID playerId : pendingNicknameLookups) {
-			String request = "NICK_REQUEST\t" + BaselineProtocol.encode(playerId.toString());
+			String request = BaselineProtocol.frame("NICK_REQUEST", Map.of("player_uuid", playerId.toString()));
 			if (!outbound.offer(request)) {
 				return;
 			}
@@ -287,9 +264,94 @@ public final class BaselineConnection {
 		}
 	}
 
-	private static void writeLine(BufferedWriter writer, String line) throws IOException {
-		writer.write(line);
-		writer.newLine();
-		writer.flush();
+	private final class SocketListener implements WebSocket.Listener {
+		private final CompletableFuture<Void> registration = new CompletableFuture<>();
+		private final CompletableFuture<Void> closed = new CompletableFuture<>();
+		private final StringBuilder text = new StringBuilder();
+		private volatile boolean welcomed;
+		private volatile WebSocket socket;
+		private volatile boolean cancelled;
+
+		@Override
+		public void onOpen(WebSocket webSocket) {
+			socket = webSocket;
+			activeSocket = webSocket;
+			if (cancelled) {
+				webSocket.abort();
+				return;
+			}
+			String hello = BaselineProtocol.frame("HELLO", Map.of(
+					"server_id", config.serverId(),
+					"server_name", config.serverName()));
+			webSocket.sendText(hello, true).whenComplete((ignored, error) -> {
+				if (error != null) {
+					fail(new IOException("Could not send Baseline registration", error));
+				}
+			});
+			webSocket.request(1);
+		}
+
+		@Override
+		public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+			text.append(data);
+			if (text.length() > BaselineProtocol.MAX_FRAME_LENGTH) {
+				fail(new IOException("Baseline frame is too long"));
+				webSocket.abort();
+				return CompletableFuture.completedFuture(null);
+			}
+			if (last) {
+				String json = text.toString();
+				text.setLength(0);
+				try {
+					Frame frame = BaselineProtocol.parseFrame(json);
+					if (!welcomed) {
+						if (frame.type().equals("WELCOME")) {
+							welcomed = true;
+							NicknameRegistry.clear();
+						} else if (frame.type().equals("ERROR")) {
+							throw new IOException(BaselineProtocol.requireString(frame.data(), "message"));
+						} else {
+							throw new IOException("Expected WELCOME from Baseline");
+						}
+					} else if (frame.type().equals("NICK_END")) {
+						registration.complete(null);
+					} else {
+						handleServerFrame(frame);
+					}
+				} catch (IllegalArgumentException | IOException e) {
+					fail(e instanceof IOException io ? io : new IOException("Malformed frame from Baseline", e));
+					webSocket.abort();
+				}
+			}
+			webSocket.request(1);
+			return CompletableFuture.completedFuture(null);
+		}
+
+		@Override
+		public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
+			fail(new IOException("Baseline closed the connection: " + reason));
+			closed.complete(null);
+			return CompletableFuture.completedFuture(null);
+		}
+
+		@Override
+		public void onError(WebSocket webSocket, Throwable error) {
+			fail(new IOException("Baseline WebSocket error", error));
+			closed.complete(null);
+		}
+
+		private void fail(IOException error) {
+			registration.completeExceptionally(error);
+			closed.complete(null);
+			abort();
+		}
+
+		private void abort() {
+			cancelled = true;
+			WebSocket current = socket;
+			if (current != null) {
+				current.abort();
+			}
+		}
 	}
 }

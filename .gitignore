@@ -4,6 +4,7 @@ build/
 target/
 .gradle/
 **/run/
+config/baseline-client.json
 !**/src/main/**/out/
 !**/src/test/**/out/
 .kotlin

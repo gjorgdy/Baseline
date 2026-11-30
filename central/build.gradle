@@ -4,7 +4,9 @@ plugins {
 
 dependencies {
 	implementation project(':core')
+	implementation project(':client')
 	implementation 'com.google.code.gson:gson:2.13.1'
+	implementation 'org.java-websocket:Java-WebSocket:1.5.7'
 }
 
 application {
@@ -13,4 +15,13 @@ application {
 
 tasks.named('run', JavaExec) {
 	workingDir rootProject.projectDir
+}
+
+tasks.register('cli', JavaExec) {
+	group = 'application'
+	description = 'Run the Baseline WebSocket command-line client'
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = 'eu.hexasis.baseline.central.MinecraftServerClient'
+	workingDir rootProject.projectDir
+	standardInput = System.in
 }
