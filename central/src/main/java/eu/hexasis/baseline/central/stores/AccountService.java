@@ -1,0 +1,439 @@
+package eu.hexasis.baseline.central.stores;
+
+import eu.hexasis.baseline.central.objects.Account;
+import eu.hexasis.baseline.protocol.BaselineProtocol;
+
+import java.nio.file.Path;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+/**
+ * Validates account operations and coordinates access to the account database.
+ */
+public final class AccountService implements AutoCloseable {
+	private static final Pattern NICKNAME_PATTERN =
+			Pattern.compile("[A-Za-z0-9_](?:[A-Za-z0-9_ ]{0,30}[A-Za-z0-9_])?");
+	private static final Pattern ROLE_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
+	private static final Pattern COLOR_PATTERN = Pattern.compile("#[0-9a-fA-F]{6}");
+
+	private final AccountStore store;
+
+	/**
+	 * Opens the account database, creating its parent directory and schema if necessary.
+	 *
+	 * @param databasePath SQLite database path
+	 * @throws IllegalArgumentException if the path is null
+	 * @throws SQLException if the database cannot be opened or initialized
+	 */
+	public AccountService(Path databasePath) throws SQLException {
+		if (databasePath == null) {
+			throw new IllegalArgumentException("Database path must not be null");
+		}
+		store = new AccountStore(databasePath);
+	}
+
+	/**
+	 * Creates a new account with an optional nickname.
+	 *
+	 * @param nickname optional nickname satisfying the account nickname rules
+	 * @return the new account UUID
+	 * @throws IllegalArgumentException if the nickname is invalid
+	 * @throws SQLException if the account cannot be stored
+	 */
+	public synchronized UUID create(String nickname) throws SQLException {
+		if (nickname != null) {
+			validateNickname(nickname);
+		}
+		return store.create(nickname);
+	}
+
+	/**
+	 * Finds an account by UUID.
+	 *
+	 * @param userId account UUID
+	 * @return the account, or {@code null} if it does not exist
+	 * @throws IllegalArgumentException if the UUID is null
+	 * @throws SQLException if the account cannot be read
+	 */
+	public synchronized Account find(UUID userId) throws SQLException {
+		requireUserId(userId);
+		return store.find(userId);
+	}
+
+	/**
+	 * Finds an account by one of its linked identities.
+	 *
+	 * @param platform {@code minecraft} or {@code discord}, case-insensitive
+	 * @param externalId linked identity identifier
+	 * @return the account, or {@code null} if the identity is not linked
+	 * @throws IllegalArgumentException if the platform or identity is invalid
+	 * @throws SQLException if the account cannot be read
+	 */
+	public synchronized Account find(String platform, String externalId) throws SQLException {
+		String normalizedPlatform = normalizePlatform(platform);
+		String normalizedExternalId = normalizeExternalId(normalizedPlatform, externalId);
+		return store.find(normalizedPlatform, normalizedExternalId);
+	}
+
+	/**
+	 * Finds an account by a linked Minecraft identity UUID.
+	 *
+	 * @param platform identity provider, normally {@code minecraft}
+	 * @param externalId linked Minecraft UUID
+	 * @return the account, or {@code null} if the identity is not linked
+	 * @throws IllegalArgumentException if the platform or identity is invalid
+	 * @throws SQLException if the account cannot be read
+	 */
+	public synchronized Account find(String platform, UUID externalId) throws SQLException {
+		requireUserId(externalId);
+		return find(platform, externalId.toString());
+	}
+
+	/**
+	 * Lists accounts in their creation order.
+	 *
+	 * @return an immutable list of accounts
+	 * @throws SQLException if the accounts cannot be read
+	 */
+	public synchronized List<Account> list() throws SQLException {
+		return store.list();
+	}
+
+	/**
+	 * Merges two accounts, retaining the account created first.
+	 *
+	 * @param firstId first account UUID
+	 * @param secondId second account UUID
+	 * @return UUID of the surviving, oldest account
+	 * @throws IllegalArgumentException if either account does not exist or an ID is null
+	 * @throws SQLException if the merge cannot be committed
+	 */
+	public synchronized UUID merge(UUID firstId, UUID secondId) throws SQLException {
+		requireUser(firstId);
+		requireUser(secondId);
+		return store.merge(firstId, secondId);
+	}
+
+	/**
+	 * Links a Minecraft or Discord identity to an account.
+	 *
+	 * @param userId account UUID
+	 * @param platform {@code minecraft} or {@code discord}, case-insensitive
+	 * @param externalId platform-specific UUID or numeric account ID
+	 * @throws IllegalArgumentException if the account or identity is invalid, or the identity is already linked
+	 * @throws SQLException if the link cannot be stored
+	 */
+	public synchronized void link(UUID userId, String platform, String externalId) throws SQLException {
+		requireUser(userId);
+		String normalizedPlatform = normalizePlatform(platform);
+		String normalizedExternalId = normalizeExternalId(normalizedPlatform, externalId);
+		if (store.linkExists(normalizedPlatform, normalizedExternalId)) {
+			throw new IllegalArgumentException("That " + normalizedPlatform + " identity is already linked");
+		}
+		try {
+			store.link(userId, normalizedPlatform, normalizedExternalId);
+		} catch (SQLException e) {
+			if (isConstraintViolation(e)) {
+				throw new IllegalArgumentException("That identity is already linked or the account no longer exists", e);
+			}
+			throw e;
+		}
+	}
+
+	/**
+	 * Removes an identity link from an account.
+	 *
+	 * @param userId account UUID
+	 * @param platform {@code minecraft} or {@code discord}, case-insensitive
+	 * @param externalId platform-specific UUID or numeric account ID
+	 * @throws IllegalArgumentException if the account does not exist or the identity is not linked
+	 * @throws SQLException if the link cannot be removed
+	 */
+	public synchronized void unlink(UUID userId, String platform, String externalId) throws SQLException {
+		requireUser(userId);
+		String normalizedPlatform = normalizePlatform(platform);
+		String normalizedExternalId = normalizeExternalId(normalizedPlatform, externalId);
+		if (!store.unlink(userId, normalizedPlatform, normalizedExternalId)) {
+			throw new IllegalArgumentException("That identity is not linked to this user");
+		}
+	}
+
+	/**
+	 * Sets an account nickname.
+	 *
+	 * @param userId account UUID
+	 * @param nickname nickname satisfying the account nickname rules
+	 * @throws IllegalArgumentException if the account does not exist or the nickname is invalid
+	 * @throws SQLException if the nickname cannot be stored
+	 */
+	public synchronized void setNickname(UUID userId, String nickname) throws SQLException {
+		requireUser(userId);
+		validateNickname(nickname);
+		if (!store.setNickname(userId, nickname)) {
+			throw new IllegalArgumentException("Account does not exist: " + userId);
+		}
+	}
+
+	/**
+	 * Removes an account nickname.
+	 *
+	 * @param userId account UUID
+	 * @throws IllegalArgumentException if the account does not exist
+	 * @throws SQLException if the nickname cannot be removed
+	 */
+	public synchronized void clearNickname(UUID userId) throws SQLException {
+		requireUser(userId);
+		store.clearNickname(userId);
+	}
+
+	/**
+	 * Registers a server that can own role definitions.
+	 *
+	 * @param serverId lowercase kebab-case server identifier
+	 * @param displayName non-blank server display name of at most 128 characters
+	 * @throws IllegalArgumentException if either value is invalid or the ID is already registered
+	 * @throws SQLException if the server cannot be stored
+	 */
+	public synchronized void registerServer(String serverId, String displayName) throws SQLException {
+		validateServer(serverId, displayName);
+		if (store.serverExists(serverId)) {
+			throw new IllegalArgumentException("Server is already registered: " + serverId);
+		}
+		try {
+			store.registerServer(serverId, displayName);
+		} catch (SQLException e) {
+			if (isConstraintViolation(e)) {
+				throw new IllegalArgumentException("Server is already registered: " + serverId, e);
+			}
+			throw e;
+		}
+	}
+
+	/**
+	 * Defines a role for a registered server.
+	 *
+	 * @param serverId lowercase kebab-case registered server identifier
+	 * @param roleId lowercase kebab-case role identifier
+	 * @param displayName non-blank role display name of at most 64 characters
+	 * @param color optional six-digit hexadecimal color, such as {@code #55AAFF}
+	 * @throws IllegalArgumentException if a value is invalid, the server is unregistered, or the role exists
+	 * @throws SQLException if the role cannot be stored
+	 */
+	public synchronized void registerRole(String serverId, String roleId, String displayName, String color)
+			throws SQLException {
+		validateServerId(serverId);
+		validateRoleId(roleId);
+		validateDisplayName(displayName, "Role", 64);
+		if (color != null && !COLOR_PATTERN.matcher(color).matches()) {
+			throw new IllegalArgumentException("Role color must use #RRGGBB format");
+		}
+		if (!store.serverExists(serverId)) {
+			throw new IllegalArgumentException("Server is not registered: " + serverId);
+		}
+		if (store.roleExists(serverId, roleId)) {
+			throw new IllegalArgumentException("Role is already registered: " + serverId + "/" + roleId);
+		}
+		try {
+			store.registerRole(serverId, roleId, displayName, color);
+		} catch (SQLException e) {
+			if (isConstraintViolation(e)) {
+				throw new IllegalArgumentException(
+						"Server is not registered or role is already defined: " + serverId + "/" + roleId, e);
+			}
+			throw e;
+		}
+	}
+
+	/**
+	 * Assigns a defined server role to an account.
+	 *
+	 * @param userId account UUID
+	 * @param serverId lowercase kebab-case server identifier
+	 * @param roleId lowercase kebab-case role identifier
+	 * @throws IllegalArgumentException if the account, server, or role is missing or the role is already assigned
+	 * @throws SQLException if the assignment cannot be stored
+	 */
+	public synchronized void grantRole(UUID userId, String serverId, String roleId) throws SQLException {
+		requireUser(userId);
+		validateRoleReference(serverId, roleId);
+		requireDefinedRole(serverId, roleId);
+		if (store.hasRole(userId, serverId, roleId)) {
+			throw new IllegalArgumentException("Role is already assigned to this user");
+		}
+		try {
+			store.grantRole(userId, serverId, roleId);
+		} catch (SQLException e) {
+			if (isConstraintViolation(e)) {
+				throw new IllegalArgumentException("Account, role, or assignment changed while granting the role", e);
+			}
+			throw e;
+		}
+	}
+
+	/**
+	 * Revokes a server role from an account.
+	 *
+	 * @param userId account UUID
+	 * @param serverId lowercase kebab-case server identifier
+	 * @param roleId lowercase kebab-case role identifier
+	 * @throws IllegalArgumentException if the account does not exist or the role is not assigned
+	 * @throws SQLException if the assignment cannot be removed
+	 */
+	public synchronized void revokeRole(UUID userId, String serverId, String roleId) throws SQLException {
+		requireUser(userId);
+		validateRoleReference(serverId, roleId);
+		if (!store.revokeRole(userId, serverId, roleId)) {
+			throw new IllegalArgumentException("That role is not assigned to this user");
+		}
+	}
+
+	/**
+	 * Resolves a Minecraft identity to its account nickname, using the supplied fallback when absent.
+	 *
+	 * @param playerId Minecraft player UUID
+	 * @param fallback name to return when there is no linked account nickname
+	 * @return account nickname or {@code fallback}
+	 * @throws IllegalArgumentException if the UUID or fallback is null
+	 * @throws SQLException if the nickname cannot be read
+	 */
+	public synchronized String nicknameForMinecraft(UUID playerId, String fallback) throws SQLException {
+		requireUserId(playerId);
+		if (fallback == null) {
+			throw new IllegalArgumentException("Fallback nickname must not be null");
+		}
+		return store.nicknameForMinecraft(playerId, fallback);
+	}
+
+	/**
+	 * Returns nicknames for linked Minecraft identities.
+	 *
+	 * @return immutable map of Minecraft UUIDs to account nicknames
+	 * @throws SQLException if nicknames cannot be read
+	 */
+	public synchronized Map<UUID, String> minecraftNicknames() throws SQLException {
+		return store.minecraftNicknames();
+	}
+
+	/**
+	 * Closes the underlying database connection.
+	 *
+	 * @throws SQLException if the connection cannot be closed
+	 */
+	@Override
+	public synchronized void close() throws SQLException {
+		store.close();
+	}
+
+	/** Verifies that an account UUID is valid and refers to a stored user. */
+	private void requireUser(UUID userId) throws SQLException {
+		requireUserId(userId);
+		if (!store.userExists(userId)) {
+			throw new IllegalArgumentException("Account does not exist: " + userId);
+		}
+	}
+
+	/** Rejects a missing account identifier. */
+	private static void requireUserId(UUID userId) {
+		if (userId == null) {
+			throw new IllegalArgumentException("Account ID must not be null");
+		}
+	}
+
+	/** Ensures that a server-scoped role has a registered definition. */
+	private void requireDefinedRole(String serverId, String roleId) throws SQLException {
+		if (!store.roleExists(serverId, roleId)) {
+			throw new IllegalArgumentException("Role is not registered: " + serverId + "/" + roleId);
+		}
+	}
+
+	/** Validates the server and role components of a role reference. */
+	private static void validateRoleReference(String serverId, String roleId) {
+		validateServerId(serverId);
+		validateRoleId(roleId);
+	}
+
+	/** Validates a server identifier and its display name. */
+	private static void validateServer(String serverId, String displayName) {
+		validateServerId(serverId);
+		validateDisplayName(displayName, "Server", 128);
+	}
+
+	/** Validates a server identifier against the relay's lowercase kebab-case format. */
+	private static void validateServerId(String serverId) {
+		if (serverId == null || !BaselineProtocol.isValidServerId(serverId)) {
+			throw new IllegalArgumentException("Server ID must be lowercase kebab case");
+		}
+	}
+
+	/** Validates a role identifier using lowercase kebab-case characters. */
+	private static void validateRoleId(String roleId) {
+		if (roleId == null || !ROLE_ID_PATTERN.matcher(roleId).matches()) {
+			throw new IllegalArgumentException("Role ID must be lowercase kebab case");
+		}
+	}
+
+	/** Validates a non-blank display name and its maximum length. */
+	private static void validateDisplayName(String displayName, String subject, int maxLength) {
+		if (displayName == null || displayName.isBlank() || displayName.length() > maxLength) {
+			throw new IllegalArgumentException(
+					subject + " display name must be 1-" + maxLength + " non-blank characters");
+		}
+	}
+
+	/** Validates and canonicalizes a supported identity-provider name. */
+	private static String normalizePlatform(String platform) {
+		if (platform == null) {
+			throw new IllegalArgumentException("Platform must be minecraft or discord");
+		}
+		String normalized = platform.toLowerCase(Locale.ROOT);
+		if (!normalized.equals("minecraft") && !normalized.equals("discord")) {
+			throw new IllegalArgumentException("Platform must be minecraft or discord");
+		}
+		return normalized;
+	}
+
+	/** Validates and canonicalizes an external identity identifier. */
+	private static String normalizeExternalId(String platform, String externalId) {
+		if (externalId == null) {
+			throw new IllegalArgumentException("External identity must not be null");
+		}
+		if (platform.equals("minecraft")) {
+			UUID uuid;
+			try {
+				uuid = UUID.fromString(externalId);
+			} catch (IllegalArgumentException e) {
+				throw new IllegalArgumentException("Minecraft identity must be a UUID", e);
+			}
+			if (!uuid.toString().equalsIgnoreCase(externalId)) {
+				throw new IllegalArgumentException("Minecraft UUID must be canonical");
+			}
+			return uuid.toString();
+		}
+		if (!externalId.matches("[0-9]{1,24}")) {
+			throw new IllegalArgumentException("Discord identity must be a numeric account ID");
+		}
+		return externalId;
+	}
+
+	/** Validates an account nickname. */
+	private static void validateNickname(String nickname) {
+		if (nickname == null || !NICKNAME_PATTERN.matcher(nickname).matches()) {
+			throw new IllegalArgumentException(
+					"Nickname must be 1-32 characters using letters, numbers, underscores, and spaces, with no leading or trailing spaces");
+		}
+	}
+
+	/** Identifies SQLite constraint failures, including chained SQL exceptions. */
+	private static boolean isConstraintViolation(SQLException error) {
+		for (SQLException current = error; current != null; current = current.getNextException()) {
+			if (current.getErrorCode() == 19) {
+				return true;
+			}
+		}
+		return false;
+	}
+}

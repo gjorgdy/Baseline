@@ -54,12 +54,14 @@ The Fabric 26.3 Loom plugin requires Gradle to run on Java 25 or newer. In Intel
 
 ### Baseline accounts
 
-The central service stores Baseline accounts in `data/baseline.sqlite` (relative to its working directory). Every account has a unique UUID. Minecraft and Discord identities can each link to one account; identities cannot be shared between accounts. Server roles are scoped by server ID and role ID, such as `fabric-server/whitelist` and `fabric-server/chat`.
+The central service stores Baseline accounts in `data/baseline.sqlite` (relative to its working directory). The SQLite schema uses `users`, `user_links`, `user_roles`, `roles`, and `servers`. Every user has a unique UUID; Minecraft and Discord identities can each link to one user and cannot be shared between users. Servers and their roles must be registered before roles can be assigned. Role definitions include a display name and an optional `#RRGGBB` color.
 
 Manage accounts from the central service console with `account <command>`, or from a separate local terminal while the relay is running:
 
 ```powershell
 account create
+account server register fabric-server "Fabric Server"
+account role define fabric-server whitelist Whitelist "#22CC88"
 account link <account-id> minecraft <minecraft-uuid>
 account role grant <account-id> fabric-server whitelist
 account show <account-id>
@@ -69,6 +71,8 @@ Or run account commands through the central program's main entry point:
 
 ```powershell
 .\gradlew.bat :central:run --args="account create"
+.\gradlew.bat :central:run --args="account server register fabric-server Fabric Server"
+.\gradlew.bat :central:run --args="account role define fabric-server whitelist Whitelist #22CC88"
 .\gradlew.bat :central:run --args="account link <account-id> minecraft <minecraft-uuid>"
 .\gradlew.bat :central:run --args="account link <account-id> discord <discord-user-id>"
 .\gradlew.bat :central:run --args="account nickname <account-id> Example Name"
@@ -76,19 +80,9 @@ Or run account commands through the central program's main entry point:
 .\gradlew.bat :central:run --args="account show <account-id>"
 ```
 
-Use `account help` in the central console or `.\gradlew.bat :central:run --args="account help"` for all commands. Merge two accounts with `merge <account-id> <account-id>`; the oldest account ID is retained, links and roles are combined, and its nickname takes precedence (the other nickname is used if the oldest has none). Account changes are stored transactionally. This initial slice stores server roles but does not yet enforce whitelist/chat permissions or synchronize Discord roles. Account management is intended for trusted local operators; it has no remote admin authentication.
+Use `account help` in the central console or `.\gradlew.bat :central:run --args="account help"` for all commands. Merge two accounts with `merge <account-id> <account-id>`; the oldest account ID is retained, links and roles are combined, and its nickname takes precedence (the other nickname is used if the oldest has none). Account changes are stored transactionally. Assignments are stored but do not yet enforce whitelist/chat permissions or synchronize Discord roles. Account management is intended for trusted local operators; it has no remote admin authentication.
 
-Existing UUID nicknames in the repository-root `nicknames.json` (or `nicknames.json` in the service working directory) remain as a fallback. An account nickname takes precedence for linked Minecraft identities:
-
-```json
-{
-  "nicknames": {
-    "00000000-0000-0000-0000-000000000000": "Example Name"
-  }
-}
-```
-
-Legacy nickname files accept canonical player UUIDs and names of 1–32 characters using letters, numbers, underscores, and spaces, with no leading or trailing spaces. Override the file with `--nicknames <path>` and the database with `--database <path>`.
+Nicknames are managed through account records and apply to linked Minecraft identities. Use `--database <path>` to select the SQLite database.
 
 ### Start the central relay
 
@@ -98,7 +92,7 @@ In one terminal:
 .\gradlew.bat :central:run --args="--host 127.0.0.1 --port 25579"
 ```
 
-The first launch creates the SQLite database and nickname template if they are missing. The relay listens for WebSocket connections on `127.0.0.1:25579` by default. When Caddy is on the same machine, keep it bound to loopback and proxy the WebSocket path:
+The first launch creates the SQLite database if it is missing. The relay listens for WebSocket connections on `127.0.0.1:25579` by default. When Caddy is on the same machine, keep it bound to loopback and proxy the WebSocket path:
 
 ```caddyfile
 chat.example.com {
@@ -174,4 +168,4 @@ Minecraft integration is server-side. The Fabric and NeoForge modules adapt thei
 
 See [PROTOCOL.md](PROTOCOL.md) for wire-message formats, directions, fields, and validation rules.
 
-The relay has **no application-level authentication**. WSS encrypts traffic between clients and Caddy, but the Caddy-to-relay connection is plain WebSocket; keep the relay bound to loopback or use a trusted network. Accounts, Discord integration, roles, and production credentials are not implemented.
+The relay has **no application-level authentication**. WSS encrypts traffic between clients and Caddy, but the Caddy-to-relay connection is plain WebSocket; keep the relay bound to loopback or use a trusted network. Registered servers currently have no production credentials, and Discord integration is not implemented.

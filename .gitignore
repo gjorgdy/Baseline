@@ -36,3 +36,4 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+/hs_err_pid32720.log

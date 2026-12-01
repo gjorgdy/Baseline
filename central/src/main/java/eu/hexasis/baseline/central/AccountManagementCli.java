@@ -1,5 +1,10 @@
 package eu.hexasis.baseline.central;
 
+import eu.hexasis.baseline.central.objects.Account;
+import eu.hexasis.baseline.central.objects.Link;
+import eu.hexasis.baseline.central.objects.UserRole;
+import eu.hexasis.baseline.central.stores.AccountService;
+
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -23,12 +28,12 @@ public final class AccountManagementCli {
 		}
 
 		String[] command = Arrays.copyOfRange(args, commandStart, args.length);
-		try (AccountStore accounts = new AccountStore(database)) {
+		try (AccountService accounts = new AccountService(database)) {
 			run(accounts, command);
 		}
 	}
 
-	static void run(AccountStore accounts, String[] args) throws SQLException {
+	static void run(AccountService accounts, String[] args) throws SQLException {
 		if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
 			printHelp();
 			return;
@@ -41,7 +46,7 @@ public final class AccountManagementCli {
 			}
 			case "list" -> {
 				requireLength(args, 1, "list");
-				for (AccountStore.Account account : accounts.list()) {
+				for (Account account : accounts.list()) {
 					System.out.printf("%s  created=%s  nickname=%s  links=%d  roles=%d%n",
 							account.id(), Instant.ofEpochMilli(account.createdAt()),
 							account.nickname() == null ? "-" : account.nickname(),
@@ -50,7 +55,7 @@ public final class AccountManagementCli {
 			}
 			case "show" -> {
 				requireLength(args, 2, "show <account_id>");
-				AccountStore.Account account = requireAccount(accounts, parseId(args[1]));
+				Account account = requireAccount(accounts, parseId(args[1]));
 				System.out.printf("Account: %s%nCreated: %s%nNickname: %s%n",
 						account.id(), Instant.ofEpochMilli(account.createdAt()),
 						account.nickname() == null ? "-" : account.nickname());
@@ -58,15 +63,16 @@ public final class AccountManagementCli {
 				if (account.links().isEmpty()) {
 					System.out.println("  (none)");
 				}
-				for (AccountStore.Link link : account.links()) {
+				for (Link link : account.links()) {
 					System.out.printf("  %s %s%n", link.platform(), link.externalId());
 				}
 				System.out.println("Server roles:");
 				if (account.roles().isEmpty()) {
 					System.out.println("  (none)");
 				}
-				for (AccountStore.ServerRole role : account.roles()) {
-					System.out.printf("  %s/%s%n", role.serverId(), role.roleId());
+				for (UserRole role : account.roles()) {
+					System.out.printf("  %s/%s (%s)%s%n", role.serverId(), role.roleId(), role.displayName(),
+							role.color() == null ? "" : " " + role.color());
 				}
 			}
 			case "merge" -> {
@@ -97,25 +103,52 @@ public final class AccountManagementCli {
 				accounts.clearNickname(accountId);
 				System.out.println("Cleared nickname for " + accountId);
 			}
-			case "role" -> {
-				if (args.length != 5 || !(args[1].equals("grant") || args[1].equals("revoke"))) {
-					throw usage("role <grant|revoke> <account_id> <server_id> <role_id>");
+			case "server" -> {
+				if (args.length < 4 || !args[1].equals("register")) {
+					throw usage("server register <server_id> <display_name>");
 				}
-				UUID accountId = parseId(args[2]);
-				if (args[1].equals("grant")) {
-					accounts.grantRole(accountId, args[3], args[4]);
-					System.out.printf("Granted %s/%s to %s%n", args[3], args[4], accountId);
-				} else {
-					accounts.revokeRole(accountId, args[3], args[4]);
-					System.out.printf("Revoked %s/%s from %s%n", args[3], args[4], accountId);
+				String displayName = joinTail(args, 3);
+				accounts.registerServer(args[2], displayName);
+				System.out.printf("Registered server %s (%s)%n", args[2], displayName);
+			}
+			case "role" -> {
+				if (args.length < 2) {
+					throw usage("role <define|grant|revoke> ...");
+				}
+				switch (args[1]) {
+					case "define" -> {
+						if (args.length < 5) {
+							throw usage("role define <server_id> <role_id> <display_name> [#RRGGBB]");
+						}
+						String color = args[args.length - 1].matches("#[0-9a-fA-F]{6}")
+								? args[args.length - 1] : null;
+						int displayNameEnd = color == null ? args.length : args.length - 1;
+						String displayName = String.join(" ", Arrays.copyOfRange(args, 4, displayNameEnd));
+						accounts.registerRole(args[2], args[3], displayName, color);
+						System.out.printf("Registered role %s/%s (%s)%n", args[2], args[3], displayName);
+					}
+					case "grant", "revoke" -> {
+						if (args.length != 5) {
+							throw usage("role <grant|revoke> <account_id> <server_id> <role_id>");
+						}
+						UUID accountId = parseId(args[2]);
+						if (args[1].equals("grant")) {
+							accounts.grantRole(accountId, args[3], args[4]);
+							System.out.printf("Granted %s/%s to %s%n", args[3], args[4], accountId);
+						} else {
+							accounts.revokeRole(accountId, args[3], args[4]);
+							System.out.printf("Revoked %s/%s from %s%n", args[3], args[4], accountId);
+						}
+					}
+					default -> throw usage("role <define|grant|revoke> ...");
 				}
 			}
 			default -> throw usage("Unknown command: " + args[0]);
 		}
 	}
 
-	private static AccountStore.Account requireAccount(AccountStore accounts, UUID id) throws SQLException {
-		AccountStore.Account account = accounts.find(id);
+	private static Account requireAccount(AccountService accounts, UUID id) throws SQLException {
+		Account account = accounts.find(id);
 		if (account == null) {
 			throw new IllegalArgumentException("Account does not exist: " + id);
 		}
@@ -163,9 +196,12 @@ public final class AccountManagementCli {
 				  unlink <account_id> <minecraft|discord> <external_id>
 				  nickname <account_id> <nickname>
 				  clear-nickname <account_id>
+				  server register <server_id> <display_name>
+				  role define <server_id> <role_id> <display_name> [#RRGGBB]
 				  role <grant|revoke> <account_id> <server_id> <role_id>
 
-				Role IDs are scoped to a server, e.g. fabric-server/whitelist.
+				Register a server and define its roles before assigning them. Role IDs are scoped to a server,
+				e.g. fabric-server/whitelist.
 				""");
 	}
 }
