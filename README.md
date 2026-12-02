@@ -85,12 +85,14 @@ Use `account help` in the central console or `.\gradlew.bat :central:run --args=
 
 Nicknames are managed through account records and apply to linked Minecraft identities. Use `--database <path>` to select the SQLite database.
 
+The central relay's channel names can be customized with `--channel-prefix <name>` and `--global-channel-name <name>`. Both values must be lowercase kebab case; the defaults are `baseline` and `global`. Connected clients receive the selected values during registration.
+
 ### Start the central relay
 
 In one terminal:
 
 ```powershell
-.\gradlew.bat :central:run --args="--host 127.0.0.1 --port 25579"
+.\gradlew.bat :central:run --args="--host 127.0.0.1 --port 25579 --channel-prefix community --global-channel-name all"
 ```
 
 The first launch creates the SQLite database if it is missing. The relay listens for WebSocket connections on `127.0.0.1:25579` by default. When Caddy is on the same machine, keep it bound to loopback and proxy the WebSocket path:
@@ -154,9 +156,9 @@ It creates `config/baseline-client.json` in the repository root with the localho
 
 ## How chat works
 
-- Normal messages go to the server's `baseline/<server-id>` channel.
-- Messages beginning with `!` go to `baseline/global`.
-- The central console can send `say <channel> <message>` (or `/say ...`) as **Baseline**. Use `global`, `baseline/global`, a connected server ID, or `baseline/<server-id>`. An unknown channel name goes to global.
+- Normal messages go to the server's `<channel-prefix>/<server-id>` channel (default: `baseline/<server-id>`).
+- Messages beginning with `!` go to `<channel-prefix>/<global-channel-name>` (default: `baseline/global`).
+- The central console can send `say <channel> <message>` (or `/say ...`) as **Baseline**. Use `global`, the configured global-channel name, a connected server ID, or a full channel name. An unknown channel name goes to global.
 - The relay broadcasts channel messages to all connected Minecraft servers. Each server displays chat locally with a short label: for example, `[S] <Player> Hello`. Hover the label to see its full channel; each server channel has a stable, ID-derived color, while global is cyan.
 - Player join/leave/death/advancement events are sent on the source server's channel and shown to players on other connected servers. The source server keeps Minecraft's native local announcements without displaying a duplicate.
 - If the relay connection is unavailable, the server continues with local chat under a red `[/]` label. Local messages are not delivered to other servers.

@@ -64,18 +64,18 @@ public final class MinecraftServerClient {
 							return;
 						}
 						case "say" -> sendMessage(socket, config, playerUuid,
-								BaselineProtocol.channelForServer(config.serverId()), argument);
+								listener.channelForServer(config.serverId()), argument);
 						case "global" -> sendMessage(socket, config, playerUuid,
-								BaselineProtocol.GLOBAL_CHANNEL, argument);
+								listener.globalChannel(), argument);
 						default -> {
 							if (input.startsWith("/")) {
 								System.out.println("Unknown command. Type /help for commands.");
 							} else if (input.startsWith("!")) {
-								sendMessage(socket, config, playerUuid, BaselineProtocol.GLOBAL_CHANNEL,
+								sendMessage(socket, config, playerUuid, listener.globalChannel(),
 										input.substring(1).stripLeading());
 							} else {
 								sendMessage(socket, config, playerUuid,
-										BaselineProtocol.channelForServer(config.serverId()), input);
+										listener.channelForServer(config.serverId()), input);
 							}
 						}
 					}
@@ -119,11 +119,21 @@ public final class MinecraftServerClient {
 		private final CompletableFuture<Void> registered = new CompletableFuture<>();
 		private final StringBuilder text = new StringBuilder();
 		private boolean welcomed;
+		private String channelPrefix = "baseline";
+		private String globalChannelName = "global";
 
 		private ClientListener(String id, String name, String profilePictureUrl) {
 			this.id = id;
 			this.name = name;
 			this.profilePictureUrl = profilePictureUrl;
+		}
+
+		private String channelForServer(String serverId) {
+			return BaselineProtocol.channelForServer(channelPrefix, serverId);
+		}
+
+		private String globalChannel() {
+			return channelForServer(globalChannelName);
 		}
 
 		@Override
@@ -149,6 +159,8 @@ public final class MinecraftServerClient {
 					Frame frame = BaselineProtocol.parseFrame(text.toString());
 					text.setLength(0);
 					if (!welcomed && frame.type().equals("WELCOME")) {
+						channelPrefix = channelName(frame.data(), "channel_prefix", "baseline");
+						globalChannelName = channelName(frame.data(), "global_channel_name", "global");
 						welcomed = true;
 					} else if (frame.type().equals("NICK_SYNC")) {
 						registered.complete(null);
@@ -187,6 +199,22 @@ public final class MinecraftServerClient {
 		@Override
 		public void onError(WebSocket webSocket, Throwable error) {
 			registered.completeExceptionally(error);
+		}
+
+		private String channelName(com.google.gson.JsonObject data, String key, String fallback) {
+			var value = data.get(key);
+			if (value == null || value.isJsonNull()) {
+				return fallback;
+			}
+			if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+				throw new IllegalArgumentException("Frame field '" + key + "' must be a string");
+			}
+			String name = value.getAsString();
+			if (name.length() > 128 || !name.matches("[a-z0-9]+(?:-[a-z0-9]+)*")) {
+				throw new IllegalArgumentException(
+						"Frame field '" + key + "' must be 1-128 characters of lowercase kebab case");
+			}
+			return name;
 		}
 	}
 }

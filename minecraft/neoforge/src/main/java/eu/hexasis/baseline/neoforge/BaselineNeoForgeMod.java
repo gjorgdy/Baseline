@@ -134,7 +134,7 @@ public final class BaselineNeoForgeMod {
 				.withStyle(ChatFormatting.RED);
 	}
 
-	private static BaselineConnection createConnection(MinecraftServer server, BaselineClientConfig config) {
+	private BaselineConnection createConnection(MinecraftServer server, BaselineClientConfig config) {
 		BaselineLogger logger = new BaselineLogger() {
 			@Override
 			public void info(String message) {
@@ -182,7 +182,7 @@ public final class BaselineNeoForgeMod {
 				ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(java.util.List.of(player)));
 	}
 
-	private static void displayMessage(
+	private void displayMessage(
 			MinecraftServer server, BaselineClientConfig config, BaselineChatMessage message) {
 		UUID playerId = message.user().minecraftUuid();
 		if (BaselineProtocol.isOfflineChannel(message.channel())
@@ -195,7 +195,7 @@ public final class BaselineNeoForgeMod {
 		server.getPlayerList().broadcastSystemMessage(formatMessage(config, message), false);
 	}
 
-	private static Component formatMessage(BaselineClientConfig config, BaselineChatMessage message) {
+	private Component formatMessage(BaselineClientConfig config, BaselineChatMessage message) {
 		String displayName = message.user().displayName();
 		var player = Component.literal(displayName);
 		UUID playerId = message.user().minecraftUuid();
@@ -206,11 +206,16 @@ public final class BaselineNeoForgeMod {
 									Optional.of(Component.literal(displayName))))));
 		}
 		boolean offline = BaselineProtocol.isOfflineChannel(message.channel());
-		boolean ownChannel = message.channel().equals(BaselineProtocol.channelForServer(config.serverId()));
+		String ownChannelName = connection == null
+				? BaselineProtocol.channelForServer(config.serverId())
+				: connection.channelForServer(config.serverId());
+		boolean ownChannel = message.channel().equals(ownChannelName);
 		String labelText = offline ? "/" : ownChannel ? config.channelLabel()
 				: BaselineProtocol.channelLabel(message.channel());
 		String colorHex = offline ? BaselineProtocol.OFFLINE_COLOR_HEX : ownChannel ? config.channelColorHex()
-				: BaselineProtocol.channelColorHex(message.channel());
+				: BaselineProtocol.channelColorHex(message.channel(),
+						connection == null ? "baseline" : connection.channelPrefix(),
+						connection == null ? "global" : connection.globalChannelName());
 		int color = Integer.parseInt(colorHex.substring(1), 16);
 		Component label = Component.literal(labelText)
 				.withStyle(style -> style.withColor(color)
@@ -220,10 +225,15 @@ public final class BaselineNeoForgeMod {
 				.append(player).append(Component.literal("> " + message.message()));
 	}
 
-	private static void displayEvent(MinecraftServer server, BaselineClientConfig config, BaselineEvent event) {
+	private void displayEvent(MinecraftServer server, BaselineClientConfig config, BaselineEvent event) {
 		String labelText = BaselineProtocol.channelLabel(event.channel());
-		String channelColorHex = event.channel().equals(BaselineProtocol.channelForServer(config.serverId()))
-				? config.channelColorHex() : BaselineProtocol.channelColorHex(event.channel());
+		String ownChannelName = connection == null
+				? BaselineProtocol.channelForServer(config.serverId())
+				: connection.channelForServer(config.serverId());
+		String channelColorHex = event.channel().equals(ownChannelName)
+				? config.channelColorHex() : BaselineProtocol.channelColorHex(event.channel(),
+						connection == null ? "baseline" : connection.channelPrefix(),
+						connection == null ? "global" : connection.globalChannelName());
 		int channelColor = Integer.parseInt(channelColorHex.substring(1), 16);
 		var label = Component.literal("[" + labelText + "] ")
 				.withStyle(style -> style.withColor(channelColor));

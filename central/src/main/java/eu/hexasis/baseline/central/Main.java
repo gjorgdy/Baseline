@@ -19,18 +19,25 @@ public final class Main {
 		String host = "127.0.0.1";
 		int port = 25579;
 		Path databaseFile = Path.of("data", "baseline.sqlite");
+		String channelPrefix = "baseline";
+		String globalChannelName = "global";
 
 		for (int i = 0; i < args.length; i++) {
 			switch (args[i]) {
 				case "--host" -> host = requireValue(args, ++i, "--host");
 				case "--port" -> port = Integer.parseInt(requireValue(args, ++i, "--port"));
 				case "--database" -> databaseFile = Path.of(requireValue(args, ++i, "--database"));
+				case "--channel-prefix" -> channelPrefix =
+						requireValue(args, ++i, "--channel-prefix");
+				case "--global-channel-name" -> globalChannelName =
+						requireValue(args, ++i, "--global-channel-name");
 				default -> throw new IllegalArgumentException("Unknown option: " + args[i]);
 			}
 		}
+		BaselineServer.validateChannelNames(channelPrefix, globalChannelName);
 
 		try (AccountService accounts = new AccountService(databaseFile)) {
-			new BaselineServer(host, port, accounts).run();
+			new BaselineServer(host, port, channelPrefix, globalChannelName, accounts).run();
 		} catch (SQLException e) {
 			throw new IllegalStateException("Could not open Baseline account database.", e);
 		}

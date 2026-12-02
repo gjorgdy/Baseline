@@ -21,10 +21,12 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 public final class BaselineConnection {
 	private static final int RECONNECT_DELAY_SECONDS = 5;
 	private static final int OUTBOUND_QUEUE_CAPACITY = 256;
+	private static final Pattern CHANNEL_NAME_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
 	private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
 			.connectTimeout(Duration.ofSeconds(5))
 			.build();
@@ -46,6 +48,8 @@ public final class BaselineConnection {
 	private volatile boolean running = true;
 	private boolean connected;
 	private volatile WebSocket activeSocket;
+	private volatile String channelPrefix = "baseline";
+	private volatile String globalChannelName = "global";
 
 	public BaselineConnection(
 			BaselineClientConfig config,
@@ -89,8 +93,8 @@ public final class BaselineConnection {
 			return SendResult.ACCEPTED;
 		}
 
-		String channel = global ? BaselineProtocol.GLOBAL_CHANNEL
-				: BaselineProtocol.channelForServer(config.serverId());
+		String channel = global ? globalChannel()
+				: channelForServer(config.serverId());
 		BaselineUser user = minecraftUser(playerUuid, displayName);
 		synchronized (connectionLock) {
 			if (!connected) {
@@ -114,7 +118,7 @@ public final class BaselineConnection {
 	public SendResult sendEvent(int color, String title, String icon, String image, String content) {
 		BaselineEvent event = new BaselineEvent(
 				config.serverId(), config.serverName(),
-				BaselineProtocol.channelForServer(config.serverId()),
+				channelForServer(config.serverId()),
 				color, title, icon, image, content);
 		BaselineProtocol.validateEvent(event);
 		synchronized (connectionLock) {
@@ -133,6 +137,22 @@ public final class BaselineConnection {
 		synchronized (connectionLock) {
 			enqueuePendingNicknameLookups();
 		}
+	}
+
+	public String channelForServer(String serverId) {
+		return BaselineProtocol.channelForServer(channelPrefix, serverId);
+	}
+
+	public String globalChannel() {
+		return channelForServer(globalChannelName);
+	}
+
+	public String channelPrefix() {
+		return channelPrefix;
+	}
+
+	public String globalChannelName() {
+		return globalChannelName;
 	}
 
 	public static BaselineChatMessage offlineChatMessage(
@@ -362,6 +382,9 @@ public final class BaselineConnection {
 					Frame frame = BaselineProtocol.parseFrame(json);
 					if (!welcomed) {
 						if (frame.type().equals("WELCOME")) {
+							channelPrefix = optionalChannelName(frame.data(), "channel_prefix", "baseline");
+							globalChannelName = optionalChannelName(
+									frame.data(), "global_channel_name", "global");
 							welcomed = true;
 							NicknameRegistry.clear();
 						} else if (frame.type().equals("ERROR")) {
@@ -427,6 +450,22 @@ public final class BaselineConnection {
 					nicknameUpdateHandler.accept(playerId);
 				}
 			}
+		}
+
+		private String optionalChannelName(JsonObject data, String key, String fallback) {
+			var value = data.get(key);
+			if (value == null || value.isJsonNull()) {
+				return fallback;
+			}
+			if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+				throw new IllegalArgumentException("Frame field '" + key + "' must be a string");
+			}
+			String name = value.getAsString();
+			if (name.length() > 128 || !CHANNEL_NAME_PATTERN.matcher(name).matches()) {
+				throw new IllegalArgumentException(
+						"Frame field '" + key + "' must be 1-128 characters of lowercase kebab case");
+			}
+			return name;
 		}
 
 		private void abort() {

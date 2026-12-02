@@ -47,9 +47,16 @@ The server ID must be 1–128 characters and match `[a-z0-9]+(?:-[a-z0-9]+)*`. T
 ### `WELCOME`
 
 **Direction:** central server → Minecraft server/client  
-**Data fields:** none (`{}`)
+**Data fields:**
 
-The central server sends `WELCOME` after registration, followed by one `NICK_SYNC` frame containing the complete UUID-to-nickname dictionary.
+```json
+{
+  "channel_prefix": "baseline",
+  "global_channel_name": "global"
+}
+```
+
+The central server sends `WELCOME` after registration, followed by one `NICK_SYNC` frame containing the complete UUID-to-nickname dictionary. The configured prefix and global channel name determine the relay channels `<channel_prefix>/<server-id>` and `<channel_prefix>/<global_channel_name>`.
 
 ### `QUIT`
 
@@ -81,7 +88,7 @@ Requests a clean disconnect. Closing the WebSocket also disconnects.
 }
 ```
 
-The central server resolves any linked account and broadcasts its Baseline ID, current nickname, and linked identities in the user object. Otherwise, the supplied user identity is preserved. Message text must be 1–2000 non-blank characters. A server may send only to its own `baseline/<server-id>` channel or to `baseline/global`.
+The central server resolves any linked account and broadcasts its Baseline ID, current nickname, and linked identities in the user object. Otherwise, the supplied user identity is preserved. Message text must be 1–2000 non-blank characters. A server may send only to its own `<channel_prefix>/<server-id>` channel or to `<channel_prefix>/<global_channel_name>`.
 
 ### `CHAT`
 
@@ -116,7 +123,7 @@ The `:core` module defines the shared `BaselineChatMessage` record and `Baseline
 }
 ```
 
-The central server broadcasts valid events to all connected servers/clients, including the source. It replaces the source identity with the identity registered for that connection. A server may publish events only to its own channel or `baseline/global`. `color` is a decimal RGB integer from `0` to `16777215`; `title` is 1–256 non-blank characters. `icon` and `image`, when present, must be HTTP(S) URLs up to 2,048 characters. `content`, when present, is limited to 2,000 characters. `icon` and `image` map to embed author icon and image, and `content` to the embed description. The registered server's profile picture URL is stored in the central server database for future Discord webhook delivery; it is not part of this event frame. Consumers ignore their own events; this lets the Minecraft server retain its native local announcements.
+The central server broadcasts valid events to all connected servers/clients, including the source. It replaces the source identity with the identity registered for that connection. A server may publish events only to its own channel or `<channel_prefix>/<global_channel_name>`. `color` is a decimal RGB integer from `0` to `16777215`; `title` is 1–256 non-blank characters. `icon` and `image`, when present, must be HTTP(S) URLs up to 2,048 characters. `content`, when present, is limited to 2,000 characters. `icon` and `image` map to embed author icon and image, and `content` to the embed description. The registered server's profile picture URL is stored in the central server database for future Discord webhook delivery; it is not part of this event frame. Consumers ignore their own events; this lets the Minecraft server retain its native local announcements.
 
 ## Nicknames
 
@@ -152,11 +159,11 @@ Reports a rejected or malformed request, such as an invalid registration, a dupl
 
 ## Channels
 
-- `baseline/global` is the shared global channel.
-- `baseline/<server-id>` is the channel assigned to a connected server.
+- `<channel_prefix>/<global_channel_name>` is the shared global channel. Both values are configured on the central server and sent in `WELCOME`; they default to `baseline` and `global`.
+- `<channel_prefix>/<server-id>` is the channel assigned to a connected server.
 - `local/<server-id>` is used only for local fallback display when a Minecraft server cannot reach the central service; it is not a publishable relay channel.
 
-The central console command `say <channel> <message>` is local input, not a wire frame. It broadcasts a `CHAT` frame as the Baseline console identity. `global` and `baseline/global` select global; a connected server ID or `baseline/<server-id>` selects that server's channel. Invalid or disconnected channel names fall back to global.
+The central console command `say <channel> <message>` is local input, not a wire frame. It broadcasts a `CHAT` frame as the Baseline console identity. `global`, the configured global-channel name, or the full `<channel_prefix>/<channel_name>` select the global channel; a connected server ID or `<channel_prefix>/<server-id>` selects that server's channel. Invalid or disconnected channel names fall back to global.
 
 ## Limits
 

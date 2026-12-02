@@ -23,22 +23,50 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 final class BaselineServer {
 	private static final String CONSOLE_SERVER_ID = "baseline-central";
 	private static final String CONSOLE_SERVER_NAME = "Baseline";
+	private static final Pattern CHANNEL_NAME_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
 	private static final UUID CONSOLE_PLAYER_UUID =
 			UUID.nameUUIDFromBytes("baseline-central-console".getBytes(StandardCharsets.UTF_8));
 
 	private final String host;
 	private final int port;
+	private final String channelPrefix;
+	private final String globalChannelName;
 	private final AccountService accountService;
 	private RelaySocketServer relay;
 
-	BaselineServer(String host, int port, AccountService accountService) {
+	BaselineServer(
+			String host, int port, String channelPrefix, String globalChannelName, AccountService accountService) {
 		this.host = host;
 		this.port = port;
+		this.channelPrefix = channelPrefix;
+		this.globalChannelName = globalChannelName;
 		this.accountService = accountService;
+	}
+
+	static void validateChannelNames(String prefix, String globalName) {
+		if (!isValidChannelName(prefix)) {
+			throw new IllegalArgumentException("Channel prefix must be 1-128 characters of lowercase kebab case");
+		}
+		if (!isValidChannelName(globalName)) {
+			throw new IllegalArgumentException("Global channel name must be 1-128 characters of lowercase kebab case");
+		}
+	}
+
+	private static boolean isValidChannelName(String name) {
+		return name != null && name.length() <= 128 && CHANNEL_NAME_PATTERN.matcher(name).matches();
+	}
+
+	private String serverChannel(String serverId) {
+		return BaselineProtocol.channelForServer(channelPrefix, serverId);
+	}
+
+	private String globalChannel() {
+		return serverChannel(globalChannelName);
 	}
 
 	void run() throws IOException, InterruptedException {
@@ -129,16 +157,18 @@ final class BaselineServer {
 
 	private String resolveConsoleChannel(String channelName) {
 		if (channelName.equalsIgnoreCase("global")
-				|| channelName.equalsIgnoreCase(BaselineProtocol.GLOBAL_CHANNEL)) {
-			return BaselineProtocol.GLOBAL_CHANNEL;
+				|| channelName.equalsIgnoreCase(globalChannelName)
+				|| channelName.equalsIgnoreCase(globalChannel())) {
+			return globalChannel();
 		}
 
-		String serverId = channelName.startsWith("baseline/")
-				? channelName.substring("baseline/".length()) : channelName;
+		String prefix = channelPrefix + "/";
+		String serverId = channelName.startsWith(prefix)
+				? channelName.substring(prefix.length()) : channelName;
 		if (BaselineProtocol.isValidServerId(serverId) && relay.clients.containsKey(serverId)) {
-			return BaselineProtocol.channelForServer(serverId);
+			return serverChannel(serverId);
 		}
-		return BaselineProtocol.GLOBAL_CHANNEL;
+		return globalChannel();
 	}
 
 	private final class RelaySocketServer extends WebSocketServer {
@@ -241,8 +271,18 @@ final class BaselineServer {
 			id = BaselineProtocol.requireString(frame.data(), "server_id");
 			name = BaselineProtocol.requireString(frame.data(), "server_name");
 			String profilePictureUrl = optionalString(frame.data(), "profile_picture_url");
-			if (!BaselineProtocol.isValidServerId(id) || name.isBlank() || name.length() > 128) {
-				sendError("Server ID must be kebab case (lowercase letters, numbers, and single hyphens); name must be 1-128 characters");
+			if (!BaselineProtocol.isValidServerId(id)) {
+				sendError("Server ID must be kebab case (lowercase letters, numbers, and single hyphens)");
+				socket.close();
+				return;
+			}
+			if (id.equals(globalChannelName)) {
+				sendError("Server ID conflicts with the configured global channel name");
+				socket.close();
+				return;
+			}
+			if (name.isBlank() || name.length() > 128) {
+				sendError("Server name must be 1-128 characters");
 				socket.close();
 				return;
 			}
@@ -266,7 +306,9 @@ final class BaselineServer {
 					socket.close();
 					return;
 				}
-				send(BaselineProtocol.frame("WELCOME", Map.of()));
+				send(BaselineProtocol.frame("WELCOME", Map.of(
+						"channel_prefix", channelPrefix,
+						"global_channel_name", globalChannelName)));
 				Map<UUID, String> nicknames;
 				try {
 					nicknames = accountService.minecraftNicknames();
@@ -309,8 +351,7 @@ final class BaselineServer {
 					sendError("Event source server ID does not match this connection");
 					return;
 				}
-				if (!BaselineProtocol.isGlobalChannel(event.channel())
-						&& !event.channel().equals(BaselineProtocol.channelForServer(id))) {
+				if (!event.channel().equals(globalChannel()) && !event.channel().equals(serverChannel(id))) {
 					sendError("Channel is not available to this server");
 					return;
 				}
@@ -331,8 +372,7 @@ final class BaselineServer {
 				BaselineUser suppliedUser = BaselineProtocol.decodeUser(
 						requireObject(frame.data(), "user"));
 				String message = BaselineProtocol.requireString(frame.data(), "message");
-				if (!BaselineProtocol.isGlobalChannel(channel)
-						&& !channel.equals(BaselineProtocol.channelForServer(id))) {
+				if (!channel.equals(globalChannel()) && !channel.equals(serverChannel(id))) {
 					sendError("Channel is not available to this server");
 					return;
 				}

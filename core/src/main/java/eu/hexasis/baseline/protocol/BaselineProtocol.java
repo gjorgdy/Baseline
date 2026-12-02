@@ -251,11 +251,19 @@ public final class BaselineProtocol {
 	}
 
 	public static String channelForServer(String serverId) {
-		return "baseline/" + serverId;
+		return channelForServer("baseline", serverId);
+	}
+
+	public static String channelForServer(String prefix, String serverId) {
+		return prefix + "/" + serverId;
 	}
 
 	public static boolean isGlobalChannel(String channel) {
-		return GLOBAL_CHANNEL.equals(channel);
+		return isGlobalChannel(channel, "baseline", "global");
+	}
+
+	public static boolean isGlobalChannel(String channel, String prefix, String globalName) {
+		return channelForServer(prefix, globalName).equals(channel);
 	}
 
 	public static boolean isOfflineChannel(String channel) {
@@ -276,10 +284,14 @@ public final class BaselineProtocol {
 	}
 
 	public static String channelColorHex(String channel) {
+		return channelColorHex(channel, "baseline", "global");
+	}
+
+	public static String channelColorHex(String channel, String prefix, String globalName) {
 		if (isOfflineChannel(channel)) {
 			return OFFLINE_COLOR_HEX;
 		}
-		if (isGlobalChannel(channel)) {
+		if (isGlobalChannel(channel, prefix, globalName)) {
 			return GLOBAL_COLOR_HEX;
 		}
 		return serverColorHex(channel.substring(channel.lastIndexOf('/') + 1));
