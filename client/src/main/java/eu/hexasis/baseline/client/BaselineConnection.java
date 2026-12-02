@@ -5,6 +5,7 @@ import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselineUser;
 
 import java.io.IOException;
 import java.net.http.HttpClient;
@@ -90,22 +91,23 @@ public final class BaselineConnection {
 
 		String channel = global ? BaselineProtocol.GLOBAL_CHANNEL
 				: BaselineProtocol.channelForServer(config.serverId());
+		BaselineUser user = minecraftUser(playerUuid, displayName);
 		synchronized (connectionLock) {
 			if (!connected) {
-				chatHandler.accept(offlineChatMessage(config, playerUuid, displayName, text));
+				chatHandler.accept(offlineChatMessage(config, user, text));
 				return SendResult.NOT_CONNECTED;
 			}
-			String frame = BaselineProtocol.frame("MESSAGE", Map.of(
-					"channel", channel,
-					"player_uuid", playerUuid.toString(),
-					"player_name", displayName,
-					"message", message));
+			JsonObject data = new JsonObject();
+			data.addProperty("channel", channel);
+			data.add("user", BaselineProtocol.encodeUser(user));
+			data.addProperty("message", message);
+			String frame = BaselineProtocol.frame("MESSAGE", data);
 			if (!outbound.offer(frame)) {
 				return SendResult.QUEUE_FULL;
 			}
 		}
 		chatHandler.accept(new BaselineChatMessage(
-				config.serverId(), config.serverName(), channel, playerUuid, displayName, message));
+				config.serverId(), config.serverName(), channel, user, message));
 		return SendResult.ACCEPTED;
 	}
 
@@ -137,8 +139,19 @@ public final class BaselineConnection {
 			BaselineClientConfig config, UUID playerUuid, String playerName, String text) {
 		String message = normalizeMessage(text);
 		return new BaselineChatMessage(config.serverId(), config.serverName(),
-				BaselineProtocol.offlineChannelForServer(config.serverId()), playerUuid,
-				NicknameRegistry.displayNameFor(playerUuid, playerName), message);
+				BaselineProtocol.offlineChannelForServer(config.serverId()),
+				minecraftUser(playerUuid, NicknameRegistry.displayNameFor(playerUuid, playerName)), message);
+	}
+
+	private static BaselineChatMessage offlineChatMessage(
+			BaselineClientConfig config, BaselineUser user, String text) {
+		return new BaselineChatMessage(config.serverId(), config.serverName(),
+				BaselineProtocol.offlineChannelForServer(config.serverId()),
+				user, normalizeMessage(text));
+	}
+
+	private static BaselineUser minecraftUser(UUID playerUuid, String nickname) {
+		return new BaselineUser(playerUuid, nickname, Map.of("minecraft", playerUuid.toString()));
 	}
 
 	public static String normalizeMessage(String text) {
@@ -245,19 +258,21 @@ public final class BaselineConnection {
 			case "CHAT" -> {
 				try {
 					BaselineChatMessage received = BaselineProtocol.decodeChat(frame);
-					UUID playerUuid = received.playerUuid();
-					String playerName = NicknameRegistry.displayNameFor(
-							playerUuid, received.playerName());
-					if (NicknameRegistry.setNickname(playerUuid, playerName)) {
-						nicknameUpdateHandler.accept(playerUuid);
+					BaselineUser user = received.user();
+					UUID playerUuid = user.minecraftUuid();
+					if (playerUuid != null) {
+						String nickname = user.nickname() == null ? "" : user.nickname();
+						if (NicknameRegistry.setNickname(playerUuid, nickname)) {
+							nicknameUpdateHandler.accept(playerUuid);
+						}
+						pendingNicknameLookups.remove(playerUuid);
 					}
-					pendingNicknameLookups.remove(playerUuid);
 					if (config.serverId().equals(received.sourceServerId())) {
 						return;
 					}
 					chatHandler.accept(new BaselineChatMessage(
 							received.sourceServerId(), received.sourceServerName(), received.channel(),
-							playerUuid, playerName, received.message()));
+							user, received.message()));
 				} catch (IllegalArgumentException e) {
 					logger.warn("Ignoring malformed chat from Baseline.", e);
 				}
@@ -354,7 +369,8 @@ public final class BaselineConnection {
 						} else {
 							throw new IOException("Expected WELCOME from Baseline");
 						}
-					} else if (frame.type().equals("NICK_END")) {
+					} else if (frame.type().equals("NICK_SYNC")) {
+						handleNicknameSnapshot(frame.data());
 						registration.complete(null);
 					} else {
 						handleServerFrame(frame);
@@ -385,6 +401,32 @@ public final class BaselineConnection {
 			registration.completeExceptionally(error);
 			closed.complete(null);
 			abort();
+		}
+
+		private void handleNicknameSnapshot(JsonObject data) {
+			var value = data.get("nicknames");
+			if (value == null || !value.isJsonObject()) {
+				throw new IllegalArgumentException("Frame field 'nicknames' must be an object");
+			}
+			NicknameRegistry.clear();
+			for (var entry : value.getAsJsonObject().entrySet()) {
+				UUID playerId;
+				if (!entry.getValue().isJsonPrimitive() || !entry.getValue().getAsJsonPrimitive().isString()) {
+					throw new IllegalArgumentException("Nickname snapshot values must be strings");
+				}
+				try {
+					playerId = UUID.fromString(entry.getKey());
+				} catch (IllegalArgumentException e) {
+					throw new IllegalArgumentException("Nickname snapshot contains an invalid player UUID", e);
+				}
+				if (!playerId.toString().equalsIgnoreCase(entry.getKey())) {
+					throw new IllegalArgumentException("Nickname snapshot contains a non-canonical player UUID");
+				}
+				String nickname = entry.getValue().getAsString();
+				if (NicknameRegistry.setNickname(playerId, nickname)) {
+					nicknameUpdateHandler.accept(playerId);
+				}
+			}
 		}
 
 		private void abort() {

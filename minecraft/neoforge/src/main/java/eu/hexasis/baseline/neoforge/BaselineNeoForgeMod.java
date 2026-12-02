@@ -184,9 +184,10 @@ public final class BaselineNeoForgeMod {
 
 	private static void displayMessage(
 			MinecraftServer server, BaselineClientConfig config, BaselineChatMessage message) {
+		UUID playerId = message.user().minecraftUuid();
 		if (BaselineProtocol.isOfflineChannel(message.channel())
-				&& OFFLINE_WARNED_PLAYERS.add(message.playerUuid())) {
-			var player = server.getPlayerList().getPlayer(message.playerUuid());
+				&& playerId != null && OFFLINE_WARNED_PLAYERS.add(playerId)) {
+			var player = server.getPlayerList().getPlayer(playerId);
 			if (player != null) {
 				player.sendSystemMessage(sendWarning("Baseline is not connected."));
 			}
@@ -195,10 +196,15 @@ public final class BaselineNeoForgeMod {
 	}
 
 	private static Component formatMessage(BaselineClientConfig config, BaselineChatMessage message) {
-		Component player = Component.literal(message.playerName()).withStyle(style -> style.withHoverEvent(
-				new HoverEvent(HoverEvent.Action.SHOW_ENTITY,
-						new HoverEvent.EntityTooltipInfo(EntityType.PLAYER, message.playerUuid(),
-								Optional.of(Component.literal(message.playerName()))))));
+		String displayName = message.user().displayName();
+		var player = Component.literal(displayName);
+		UUID playerId = message.user().minecraftUuid();
+		if (playerId != null) {
+			player = player.withStyle(style -> style.withHoverEvent(
+					new HoverEvent(HoverEvent.Action.SHOW_ENTITY,
+							new HoverEvent.EntityTooltipInfo(EntityType.PLAYER, playerId,
+									Optional.of(Component.literal(displayName))))));
+		}
 		boolean offline = BaselineProtocol.isOfflineChannel(message.channel());
 		boolean ownChannel = message.channel().equals(BaselineProtocol.channelForServer(config.serverId()));
 		String labelText = offline ? "/" : ownChannel ? config.channelLabel()

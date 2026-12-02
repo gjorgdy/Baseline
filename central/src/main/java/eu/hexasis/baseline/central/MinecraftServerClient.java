@@ -92,11 +92,12 @@ public final class MinecraftServerClient {
 			System.out.println("Message cannot be empty.");
 			return;
 		}
-		socket.sendText(BaselineProtocol.frame("MESSAGE", Map.of(
-				"channel", channel,
-				"player_uuid", playerUuid.toString(),
-				"player_name", config.serverName(),
-				"message", message)), true).join();
+		var data = new com.google.gson.JsonObject();
+		data.addProperty("channel", channel);
+		data.add("user", BaselineProtocol.encodeUser(
+				new eu.hexasis.baseline.protocol.BaselineUser(playerUuid, config.serverName(), Map.of())));
+		data.addProperty("message", message);
+		socket.sendText(BaselineProtocol.frame("MESSAGE", data), true).join();
 	}
 
 	private static void printHelp() {
@@ -149,12 +150,12 @@ public final class MinecraftServerClient {
 					text.setLength(0);
 					if (!welcomed && frame.type().equals("WELCOME")) {
 						welcomed = true;
-					} else if (frame.type().equals("NICK_END")) {
+					} else if (frame.type().equals("NICK_SYNC")) {
 						registered.complete(null);
 					} else if (frame.type().equals("CHAT")) {
 						var chat = BaselineProtocol.decodeChat(frame);
 						System.out.printf("[%s] %s: %s%n",
-								chat.channel(), chat.playerName(), chat.message());
+								chat.channel(), chat.user().displayName(), chat.message());
 					} else if (frame.type().equals("EVENT")) {
 						var event = BaselineProtocol.decodeEvent(frame);
 						System.out.printf("[%s] %s%s%n", event.channel(), event.title(),

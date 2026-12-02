@@ -6,6 +6,7 @@ import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
+import eu.hexasis.baseline.protocol.BaselineUser;
 import org.java_websocket.WebSocket;
 import org.java_websocket.drafts.Draft_6455;
 import org.java_websocket.handshake.ClientHandshake;
@@ -106,8 +107,8 @@ final class BaselineServer {
 
 		System.out.printf("[%s] %s: %s%n", channel, CONSOLE_SERVER_NAME, message);
 		relay.broadcastFrame(BaselineProtocol.encodeChat(new BaselineChatMessage(
-				CONSOLE_SERVER_ID, CONSOLE_SERVER_NAME, channel, CONSOLE_PLAYER_UUID,
-				CONSOLE_SERVER_NAME, message)));
+				CONSOLE_SERVER_ID, CONSOLE_SERVER_NAME, channel,
+				new BaselineUser(CONSOLE_PLAYER_UUID, CONSOLE_SERVER_NAME, Map.of()), message)));
 	}
 
 	private static String accountCommand(String line) {
@@ -272,12 +273,9 @@ final class BaselineServer {
 				} catch (SQLException e) {
 					throw new IOException("Could not load account nicknames", e);
 				}
-				for (Map.Entry<UUID, String> nickname : nicknames.entrySet()) {
-					send(BaselineProtocol.frame("NICK", Map.of(
-							"player_uuid", nickname.getKey().toString(),
-							"nickname", nickname.getValue())));
-				}
-				send(BaselineProtocol.frame("NICK_END", Map.of()));
+				Map<String, String> nicknameDictionary = new java.util.LinkedHashMap<>();
+				nicknames.forEach((playerId, nickname) -> nicknameDictionary.put(playerId.toString(), nickname));
+				send(BaselineProtocol.frame("NICK_SYNC", Map.of("nicknames", nicknameDictionary)));
 			}
 			System.out.printf("Connected: %s (%s)%n", name, id);
 		}
@@ -330,33 +328,45 @@ final class BaselineServer {
 		private void handleMessage(Frame frame) throws IOException {
 			try {
 				String channel = BaselineProtocol.requireString(frame.data(), "channel");
-				String playerUuid = BaselineProtocol.requireString(frame.data(), "player_uuid");
-				String playerName = BaselineProtocol.requireString(frame.data(), "player_name");
+				BaselineUser suppliedUser = BaselineProtocol.decodeUser(
+						requireObject(frame.data(), "user"));
 				String message = BaselineProtocol.requireString(frame.data(), "message");
 				if (!BaselineProtocol.isGlobalChannel(channel)
 						&& !channel.equals(BaselineProtocol.channelForServer(id))) {
 					sendError("Channel is not available to this server");
 					return;
 				}
-				if (!UUID.fromString(playerUuid).toString().equalsIgnoreCase(playerUuid)) {
-					sendError("Player UUID must be canonical");
-					return;
-				}
-				if (playerName.isBlank() || playerName.length() > 128) {
-					sendError("Player name must be 1-128 characters");
+				if (suppliedUser.nickname() != null
+						&& (suppliedUser.nickname().isBlank() || suppliedUser.nickname().length() > 128)) {
+					sendError("User nickname must be 1-128 non-blank characters when present");
 					return;
 				}
 				if (message.isBlank() || message.length() > BaselineProtocol.MAX_MESSAGE_LENGTH) {
 					sendError("Message must be 1-2000 characters");
 					return;
 				}
-				UUID parsedPlayerUuid = UUID.fromString(playerUuid);
-				String displayName = resolveNickname(parsedPlayerUuid, playerName);
-				System.out.printf("[%s] %s: %s%n", channel, displayName, message);
+				BaselineUser user = resolveUser(suppliedUser);
+				System.out.printf("[%s] %s: %s%n", channel, user.displayName(), message);
 				relay.broadcastFrame(BaselineProtocol.encodeChat(new BaselineChatMessage(
-						id, name, channel, parsedPlayerUuid, displayName, message)));
+						id, name, channel, user, message)));
 			} catch (IllegalArgumentException e) {
 				sendError(e.getMessage());
+			}
+		}
+
+		private JsonObject requireObject(JsonObject data, String key) {
+			var value = data.get(key);
+			if (value == null || !value.isJsonObject()) {
+				throw new IllegalArgumentException("Frame field '" + key + "' must be an object");
+			}
+			return value.getAsJsonObject();
+		}
+
+		private BaselineUser resolveUser(BaselineUser suppliedUser) throws IOException {
+			try {
+				return accountService.resolveChatUser(suppliedUser);
+			} catch (SQLException e) {
+				throw new IOException("Could not resolve chat user " + suppliedUser.id(), e);
 			}
 		}
 

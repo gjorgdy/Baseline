@@ -2,6 +2,7 @@ package eu.hexasis.baseline.central.stores;
 
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.BaselineUser;
 
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -348,6 +349,25 @@ public final class AccountService implements AutoCloseable {
 			throw new IllegalArgumentException("Fallback nickname must not be null");
 		}
 		return store.nicknameForMinecraft(playerId, fallback);
+	}
+
+	/**
+	 * Resolves any linked platform identity to its Baseline account, retaining supplied data if unlinked.
+	 */
+	public synchronized BaselineUser resolveChatUser(BaselineUser suppliedUser) throws SQLException {
+		for (Map.Entry<String, String> link : suppliedUser.links().entrySet()) {
+			if (!link.getKey().equals("minecraft") && !link.getKey().equals("discord")) {
+				continue;
+			}
+			Account account = store.find(link.getKey(), link.getValue());
+			if (account != null) {
+				Map<String, String> links = new java.util.LinkedHashMap<>();
+				account.links().forEach(identity -> links.put(identity.platform(), identity.externalId()));
+				String nickname = account.nickname() == null ? suppliedUser.nickname() : account.nickname();
+				return new BaselineUser(account.id(), nickname, links);
+			}
+		}
+		return suppliedUser;
 	}
 
 	/**

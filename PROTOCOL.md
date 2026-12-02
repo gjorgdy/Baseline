@@ -49,7 +49,7 @@ The server ID must be 1–128 characters and match `[a-z0-9]+(?:-[a-z0-9]+)*`. T
 **Direction:** central server → Minecraft server/client  
 **Data fields:** none (`{}`)
 
-The central server sends `WELCOME` after registration, then sends one `NICK` frame per configured nickname, followed by `NICK_END`.
+The central server sends `WELCOME` after registration, followed by one `NICK_SYNC` frame containing the complete UUID-to-nickname dictionary.
 
 ### `QUIT`
 
@@ -63,16 +63,32 @@ Requests a clean disconnect. Closing the WebSocket also disconnects.
 ### `MESSAGE`
 
 **Direction:** Minecraft server/client → central server  
-**Data fields:** `channel`, `player_uuid`, `player_name`, and `message` (all strings)
+**Data fields:** `channel` (string), `user` (object), and `message` (string)
 
-The UUID must be canonical. The player name must be 1–128 non-blank characters. Message text must be 1–2000 non-blank characters. A server may send only to its own `baseline/<server-id>` channel or to `baseline/global`.
+`user` contains a canonical UUID `id`, nullable string `nickname`, and a `links` object mapping identity-provider names to provider IDs. For example:
+
+```json
+{
+  "channel": "baseline/survival",
+  "user": {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "nickname": "Alex",
+    "links": {
+      "minecraft": "00000000-0000-0000-0000-000000000001"
+    }
+  },
+  "message": "Hello"
+}
+```
+
+The central server resolves any linked account and broadcasts its Baseline ID, current nickname, and linked identities in the user object. Otherwise, the supplied user identity is preserved. Message text must be 1–2000 non-blank characters. A server may send only to its own `baseline/<server-id>` channel or to `baseline/global`.
 
 ### `CHAT`
 
 **Direction:** central server → all connected Minecraft servers/clients  
-**Data fields:** `source_server_id`, `source_server_name`, `channel`, `player_uuid`, `player_name`, and `message` (all strings)
+**Data fields:** `source_server_id`, `source_server_name`, `channel`, `user` (object), and `message` (string)
 
-The central server resolves the player name from its UUID-keyed nickname store before broadcasting. `source_server_id` and `source_server_name` identify the origin. A receiving Minecraft server displays messages from other server IDs and ignores its own echoed messages.
+`source_server_id` and `source_server_name` identify the origin. The `user` object describes a Baseline identity independently of any specific chat platform. A receiving Minecraft server displays messages from other server IDs and ignores its own echoed messages.
 
 The `:core` module defines the shared `BaselineChatMessage` record and `BaselineProtocol.encodeChat` / `decodeChat` helpers for this frame.
 
@@ -116,16 +132,14 @@ Requests the current nickname mapping for one player UUID. The central server re
 **Direction:** central server → Minecraft server/client  
 **Data fields:** `player_uuid` and `nickname` (strings)
 
-An empty nickname removes any current mapping. During initial synchronization, the central server sends one `NICK` frame for each configured mapping. After all snapshot entries, it sends `NICK_END`. Later `NICK` frames are sent in response to `NICK_REQUEST`.
+Sent as the response to `NICK_REQUEST`. An empty nickname removes any current mapping.
 
-The nickname file accepts names of 1–32 characters, using letters, numbers, underscores, and spaces; leading and trailing spaces are disallowed.
-
-### `NICK_END`
+### `NICK_SYNC`
 
 **Direction:** central server → Minecraft server/client  
-**Data fields:** none (`{}`)
+**Data fields:** `nicknames`, an object mapping canonical player UUID strings to nickname strings
 
-Marks the end of the initial nickname snapshot. Minecraft servers finish reading the snapshot before marking their relay connection ready.
+Replaces the client's nickname snapshot and marks initial registration complete. An empty object means no nicknames are configured.
 
 ## Errors
 

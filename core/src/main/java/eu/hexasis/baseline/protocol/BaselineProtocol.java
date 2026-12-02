@@ -9,6 +9,7 @@ import com.google.gson.JsonParser;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -79,13 +80,13 @@ public final class BaselineProtocol {
 	}
 
 	public static String encodeChat(BaselineChatMessage message) {
-		return frame("CHAT", Map.of(
-				"source_server_id", message.sourceServerId(),
-				"source_server_name", message.sourceServerName(),
-				"channel", message.channel(),
-				"player_uuid", message.playerUuid().toString(),
-				"player_name", message.playerName(),
-				"message", message.message()));
+		JsonObject data = new JsonObject();
+		data.addProperty("source_server_id", message.sourceServerId());
+		data.addProperty("source_server_name", message.sourceServerName());
+		data.addProperty("channel", message.channel());
+		data.add("user", encodeUser(message.user()));
+		data.addProperty("message", message.message());
+		return frame("CHAT", data);
 	}
 
 	public static BaselineChatMessage decodeChat(String json) {
@@ -101,9 +102,53 @@ public final class BaselineProtocol {
 				requireString(data, "source_server_id"),
 				requireString(data, "source_server_name"),
 				requireString(data, "channel"),
-				UUID.fromString(requireString(data, "player_uuid")),
-				requireString(data, "player_name"),
+				decodeUser(requireObject(data, "user")),
 				requireString(data, "message"));
+	}
+
+	public static JsonObject encodeUser(BaselineUser user) {
+		JsonObject data = new JsonObject();
+		data.addProperty("id", user.id().toString());
+		if (user.nickname() == null) {
+			data.add("nickname", null);
+		} else {
+			data.addProperty("nickname", user.nickname());
+		}
+		JsonObject links = new JsonObject();
+		user.links().forEach(links::addProperty);
+		data.add("links", links);
+		return data;
+	}
+
+	public static BaselineUser decodeUser(JsonObject data) {
+		String id = requireString(data, "id");
+		UUID userId;
+		try {
+			userId = UUID.fromString(id);
+		} catch (IllegalArgumentException e) {
+			throw new IllegalArgumentException("User ID must be a UUID", e);
+		}
+		if (!userId.toString().equalsIgnoreCase(id)) {
+			throw new IllegalArgumentException("User ID must be canonical");
+		}
+		String nickname = optionalString(data, "nickname");
+		JsonObject linksObject = requireObject(data, "links");
+		Map<String, String> links = new LinkedHashMap<>();
+		for (Map.Entry<String, JsonElement> entry : linksObject.entrySet()) {
+			if (!entry.getValue().isJsonPrimitive() || !entry.getValue().getAsJsonPrimitive().isString()) {
+				throw new IllegalArgumentException("User link values must be strings");
+			}
+			links.put(entry.getKey(), entry.getValue().getAsString());
+		}
+		return new BaselineUser(userId, nickname, links);
+	}
+
+	private static JsonObject requireObject(JsonObject data, String key) {
+		JsonElement value = data.get(key);
+		if (value == null || !value.isJsonObject()) {
+			throw new IllegalArgumentException("Frame field '" + key + "' must be an object");
+		}
+		return value.getAsJsonObject();
 	}
 
 	public static String encodeEvent(BaselineEvent event) {

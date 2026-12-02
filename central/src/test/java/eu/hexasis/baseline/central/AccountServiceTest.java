@@ -139,4 +139,20 @@ final class AccountServiceTest {
 			assertNull(accounts.serverProfilePictureUrl("fabric-server"));
 		}
 	}
+
+	@Test
+	void chatUserResolvesToBaselineAccountAndLinkedIdentities() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("chat-user.sqlite"))) {
+			UUID minecraftId = UUID.fromString("00000000-0000-0000-0000-000000000123");
+			UUID baselineId = accounts.create("Account Nick");
+			accounts.link(baselineId, "minecraft", minecraftId.toString());
+
+			var resolved = accounts.resolveChatUser(new eu.hexasis.baseline.protocol.BaselineUser(
+					minecraftId, "MinecraftName", java.util.Map.of("minecraft", minecraftId.toString())));
+
+			assertEquals(baselineId, resolved.id());
+			assertEquals("Account Nick", resolved.nickname());
+			assertEquals(java.util.Map.of("minecraft", minecraftId.toString()), resolved.links());
+		}
+	}
 }
