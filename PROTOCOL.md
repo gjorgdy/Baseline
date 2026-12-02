@@ -27,7 +27,7 @@ There is no application-level authentication. With `wss://`, traffic between the
 ### `HELLO`
 
 **Direction:** Minecraft server/client → central server  
-**Data fields:** `server_id` (string), `server_name` (string)
+**Data fields:** `server_id` (string), `server_name` (string), optional `profile_picture_url` (HTTP(S) image URL)
 
 ```json
 {
@@ -35,13 +35,14 @@ There is no application-level authentication. With `wss://`, traffic between the
   "type": "HELLO",
   "data": {
     "server_id": "survival",
-    "server_name": "Survival"
+    "server_name": "Survival",
+    "profile_picture_url": "https://example.com/survival.png"
   },
   "timestamp": 1732990000000
 }
 ```
 
-The server ID must be 1–128 characters and match `[a-z0-9]+(?:-[a-z0-9]+)*`. The server name must be 1–128 non-blank characters. A server ID must not already be connected.
+The server ID must be 1–128 characters and match `[a-z0-9]+(?:-[a-z0-9]+)*`. The server name must be 1–128 non-blank characters. When present, `profile_picture_url` must be a valid HTTP(S) URL. The central server stores it in the registered server record for future Discord webhook use. A server ID must not already be connected.
 
 ### `WELCOME`
 
@@ -99,7 +100,7 @@ The `:core` module defines the shared `BaselineChatMessage` record and `Baseline
 }
 ```
 
-The central server broadcasts valid events to all connected servers/clients, including the source. It replaces the source identity with the identity registered for that connection. A server may publish events only to its own channel or `baseline/global`. `color` is a decimal RGB integer from `0` to `16777215`; `title` is 1–256 non-blank characters. `icon` and `image`, when present, must be HTTP(S) URLs up to 2,048 characters. `content`, when present, is limited to 2,000 characters. These fields map to Discord embed color, title, author icon, image, and description/content respectively. Consumers ignore their own events; this lets the Minecraft server retain its native local announcements.
+The central server broadcasts valid events to all connected servers/clients, including the source. It replaces the source identity with the identity registered for that connection. A server may publish events only to its own channel or `baseline/global`. `color` is a decimal RGB integer from `0` to `16777215`; `title` is 1–256 non-blank characters. `icon` and `image`, when present, must be HTTP(S) URLs up to 2,048 characters. `content`, when present, is limited to 2,000 characters. `icon` and `image` map to embed author icon and image, and `content` to the embed description. The registered server's profile picture URL is stored in the central server database for future Discord webhook delivery; it is not part of this event frame. Consumers ignore their own events; this lets the Minecraft server retain its native local announcements.
 
 ## Nicknames
 

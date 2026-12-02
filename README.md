@@ -61,7 +61,7 @@ Manage accounts from the central service console with `account <command>`, or fr
 
 ```powershell
 account create
-account server register fabric-server "Fabric Server"
+account server register fabric-server "Fabric Server" "https://example.com/fabric-server.png"
 account role define fabric-server whitelist Whitelist "#22CC88"
 account link <account-id> minecraft <minecraft-uuid>
 account role grant <account-id> fabric-server whitelist
@@ -72,7 +72,7 @@ Or run account commands through the central program's main entry point:
 
 ```powershell
 .\gradlew.bat :central:run --args="account create"
-.\gradlew.bat :central:run --args="account server register fabric-server Fabric Server"
+.\gradlew.bat :central:run --args="account server register fabric-server Fabric Server https://example.com/fabric-server.png"
 .\gradlew.bat :central:run --args="account role define fabric-server whitelist Whitelist #22CC88"
 .\gradlew.bat :central:run --args="account link <account-id> minecraft <minecraft-uuid>"
 .\gradlew.bat :central:run --args="account link <account-id> discord <discord-user-id>"
@@ -114,6 +114,7 @@ Example for a Fabric server:
   "url": "ws://127.0.0.1:25579/baseline",
   "server_id": "survival",
   "server_name": "Survival",
+  "profile_picture_url": "https://example.com/survival.png",
   "channel_label": "S",
   "channel_color": "#55AAFF",
   "join_event_color": "#55FF55",
@@ -123,7 +124,7 @@ Example for a Fabric server:
 }
 ```
 
-Keep the default `ws://127.0.0.1:25579/baseline` URL for local development when the central relay is on the same machine. For a Caddy deployment, change `url` to `wss://chat.example.com/baseline`. `server_name`, `channel_label`, and `channel_color` are also configured in this file. Set the four event colors independently using `#RRGGBB`; they control join, leave, death, and advancement event titles. Missing event-color keys in existing configs use the defaults shown above. NeoForge creates the same file with NeoForge-specific default ID, name, and label.
+Keep the default `ws://127.0.0.1:25579/baseline` URL for local development when the central relay is on the same machine. For a Caddy deployment, change `url` to `wss://chat.example.com/baseline`. `profile_picture_url` is an optional HTTP(S) image URL that the server sends during registration; the central service saves it in the server record for future Discord webhook use. Set the four event colors independently using `#RRGGBB`; they control join, leave, death, and advancement event titles. Missing event-color keys in existing configs use the defaults shown above. NeoForge creates the same client config with NeoForge-specific default ID, name, and label.
 
 **Fabric 26.3:**
 

@@ -199,17 +199,59 @@ public final class AccountService implements AutoCloseable {
 	 * @throws SQLException if the server cannot be stored
 	 */
 	public synchronized void registerServer(String serverId, String displayName) throws SQLException {
+		registerServer(serverId, displayName, null);
+	}
+
+	/**
+	 * Registers a server and its optional Discord webhook profile picture URL.
+	 *
+	 * @param serverId lowercase kebab-case server identifier
+	 * @param displayName non-blank server display name of at most 128 characters
+	 * @param profilePictureUrl optional HTTP(S) image URL
+	 * @throws IllegalArgumentException if any value is invalid or the ID is already registered
+	 * @throws SQLException if the server cannot be stored
+	 */
+	public synchronized void registerServer(
+			String serverId, String displayName, String profilePictureUrl) throws SQLException {
 		validateServer(serverId, displayName);
+		if (profilePictureUrl != null) {
+			BaselineProtocol.validateImageUrl(profilePictureUrl, "server profile picture");
+		}
 		if (store.serverExists(serverId)) {
 			throw new IllegalArgumentException("Server is already registered: " + serverId);
 		}
 		try {
-			store.registerServer(serverId, displayName);
+			store.registerServer(serverId, displayName, profilePictureUrl);
 		} catch (SQLException e) {
 			if (isConstraintViolation(e)) {
 				throw new IllegalArgumentException("Server is already registered: " + serverId, e);
 			}
 			throw e;
+		}
+	}
+
+	/** Returns the optional profile picture URL for a registered server. */
+	public synchronized String serverProfilePictureUrl(String serverId) throws SQLException {
+		validateServerId(serverId);
+		if (!store.serverExists(serverId)) {
+			throw new IllegalArgumentException("Server is not registered: " + serverId);
+		}
+		return store.serverProfilePictureUrl(serverId);
+	}
+
+	/**
+	 * Stores a server profile received during relay registration, adding the server record if needed.
+	 */
+	public synchronized void registerConnectedServer(
+			String serverId, String displayName, String profilePictureUrl) throws SQLException {
+		validateServer(serverId, displayName);
+		if (profilePictureUrl != null) {
+			BaselineProtocol.validateImageUrl(profilePictureUrl, "server profile picture");
+		}
+		if (!store.serverExists(serverId)) {
+			store.registerServer(serverId, displayName, profilePictureUrl);
+		} else {
+			store.setServerProfilePictureUrl(serverId, profilePictureUrl);
 		}
 	}
 

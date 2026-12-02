@@ -171,7 +171,7 @@ public final class BaselineProtocol {
 		validateImageUrl(event.image(), "image");
 	}
 
-	private static void validateImageUrl(String url, String field) {
+	public static void validateImageUrl(String url, String field) {
 		if (url == null) {
 			return;
 		}

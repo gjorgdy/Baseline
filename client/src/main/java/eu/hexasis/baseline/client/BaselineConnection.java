@@ -319,9 +319,11 @@ public final class BaselineConnection {
 				webSocket.abort();
 				return;
 			}
-			String hello = BaselineProtocol.frame("HELLO", Map.of(
-					"server_id", config.serverId(),
-					"server_name", config.serverName()));
+			JsonObject registration = new JsonObject();
+			registration.addProperty("server_id", config.serverId());
+			registration.addProperty("server_name", config.serverName());
+			registration.addProperty("profile_picture_url", config.profilePictureUrl());
+			String hello = BaselineProtocol.frame("HELLO", registration);
 			webSocket.sendText(hello, true).whenComplete((ignored, error) -> {
 				if (error != null) {
 					fail(new IOException("Could not send Baseline registration", error));

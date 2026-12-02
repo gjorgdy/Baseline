@@ -17,6 +17,7 @@ public record BaselineClientConfig(
 		URI endpoint,
 		String serverId,
 		String serverName,
+		String profilePictureUrl,
 		String channelLabel,
 		String channelColorHex,
 		String joinEventColorHex,
@@ -35,6 +36,9 @@ public record BaselineClientConfig(
 		}
 		if (serverName == null || serverName.isBlank() || serverName.length() > 128) {
 			throw new IllegalArgumentException("Baseline server_name must be 1-128 non-blank characters");
+		}
+		if (profilePictureUrl != null) {
+			BaselineProtocol.validateImageUrl(profilePictureUrl, "server profile picture");
 		}
 		if (channelLabel == null || channelLabel.isBlank()) {
 			throw new IllegalArgumentException("Baseline channel_label must not be blank");
@@ -74,6 +78,7 @@ public record BaselineClientConfig(
 					URI.create(requireString(config, "url")),
 					requireString(config, "server_id"),
 					requireString(config, "server_name"),
+					optionalString(config, "profile_picture_url"),
 					requireString(config, "channel_label"),
 					channelColor,
 					optionalColor(config, "join_event_color", "#55FF55"),
@@ -91,6 +96,7 @@ public record BaselineClientConfig(
 		config.addProperty("url", "ws://127.0.0.1:25579/baseline");
 		config.addProperty("server_id", serverId);
 		config.addProperty("server_name", serverName);
+		config.add("profile_picture_url", null);
 		config.addProperty("channel_label", channelLabel);
 		config.addProperty("channel_color", channelColorHex);
 		config.addProperty("join_event_color", "#55FF55");
@@ -110,6 +116,17 @@ public record BaselineClientConfig(
 		JsonElement value = config.get(key);
 		if (value == null) {
 			return defaultValue;
+		}
+		if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+			throw new IllegalArgumentException("Invalid '" + key + "'");
+		}
+		return value.getAsString();
+	}
+
+	private static String optionalString(JsonObject config, String key) {
+		JsonElement value = config.get(key);
+		if (value == null || value.isJsonNull()) {
+			return null;
 		}
 		if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
 			throw new IllegalArgumentException("Invalid '" + key + "'");

@@ -121,4 +121,22 @@ final class AccountServiceTest {
 			assertThrows(IllegalArgumentException.class, () -> accounts.merge(user, UUID.randomUUID()));
 		}
 	}
+
+	@Test
+	void connectedServerProfilePictureIsStoredAndUpdated() throws Exception {
+		Path database = temporaryDirectory.resolve("server-profile.sqlite");
+		try (AccountService accounts = new AccountService(database)) {
+			accounts.registerConnectedServer(
+					"fabric-server", "Fabric Server", "https://example.com/fabric.png");
+			assertEquals("https://example.com/fabric.png",
+					accounts.serverProfilePictureUrl("fabric-server"));
+			assertThrows(IllegalArgumentException.class,
+					() -> accounts.registerConnectedServer("bad-server", "Bad Server", "javascript:alert(1)"));
+			accounts.registerConnectedServer("fabric-server", "Fabric Server", null);
+			assertNull(accounts.serverProfilePictureUrl("fabric-server"));
+		}
+		try (AccountService accounts = new AccountService(database)) {
+			assertNull(accounts.serverProfilePictureUrl("fabric-server"));
+		}
+	}
 }

@@ -105,10 +105,14 @@ public final class AccountManagementCli {
 			}
 			case "server" -> {
 				if (args.length < 4 || !args[1].equals("register")) {
-					throw usage("server register <server_id> <display_name>");
+					throw usage("server register <server_id> <display_name> [profile_picture_url]");
 				}
-				String displayName = joinTail(args, 3);
-				accounts.registerServer(args[2], displayName);
+				String lastArgument = args[args.length - 1];
+				String profilePictureUrl = args.length >= 5 && lastArgument.contains("://")
+						? lastArgument : null;
+				int displayNameEnd = profilePictureUrl == null ? args.length : args.length - 1;
+				String displayName = String.join(" ", Arrays.copyOfRange(args, 3, displayNameEnd));
+				accounts.registerServer(args[2], displayName, profilePictureUrl);
 				System.out.printf("Registered server %s (%s)%n", args[2], displayName);
 			}
 			case "role" -> {
@@ -196,7 +200,7 @@ public final class AccountManagementCli {
 				  unlink <account_id> <minecraft|discord> <external_id>
 				  nickname <account_id> <nickname>
 				  clear-nickname <account_id>
-				  server register <server_id> <display_name>
+				  server register <server_id> <display_name> [profile_picture_url]
 				  role define <server_id> <role_id> <display_name> [#RRGGBB]
 				  role <grant|revoke> <account_id> <server_id> <role_id>
 

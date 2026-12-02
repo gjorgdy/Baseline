@@ -62,6 +62,7 @@ final class AccountStore implements AutoCloseable {
 					CREATE TABLE IF NOT EXISTS servers (
 						server_id TEXT PRIMARY KEY NOT NULL,
 						display_name TEXT NOT NULL,
+						profile_picture_url TEXT,
 						auth_token_hash TEXT,
 						created_at INTEGER NOT NULL
 					)
@@ -244,14 +245,38 @@ final class AccountStore implements AutoCloseable {
 	}
 
 	/** Inserts a registered server row. */
-	synchronized void registerServer(String serverId, String displayName) throws SQLException {
+	synchronized void registerServer(String serverId, String displayName, String profilePictureUrl)
+			throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("""
-				INSERT INTO servers(server_id, display_name, created_at) VALUES (?, ?, ?)
+				INSERT INTO servers(server_id, display_name, profile_picture_url, created_at)
+				VALUES (?, ?, ?, ?)
 				""")) {
 			statement.setString(1, serverId);
 			statement.setString(2, displayName);
-			statement.setLong(3, System.currentTimeMillis());
+			statement.setString(3, profilePictureUrl);
+			statement.setLong(4, System.currentTimeMillis());
 			statement.executeUpdate();
+		}
+	}
+
+	/** Returns a registered server's profile picture URL, or null when unset. */
+	synchronized String serverProfilePictureUrl(String serverId) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"SELECT profile_picture_url FROM servers WHERE server_id = ?")) {
+			statement.setString(1, serverId);
+			try (ResultSet result = statement.executeQuery()) {
+				return result.next() ? result.getString(1) : null;
+			}
+		}
+	}
+
+	synchronized boolean setServerProfilePictureUrl(String serverId, String profilePictureUrl)
+			throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"UPDATE servers SET profile_picture_url = ? WHERE server_id = ?")) {
+			statement.setString(1, profilePictureUrl);
+			statement.setString(2, serverId);
+			return statement.executeUpdate() != 0;
 		}
 	}
 

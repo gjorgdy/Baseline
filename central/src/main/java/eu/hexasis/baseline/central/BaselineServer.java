@@ -1,5 +1,6 @@
 package eu.hexasis.baseline.central;
 
+import com.google.gson.JsonObject;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
@@ -238,10 +239,23 @@ final class BaselineServer {
 		private void register(Frame frame) throws IOException {
 			id = BaselineProtocol.requireString(frame.data(), "server_id");
 			name = BaselineProtocol.requireString(frame.data(), "server_name");
+			String profilePictureUrl = optionalString(frame.data(), "profile_picture_url");
 			if (!BaselineProtocol.isValidServerId(id) || name.isBlank() || name.length() > 128) {
 				sendError("Server ID must be kebab case (lowercase letters, numbers, and single hyphens); name must be 1-128 characters");
 				socket.close();
 				return;
+			}
+			try {
+				if (profilePictureUrl != null) {
+					BaselineProtocol.validateImageUrl(profilePictureUrl, "server profile picture");
+				}
+				accountService.registerConnectedServer(id, name, profilePictureUrl);
+			} catch (IllegalArgumentException e) {
+				sendError(e.getMessage());
+				socket.close();
+				return;
+			} catch (SQLException e) {
+				throw new IOException("Could not save server registration", e);
 			}
 
 			synchronized (relay.clients) {
@@ -266,6 +280,17 @@ final class BaselineServer {
 				send(BaselineProtocol.frame("NICK_END", Map.of()));
 			}
 			System.out.printf("Connected: %s (%s)%n", name, id);
+		}
+
+		private String optionalString(JsonObject data, String key) {
+			var value = data.get(key);
+			if (value == null || value.isJsonNull()) {
+				return null;
+			}
+			if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+				throw new IllegalArgumentException("Frame field '" + key + "' must be a string or null");
+			}
+			return value.getAsString();
 		}
 
 		private void handleFrame(Frame frame) throws IOException {
