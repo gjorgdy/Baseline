@@ -6,6 +6,7 @@ import eu.hexasis.baseline.client.BaselineConnection;
 import eu.hexasis.baseline.client.BaselineLogger;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
+import eu.hexasis.baseline.protocol.BaselineEvent;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLPaths;
@@ -13,7 +14,9 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.AdvancementEvent;
 import net.neoforged.neoforge.event.ServerChatEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.ChatFormatting;
@@ -42,6 +45,9 @@ public final class BaselineNeoForgeMod {
 		NeoForge.EVENT_BUS.addListener(this::onServerStopping);
 		NeoForge.EVENT_BUS.addListener(this::onServerChat);
 		NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedIn);
+		NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedOut);
+		NeoForge.EVENT_BUS.addListener(this::onLivingDeath);
+		NeoForge.EVENT_BUS.addListener(this::onAdvancementEarned);
 	}
 
 	private void onServerStarted(ServerStartedEvent event) {
@@ -61,6 +67,35 @@ public final class BaselineNeoForgeMod {
 		if (connection != null && event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
 			BookNicknameUpdater.refreshInventory(player);
 			connection.requestNickname(player.getUUID());
+		}
+		if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
+			publishPlayerEvent("Player joined", player.getGameProfile().getName(),
+					config == null ? null : config.joinEventColorHex());
+		}
+	}
+
+	private void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+		if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
+			publishPlayerEvent("Player left", player.getGameProfile().getName(),
+					config == null ? null : config.leaveEventColorHex());
+		}
+	}
+
+	private void onLivingDeath(LivingDeathEvent event) {
+		if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
+			publishPlayerEvent("Player died", player.getCombatTracker().getDeathMessage().getString(),
+					config == null ? null : config.deathEventColorHex());
+		}
+	}
+
+	private void onAdvancementEarned(AdvancementEvent.AdvancementEarnEvent event) {
+		if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
+			var display = event.getAdvancement().value().display().orElse(null);
+			if (display != null) {
+				publishPlayerEvent("Advancement earned",
+						player.getGameProfile().getName() + " earned " + display.getTitle().getString(),
+						config == null ? null : config.advancementEventColorHex());
+			}
 		}
 	}
 
@@ -122,7 +157,19 @@ public final class BaselineNeoForgeMod {
 					refreshPlayerList(server, playerId);
 					server.getPlayerList().getPlayers().forEach(
 							viewer -> BookNicknameUpdater.refreshBooksForAuthor(viewer, playerId));
-				}));
+				}),
+				event -> server.execute(() -> displayEvent(server, config, event)));
+	}
+
+	private void publishPlayerEvent(String title, String content, String colorHex) {
+		if (connection == null || colorHex == null) {
+			return;
+		}
+		int color = Integer.parseInt(colorHex.substring(1), 16);
+		BaselineConnection.SendResult result = connection.sendEvent(color, title, null, null, content);
+		if (result == BaselineConnection.SendResult.QUEUE_FULL) {
+			LOGGER.warn("Could not send Baseline event because the outbound queue is full: {}", title);
+		}
 	}
 
 	private static void refreshPlayerList(MinecraftServer server, UUID playerId) {
@@ -165,5 +212,21 @@ public final class BaselineNeoForgeMod {
 								Component.literal(message.channel()))));
 		return Component.literal("[").append(label).append(Component.literal("] <"))
 				.append(player).append(Component.literal("> " + message.message()));
+	}
+
+	private static void displayEvent(MinecraftServer server, BaselineClientConfig config, BaselineEvent event) {
+		String labelText = BaselineProtocol.channelLabel(event.channel());
+		String channelColorHex = event.channel().equals(BaselineProtocol.channelForServer(config.serverId()))
+				? config.channelColorHex() : BaselineProtocol.channelColorHex(event.channel());
+		int channelColor = Integer.parseInt(channelColorHex.substring(1), 16);
+		var label = Component.literal("[" + labelText + "] ")
+				.withStyle(style -> style.withColor(channelColor));
+		var title = Component.literal(event.title())
+				.withStyle(style -> style.withColor(event.color()));
+		var message = label.append(title);
+		if (event.content() != null && !event.content().isBlank()) {
+			message = message.append(Component.literal(": " + event.content()));
+		}
+		server.getPlayerList().broadcastSystemMessage(message, false);
 	}
 }

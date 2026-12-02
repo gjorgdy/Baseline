@@ -5,7 +5,8 @@
     "PlayerNicknameMixin",
     "EntityArgumentNicknameSuggestionsMixin",
     "BookNicknameMixin",
-    "ServerPlayerBookNicknameMixin"
+    "ServerPlayerBookNicknameMixin",
+    "PlayerAdvancementEventMixin"
   ],
   "injectors": {
     "defaultRequire": 1

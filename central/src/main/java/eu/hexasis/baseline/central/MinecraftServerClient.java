@@ -150,6 +150,11 @@ public final class MinecraftServerClient {
 						var chat = BaselineProtocol.decodeChat(frame);
 						System.out.printf("[%s] %s: %s%n",
 								chat.channel(), chat.playerName(), chat.message());
+					} else if (frame.type().equals("EVENT")) {
+						var event = BaselineProtocol.decodeEvent(frame);
+						System.out.printf("[%s] %s%s%n", event.channel(), event.title(),
+								event.content() == null || event.content().isBlank()
+										? "" : ": " + event.content());
 					} else if (frame.type().equals("ERROR")) {
 						String message = BaselineProtocol.requireString(frame.data(), "message");
 						System.err.println("Baseline server: " + message);

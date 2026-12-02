@@ -6,6 +6,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -18,6 +20,9 @@ public final class BaselineProtocol {
 	public static final String OFFLINE_COLOR_HEX = "#FF5555";
 	public static final int MAX_FRAME_LENGTH = 16_384;
 	public static final int MAX_MESSAGE_LENGTH = 2000;
+	public static final int MAX_EVENT_TITLE_LENGTH = 256;
+	public static final int MAX_EVENT_CONTENT_LENGTH = 2000;
+	public static final int MAX_EVENT_IMAGE_URL_LENGTH = 2048;
 	private static final Pattern SERVER_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
 	private static final Gson GSON = new Gson();
 
@@ -99,6 +104,101 @@ public final class BaselineProtocol {
 				UUID.fromString(requireString(data, "player_uuid")),
 				requireString(data, "player_name"),
 				requireString(data, "message"));
+	}
+
+	public static String encodeEvent(BaselineEvent event) {
+		JsonObject data = new JsonObject();
+		data.addProperty("source_server_id", event.sourceServerId());
+		data.addProperty("source_server_name", event.sourceServerName());
+		data.addProperty("channel", event.channel());
+		data.addProperty("color", event.color());
+		data.addProperty("title", event.title());
+		data.addProperty("icon", event.icon());
+		data.addProperty("image", event.image());
+		data.addProperty("content", event.content());
+		return frame("EVENT", data);
+	}
+
+	public static BaselineEvent decodeEvent(String json) {
+		return decodeEvent(parseFrame(json));
+	}
+
+	public static BaselineEvent decodeEvent(Frame frame) {
+		if (!frame.type().equals("EVENT")) {
+			throw new IllegalArgumentException("Expected an EVENT frame");
+		}
+		JsonObject data = frame.data();
+		JsonElement color = data.get("color");
+		if (color == null || !color.isJsonPrimitive() || !color.getAsJsonPrimitive().isNumber()) {
+			throw new IllegalArgumentException("Frame field 'color' must be an integer");
+		}
+		int rgb;
+		try {
+			rgb = color.getAsBigDecimal().intValueExact();
+		} catch (ArithmeticException | NumberFormatException e) {
+			throw new IllegalArgumentException("Frame field 'color' must be an integer", e);
+		}
+		BaselineEvent event = new BaselineEvent(
+				requireString(data, "source_server_id"),
+				requireString(data, "source_server_name"),
+				requireString(data, "channel"),
+				rgb,
+				requireString(data, "title"),
+				optionalString(data, "icon"),
+				optionalString(data, "image"),
+				optionalString(data, "content"));
+		validateEvent(event);
+		return event;
+	}
+
+	public static void validateEvent(BaselineEvent event) {
+		if (!isValidServerId(event.sourceServerId())) {
+			throw new IllegalArgumentException("Event source server ID is invalid");
+		}
+		if (event.sourceServerName().isBlank() || event.sourceServerName().length() > 128) {
+			throw new IllegalArgumentException("Event source server name must be 1-128 characters");
+		}
+		if (event.color() < 0 || event.color() > 0xFFFFFF) {
+			throw new IllegalArgumentException("Event color must be an RGB value from 0 to 16777215");
+		}
+		if (event.title().isBlank() || event.title().length() > MAX_EVENT_TITLE_LENGTH) {
+			throw new IllegalArgumentException("Event title must be 1-256 characters");
+		}
+		if (event.content() != null && event.content().length() > MAX_EVENT_CONTENT_LENGTH) {
+			throw new IllegalArgumentException("Event content must be at most 2000 characters");
+		}
+		validateImageUrl(event.icon(), "icon");
+		validateImageUrl(event.image(), "image");
+	}
+
+	private static void validateImageUrl(String url, String field) {
+		if (url == null) {
+			return;
+		}
+		if (url.isBlank() || url.length() > MAX_EVENT_IMAGE_URL_LENGTH) {
+			throw new IllegalArgumentException("Event " + field + " URL must be 1-2048 characters");
+		}
+		try {
+			URI uri = new URI(url);
+			String scheme = uri.getScheme();
+			if (!uri.isAbsolute() || uri.getHost() == null
+					|| (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))) {
+				throw new IllegalArgumentException("Event " + field + " must be an HTTP(S) URL");
+			}
+		} catch (URISyntaxException e) {
+			throw new IllegalArgumentException("Event " + field + " must be an HTTP(S) URL", e);
+		}
+	}
+
+	private static String optionalString(JsonObject data, String key) {
+		JsonElement value = data.get(key);
+		if (value == null || value.isJsonNull()) {
+			return null;
+		}
+		if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+			throw new IllegalArgumentException("Frame field '" + key + "' must be a string or null");
+		}
+		return value.getAsString();
 	}
 
 	public static boolean isValidServerId(String serverId) {

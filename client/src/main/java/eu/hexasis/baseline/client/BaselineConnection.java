@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
+import eu.hexasis.baseline.protocol.BaselineEvent;
 
 import java.io.IOException;
 import java.net.http.HttpClient;
@@ -36,6 +37,7 @@ public final class BaselineConnection {
 	private final BaselineClientConfig config;
 	private final BaselineLogger logger;
 	private final Consumer<BaselineChatMessage> chatHandler;
+	private final Consumer<BaselineEvent> eventHandler;
 	private final Consumer<UUID> nicknameUpdateHandler;
 	private final LinkedBlockingQueue<String> outbound = new LinkedBlockingQueue<>(OUTBOUND_QUEUE_CAPACITY);
 	private final Set<UUID> pendingNicknameLookups = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -48,7 +50,7 @@ public final class BaselineConnection {
 			BaselineClientConfig config,
 			BaselineLogger logger,
 			Consumer<BaselineChatMessage> chatHandler) {
-		this(config, logger, chatHandler, ignored -> { });
+		this(config, logger, chatHandler, ignored -> { }, ignored -> { });
 	}
 
 	public BaselineConnection(
@@ -56,10 +58,20 @@ public final class BaselineConnection {
 			BaselineLogger logger,
 			Consumer<BaselineChatMessage> chatHandler,
 			Consumer<UUID> nicknameUpdateHandler) {
+		this(config, logger, chatHandler, nicknameUpdateHandler, ignored -> { });
+	}
+
+	public BaselineConnection(
+			BaselineClientConfig config,
+			BaselineLogger logger,
+			Consumer<BaselineChatMessage> chatHandler,
+			Consumer<UUID> nicknameUpdateHandler,
+			Consumer<BaselineEvent> eventHandler) {
 		this.config = config;
 		this.logger = logger;
 		this.chatHandler = chatHandler;
 		this.nicknameUpdateHandler = nicknameUpdateHandler;
+		this.eventHandler = eventHandler;
 	}
 
 	public void start() {
@@ -94,6 +106,23 @@ public final class BaselineConnection {
 		}
 		chatHandler.accept(new BaselineChatMessage(
 				config.serverId(), config.serverName(), channel, playerUuid, displayName, message));
+		return SendResult.ACCEPTED;
+	}
+
+	public SendResult sendEvent(int color, String title, String icon, String image, String content) {
+		BaselineEvent event = new BaselineEvent(
+				config.serverId(), config.serverName(),
+				BaselineProtocol.channelForServer(config.serverId()),
+				color, title, icon, image, content);
+		BaselineProtocol.validateEvent(event);
+		synchronized (connectionLock) {
+			if (!connected) {
+				return SendResult.NOT_CONNECTED;
+			}
+			if (!outbound.offer(BaselineProtocol.encodeEvent(event))) {
+				return SendResult.QUEUE_FULL;
+			}
+		}
 		return SendResult.ACCEPTED;
 	}
 
@@ -231,6 +260,16 @@ public final class BaselineConnection {
 							playerUuid, playerName, received.message()));
 				} catch (IllegalArgumentException e) {
 					logger.warn("Ignoring malformed chat from Baseline.", e);
+				}
+			}
+			case "EVENT" -> {
+				try {
+					BaselineEvent received = BaselineProtocol.decodeEvent(frame);
+					if (!config.serverId().equals(received.sourceServerId())) {
+						eventHandler.accept(received);
+					}
+				} catch (IllegalArgumentException e) {
+					logger.warn("Ignoring malformed event from Baseline.", e);
 				}
 			}
 			case "ERROR" -> logger.warn("Baseline: " + BaselineProtocol.requireString(data, "message"));

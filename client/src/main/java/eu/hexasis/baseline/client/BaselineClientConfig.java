@@ -18,7 +18,11 @@ public record BaselineClientConfig(
 		String serverId,
 		String serverName,
 		String channelLabel,
-		String channelColorHex) {
+		String channelColorHex,
+		String joinEventColorHex,
+		String leaveEventColorHex,
+		String deathEventColorHex,
+		String advancementEventColorHex) {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
 	public BaselineClientConfig {
@@ -38,6 +42,10 @@ public record BaselineClientConfig(
 		if (channelColorHex == null || !channelColorHex.matches("#[0-9a-fA-F]{6}")) {
 			throw new IllegalArgumentException("Baseline channel_color must be a hex value in #RRGGBB format");
 		}
+		validateColor(joinEventColorHex, "join_event_color");
+		validateColor(leaveEventColorHex, "leave_event_color");
+		validateColor(deathEventColorHex, "death_event_color");
+		validateColor(advancementEventColorHex, "advancement_event_color");
 	}
 
 	public static BaselineClientConfig loadOrCreate(
@@ -61,12 +69,17 @@ public record BaselineClientConfig(
 				throw new IllegalArgumentException("Config must be a JSON object");
 			}
 			JsonObject config = parsed.getAsJsonObject();
+			String channelColor = requireString(config, "channel_color");
 			return new BaselineClientConfig(
 					URI.create(requireString(config, "url")),
 					requireString(config, "server_id"),
 					requireString(config, "server_name"),
 					requireString(config, "channel_label"),
-					requireString(config, "channel_color"));
+					channelColor,
+					optionalColor(config, "join_event_color", "#55FF55"),
+					optionalColor(config, "leave_event_color", "#FFAA00"),
+					optionalColor(config, "death_event_color", "#FF5555"),
+					optionalColor(config, "advancement_event_color", "#AA55FF"));
 		} catch (JsonParseException | IllegalArgumentException e) {
 			throw new IOException("Invalid Baseline client config at " + configFile + ": " + e.getMessage(), e);
 		}
@@ -80,7 +93,28 @@ public record BaselineClientConfig(
 		config.addProperty("server_name", serverName);
 		config.addProperty("channel_label", channelLabel);
 		config.addProperty("channel_color", channelColorHex);
+		config.addProperty("join_event_color", "#55FF55");
+		config.addProperty("leave_event_color", "#FFAA00");
+		config.addProperty("death_event_color", "#FF5555");
+		config.addProperty("advancement_event_color", "#AA55FF");
 		return config;
+	}
+
+	private static void validateColor(String color, String key) {
+		if (color == null || !color.matches("#[0-9a-fA-F]{6}")) {
+			throw new IllegalArgumentException("Baseline " + key + " must be a hex value in #RRGGBB format");
+		}
+	}
+
+	private static String optionalColor(JsonObject config, String key, String defaultValue) {
+		JsonElement value = config.get(key);
+		if (value == null) {
+			return defaultValue;
+		}
+		if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+			throw new IllegalArgumentException("Invalid '" + key + "'");
+		}
+		return value.getAsString();
 	}
 
 	private static String requireString(JsonObject config, String key) {

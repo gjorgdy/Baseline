@@ -6,11 +6,14 @@ import eu.hexasis.baseline.client.BaselineConnection;
 import eu.hexasis.baseline.client.BaselineLogger;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
+import eu.hexasis.baseline.protocol.BaselineEvent;
 import net.fabricmc.api.DedicatedServerModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -39,6 +42,17 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 			BookNicknameUpdater.refreshInventory(handler.player);
 			if (connection != null) {
 				connection.requestNickname(handler.player.getUUID());
+			}
+			publishPlayerEvent("Player joined", handler.player.getGameProfile().name(),
+					config == null ? null : config.joinEventColorHex());
+		});
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+				publishPlayerEvent("Player left", handler.player.getGameProfile().name(),
+						config == null ? null : config.leaveEventColorHex()));
+		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+			if (entity instanceof ServerPlayer player) {
+				publishPlayerEvent("Player died", player.getCombatTracker().getDeathMessage().getString(),
+						config == null ? null : config.deathEventColorHex());
 			}
 		});
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
@@ -109,7 +123,30 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 					refreshPlayerList(server, playerId);
 					server.getPlayerList().getPlayers().forEach(
 							viewer -> BookNicknameUpdater.refreshBooksForAuthor(viewer, playerId));
-				}));
+				}),
+				event -> server.execute(() -> displayEvent(server, config, event)));
+	}
+
+	public static void onAdvancementGranted(ServerPlayer player, AdvancementHolder advancement) {
+		var display = advancement.value().display().orElse(null);
+		if (display != null) {
+			BaselineClientConfig currentConfig = config;
+			publishPlayerEvent("Advancement earned",
+					player.getGameProfile().name() + " earned " + display.title().getString(),
+					currentConfig == null ? null : currentConfig.advancementEventColorHex());
+		}
+	}
+
+	private static void publishPlayerEvent(String title, String content, String colorHex) {
+		BaselineConnection currentConnection = connection;
+		if (currentConnection == null || colorHex == null) {
+			return;
+		}
+		int color = Integer.parseInt(colorHex.substring(1), 16);
+		BaselineConnection.SendResult result = currentConnection.sendEvent(color, title, null, null, content);
+		if (result == BaselineConnection.SendResult.QUEUE_FULL) {
+			LOGGER.warn("Could not send Baseline event because the outbound queue is full: {}", title);
+		}
 	}
 
 	private static void refreshPlayerList(MinecraftServer server, UUID playerId) {
@@ -156,5 +193,21 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 						.withHoverEvent(new HoverEvent.ShowText(Component.literal(message.channel()))));
 		return Component.literal("[").append(label).append(Component.literal("] <"))
 				.append(player).append(Component.literal("> " + message.message()));
+	}
+
+	private static void displayEvent(MinecraftServer server, BaselineClientConfig config, BaselineEvent event) {
+		String labelText = BaselineProtocol.channelLabel(event.channel());
+		String channelColorHex = event.channel().equals(BaselineProtocol.channelForServer(config.serverId()))
+				? config.channelColorHex() : BaselineProtocol.channelColorHex(event.channel());
+		int channelColor = Integer.parseInt(channelColorHex.substring(1), 16);
+		var label = Component.literal("[" + labelText + "] ")
+				.withStyle(style -> style.withColor(channelColor));
+		var title = Component.literal(event.title())
+				.withStyle(style -> style.withColor(event.color()));
+		var message = label.append(title);
+		if (event.content() != null && !event.content().isBlank()) {
+			message = message.append(Component.literal(": " + event.content()));
+		}
+		server.getPlayerList().broadcastSystemMessage(message, false);
 	}
 }

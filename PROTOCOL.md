@@ -75,6 +75,32 @@ The central server resolves the player name from its UUID-keyed nickname store b
 
 The `:core` module defines the shared `BaselineChatMessage` record and `BaselineProtocol.encodeChat` / `decodeChat` helpers for this frame.
 
+### `EVENT`
+
+**Direction:** Minecraft server/client → central server → all connected Minecraft servers/clients
+
+**Data fields:** `source_server_id`, `source_server_name`, `channel`, `color`, and `title` are required. `icon`, `image`, and `content` are optional.
+
+```json
+{
+  "version": 1,
+  "type": "EVENT",
+  "data": {
+    "source_server_id": "survival",
+    "source_server_name": "Survival",
+    "channel": "baseline/survival",
+    "color": 5614335,
+    "title": "Player joined",
+    "icon": null,
+    "image": null,
+    "content": "Alex joined the server"
+  },
+  "timestamp": 1732990000000
+}
+```
+
+The central server broadcasts valid events to all connected servers/clients, including the source. It replaces the source identity with the identity registered for that connection. A server may publish events only to its own channel or `baseline/global`. `color` is a decimal RGB integer from `0` to `16777215`; `title` is 1–256 non-blank characters. `icon` and `image`, when present, must be HTTP(S) URLs up to 2,048 characters. `content`, when present, is limited to 2,000 characters. These fields map to Discord embed color, title, author icon, image, and description/content respectively. Consumers ignore their own events; this lets the Minecraft server retain its native local announcements.
+
 ## Nicknames
 
 ### `NICK_REQUEST`

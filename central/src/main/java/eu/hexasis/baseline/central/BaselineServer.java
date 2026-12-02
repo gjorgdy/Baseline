@@ -2,6 +2,7 @@ package eu.hexasis.baseline.central;
 
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
+import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
 import org.java_websocket.WebSocket;
@@ -273,7 +274,31 @@ final class BaselineServer {
 				case "NICK_REQUEST" -> handleNicknameRequest(
 						BaselineProtocol.requireString(frame.data(), "player_uuid"));
 				case "MESSAGE" -> handleMessage(frame);
-				default -> sendError("Expected MESSAGE, NICK_REQUEST, or QUIT");
+				case "EVENT" -> handleEvent(frame);
+				default -> sendError("Expected MESSAGE, EVENT, NICK_REQUEST, or QUIT");
+			}
+		}
+
+		private void handleEvent(Frame frame) throws IOException {
+			try {
+				BaselineEvent event = BaselineProtocol.decodeEvent(frame);
+				if (!id.equals(event.sourceServerId())) {
+					sendError("Event source server ID does not match this connection");
+					return;
+				}
+				if (!BaselineProtocol.isGlobalChannel(event.channel())
+						&& !event.channel().equals(BaselineProtocol.channelForServer(id))) {
+					sendError("Channel is not available to this server");
+					return;
+				}
+				BaselineEvent broadcastEvent = new BaselineEvent(
+						id, name, event.channel(), event.color(), event.title(),
+						event.icon(), event.image(), event.content());
+				System.out.printf("[%s] %s%s%n", event.channel(), event.title(),
+						event.content() == null || event.content().isBlank() ? "" : ": " + event.content());
+				relay.broadcastFrame(BaselineProtocol.encodeEvent(broadcastEvent));
+			} catch (IllegalArgumentException e) {
+				sendError(e.getMessage());
 			}
 		}
 

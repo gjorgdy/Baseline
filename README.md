@@ -8,7 +8,7 @@ Baseline is a lightweight chat relay for Minecraft communities running more than
 
 Run a modded survival world, a creative build server, and a minigame hub? Give each one its own channel, keep local conversation focused, and let players reach everyone with a quick global message.
 
-**Fabric 26.3 · NeoForge 1.21.1 · UUID-based nicknames · Per-server and global chat**
+**Fabric 26.3 · NeoForge 1.21.1 · UUID-based nicknames · Per-server and global chat/events**
 
 ## What you can do
 
@@ -19,6 +19,7 @@ Run a modded survival world, a creative build server, and a minigame hub? Give e
 - **Keep signed books in sync.** Baseline-tagged books can refresh their author display when seen in an inventory or container, picked up, or when their author's nickname changes. Existing untagged books are left alone.
 - **Stay informed when the relay is down.** Players can still talk locally; those messages get a red offline label and a one-time notice that they weren't relayed.
 - **Send announcements from the console.** Use `say <channel> <message>` to post as Baseline. Unknown channels safely fall back to global.
+- **Relay server events.** Player joins, leaves, deaths, and earned advancements are sent with an RGB color, title, and optional embed icon, image, and content fields. The structure is ready for future Discord embed delivery.
 
 ## Good fits
 
@@ -114,11 +115,15 @@ Example for a Fabric server:
   "server_id": "survival",
   "server_name": "Survival",
   "channel_label": "S",
-  "channel_color": "#55AAFF"
+  "channel_color": "#55AAFF",
+  "join_event_color": "#55FF55",
+  "leave_event_color": "#FFAA00",
+  "death_event_color": "#FF5555",
+  "advancement_event_color": "#AA55FF"
 }
 ```
 
-Keep the default `ws://127.0.0.1:25579/baseline` URL for local development when the central relay is on the same machine. For a Caddy deployment, change `url` to `wss://chat.example.com/baseline`. `server_name`, `channel_label`, and `channel_color` are also configured in this file. NeoForge creates the same file with NeoForge-specific default ID, name, and label.
+Keep the default `ws://127.0.0.1:25579/baseline` URL for local development when the central relay is on the same machine. For a Caddy deployment, change `url` to `wss://chat.example.com/baseline`. `server_name`, `channel_label`, and `channel_color` are also configured in this file. Set the four event colors independently using `#RRGGBB`; they control join, leave, death, and advancement event titles. Missing event-color keys in existing configs use the defaults shown above. NeoForge creates the same file with NeoForge-specific default ID, name, and label.
 
 **Fabric 26.3:**
 
@@ -152,11 +157,12 @@ It creates `config/baseline-client.json` in the repository root with the localho
 - Messages beginning with `!` go to `baseline/global`.
 - The central console can send `say <channel> <message>` (or `/say ...`) as **Baseline**. Use `global`, `baseline/global`, a connected server ID, or `baseline/<server-id>`. An unknown channel name goes to global.
 - The relay broadcasts channel messages to all connected Minecraft servers. Each server displays chat locally with a short label: for example, `[S] <Player> Hello`. Hover the label to see its full channel; each server channel has a stable, ID-derived color, while global is cyan.
+- Player join/leave/death/advancement events are sent on the source server's channel and shown to players on other connected servers. The source server keeps Minecraft's native local announcements without displaying a duplicate.
 - If the relay connection is unavailable, the server continues with local chat under a red `[/]` label. Local messages are not delivered to other servers.
 
 ## Project layout
 
-- `core` — shared protocol, channel utilities, and chat-message model.
+- `core` — shared protocol, channel utilities, and chat/event message models.
 - `client` — loader-independent relay connection, nickname registry, and chat dispatch.
 - `central` — WebSocket relay, nickname file loading, console announcements, and a small console client.
 - `minecraft/fabric` — Fabric 26.3 dedicated-server mod.
