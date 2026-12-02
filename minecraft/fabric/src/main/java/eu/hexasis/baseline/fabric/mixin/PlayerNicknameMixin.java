@@ -36,10 +36,11 @@ abstract class PlayerNicknameMixin {
 
 	@Inject(method = "getName", at = @At("RETURN"), cancellable = true, remap = false)
 	private void baseline$applyNicknameToName(CallbackInfoReturnable<Component> callback) {
-		String nickname = NicknameRegistry.nicknameFor(((Player) (Object) this).getUUID());
-		if (nickname != null) {
-			callback.setReturnValue(Component.literal(nickname));
-		}
+		Player player = (Player) (Object) this;
+		String nickname = NicknameRegistry.nicknameFor(player.getUUID());
+		String name = nickname == null ? callback.getReturnValue().getString() : nickname;
+		callback.setReturnValue(Component.literal(name).withStyle(style ->
+				style.withColor(NicknameRegistry.roleColorValueFor(player.getUUID()))));
 	}
 
 	@Inject(method = "getPlainTextName", at = @At("RETURN"), cancellable = true, remap = false)

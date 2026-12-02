@@ -296,7 +296,7 @@ final class BaselineServer {
 				socket.close();
 				return;
 			} catch (SQLException e) {
-				throw new IOException("Could not save server registration", e);
+				throw new IOException("Could not save server registration: " + e.getMessage(), e);
 			}
 
 			synchronized (relay.clients) {
@@ -310,14 +310,20 @@ final class BaselineServer {
 						"channel_prefix", channelPrefix,
 						"global_channel_name", globalChannelName)));
 				Map<UUID, String> nicknames;
+				Map<UUID, String> roleColors;
 				try {
 					nicknames = accountService.minecraftNicknames();
+					roleColors = accountService.minecraftRoleColors();
 				} catch (SQLException e) {
-					throw new IOException("Could not load account nicknames", e);
+					throw new IOException("Could not load account display data", e);
 				}
 				Map<String, String> nicknameDictionary = new java.util.LinkedHashMap<>();
 				nicknames.forEach((playerId, nickname) -> nicknameDictionary.put(playerId.toString(), nickname));
-				send(BaselineProtocol.frame("NICK_SYNC", Map.of("nicknames", nicknameDictionary)));
+				Map<String, String> roleColorDictionary = new java.util.LinkedHashMap<>();
+				roleColors.forEach((playerId, color) -> roleColorDictionary.put(playerId.toString(), color));
+				send(BaselineProtocol.frame("NICK_SYNC", Map.of(
+						"nicknames", nicknameDictionary,
+						"role_colors", roleColorDictionary)));
 			}
 			System.out.printf("Connected: %s (%s)%n", name, id);
 		}
@@ -418,9 +424,11 @@ final class BaselineServer {
 					return;
 				}
 				String nickname = resolveNickname(uuid, "");
+				String roleColor = resolveRoleColor(uuid);
 				send(BaselineProtocol.frame("NICK", Map.of(
 						"player_uuid", uuid.toString(),
-						"nickname", nickname)));
+						"nickname", nickname,
+						"role_color", roleColor == null ? "#FFFFFF" : roleColor)));
 			} catch (IllegalArgumentException e) {
 				sendError("Nickname request must contain a valid player UUID");
 			}
@@ -442,6 +450,14 @@ final class BaselineServer {
 			return accountService.nicknameForMinecraft(playerId, fallback);
 		} catch (SQLException e) {
 			throw new IOException("Could not look up account nickname for " + playerId, e);
+		}
+	}
+
+	private String resolveRoleColor(UUID playerId) throws IOException {
+		try {
+			return accountService.roleColorForMinecraft(playerId);
+		} catch (SQLException e) {
+			throw new IOException("Could not look up account role color for " + playerId, e);
 		}
 	}
 }

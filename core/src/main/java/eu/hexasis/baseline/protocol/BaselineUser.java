@@ -3,7 +3,11 @@ package eu.hexasis.baseline.protocol;
 import java.util.Map;
 import java.util.UUID;
 
-public record BaselineUser(UUID id, String nickname, Map<String, String> links) {
+public record BaselineUser(UUID id, String nickname, Map<String, String> links, String roleColor) {
+	public BaselineUser(UUID id, String nickname, Map<String, String> links) {
+		this(id, nickname, links, null);
+	}
+
 	public BaselineUser {
 		links = Map.copyOf(links);
 	}

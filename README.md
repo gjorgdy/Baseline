@@ -55,14 +55,14 @@ The Fabric 26.3 Loom plugin requires Gradle to run on Java 25 or newer. In Intel
 
 ### Baseline accounts
 
-The central service stores Baseline accounts in `data/baseline.sqlite` (relative to its working directory). The SQLite schema uses `users`, `user_links`, `user_roles`, `roles`, and `servers`. Every user has a unique UUID; Minecraft and Discord identities can each link to one user and cannot be shared between users. Servers and their roles must be registered before roles can be assigned. Role definitions include a display name and an optional `#RRGGBB` color.
+The central service stores Baseline accounts in `data/baseline.sqlite` (relative to its working directory). The SQLite schema uses `users`, `user_links`, `user_roles`, `roles`, and `servers`. Every user has a unique UUID; Minecraft and Discord identities can each link to one user and cannot be shared between users. Servers and their roles must be registered before roles can be assigned. Role definitions include a display name, an optional `#RRGGBB` color (white by default), and an integer priority. The highest-priority assigned role controls the linked player's Minecraft name color.
 
 Manage accounts from the central service console with `account <command>`, or from a separate local terminal while the relay is running:
 
 ```powershell
 account create
 account server register fabric-server "Fabric Server" "https://example.com/fabric-server.png"
-account role define fabric-server whitelist Whitelist "#22CC88"
+account role define fabric-server whitelist Whitelist "#22CC88" 10
 account link <account-id> minecraft <minecraft-uuid>
 account role grant <account-id> fabric-server whitelist
 account show <account-id>
@@ -73,7 +73,7 @@ Or run account commands through the central program's main entry point:
 ```powershell
 .\gradlew.bat :central:run --args="account create"
 .\gradlew.bat :central:run --args="account server register fabric-server Fabric Server https://example.com/fabric-server.png"
-.\gradlew.bat :central:run --args="account role define fabric-server whitelist Whitelist #22CC88"
+.\gradlew.bat :central:run --args="account role define fabric-server whitelist Whitelist #22CC88 10"
 .\gradlew.bat :central:run --args="account link <account-id> minecraft <minecraft-uuid>"
 .\gradlew.bat :central:run --args="account link <account-id> discord <discord-user-id>"
 .\gradlew.bat :central:run --args="account nickname <account-id> Example Name"
@@ -81,7 +81,7 @@ Or run account commands through the central program's main entry point:
 .\gradlew.bat :central:run --args="account show <account-id>"
 ```
 
-Use `account help` in the central console or `.\gradlew.bat :central:run --args="account help"` for all commands. Merge two accounts with `merge <account-id> <account-id>`; the oldest account ID is retained, links and roles are combined, and its nickname takes precedence (the other nickname is used if the oldest has none). Account changes are stored transactionally. Assignments are stored but do not yet enforce whitelist/chat permissions or synchronize Discord roles. Account management is intended for trusted local operators; it has no remote admin authentication.
+Use `account help` in the central console or `.\gradlew.bat :central:run --args="account help"` for all commands. Role definitions accept an optional color and priority; higher priority numbers take precedence, and omitted priorities default to `0`. Merge two accounts with `merge <account-id> <account-id>`; the oldest account ID is retained, links and roles are combined, and its nickname takes precedence (the other nickname is used if the oldest has none). Account changes are stored transactionally. Assignments are stored but do not yet enforce whitelist/chat permissions or synchronize Discord roles. Account management is intended for trusted local operators; it has no remote admin authentication.
 
 Nicknames are managed through account records and apply to linked Minecraft identities. Use `--database <path>` to select the SQLite database.
 

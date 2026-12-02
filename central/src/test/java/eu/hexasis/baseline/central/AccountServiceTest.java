@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.sql.DriverManager;
+import java.sql.Statement;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -94,6 +96,72 @@ final class AccountServiceTest {
 	}
 
 	@Test
+	void highestPriorityRoleControlsMinecraftNameColor() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("role-colors.sqlite"))) {
+			UUID minecraftId = UUID.fromString("00000000-0000-0000-0000-000000000456");
+			accounts.registerServer("fabric-server", "Fabric Server");
+			accounts.registerRole("fabric-server", "member", "Member", "#123456", 10);
+			accounts.registerRole("fabric-server", "admin", "Admin", "#ABCDEF", 20);
+			accounts.registerRole("fabric-server", "owner", "Owner", null, 30);
+			UUID user = accounts.create("Alex");
+			accounts.link(user, "minecraft", minecraftId.toString());
+			accounts.grantRole(user, "fabric-server", "member");
+			accounts.grantRole(user, "fabric-server", "admin");
+
+			var supplied = new eu.hexasis.baseline.protocol.BaselineUser(
+					minecraftId, "Alex", java.util.Map.of("minecraft", minecraftId.toString()), "#000000");
+			assertEquals("#ABCDEF", accounts.resolveChatUser(supplied).roleColor());
+			assertEquals(java.util.Map.of(minecraftId, "#ABCDEF"), accounts.minecraftRoleColors());
+			assertEquals("#ABCDEF", accounts.roleColorForMinecraft(minecraftId));
+
+			accounts.grantRole(user, "fabric-server", "owner");
+			assertEquals("#FFFFFF", accounts.resolveChatUser(supplied).roleColor());
+			assertTrue(accounts.minecraftRoleColors().isEmpty());
+			assertNull(accounts.roleColorForMinecraft(minecraftId));
+		}
+	}
+
+	@Test
+	void existingDatabaseSupportsServerRegistrationAndRoleColors() throws Exception {
+		Path database = temporaryDirectory.resolve("existing-schema.sqlite");
+		try (var connection = DriverManager.getConnection("jdbc:sqlite:" + database);
+				Statement statement = connection.createStatement()) {
+			statement.execute("""
+					CREATE TABLE servers (
+						server_id TEXT PRIMARY KEY NOT NULL,
+						display_name TEXT NOT NULL,
+						auth_token_hash TEXT,
+						created_at INTEGER NOT NULL
+					)
+					""");
+			statement.execute("""
+					CREATE TABLE roles (
+						server_id TEXT NOT NULL REFERENCES servers(server_id) ON DELETE CASCADE,
+						role_id TEXT NOT NULL,
+						display_name TEXT NOT NULL,
+						color TEXT,
+						created_at INTEGER NOT NULL,
+						PRIMARY KEY (server_id, role_id)
+					)
+					""");
+		}
+
+		try (AccountService accounts = new AccountService(database)) {
+			accounts.registerConnectedServer(
+					"fabric-server", "Fabric Server", "https://example.com/fabric.png");
+			assertEquals("https://example.com/fabric.png",
+					accounts.serverProfilePictureUrl("fabric-server"));
+
+			accounts.registerRole("fabric-server", "member", "Member", "#123456", 10);
+			UUID user = accounts.create(null);
+			UUID minecraftId = UUID.fromString("00000000-0000-0000-0000-000000000789");
+			accounts.link(user, "minecraft", minecraftId.toString());
+			accounts.grantRole(user, "fabric-server", "member");
+			assertEquals("#123456", accounts.roleColorForMinecraft(minecraftId));
+		}
+	}
+
+	@Test
 	void linkedExternalIdentityCannotBeClaimedByAnotherAccount() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("links.sqlite"))) {
 			UUID first = accounts.create(null);
@@ -153,6 +221,7 @@ final class AccountServiceTest {
 			assertEquals(baselineId, resolved.id());
 			assertEquals("Account Nick", resolved.nickname());
 			assertEquals(java.util.Map.of("minecraft", minecraftId.toString()), resolved.links());
+			assertEquals("#FFFFFF", resolved.roleColor());
 		}
 	}
 }

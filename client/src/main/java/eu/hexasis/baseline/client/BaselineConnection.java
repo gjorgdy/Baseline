@@ -171,7 +171,8 @@ public final class BaselineConnection {
 	}
 
 	private static BaselineUser minecraftUser(UUID playerUuid, String nickname) {
-		return new BaselineUser(playerUuid, nickname, Map.of("minecraft", playerUuid.toString()));
+		return new BaselineUser(playerUuid, nickname, Map.of("minecraft", playerUuid.toString()),
+				NicknameRegistry.roleColorFor(playerUuid));
 	}
 
 	public static String normalizeMessage(String text) {
@@ -282,7 +283,11 @@ public final class BaselineConnection {
 					UUID playerUuid = user.minecraftUuid();
 					if (playerUuid != null) {
 						String nickname = user.nickname() == null ? "" : user.nickname();
-						if (NicknameRegistry.setNickname(playerUuid, nickname)) {
+						boolean changed = NicknameRegistry.setNickname(playerUuid, nickname);
+						if (user.roleColor() != null) {
+							changed |= NicknameRegistry.setRoleColor(playerUuid, user.roleColor());
+						}
+						if (changed) {
 							nicknameUpdateHandler.accept(playerUuid);
 						}
 						pendingNicknameLookups.remove(playerUuid);
@@ -312,7 +317,11 @@ public final class BaselineConnection {
 				try {
 					UUID playerId = UUID.fromString(BaselineProtocol.requireString(data, "player_uuid"));
 					String nickname = BaselineProtocol.requireString(data, "nickname");
-					if (NicknameRegistry.setNickname(playerId, nickname)) {
+					String roleColor = data.has("role_color") && !data.get("role_color").isJsonNull()
+							? BaselineProtocol.requireString(data, "role_color") : "#FFFFFF";
+					boolean changed = NicknameRegistry.setNickname(playerId, nickname);
+					changed |= NicknameRegistry.setRoleColor(playerId, roleColor);
+					if (changed) {
 						nicknameUpdateHandler.accept(playerId);
 					}
 					pendingNicknameLookups.remove(playerId);
@@ -386,7 +395,6 @@ public final class BaselineConnection {
 							globalChannelName = optionalChannelName(
 									frame.data(), "global_channel_name", "global");
 							welcomed = true;
-							NicknameRegistry.clear();
 						} else if (frame.type().equals("ERROR")) {
 							throw new IOException(BaselineProtocol.requireString(frame.data(), "message"));
 						} else {
@@ -431,6 +439,9 @@ public final class BaselineConnection {
 			if (value == null || !value.isJsonObject()) {
 				throw new IllegalArgumentException("Frame field 'nicknames' must be an object");
 			}
+			Set<UUID> previousRoleColorIds = NicknameRegistry.roleColorSnapshot().keySet();
+			Set<UUID> changedPlayers = new java.util.HashSet<>(previousRoleColorIds);
+			changedPlayers.addAll(NicknameRegistry.snapshot().keySet());
 			NicknameRegistry.clear();
 			for (var entry : value.getAsJsonObject().entrySet()) {
 				UUID playerId;
@@ -447,9 +458,32 @@ public final class BaselineConnection {
 				}
 				String nickname = entry.getValue().getAsString();
 				if (NicknameRegistry.setNickname(playerId, nickname)) {
-					nicknameUpdateHandler.accept(playerId);
+					changedPlayers.add(playerId);
 				}
 			}
+			var roleColors = data.get("role_colors");
+			if (roleColors != null && !roleColors.isJsonObject()) {
+				throw new IllegalArgumentException("Frame field 'role_colors' must be an object");
+			}
+			if (roleColors != null) {
+				for (var entry : roleColors.getAsJsonObject().entrySet()) {
+					UUID playerId;
+					try {
+						playerId = UUID.fromString(entry.getKey());
+					} catch (IllegalArgumentException e) {
+						throw new IllegalArgumentException("Role color snapshot contains an invalid player UUID", e);
+					}
+					if (!playerId.toString().equalsIgnoreCase(entry.getKey())
+							|| !entry.getValue().isJsonPrimitive()
+							|| !entry.getValue().getAsJsonPrimitive().isString()) {
+						throw new IllegalArgumentException("Role color snapshot contains invalid data");
+					}
+					if (NicknameRegistry.setRoleColor(playerId, entry.getValue().getAsString())) {
+						changedPlayers.add(playerId);
+					}
+				}
+			}
+			changedPlayers.forEach(nicknameUpdateHandler);
 		}
 
 		private String optionalChannelName(JsonObject data, String key, String fallback) {

@@ -268,6 +268,22 @@ public final class AccountService implements AutoCloseable {
 	 */
 	public synchronized void registerRole(String serverId, String roleId, String displayName, String color)
 			throws SQLException {
+		registerRole(serverId, roleId, displayName, color, 0);
+	}
+
+	/**
+	 * Defines a role for a registered server.
+	 *
+	 * @param serverId lowercase kebab-case registered server identifier
+	 * @param roleId lowercase kebab-case role identifier
+	 * @param displayName non-blank role display name of at most 64 characters
+	 * @param color optional six-digit hexadecimal color, such as {@code #55AAFF}
+	 * @param priority higher values take precedence over lower values
+	 * @throws IllegalArgumentException if a value is invalid, the server is unregistered, or the role exists
+	 * @throws SQLException if the role cannot be stored
+	 */
+	public synchronized void registerRole(
+			String serverId, String roleId, String displayName, String color, int priority) throws SQLException {
 		validateServerId(serverId);
 		validateRoleId(roleId);
 		validateDisplayName(displayName, "Role", 64);
@@ -281,7 +297,7 @@ public final class AccountService implements AutoCloseable {
 			throw new IllegalArgumentException("Role is already registered: " + serverId + "/" + roleId);
 		}
 		try {
-			store.registerRole(serverId, roleId, displayName, color);
+			store.registerRole(serverId, roleId, displayName, color, priority);
 		} catch (SQLException e) {
 			if (isConstraintViolation(e)) {
 				throw new IllegalArgumentException(
@@ -364,10 +380,12 @@ public final class AccountService implements AutoCloseable {
 				Map<String, String> links = new java.util.LinkedHashMap<>();
 				account.links().forEach(identity -> links.put(identity.platform(), identity.externalId()));
 				String nickname = account.nickname() == null ? suppliedUser.nickname() : account.nickname();
-				return new BaselineUser(account.id(), nickname, links);
+				String roleColor = highestRoleColor(account);
+				return new BaselineUser(
+						account.id(), nickname, links, roleColor == null ? "#FFFFFF" : roleColor);
 			}
 		}
-		return suppliedUser;
+		return new BaselineUser(suppliedUser.id(), suppliedUser.nickname(), suppliedUser.links(), "#FFFFFF");
 	}
 
 	/**
@@ -378,6 +396,30 @@ public final class AccountService implements AutoCloseable {
 	 */
 	public synchronized Map<UUID, String> minecraftNicknames() throws SQLException {
 		return store.minecraftNicknames();
+	}
+
+	/**
+	 * Returns the highest-priority role color for each linked Minecraft identity.
+	 *
+	 * @return immutable map of Minecraft UUIDs to role colors, omitting white defaults
+	 * @throws SQLException if role colors cannot be read
+	 */
+	public synchronized Map<UUID, String> minecraftRoleColors() throws SQLException {
+		return store.minecraftRoleColors();
+	}
+
+	/**
+	 * Returns the highest-priority assigned role color for a linked Minecraft identity.
+	 *
+	 * @param playerId Minecraft player UUID
+	 * @return role color, or {@code null} if there is no colored role
+	 * @throws IllegalArgumentException if the UUID is null
+	 * @throws SQLException if the account cannot be read
+	 */
+	public synchronized String roleColorForMinecraft(UUID playerId) throws SQLException {
+		requireUserId(playerId);
+		Account account = store.find("minecraft", playerId.toString());
+		return account == null ? null : highestRoleColor(account);
 	}
 
 	/**
@@ -410,6 +452,18 @@ public final class AccountService implements AutoCloseable {
 		if (!store.roleExists(serverId, roleId)) {
 			throw new IllegalArgumentException("Role is not registered: " + serverId + "/" + roleId);
 		}
+	}
+
+	private static String highestRoleColor(Account account) {
+		int highestPriority = Integer.MIN_VALUE;
+		String color = null;
+		for (var role : account.roles()) {
+			if (role.priority() > highestPriority) {
+				highestPriority = role.priority();
+				color = role.color();
+			}
+		}
+		return color;
 	}
 
 	/** Validates the server and role components of a role reference. */

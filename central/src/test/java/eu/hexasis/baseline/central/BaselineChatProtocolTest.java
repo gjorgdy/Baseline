@@ -35,4 +35,17 @@ final class BaselineChatProtocolTest {
 		assertNull(decoded.user().nickname());
 		assertEquals(Map.of(), decoded.user().links());
 	}
+
+	@Test
+	void chatRoundTripsRoleColor() {
+		BaselineUser user = new BaselineUser(
+				UUID.fromString("00000000-0000-0000-0000-000000000001"),
+				"Alex",
+				Map.of("minecraft", "00000000-0000-0000-0000-000000000001"),
+				"#55AAFF");
+		BaselineChatMessage chat = new BaselineChatMessage(
+				"survival", "Survival", "baseline/survival", user, "Hello");
+
+		assertEquals(chat, BaselineProtocol.decodeChat(BaselineProtocol.encodeChat(chat)));
+	}
 }

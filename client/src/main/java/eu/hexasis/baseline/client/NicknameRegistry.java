@@ -7,7 +7,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 public final class NicknameRegistry {
+	private static final String DEFAULT_ROLE_COLOR = "#FFFFFF";
 	private static final ConcurrentMap<UUID, String> NICKNAMES = new ConcurrentHashMap<>();
+	private static final ConcurrentMap<UUID, String> ROLE_COLORS = new ConcurrentHashMap<>();
 
 	private NicknameRegistry() {
 	}
@@ -30,6 +32,32 @@ public final class NicknameRegistry {
 		return NICKNAMES.getOrDefault(playerId, fallback);
 	}
 
+	public static boolean setRoleColor(UUID playerId, String roleColor) {
+		if (roleColor != null && !roleColor.matches("#[0-9a-fA-F]{6}")) {
+			throw new IllegalArgumentException("Role color must use #RRGGBB format");
+		}
+		String normalizedColor = roleColor == null ? DEFAULT_ROLE_COLOR : roleColor.toUpperCase(java.util.Locale.ROOT);
+		String previous;
+		if (normalizedColor.equals(DEFAULT_ROLE_COLOR)) {
+			previous = ROLE_COLORS.remove(playerId);
+		} else {
+			previous = ROLE_COLORS.put(playerId, normalizedColor);
+		}
+		return !Objects.equals(previous, ROLE_COLORS.get(playerId));
+	}
+
+	public static String roleColorFor(UUID playerId) {
+		return ROLE_COLORS.getOrDefault(playerId, DEFAULT_ROLE_COLOR);
+	}
+
+	public static int roleColorValueFor(UUID playerId) {
+		return Integer.parseInt(roleColorFor(playerId).substring(1), 16);
+	}
+
+	public static Map<UUID, String> roleColorSnapshot() {
+		return Map.copyOf(ROLE_COLORS);
+	}
+
 	public static int size() {
 		return NICKNAMES.size();
 	}
@@ -40,5 +68,6 @@ public final class NicknameRegistry {
 
 	public static void clear() {
 		NICKNAMES.clear();
+		ROLE_COLORS.clear();
 	}
 }

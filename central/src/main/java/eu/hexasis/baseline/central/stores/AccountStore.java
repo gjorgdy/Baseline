@@ -67,12 +67,14 @@ final class AccountStore implements AutoCloseable {
 						created_at INTEGER NOT NULL
 					)
 					""");
+			ensureColumn(statement, "servers", "profile_picture_url", "TEXT");
 			statement.execute("""
 					CREATE TABLE IF NOT EXISTS roles (
 						server_id TEXT NOT NULL REFERENCES servers(server_id) ON DELETE CASCADE,
 						role_id TEXT NOT NULL,
 						display_name TEXT NOT NULL,
 						color TEXT,
+						priority INTEGER NOT NULL DEFAULT 0,
 						created_at INTEGER NOT NULL,
 						PRIMARY KEY (server_id, role_id),
 						CHECK (color IS NULL OR (
@@ -81,6 +83,7 @@ final class AccountStore implements AutoCloseable {
 						))
 					)
 					""");
+			ensureColumn(statement, "roles", "priority", "INTEGER NOT NULL DEFAULT 0");
 			statement.execute("""
 					CREATE TABLE IF NOT EXISTS user_roles (
 						user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
@@ -95,6 +98,22 @@ final class AccountStore implements AutoCloseable {
 		} catch (SQLException e) {
 			connection.close();
 			throw e;
+		}
+	}
+
+	private static void ensureColumn(Statement statement, String table, String column, String definition)
+			throws SQLException {
+		boolean present = false;
+		try (ResultSet columns = statement.executeQuery("PRAGMA table_info(" + table + ")")) {
+			while (columns.next()) {
+				if (columns.getString("name").equals(column)) {
+					present = true;
+					break;
+				}
+			}
+		}
+		if (!present) {
+			statement.execute("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
 		}
 	}
 
@@ -282,16 +301,17 @@ final class AccountStore implements AutoCloseable {
 
 	/** Inserts a role definition for a server. */
 	synchronized void registerRole(
-			String serverId, String roleSlug, String displayName, String color) throws SQLException {
+			String serverId, String roleSlug, String displayName, String color, int priority) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("""
-				INSERT INTO roles(role_id, server_id, display_name, color, created_at)
-				VALUES (?, ?, ?, ?, ?)
+				INSERT INTO roles(role_id, server_id, display_name, color, priority, created_at)
+				VALUES (?, ?, ?, ?, ?, ?)
 				""")) {
 			statement.setString(1, roleSlug);
 			statement.setString(2, serverId);
 			statement.setString(3, displayName);
 			statement.setString(4, color);
-			statement.setLong(5, System.currentTimeMillis());
+			statement.setInt(5, priority);
+			statement.setLong(6, System.currentTimeMillis());
 			statement.executeUpdate();
 		}
 	}
@@ -364,6 +384,33 @@ final class AccountStore implements AutoCloseable {
 		return Map.copyOf(nicknames);
 	}
 
+	/** Loads the highest-priority assigned role color for every linked Minecraft identity. */
+	synchronized Map<UUID, String> minecraftRoleColors() throws SQLException {
+		Map<UUID, String> roleColors = new LinkedHashMap<>();
+		try (PreparedStatement statement = connection.prepareStatement("""
+				SELECT l.external_id, (
+					SELECT r.color
+					FROM user_roles ur
+					JOIN roles r ON r.server_id = ur.server_id AND r.role_id = ur.role_id
+					WHERE ur.user_id = l.user_id
+					ORDER BY r.priority DESC, r.server_id, r.role_id
+					LIMIT 1
+				) AS role_color
+				FROM user_links l
+				WHERE l.platform = 'minecraft'
+				ORDER BY l.linked_at, l.external_id
+				""");
+				ResultSet result = statement.executeQuery()) {
+			while (result.next()) {
+				String roleColor = result.getString("role_color");
+				if (roleColor != null && !roleColor.equalsIgnoreCase("#FFFFFF")) {
+					roleColors.put(UUID.fromString(result.getString("external_id")), roleColor);
+				}
+			}
+		}
+		return Map.copyOf(roleColors);
+	}
+
 	/** Loads the links and role assignments associated with the current user row. */
 	private Account loadUser(ResultSet result) throws SQLException {
 		UUID id = UUID.fromString(result.getString("user_id"));
@@ -382,7 +429,7 @@ final class AccountStore implements AutoCloseable {
 		}
 		List<UserRole> roles = new ArrayList<>();
 		try (PreparedStatement statement = connection.prepareStatement("""
-				SELECT r.server_id, r.role_id, r.display_name, r.color, ur.granted_at
+				SELECT r.server_id, r.role_id, r.display_name, r.color, r.priority, ur.granted_at
 				FROM user_roles ur
 				JOIN roles r ON r.server_id = ur.server_id AND r.role_id = ur.role_id
 				WHERE ur.user_id = ? ORDER BY r.server_id, r.role_id
@@ -391,7 +438,8 @@ final class AccountStore implements AutoCloseable {
 			try (ResultSet rows = statement.executeQuery()) {
 				while (rows.next()) {
 					roles.add(new UserRole(rows.getString("server_id"), rows.getString("role_id"),
-							rows.getString("display_name"), rows.getString("color"), rows.getLong("granted_at")));
+							rows.getString("display_name"), rows.getString("color"),
+							rows.getInt("priority"), rows.getLong("granted_at")));
 				}
 			}
 		}

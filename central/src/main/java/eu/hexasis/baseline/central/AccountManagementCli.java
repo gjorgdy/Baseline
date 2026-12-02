@@ -71,8 +71,9 @@ public final class AccountManagementCli {
 					System.out.println("  (none)");
 				}
 				for (UserRole role : account.roles()) {
-					System.out.printf("  %s/%s (%s)%s%n", role.serverId(), role.roleId(), role.displayName(),
-							role.color() == null ? "" : " " + role.color());
+					System.out.printf("  %s/%s (%s) color=%s priority=%d%n",
+							role.serverId(), role.roleId(), role.displayName(),
+							role.color() == null ? "#FFFFFF" : role.color(), role.priority());
 				}
 			}
 			case "merge" -> {
@@ -122,13 +123,23 @@ public final class AccountManagementCli {
 				switch (args[1]) {
 					case "define" -> {
 						if (args.length < 5) {
-							throw usage("role define <server_id> <role_id> <display_name> [#RRGGBB]");
+							throw usage("role define <server_id> <role_id> <display_name> [#RRGGBB] [priority]");
 						}
-						String color = args[args.length - 1].matches("#[0-9a-fA-F]{6}")
-								? args[args.length - 1] : null;
-						int displayNameEnd = color == null ? args.length : args.length - 1;
+						int priority = 0;
+						int optionsEnd = args.length;
+						if (args[optionsEnd - 1].matches("-?\\d+")) {
+							try {
+								priority = Integer.parseInt(args[optionsEnd - 1]);
+							} catch (NumberFormatException e) {
+								throw usage("Role priority must be a 32-bit integer");
+							}
+							optionsEnd--;
+						}
+						String color = optionsEnd > 4 && args[optionsEnd - 1].matches("#[0-9a-fA-F]{6}")
+								? args[optionsEnd - 1] : null;
+						int displayNameEnd = color == null ? optionsEnd : optionsEnd - 1;
 						String displayName = String.join(" ", Arrays.copyOfRange(args, 4, displayNameEnd));
-						accounts.registerRole(args[2], args[3], displayName, color);
+						accounts.registerRole(args[2], args[3], displayName, color, priority);
 						System.out.printf("Registered role %s/%s (%s)%n", args[2], args[3], displayName);
 					}
 					case "grant", "revoke" -> {
@@ -201,11 +212,12 @@ public final class AccountManagementCli {
 				  nickname <account_id> <nickname>
 				  clear-nickname <account_id>
 				  server register <server_id> <display_name> [profile_picture_url]
-				  role define <server_id> <role_id> <display_name> [#RRGGBB]
+				  role define <server_id> <role_id> <display_name> [#RRGGBB] [priority]
 				  role <grant|revoke> <account_id> <server_id> <role_id>
 
 				Register a server and define its roles before assigning them. Role IDs are scoped to a server,
-				e.g. fabric-server/whitelist.
+				e.g. fabric-server/whitelist. Higher role priorities take precedence; the default priority is 0
+				and omitted colors display as white.
 				""");
 	}
 }

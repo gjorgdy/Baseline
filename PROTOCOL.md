@@ -56,7 +56,7 @@ The server ID must be 1–128 characters and match `[a-z0-9]+(?:-[a-z0-9]+)*`. T
 }
 ```
 
-The central server sends `WELCOME` after registration, followed by one `NICK_SYNC` frame containing the complete UUID-to-nickname dictionary. The configured prefix and global channel name determine the relay channels `<channel_prefix>/<server-id>` and `<channel_prefix>/<global_channel_name>`.
+The central server sends `WELCOME` after registration, followed by one `NICK_SYNC` frame containing the nickname and highest-priority role-color dictionaries. The configured prefix and global channel name determine the relay channels `<channel_prefix>/<server-id>` and `<channel_prefix>/<global_channel_name>`.
 
 ### `QUIT`
 
@@ -72,7 +72,7 @@ Requests a clean disconnect. Closing the WebSocket also disconnects.
 **Direction:** Minecraft server/client → central server  
 **Data fields:** `channel` (string), `user` (object), and `message` (string)
 
-`user` contains a canonical UUID `id`, nullable string `nickname`, and a `links` object mapping identity-provider names to provider IDs. For example:
+`user` contains a canonical UUID `id`, nullable string `nickname`, a `links` object mapping identity-provider names to provider IDs, and optional nullable `role_color` in `#RRGGBB` format. For example:
 
 ```json
 {
@@ -80,6 +80,7 @@ Requests a clean disconnect. Closing the WebSocket also disconnects.
   "user": {
     "id": "00000000-0000-0000-0000-000000000001",
     "nickname": "Alex",
+    "role_color": "#55AAFF",
     "links": {
       "minecraft": "00000000-0000-0000-0000-000000000001"
     }
@@ -88,7 +89,7 @@ Requests a clean disconnect. Closing the WebSocket also disconnects.
 }
 ```
 
-The central server resolves any linked account and broadcasts its Baseline ID, current nickname, and linked identities in the user object. Otherwise, the supplied user identity is preserved. Message text must be 1–2000 non-blank characters. A server may send only to its own `<channel_prefix>/<server-id>` channel or to `<channel_prefix>/<global_channel_name>`.
+The central server resolves any linked account and broadcasts its Baseline ID, current nickname, linked identities, and highest-priority assigned role color in the user object. It ignores supplied role colors for unlinked users. Otherwise, the supplied user identity is preserved. Message text must be 1–2000 non-blank characters. A server may send only to its own `<channel_prefix>/<server-id>` channel or to `<channel_prefix>/<global_channel_name>`.
 
 ### `CHAT`
 
@@ -132,21 +133,21 @@ The central server broadcasts valid events to all connected servers/clients, inc
 **Direction:** Minecraft server/client → central server  
 **Data fields:** `player_uuid` (string)
 
-Requests the current nickname mapping for one player UUID. The central server responds with a `NICK` frame. An empty nickname means that no nickname is configured for that UUID.
+Requests the current nickname and highest-priority role color for one player UUID. The central server responds with a `NICK` frame. An empty nickname means that no nickname is configured for that UUID; a missing role color means white.
 
 ### `NICK`
 
 **Direction:** central server → Minecraft server/client  
-**Data fields:** `player_uuid` and `nickname` (strings)
+**Data fields:** `player_uuid`, `nickname`, and `role_color` (strings)
 
-Sent as the response to `NICK_REQUEST`. An empty nickname removes any current mapping.
+Sent as the response to `NICK_REQUEST`. An empty nickname removes any current mapping. Role colors use `#RRGGBB`; `#FFFFFF` is the default.
 
 ### `NICK_SYNC`
 
 **Direction:** central server → Minecraft server/client  
-**Data fields:** `nicknames`, an object mapping canonical player UUID strings to nickname strings
+**Data fields:** `nicknames` and `role_colors`, objects mapping canonical player UUID strings to nickname and `#RRGGBB` strings
 
-Replaces the client's nickname snapshot and marks initial registration complete. An empty object means no nicknames are configured.
+Replaces the client's display-name snapshot and marks initial registration complete. An empty object means no corresponding overrides are configured.
 
 ## Errors
 

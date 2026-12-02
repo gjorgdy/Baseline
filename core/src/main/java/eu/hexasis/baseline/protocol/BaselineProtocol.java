@@ -114,6 +114,11 @@ public final class BaselineProtocol {
 		} else {
 			data.addProperty("nickname", user.nickname());
 		}
+		if (user.roleColor() == null) {
+			data.add("role_color", null);
+		} else {
+			data.addProperty("role_color", user.roleColor());
+		}
 		JsonObject links = new JsonObject();
 		user.links().forEach(links::addProperty);
 		data.add("links", links);
@@ -132,6 +137,10 @@ public final class BaselineProtocol {
 			throw new IllegalArgumentException("User ID must be canonical");
 		}
 		String nickname = optionalString(data, "nickname");
+		String roleColor = optionalString(data, "role_color");
+		if (roleColor != null && !roleColor.matches("#[0-9a-fA-F]{6}")) {
+			throw new IllegalArgumentException("User role color must use #RRGGBB format");
+		}
 		JsonObject linksObject = requireObject(data, "links");
 		Map<String, String> links = new LinkedHashMap<>();
 		for (Map.Entry<String, JsonElement> entry : linksObject.entrySet()) {
@@ -140,7 +149,7 @@ public final class BaselineProtocol {
 			}
 			links.put(entry.getKey(), entry.getValue().getAsString());
 		}
-		return new BaselineUser(userId, nickname, links);
+		return new BaselineUser(userId, nickname, links, roleColor);
 	}
 
 	private static JsonObject requireObject(JsonObject data, String key) {

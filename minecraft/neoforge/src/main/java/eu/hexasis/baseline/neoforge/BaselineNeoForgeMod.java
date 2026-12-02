@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import eu.hexasis.baseline.client.BaselineClientConfig;
 import eu.hexasis.baseline.client.BaselineConnection;
 import eu.hexasis.baseline.client.BaselineLogger;
+import eu.hexasis.baseline.client.NicknameRegistry;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
@@ -197,8 +198,10 @@ public final class BaselineNeoForgeMod {
 
 	private Component formatMessage(BaselineClientConfig config, BaselineChatMessage message) {
 		String displayName = message.user().displayName();
-		var player = Component.literal(displayName);
 		UUID playerId = message.user().minecraftUuid();
+		int roleColor = playerId == null ? 0xFFFFFF : NicknameRegistry.roleColorValueFor(playerId);
+		var player = Component.literal(displayName)
+				.withStyle(style -> style.withColor(roleColor));
 		if (playerId != null) {
 			player = player.withStyle(style -> style.withHoverEvent(
 					new HoverEvent(HoverEvent.Action.SHOW_ENTITY,
@@ -222,7 +225,9 @@ public final class BaselineNeoForgeMod {
 						.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
 								Component.literal(message.channel()))));
 		return Component.literal("[").append(label).append(Component.literal("] <"))
-				.append(player).append(Component.literal("> " + message.message()));
+				.append(player).append(Component.literal("> "))
+				.append(Component.literal(message.message())
+						.withStyle(style -> style.withColor(0xCCCCCC)));
 	}
 
 	private void displayEvent(MinecraftServer server, BaselineClientConfig config, BaselineEvent event) {
