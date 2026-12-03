@@ -36,9 +36,16 @@ final class DiscordChatListener extends ListenerAdapter {
 				return;
 			}
 			String message = event.getMessage().getContentDisplay();
-			if (message.isBlank() || message.length() > BaselineProtocol.MAX_MESSAGE_LENGTH) {
+			if (message.isBlank()) {
+				context.warnings().warn("Could not relay message from "
+						+ event.getAuthor().getId()
+						+ ": Discord provided no message content. Enable the Message Content Intent "
+						+ "for the bot in the Discord Developer Portal.");
+				return;
+			}
+			if (message.length() > BaselineProtocol.MAX_MESSAGE_LENGTH) {
 				context.warnings().warn("Ignored message from " + event.getAuthor().getId()
-						+ ": mapped Discord messages must be 1-2000 characters");
+						+ ": mapped Discord messages must be at most 2000 characters");
 				return;
 			}
 			String discordId = event.getAuthor().getId();
@@ -47,10 +54,15 @@ final class DiscordChatListener extends ListenerAdapter {
 			UUID stableId = UUID.nameUUIDFromBytes(("discord:" + discordId).getBytes(StandardCharsets.UTF_8));
 			BaselineUser suppliedUser = new BaselineUser(stableId, displayName, Map.of("discord", discordId));
 			BaselineUser resolvedUser = context.accounts().resolveChatUser(suppliedUser);
+			if (resolvedUser.id().equals(stableId)) {
+				resolvedUser = new BaselineUser(stableId, displayName, Map.of(), "#FFFFFF");
+			}
 			inboundFrames.accept(BaselineProtocol.encodeChat(new BaselineChatMessage(
 					SOURCE_ID, SOURCE_NAME, baselineChannel, resolvedUser, message)));
 		} catch (SQLException | IllegalArgumentException e) {
 			context.warnings().warn("Could not relay Discord message: " + e.getMessage());
+		} catch (RuntimeException e) {
+			context.warnings().warn("Could not deliver Discord message to Baseline: " + e.getMessage());
 		}
 	}
 

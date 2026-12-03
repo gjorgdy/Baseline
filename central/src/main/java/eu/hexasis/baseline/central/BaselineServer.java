@@ -55,16 +55,16 @@ final class BaselineServer {
 	}
 
 	static void validateChannelNames(String prefix, String globalName) {
-		if (!isValidChannelName(prefix)) {
+		if (isInvalidChannelName(prefix)) {
 			throw new IllegalArgumentException("Channel prefix must be 1-128 characters of lowercase kebab case");
 		}
-		if (!isValidChannelName(globalName)) {
+		if (isInvalidChannelName(globalName)) {
 			throw new IllegalArgumentException("Global channel name must be 1-128 characters of lowercase kebab case");
 		}
 	}
 
-	private static boolean isValidChannelName(String name) {
-		return name != null && name.length() <= 128 && CHANNEL_NAME_PATTERN.matcher(name).matches();
+	private static boolean isInvalidChannelName(String name) {
+		return name == null || name.length() > 128 || !CHANNEL_NAME_PATTERN.matcher(name).matches();
 	}
 
 	private String serverChannel(String serverId) {
@@ -87,7 +87,7 @@ final class BaselineServer {
 			if (discordConfiguration.enabled()) {
 				discordModule = new DiscordModule(
 						discordConfiguration, new AccountServiceDiscordAdapter(accountService),
-						globalChannel(), relay::broadcastFrame);
+						globalChannel(), relay::broadcastDiscordMessage);
 				discordModule.start();
 			} else {
 				System.out.println("Discord integration is disabled (set DISCORD_ENABLED=true to enable).");
@@ -400,6 +400,25 @@ final class BaselineServer {
 				}
 			}
 		}
+
+		private void broadcastDiscordMessage(String json) {
+			Frame frame = BaselineProtocol.parseFrame(json);
+			if (!frame.type().equals("CHAT")) {
+				throw new IllegalArgumentException("Discord can only publish chat frames");
+			}
+			BaselineChatMessage message = BaselineProtocol.decodeChat(frame);
+			if (!message.sourceServerId().equals("discord")) {
+				throw new IllegalArgumentException("Discord chat must use the discord source ID");
+			}
+			int recipientCount;
+			synchronized (clients) {
+				recipientCount = clients.size();
+			}
+			System.out.printf("[%s] %s: %s (Discord; forwarded to %d connected client%s)%n",
+					message.channel(), message.user().displayName(), message.message(),
+					recipientCount, recipientCount == 1 ? "" : "s");
+			broadcastFrame(json);
+		}
 	}
 
 	private final class ClientConnection {
@@ -494,7 +513,7 @@ final class BaselineServer {
 			}
 		}
 
-		private void handleEvent(Frame frame) throws IOException {
+		private void handleEvent(Frame frame) {
 			try {
 				BaselineEvent event = BaselineProtocol.decodeEvent(frame);
 				if (!id.equals(event.sourceServerId())) {
