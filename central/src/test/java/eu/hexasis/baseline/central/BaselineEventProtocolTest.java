@@ -48,4 +48,29 @@ final class BaselineEventProtocolTest {
 		assertThrows(IllegalArgumentException.class, () -> BaselineProtocol.validateEvent(invalidColor));
 		assertThrows(IllegalArgumentException.class, () -> BaselineProtocol.validateEvent(invalidUrl));
 	}
+
+	@Test
+	void centralConsoleExamplesMatchMinecraftEvents() {
+		BaselineEvent joined = BaselineServer.consoleEvent("join", "baseline/survival", "Alex");
+		BaselineEvent left = BaselineServer.consoleEvent("leave", "baseline/survival", "Alex");
+		BaselineEvent died = BaselineServer.consoleEvent(
+				"death", "baseline/survival", "Alex was slain by Zombie");
+		BaselineEvent advancement = BaselineServer.consoleEvent(
+				"advancement", "baseline/survival", "Alex Stone Age");
+
+		assertEquals("Player joined", joined.title());
+		assertEquals(0x55FF55, joined.color());
+		assertEquals("Alex joined the server", joined.content());
+		assertEquals("Player left", left.title());
+		assertEquals(0xFFAA00, left.color());
+		assertEquals("Alex left the server", left.content());
+		assertEquals("Player died", died.title());
+		assertEquals(0xFF5555, died.color());
+		assertEquals("Alex was slain by Zombie", died.content());
+		assertEquals("Advancement earned", advancement.title());
+		assertEquals(0xAA55FF, advancement.color());
+		assertEquals("Alex earned Stone Age", advancement.content());
+		assertThrows(IllegalArgumentException.class,
+				() -> BaselineServer.consoleEvent("advancement", "baseline/survival", "Alex"));
+	}
 }

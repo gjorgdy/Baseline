@@ -77,6 +77,7 @@ final class BaselineServer {
 			throw new IOException("Timed out starting Baseline WebSocket server");
 		}
 		System.out.printf("Baseline WebSocket server listening on %s:%d%n", host, port);
+		System.out.println("Type /help to see available console commands.");
 		startConsole();
 		try {
 			new CountDownLatch(1).await();
@@ -103,6 +104,10 @@ final class BaselineServer {
 
 	private void handleConsoleCommand(String line) {
 		String trimmedLine = line.strip();
+		if (trimmedLine.equalsIgnoreCase("help") || trimmedLine.equalsIgnoreCase("/help")) {
+			printConsoleHelp();
+			return;
+		}
 		String accountCommand = accountCommand(trimmedLine);
 		if (accountCommand != null) {
 			try {
@@ -113,9 +118,15 @@ final class BaselineServer {
 			}
 			return;
 		}
+		if (trimmedLine.equalsIgnoreCase("event") || trimmedLine.regionMatches(true, 0, "event ", 0, 6)
+				|| trimmedLine.equalsIgnoreCase("/event")
+				|| trimmedLine.regionMatches(true, 0, "/event ", 0, 7)) {
+			handleConsoleEvent(trimmedLine.startsWith("/") ? trimmedLine.substring(1) : trimmedLine);
+			return;
+		}
 		if (!trimmedLine.startsWith("say ") && !trimmedLine.startsWith("/say ")) {
 			if (!trimmedLine.isEmpty()) {
-				System.out.println("Usage: say <channel> <message>");
+				System.out.println("Usage: say <channel> <message> | event help");
 			}
 			return;
 		}
@@ -137,6 +148,109 @@ final class BaselineServer {
 		relay.broadcastFrame(BaselineProtocol.encodeChat(new BaselineChatMessage(
 				CONSOLE_SERVER_ID, CONSOLE_SERVER_NAME, channel,
 				new BaselineUser(CONSOLE_PLAYER_UUID, CONSOLE_SERVER_NAME, Map.of()), message)));
+	}
+
+	private void handleConsoleEvent(String commandLine) {
+		String[] fields = commandLine.split("\\s+", 4);
+		if (fields.length == 1 || fields.length == 2 && fields[1].equalsIgnoreCase("help")) {
+			printEventHelp();
+			return;
+		}
+		if (fields.length < 4) {
+			printEventHelp();
+			return;
+		}
+
+		try {
+			String channel = resolveEventChannel(fields[2]);
+			BaselineEvent event = consoleEvent(fields[1], channel, fields[3]);
+			relay.broadcastFrame(BaselineProtocol.encodeEvent(event));
+			System.out.printf("[%s] %s%s%n", channel, event.title(),
+					event.content() == null ? "" : ": " + event.content());
+		} catch (IllegalArgumentException e) {
+			System.err.println("Event command failed: " + e.getMessage());
+		}
+	}
+
+	static BaselineEvent consoleEvent(String type, String channel, String details) {
+		String title;
+		String content;
+		String colorHex;
+		switch (type.toLowerCase(java.util.Locale.ROOT)) {
+			case "join" -> {
+				title = "Player joined";
+				content = details + " joined the server";
+				colorHex = "#55FF55";
+			}
+			case "leave" -> {
+				title = "Player left";
+				content = details + " left the server";
+				colorHex = "#FFAA00";
+			}
+			case "death" -> {
+				title = "Player died";
+				content = details;
+				colorHex = "#FF5555";
+			}
+			case "advancement" -> {
+				int separator = details.indexOf(' ');
+				if (separator <= 0 || separator == details.length() - 1) {
+					throw new IllegalArgumentException(
+							"Advancement event details must be <player> <advancement>");
+				}
+				title = "Advancement earned";
+				content = details.substring(0, separator) + " earned " + details.substring(separator + 1);
+				colorHex = "#AA55FF";
+			}
+			default -> throw new IllegalArgumentException(
+					"Event type must be join, leave, death, or advancement");
+		}
+		BaselineEvent event = new BaselineEvent(CONSOLE_SERVER_ID, CONSOLE_SERVER_NAME,
+				channel, Integer.parseInt(colorHex.substring(1), 16), title, null, null, content);
+		BaselineProtocol.validateEvent(event);
+		return event;
+	}
+
+	private String resolveEventChannel(String channelName) {
+		if (channelName.equalsIgnoreCase("global")
+				|| channelName.equalsIgnoreCase(globalChannelName)
+				|| channelName.equalsIgnoreCase(globalChannel())) {
+			return globalChannel();
+		}
+
+		String prefix = channelPrefix + "/";
+		String serverId = channelName.startsWith(prefix)
+				? channelName.substring(prefix.length()) : channelName;
+		if (BaselineProtocol.isValidServerId(serverId) && relay.clients.containsKey(serverId)) {
+			return serverChannel(serverId);
+		}
+		throw new IllegalArgumentException("Target must be global or a connected server ID");
+	}
+
+	private static void printEventHelp() {
+		System.out.println("""
+				Usage: event <join|leave|death|advancement> <global|server-id> <details>
+				  event join survival Alex
+				  event leave survival Alex
+				  event death survival Alex was slain by Zombie
+				  event advancement survival Alex Stone Age
+				Use the connected server ID or global as the target. Event colors and titles match
+				the Minecraft join, leave, death, and advancement announcements.
+				""");
+	}
+
+	private static void printConsoleHelp() {
+		System.out.println("""
+				Baseline central console commands
+				  help
+				    Show this help.
+				  say <channel> <message>
+				    Send a chat message to global or a connected server (unknown targets use global).
+				  event <join|leave|death|advancement> <global|server-id> <details>
+				    Broadcast a test event; use event help for examples.
+				  account <command>
+				    Manage accounts, links, nicknames, servers, and roles; use account help for details.
+				""");
 	}
 
 	private static String accountCommand(String line) {

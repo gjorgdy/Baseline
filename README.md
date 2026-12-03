@@ -19,6 +19,7 @@ Run a modded survival world, a creative build server, and a minigame hub? Give e
 - **Keep signed books in sync.** Baseline-tagged books can refresh their author display when seen in an inventory or container, picked up, or when their author's nickname changes. Existing untagged books are left alone.
 - **Stay informed when the relay is down.** Players can still talk locally; those messages get a red offline label and a one-time notice that they weren't relayed.
 - **Send announcements from the console.** Use `say <channel> <message>` to post as Baseline. Unknown channels safely fall back to global.
+- **Test event announcements from the console.** Use `event help` for sample join, leave, death, and advancement events. Target `global` or a connected server ID, for example `event advancement survival Alex Stone Age`.
 - **Relay server events.** Player joins, leaves, deaths, and earned advancements are sent with an RGB color, title, and optional embed icon, image, and content fields. The structure is ready for future Discord embed delivery.
 
 ## Good fits
