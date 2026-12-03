@@ -29,9 +29,19 @@ final class DiscordWarnings {
 			warn("Bot lacks View Channel in #" + channel.getName()
 					+ "; messages cannot be read or delivered there.");
 		}
+		if (!self.hasPermission(channel, Permission.MANAGE_WEBHOOKS)) {
+			warn("Bot lacks Manage Webhooks in #" + channel.getName()
+					+ "; the channel webhook cannot be created or reconfigured.");
+		}
+	}
+
+	void checkLogChannel(TextChannel channel) {
+		var self = guild.getSelfMember();
+		if (!self.hasPermission(channel, Permission.VIEW_CHANNEL)) {
+			warn("Bot lacks View Channel in the configured Discord log channel.");
+		}
 		if (!self.hasPermission(channel, Permission.MESSAGE_SEND)) {
-			warn("Bot lacks Send Messages in #" + channel.getName()
-					+ "; Baseline messages cannot be delivered there.");
+			warn("Bot lacks Send Messages in the configured Discord log channel.");
 		}
 	}
 

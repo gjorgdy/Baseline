@@ -21,17 +21,30 @@ public interface DiscordAccountStore {
 
 	UUID linkDiscordToMinecraft(String discordId, UUID minecraftId) throws SQLException;
 
-	void linkDiscordChannel(String baselineChannel, String discordChannelId) throws SQLException;
+	void linkDiscordChannel(String baselineChannel, String discordChannelId, String webhookId, String webhookToken)
+			throws SQLException;
 
 	void linkDiscordRole(String serverId, String roleId, String discordRoleId) throws SQLException;
 
-	Map<String, String> discordChannelMappings() throws SQLException;
+	Map<String, DiscordChannelMapping> discordChannelMappings() throws SQLException;
 
 	Map<String, String> discordRoleMappings() throws SQLException;
 
 	boolean isRegisteredServer(String serverId) throws SQLException;
 
 	void setAccountChangeListener(Consumer<UUID> listener);
+
+	record DiscordChannelMapping(String channelId, String webhookId, String webhookToken) {
+		public DiscordChannelMapping {
+			if (channelId == null) {
+				throw new IllegalArgumentException("Discord channel mapping is missing its channel ID");
+			}
+		}
+
+		public boolean hasWebhook() {
+			return webhookId != null && webhookToken != null;
+		}
+	}
 
 	record DiscordAccount(UUID id, String nickname, List<Identity> identities, List<RoleAssignment> roles) {
 		public DiscordAccount {

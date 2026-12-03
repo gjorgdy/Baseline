@@ -44,16 +44,23 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 			if (connection != null) {
 				connection.requestNickname(handler.player.getUUID());
 			}
-			publishPlayerEvent("Player joined", handler.player.getGameProfile().name(),
-					config == null ? null : config.joinEventColorHex());
+			ServerPlayer player = handler.player;
+			publishPlayerEvent("Player joined", player.getGameProfile().name() + " joined the game",
+					config == null ? null : config.joinEventColorHex(),
+					player.getGameProfile().name() + " joined the game", player.getUUID(), null);
 		});
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-				publishPlayerEvent("Player left", handler.player.getGameProfile().name(),
-						config == null ? null : config.leaveEventColorHex()));
+				publishPlayerEvent("Player left",
+						handler.player.getGameProfile().name() + " left the game",
+						config == null ? null : config.leaveEventColorHex(),
+						handler.player.getGameProfile().name() + " left the game",
+						handler.player.getUUID(), null));
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
 			if (entity instanceof ServerPlayer player) {
-				publishPlayerEvent("Player died", player.getCombatTracker().getDeathMessage().getString(),
-						config == null ? null : config.deathEventColorHex());
+				String deathMessage = player.getCombatTracker().getDeathMessage().getString();
+				publishPlayerEvent("Player died", deathMessage,
+						config == null ? null : config.deathEventColorHex(),
+						deathMessage, player.getUUID(), null);
 			}
 		});
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
@@ -132,19 +139,34 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 		var display = advancement.value().display().orElse(null);
 		if (display != null) {
 			BaselineClientConfig currentConfig = config;
-			publishPlayerEvent("Advancement earned",
-					player.getGameProfile().name() + " earned " + display.title().getString(),
-					currentConfig == null ? null : currentConfig.advancementEventColorHex());
+			String advancementTitle = display.title().getString();
+			String content = "## " + advancementTitle + "\n" + display.description().getString();
+			publishPlayerEvent("Advancement earned", content,
+					currentConfig == null ? null : currentConfig.advancementEventColorHex(),
+					player.getGameProfile().name() + " has made the advancement",
+					player.getUUID(), advancementIconUrl(display.icon().item().value()));
 		}
 	}
 
-	private static void publishPlayerEvent(String title, String content, String colorHex) {
+	private static String advancementIconUrl(net.minecraft.world.item.Item item) {
+		Identifier itemId = BuiltInRegistries.ITEM.getKey(item);
+		if (!"minecraft".equals(itemId.getNamespace())) {
+			return null;
+		}
+		return "https://assets.mcasset.cloud/26.3/assets/minecraft/textures/item/"
+				+ itemId.getPath() + ".png";
+	}
+
+	private static void publishPlayerEvent(
+			String title, String content, String colorHex, String author, UUID playerId, String image) {
 		BaselineConnection currentConnection = connection;
 		if (currentConnection == null || colorHex == null) {
 			return;
 		}
 		int color = Integer.parseInt(colorHex.substring(1), 16);
-		BaselineConnection.SendResult result = currentConnection.sendEvent(color, title, null, null, content);
+		String icon = "https://mc-heads.net/avatar/" + playerId + "/64";
+		BaselineConnection.SendResult result =
+				currentConnection.sendEvent(color, title, icon, image, content, author);
 		if (result == BaselineConnection.SendResult.QUEUE_FULL) {
 			LOGGER.warn("Could not send Baseline event because the outbound queue is full: {}", title);
 		}
@@ -226,7 +248,14 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 		var title = Component.literal(event.title())
 				.withStyle(style -> style.withColor(event.color()));
 		var message = label.append(title);
-		if (event.content() != null && !event.content().isBlank()) {
+		if (event.author() != null
+				&& !event.title().equals("Player joined")
+				&& !event.title().equals("Player left")
+				&& !event.title().equals("Player died")) {
+			String localContent = event.content() == null ? "" : event.content().replaceFirst("^## ", "");
+			message = label.append(Component.literal(event.author() + ": " + localContent));
+		}
+		if (event.author() == null && event.content() != null && !event.content().isBlank()) {
 			message = message.append(Component.literal(": " + event.content()));
 		}
 		server.getPlayerList().broadcastSystemMessage(message, false);

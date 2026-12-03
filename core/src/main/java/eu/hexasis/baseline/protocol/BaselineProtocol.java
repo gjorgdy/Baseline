@@ -170,6 +170,7 @@ public final class BaselineProtocol {
 		data.addProperty("icon", event.icon());
 		data.addProperty("image", event.image());
 		data.addProperty("content", event.content());
+		data.addProperty("author", event.author());
 		return frame("EVENT", data);
 	}
 
@@ -200,7 +201,8 @@ public final class BaselineProtocol {
 				requireString(data, "title"),
 				optionalString(data, "icon"),
 				optionalString(data, "image"),
-				optionalString(data, "content"));
+				optionalString(data, "content"),
+				optionalString(data, "author"));
 		validateEvent(event);
 		return event;
 	}
@@ -220,6 +222,10 @@ public final class BaselineProtocol {
 		}
 		if (event.content() != null && event.content().length() > MAX_EVENT_CONTENT_LENGTH) {
 			throw new IllegalArgumentException("Event content must be at most 2000 characters");
+		}
+		if (event.author() != null
+				&& (event.author().isBlank() || event.author().length() > MAX_EVENT_TITLE_LENGTH)) {
+			throw new IllegalArgumentException("Event author must be 1-256 non-blank characters");
 		}
 		validateImageUrl(event.icon(), "icon");
 		validateImageUrl(event.image(), "image");

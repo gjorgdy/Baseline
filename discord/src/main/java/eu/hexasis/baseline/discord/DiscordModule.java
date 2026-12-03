@@ -1,7 +1,7 @@
 package eu.hexasis.baseline.discord;
 
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
-import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.BaselineEvent;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
 import net.dv8tion.jda.api.entities.Guild;
@@ -19,6 +19,7 @@ public final class DiscordModule implements AutoCloseable {
 	private JDA jda;
 	private DiscordAccountSynchronizer synchronizer;
 	private DiscordChatListener chatListener;
+	private DiscordWebhookSender webhookSender;
 
 	public DiscordModule(DiscordConfiguration configuration, DiscordAccountStore accounts,
 			String globalChannel, Consumer<String> inboundFrames) {
@@ -44,6 +45,7 @@ public final class DiscordModule implements AutoCloseable {
 		warnings.setGuild(guild);
 		DiscordContext context = new DiscordContext(configuration, accounts, globalChannel, guild, warnings);
 		chatListener = new DiscordChatListener(context, inboundFrames);
+		webhookSender = new DiscordWebhookSender(context, jda);
 		DiscordAdminCommands adminCommands = new DiscordAdminCommands(context);
 		synchronizer = new DiscordAccountSynchronizer(context);
 		jda.addEventListener(chatListener, adminCommands);
@@ -54,8 +56,14 @@ public final class DiscordModule implements AutoCloseable {
 	}
 
 	public void publishChat(BaselineChatMessage message) {
-		if (chatListener != null) {
-			chatListener.publish(message);
+		if (webhookSender != null) {
+			webhookSender.publishChat(message);
+		}
+	}
+
+	public void publishEvent(BaselineEvent event) {
+		if (webhookSender != null) {
+			webhookSender.publishEvent(event);
 		}
 	}
 

@@ -3,7 +3,6 @@ package eu.hexasis.baseline.discord;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineUser;
-import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 
@@ -55,36 +54,9 @@ final class DiscordChatListener extends ListenerAdapter {
 		}
 	}
 
-	void publish(BaselineChatMessage message) {
-		if (message.sourceServerId().equals(SOURCE_ID)) {
-			return;
-		}
-		try {
-			String channelId = context.accounts().discordChannelMappings().get(message.channel());
-			if (channelId == null) {
-				return;
-			}
-			var channel = context.guild().getTextChannelById(channelId);
-			if (channel == null) {
-				context.warnings().warn("Mapped Discord text channel " + channelId + " no longer exists; "
-						+ message.channel() + " messages are not delivered");
-				return;
-			}
-			String text = "**[" + message.channel() + "] " + message.user().displayName() + ":** "
-					+ message.message();
-			channel.sendMessage(text)
-					.setAllowedMentions(java.util.EnumSet.noneOf(Message.MentionType.class))
-					.queue(ignored -> { },
-							failure -> context.warnings().warnDiscordFailure(
-									"send to #" + channel.getName(), failure));
-		} catch (SQLException e) {
-			context.warnings().warn("Could not load Discord channel mappings: " + e.getMessage());
-		}
-	}
-
 	private String baselineChannelFor(String discordChannelId) throws SQLException {
-		for (Map.Entry<String, String> mapping : context.accounts().discordChannelMappings().entrySet()) {
-			if (mapping.getValue().equals(discordChannelId)) {
+		for (var mapping : context.accounts().discordChannelMappings().entrySet()) {
+			if (mapping.getValue().channelId().equals(discordChannelId)) {
 				return mapping.getKey();
 			}
 		}

@@ -20,7 +20,7 @@ Run a modded survival world, a creative build server, and a minigame hub? Give e
 - **Stay informed when the relay is down.** Players can still talk locally; those messages get a red offline label and a one-time notice that they weren't relayed.
 - **Send announcements from the console.** Use `say <channel> <message>` to post as Baseline. Unknown channels safely fall back to global.
 - **Test event announcements from the console.** Use `event help` for sample join, leave, death, and advancement events. Target `global` or a connected server ID, for example `event advancement survival Alex Stone Age`.
-- **Relay server events.** Player joins, leaves, deaths, and earned advancements are sent with an RGB color, title, and optional embed icon, image, and content fields. The structure is ready for future Discord embed delivery.
+- **Relay server events.** Player joins, leaves, deaths, and earned advancements are sent with an RGB color, player avatar, and structured advancement details for Discord embeds.
 
 ## Good fits
 
@@ -88,15 +88,15 @@ Use `account help` in the central console or `.\gradlew.bat :central:run --args=
 
 The central service can optionally run a Discord bot in one guild. Copy `example.env` to `.env`, then set `DISCORD_ENABLED=true`, the bot token, the guild ID, and a comma-separated allowlist of Discord admin user IDs. Set `DISCORD_LOG_CHANNEL_ID` optionally to receive synchronization-failure warnings. Environment variables override values in `.env`. Never commit `.env`; it is ignored by Git. Alternatively, start with `--discord-enabled` or `--no-discord` to override `DISCORD_ENABLED`.
 
-Invite the bot with the `bot` and `applications.commands` scopes. Enable the **Message Content Intent** for the bot in the Discord Developer Portal. Grant it View Channel and Send Messages for mapped channels, plus Manage Roles and Manage Nicknames for role/nickname synchronization. Place the bot's highest role above every mapped role. The central server prints explicit warnings when mapped channels or roles are missing, inaccessible, or above the bot in the role hierarchy.
+Invite the bot with the `bot` and `applications.commands` scopes. Enable the **Message Content Intent** for the bot in the Discord Developer Portal. Grant it View Channel and Manage Webhooks for mapped channels (webhooks send chat and event messages), plus Manage Roles and Manage Nicknames for role/nickname synchronization. Place the bot's highest role above every mapped role. The central server prints explicit warnings when mapped channels or roles are missing, inaccessible, or above the bot in the role hierarchy.
 
 The allowlisted admins can run these guild slash commands:
 
-- `/baseline channel-link baseline-channel discord-channel` maps a Baseline channel such as `baseline/global` or `baseline/survival` to a Discord text channel. Server channels must belong to a registered Baseline server.
+- `/baseline channel-link baseline-channel discord-channel` maps a Baseline channel such as `baseline/global` or `baseline/survival` to a Discord text channel and creates a dedicated webhook for outbound messages. Server channels must belong to a registered Baseline server. The webhook token is stored with the mapping in SQLite; protect access to the database.
 - `/baseline role-link baseline-role discord-role` maps a server-scoped Baseline role such as `survival:moderator` to a Discord role. Baseline assignments are reconciled to Discord when an account or role mapping changes and when the bot starts. Discord roles are guild-wide, so a mapped role must not be used to distinguish server-only access in Discord.
 - `/baseline account-link discord-user minecraft-uuid` links the Discord user and Minecraft UUID to one Baseline account, creating the account if neither identity is linked yet. Conflicting links to different Baseline accounts are rejected.
 
-Mapped chat is relayed in both directions. Linked Discord users are resolved to their Baseline account; messages from unlinked Discord users still relay under their Discord identity without creating an account. Baseline account nickname changes synchronize to the linked Discord member. These commands are only available to IDs in `DISCORD_ADMIN_USER_IDS`.
+Mapped chat is relayed in both directions. Baseline chat is sent through the channel's webhook using the Baseline sender's display name. Join, leave, and death events use a compact colored embed with the player's avatar; advancement embeds include the player avatar, advancement title and description, and the advancement item's thumbnail when it is a vanilla item. Linked Discord users are resolved to their Baseline account; messages from unlinked Discord users still relay under their Discord identity without creating an account. Baseline account nickname changes synchronize to the linked Discord member. These commands are only available to IDs in `DISCORD_ADMIN_USER_IDS`.
 
 Nicknames are managed through account records and apply to linked Minecraft identities. Use `--database <path>` to select the SQLite database.
 

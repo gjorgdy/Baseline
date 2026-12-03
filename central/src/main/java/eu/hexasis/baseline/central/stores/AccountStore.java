@@ -3,6 +3,7 @@ package eu.hexasis.baseline.central.stores;
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.Link;
 import eu.hexasis.baseline.central.objects.UserRole;
+import eu.hexasis.baseline.discord.DiscordAccountStore.DiscordChannelMapping;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -98,9 +99,13 @@ final class AccountStore implements AutoCloseable {
 			statement.execute("""
 					CREATE TABLE IF NOT EXISTS discord_channel_mappings (
 						baseline_channel TEXT PRIMARY KEY NOT NULL,
-						discord_channel_id TEXT NOT NULL UNIQUE
+						discord_channel_id TEXT NOT NULL UNIQUE,
+						webhook_id TEXT UNIQUE,
+						webhook_token TEXT
 					)
 					""");
+			ensureColumn(statement, "discord_channel_mappings", "webhook_id", "TEXT");
+			ensureColumn(statement, "discord_channel_mappings", "webhook_token", "TEXT");
 			statement.execute("""
 					CREATE TABLE IF NOT EXISTS discord_role_mappings (
 						server_id TEXT NOT NULL,
@@ -298,13 +303,21 @@ final class AccountStore implements AutoCloseable {
 		}
 	}
 
-	synchronized void linkDiscordChannel(String baselineChannel, String discordChannelId) throws SQLException {
+	synchronized void linkDiscordChannel(
+			String baselineChannel, String discordChannelId, String webhookId, String webhookToken)
+			throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("""
-				INSERT INTO discord_channel_mappings(baseline_channel, discord_channel_id) VALUES (?, ?)
-				ON CONFLICT(baseline_channel) DO UPDATE SET discord_channel_id = excluded.discord_channel_id
+				INSERT INTO discord_channel_mappings(
+					baseline_channel, discord_channel_id, webhook_id, webhook_token) VALUES (?, ?, ?, ?)
+				ON CONFLICT(baseline_channel) DO UPDATE SET
+					discord_channel_id = excluded.discord_channel_id,
+					webhook_id = excluded.webhook_id,
+					webhook_token = excluded.webhook_token
 				""")) {
 			statement.setString(1, baselineChannel);
 			statement.setString(2, discordChannelId);
+			statement.setString(3, webhookId);
+			statement.setString(4, webhookToken);
 			statement.executeUpdate();
 		}
 	}
@@ -321,13 +334,19 @@ final class AccountStore implements AutoCloseable {
 		}
 	}
 
-	synchronized Map<String, String> discordChannelMappings() throws SQLException {
-		Map<String, String> mappings = new LinkedHashMap<>();
+	synchronized Map<String, DiscordChannelMapping> discordChannelMappings() throws SQLException {
+		Map<String, DiscordChannelMapping> mappings = new LinkedHashMap<>();
 		try (PreparedStatement statement = connection.prepareStatement(
-				"SELECT baseline_channel, discord_channel_id FROM discord_channel_mappings ORDER BY baseline_channel");
+				"""
+				SELECT discord_channel_id, webhook_id, webhook_token, baseline_channel
+				FROM discord_channel_mappings ORDER BY baseline_channel
+				""");
 			 ResultSet result = statement.executeQuery()) {
 			while (result.next()) {
-				mappings.put(result.getString(1), result.getString(2));
+				mappings.put(result.getString("baseline_channel"), new DiscordChannelMapping(
+						result.getString("discord_channel_id"),
+						result.getString("webhook_id"),
+						result.getString("webhook_token")));
 			}
 		}
 		return Map.copyOf(mappings);

@@ -1,6 +1,7 @@
 package eu.hexasis.baseline.discord;
 
 import eu.hexasis.baseline.protocol.BaselineProtocol;
+import net.dv8tion.jda.api.entities.Webhook;
 import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.entities.channel.ChannelType;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
@@ -74,11 +75,50 @@ final class DiscordAdminCommands extends ListenerAdapter {
 		String baselineChannel = event.getOption("baseline-channel").getAsString();
 		validateBaselineChannel(baselineChannel);
 		TextChannel target = event.getOption("discord-channel").getAsChannel().asTextChannel();
-		context.accounts().linkDiscordChannel(baselineChannel, target.getId());
 		context.warnings().checkChannel(target);
-		System.out.printf("Discord admin %s linked %s to #%s (%s)%n",
-				event.getUser().getId(), baselineChannel, target.getName(), target.getId());
-		reply(event, "Linked Baseline `" + baselineChannel + "` to " + target.getAsMention() + ".");
+		event.deferReply(true).queue();
+		String webhookName = "Baseline " + baselineChannel;
+		if (webhookName.length() > 100) {
+			webhookName = webhookName.substring(0, 100);
+		}
+		String configuredWebhookName = webhookName;
+		target.createWebhook(configuredWebhookName).queue(
+				webhook -> persistChannelWebhook(event, baselineChannel, target, webhook),
+				failure -> {
+					context.warnings().warnDiscordFailure(
+							"create webhook in #" + target.getName(), failure);
+					event.getHook().editOriginal("Could not create a webhook in " + target.getAsMention()
+							+ ". Grant the bot **Manage Webhooks** for this channel and try again.").queue();
+				});
+	}
+
+	private void persistChannelWebhook(
+			SlashCommandInteractionEvent event, String baselineChannel, TextChannel channel, Webhook webhook) {
+		String token = webhook.getToken();
+		if (token == null || token.isBlank()) {
+			context.warnings().warn("Discord created webhook " + webhook.getId()
+					+ " without returning its token; the channel mapping was not saved.");
+			webhook.delete().queue();
+			event.getHook().editOriginal("Discord did not return a usable webhook token; the mapping was not saved.")
+					.queue();
+			return;
+		}
+		try {
+			context.accounts().linkDiscordChannel(
+					baselineChannel, channel.getId(), webhook.getId(), token);
+			System.out.printf("Discord admin %s linked %s to #%s using webhook %s%n",
+					event.getUser().getId(), baselineChannel, channel.getName(), webhook.getId());
+			event.getHook().editOriginal("Linked Baseline `" + baselineChannel + "` to "
+					+ channel.getAsMention() + " with a dedicated webhook.").queue();
+		} catch (SQLException | IllegalArgumentException e) {
+			context.warnings().warn("Could not save Discord webhook mapping for "
+					+ baselineChannel + ": " + e.getMessage());
+			webhook.delete().queue(
+					ignored -> { },
+					failure -> context.warnings().warnDiscordFailure(
+							"remove an unlinked webhook from #" + channel.getName(), failure));
+			event.getHook().editOriginal("Could not save the webhook mapping: " + e.getMessage()).queue();
+		}
 	}
 
 	private void linkRole(SlashCommandInteractionEvent event) throws SQLException {

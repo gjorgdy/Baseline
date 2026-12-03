@@ -222,15 +222,21 @@ final class AccountServiceTest {
 		try (AccountService accounts = new AccountService(database)) {
 			accounts.registerServer("survival", "Survival");
 			accounts.registerRole("survival", "moderator", "Moderator", null);
-			accounts.linkDiscordChannel("baseline/global", "123456789012345681");
-			accounts.linkDiscordChannel("baseline/survival", "123456789012345682");
+			accounts.linkDiscordChannel(
+					"baseline/global", "123456789012345681", "123456789012345684", "global-webhook-token");
+			accounts.linkDiscordChannel(
+					"baseline/survival", "123456789012345682", "123456789012345685", "survival-webhook-token");
 			accounts.linkDiscordRole("survival", "moderator", "123456789012345683");
 			assertTrue(accounts.isRegisteredServer("survival"));
 		}
 		try (AccountService accounts = new AccountService(database)) {
-			assertEquals(java.util.Map.of(
-					"baseline/global", "123456789012345681",
-					"baseline/survival", "123456789012345682"), accounts.discordChannelMappings());
+			var channelMappings = accounts.discordChannelMappings();
+			assertEquals("123456789012345681", channelMappings.get("baseline/global").channelId());
+			assertEquals("123456789012345684", channelMappings.get("baseline/global").webhookId());
+			assertEquals("global-webhook-token", channelMappings.get("baseline/global").webhookToken());
+			assertEquals("123456789012345682", channelMappings.get("baseline/survival").channelId());
+			assertEquals("123456789012345685", channelMappings.get("baseline/survival").webhookId());
+			assertEquals("survival-webhook-token", channelMappings.get("baseline/survival").webhookToken());
 			assertEquals(java.util.Map.of(
 					"survival:moderator", "123456789012345683"), accounts.discordRoleMappings());
 		}

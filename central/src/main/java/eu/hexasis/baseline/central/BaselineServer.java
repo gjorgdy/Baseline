@@ -392,6 +392,8 @@ final class BaselineServer {
 					Frame frame = BaselineProtocol.parseFrame(json);
 					if (frame.type().equals("CHAT")) {
 						discord.publishChat(BaselineProtocol.decodeChat(frame));
+					} else if (frame.type().equals("EVENT")) {
+						discord.publishEvent(BaselineProtocol.decodeEvent(frame));
 					}
 				} catch (IllegalArgumentException e) {
 					System.err.println("Could not dispatch chat to Discord: " + e.getMessage());
@@ -505,7 +507,7 @@ final class BaselineServer {
 				}
 				BaselineEvent broadcastEvent = new BaselineEvent(
 						id, name, event.channel(), event.color(), event.title(),
-						event.icon(), event.image(), event.content());
+						event.icon(), event.image(), event.content(), event.author());
 				System.out.printf("[%s] %s%s%n", event.channel(), event.title(),
 						event.content() == null || event.content().isBlank() ? "" : ": " + event.content());
 				relay.broadcastFrame(BaselineProtocol.encodeEvent(broadcastEvent));

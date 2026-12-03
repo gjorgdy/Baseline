@@ -25,6 +25,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.core.registries.BuiltInRegistries;
 import org.slf4j.Logger;
 
 import java.util.Optional;
@@ -70,22 +71,26 @@ public final class BaselineNeoForgeMod {
 			connection.requestNickname(player.getUUID());
 		}
 		if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
-			publishPlayerEvent("Player joined", player.getGameProfile().getName(),
-					config == null ? null : config.joinEventColorHex());
+			publishPlayerEvent("Player joined", player.getGameProfile().getName() + " joined the game",
+					config == null ? null : config.joinEventColorHex(),
+					player.getGameProfile().getName() + " joined the game", player.getUUID(), null);
 		}
 	}
 
 	private void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
 		if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
-			publishPlayerEvent("Player left", player.getGameProfile().getName(),
-					config == null ? null : config.leaveEventColorHex());
+			publishPlayerEvent("Player left", player.getGameProfile().getName() + " left the game",
+					config == null ? null : config.leaveEventColorHex(),
+					player.getGameProfile().getName() + " left the game", player.getUUID(), null);
 		}
 	}
 
 	private void onLivingDeath(LivingDeathEvent event) {
 		if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
-			publishPlayerEvent("Player died", player.getCombatTracker().getDeathMessage().getString(),
-					config == null ? null : config.deathEventColorHex());
+			String deathMessage = player.getCombatTracker().getDeathMessage().getString();
+			publishPlayerEvent("Player died", deathMessage,
+					config == null ? null : config.deathEventColorHex(),
+					deathMessage, player.getUUID(), null);
 		}
 	}
 
@@ -93,9 +98,12 @@ public final class BaselineNeoForgeMod {
 		if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
 			var display = event.getAdvancement().value().display().orElse(null);
 			if (display != null) {
-				publishPlayerEvent("Advancement earned",
-						player.getGameProfile().getName() + " earned " + display.getTitle().getString(),
-						config == null ? null : config.advancementEventColorHex());
+				String advancementTitle = display.getTitle().getString();
+				String content = "## " + advancementTitle + "\n" + display.getDescription().getString();
+				publishPlayerEvent("Advancement earned", content,
+						config == null ? null : config.advancementEventColorHex(),
+						player.getGameProfile().getName() + " has made the advancement",
+						player.getUUID(), advancementIconUrl(display.getIcon().getItem()));
 			}
 		}
 	}
@@ -162,12 +170,24 @@ public final class BaselineNeoForgeMod {
 				event -> server.execute(() -> displayEvent(server, config, event)));
 	}
 
-	private void publishPlayerEvent(String title, String content, String colorHex) {
+	private static String advancementIconUrl(net.minecraft.world.item.Item item) {
+		var itemId = BuiltInRegistries.ITEM.getKey(item);
+		if (!"minecraft".equals(itemId.getNamespace())) {
+			return null;
+		}
+		return "https://assets.mcasset.cloud/26.3/assets/minecraft/textures/item/"
+				+ itemId.getPath() + ".png";
+	}
+
+	private void publishPlayerEvent(
+			String title, String content, String colorHex, String author, UUID playerId, String image) {
 		if (connection == null || colorHex == null) {
 			return;
 		}
 		int color = Integer.parseInt(colorHex.substring(1), 16);
-		BaselineConnection.SendResult result = connection.sendEvent(color, title, null, null, content);
+		String icon = "https://mc-heads.net/avatar/" + playerId + "/64";
+		BaselineConnection.SendResult result =
+				connection.sendEvent(color, title, icon, image, content, author);
 		if (result == BaselineConnection.SendResult.QUEUE_FULL) {
 			LOGGER.warn("Could not send Baseline event because the outbound queue is full: {}", title);
 		}
@@ -245,7 +265,14 @@ public final class BaselineNeoForgeMod {
 		var title = Component.literal(event.title())
 				.withStyle(style -> style.withColor(event.color()));
 		var message = label.append(title);
-		if (event.content() != null && !event.content().isBlank()) {
+		if (event.author() != null
+				&& !event.title().equals("Player joined")
+				&& !event.title().equals("Player left")
+				&& !event.title().equals("Player died")) {
+			String localContent = event.content() == null ? "" : event.content().replaceFirst("^## ", "");
+			message = label.append(Component.literal(event.author() + ": " + localContent));
+		}
+		if (event.author() == null && event.content() != null && !event.content().isBlank()) {
 			message = message.append(Component.literal(": " + event.content()));
 		}
 		server.getPlayerList().broadcastSystemMessage(message, false);

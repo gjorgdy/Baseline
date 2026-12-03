@@ -39,8 +39,10 @@ final class AccountServiceDiscordAdapter implements DiscordAccountStore {
 	}
 
 	@Override
-	public void linkDiscordChannel(String baselineChannel, String discordChannelId) throws SQLException {
-		accounts.linkDiscordChannel(baselineChannel, discordChannelId);
+	public void linkDiscordChannel(
+			String baselineChannel, String discordChannelId, String webhookId, String webhookToken)
+			throws SQLException {
+		accounts.linkDiscordChannel(baselineChannel, discordChannelId, webhookId, webhookToken);
 	}
 
 	@Override
@@ -49,7 +51,7 @@ final class AccountServiceDiscordAdapter implements DiscordAccountStore {
 	}
 
 	@Override
-	public Map<String, String> discordChannelMappings() throws SQLException {
+	public Map<String, DiscordChannelMapping> discordChannelMappings() throws SQLException {
 		return accounts.discordChannelMappings();
 	}
 

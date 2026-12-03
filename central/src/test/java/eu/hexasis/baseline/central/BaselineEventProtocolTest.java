@@ -16,7 +16,7 @@ final class BaselineEventProtocolTest {
 		BaselineEvent event = new BaselineEvent(
 				"survival", "Survival", "baseline/survival",
 				0x55AAFF, "Player joined", "https://example.com/icon.png",
-				"https://example.com/image.png", "Alex joined the server");
+				"https://example.com/image.png", "Alex joined the server", "Alex joined the game");
 
 		assertEquals(event, BaselineProtocol.decodeEvent(BaselineProtocol.encodeEvent(event)));
 	}
@@ -34,6 +34,7 @@ final class BaselineEventProtocolTest {
 		assertNull(event.icon());
 		assertNull(event.image());
 		assertNull(event.content());
+		assertNull(event.author());
 	}
 
 	@Test
@@ -44,9 +45,13 @@ final class BaselineEventProtocolTest {
 		BaselineEvent invalidUrl = new BaselineEvent(
 				"survival", "Survival", "baseline/survival", 0x55AAFF,
 				"Player joined", "javascript:alert(1)", null, null);
+		BaselineEvent invalidAuthor = new BaselineEvent(
+				"survival", "Survival", "baseline/survival", 0x55AAFF,
+				"Player joined", null, null, null, " ");
 
 		assertThrows(IllegalArgumentException.class, () -> BaselineProtocol.validateEvent(invalidColor));
 		assertThrows(IllegalArgumentException.class, () -> BaselineProtocol.validateEvent(invalidUrl));
+		assertThrows(IllegalArgumentException.class, () -> BaselineProtocol.validateEvent(invalidAuthor));
 	}
 
 	@Test

@@ -116,10 +116,15 @@ public final class BaselineConnection {
 	}
 
 	public SendResult sendEvent(int color, String title, String icon, String image, String content) {
+		return sendEvent(color, title, icon, image, content, null);
+	}
+
+	public SendResult sendEvent(
+			int color, String title, String icon, String image, String content, String author) {
 		BaselineEvent event = new BaselineEvent(
 				config.serverId(), config.serverName(),
 				channelForServer(config.serverId()),
-				color, title, icon, image, content);
+				color, title, icon, image, content, author);
 		BaselineProtocol.validateEvent(event);
 		synchronized (connectionLock) {
 			if (!connected) {

@@ -132,14 +132,15 @@ final class DiscordAccountSynchronizer implements AutoCloseable {
 			if (logChannel == null) {
 				context.warnings().warn("Configured DISCORD_LOG_CHANNEL_ID is missing or is not a text channel.");
 			} else {
-				context.warnings().checkChannel(logChannel);
+				context.warnings().checkLogChannel(logChannel);
 			}
 		}
 		try {
-			for (String channelId : context.accounts().discordChannelMappings().values()) {
-				var channel = context.guild().getTextChannelById(channelId);
+			for (var mapping : context.accounts().discordChannelMappings().values()) {
+				var channel = context.guild().getTextChannelById(mapping.channelId());
 				if (channel == null) {
-					context.warnings().warn("Mapped Discord text channel " + channelId + " no longer exists.");
+					context.warnings().warn(
+							"Mapped Discord text channel " + mapping.channelId() + " no longer exists.");
 				} else {
 					context.warnings().checkChannel(channel);
 				}

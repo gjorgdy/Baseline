@@ -1,6 +1,7 @@
 package eu.hexasis.baseline.central.stores;
 
 import eu.hexasis.baseline.central.objects.Account;
+import eu.hexasis.baseline.discord.DiscordAccountStore.DiscordChannelMapping;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineUser;
 
@@ -375,13 +376,18 @@ public final class AccountService implements AutoCloseable {
 	}
 
 	/** Maps a Baseline channel identifier to a Discord text channel snowflake. */
-	public synchronized void linkDiscordChannel(String baselineChannel, String discordChannelId)
+	public synchronized void linkDiscordChannel(
+			String baselineChannel, String discordChannelId, String webhookId, String webhookToken)
 			throws SQLException {
 		if (baselineChannel == null || baselineChannel.isBlank() || baselineChannel.length() > 257) {
 			throw new IllegalArgumentException("Baseline channel must be a non-blank channel identifier");
 		}
 		validateDiscordSnowflake(discordChannelId, "Discord channel ID");
-		store.linkDiscordChannel(baselineChannel, discordChannelId);
+		validateDiscordSnowflake(webhookId, "Discord webhook ID");
+		if (webhookToken == null || webhookToken.isBlank()) {
+			throw new IllegalArgumentException("Discord webhook token must not be blank");
+		}
+		store.linkDiscordChannel(baselineChannel, discordChannelId, webhookId, webhookToken);
 	}
 
 	/** Maps a defined, server-scoped Baseline role to a Discord role snowflake. */
@@ -396,7 +402,7 @@ public final class AccountService implements AutoCloseable {
 		}
 	}
 
-	public synchronized Map<String, String> discordChannelMappings() throws SQLException {
+	public synchronized Map<String, DiscordChannelMapping> discordChannelMappings() throws SQLException {
 		return store.discordChannelMappings();
 	}
 
