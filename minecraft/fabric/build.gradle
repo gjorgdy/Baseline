@@ -36,11 +36,14 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 
+def modVersion = version
+def minecraftVersion = fabric_minecraft_version
+
 processResources {
-	inputs.property 'version', project.version
-	inputs.property 'minecraft_version', fabric_minecraft_version
+	inputs.property 'version', modVersion
+	inputs.property 'minecraft_version', minecraftVersion
 
 	filesMatching('fabric.mod.json') {
-		expand 'version': project.version, 'minecraft_version': fabric_minecraft_version
+		expand 'version': modVersion, 'minecraft_version': minecraftVersion
 	}
 }

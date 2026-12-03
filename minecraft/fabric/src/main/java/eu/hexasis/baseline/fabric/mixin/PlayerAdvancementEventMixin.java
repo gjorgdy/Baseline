@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(PlayerAdvancements.class)
 public abstract class PlayerAdvancementEventMixin {
-	@Shadow
+	@Shadow(remap = false)
 	private ServerPlayer player;
 
 	@Inject(method = "award", at = @At("RETURN"), remap = false)

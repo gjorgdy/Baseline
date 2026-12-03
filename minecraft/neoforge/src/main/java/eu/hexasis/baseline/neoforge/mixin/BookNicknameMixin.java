@@ -15,7 +15,7 @@ import java.util.List;
 
 @Mixin(ServerGamePacketListenerImpl.class)
 abstract class BookNicknameMixin {
-	@Shadow
+	@Shadow(remap = false)
 	@Final
 	private ServerPlayer player;
 
