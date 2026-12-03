@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.function.Consumer;
 
 /**
  * Validates account operations and coordinates access to the account database.
@@ -22,6 +23,7 @@ public final class AccountService implements AutoCloseable {
 	private static final Pattern COLOR_PATTERN = Pattern.compile("#[0-9a-fA-F]{6}");
 
 	private final AccountStore store;
+	private Consumer<UUID> accountChangeListener = ignored -> { };
 
 	/**
 	 * Opens the account database, creating its parent directory and schema if necessary.
@@ -116,7 +118,9 @@ public final class AccountService implements AutoCloseable {
 	public synchronized UUID merge(UUID firstId, UUID secondId) throws SQLException {
 		requireUser(firstId);
 		requireUser(secondId);
-		return store.merge(firstId, secondId);
+		UUID survivor = store.merge(firstId, secondId);
+		accountChanged(survivor);
+		return survivor;
 	}
 
 	/**
@@ -137,6 +141,7 @@ public final class AccountService implements AutoCloseable {
 		}
 		try {
 			store.link(userId, normalizedPlatform, normalizedExternalId);
+			accountChanged(userId);
 		} catch (SQLException e) {
 			if (isConstraintViolation(e)) {
 				throw new IllegalArgumentException("That identity is already linked or the account no longer exists", e);
@@ -161,6 +166,21 @@ public final class AccountService implements AutoCloseable {
 		if (!store.unlink(userId, normalizedPlatform, normalizedExternalId)) {
 			throw new IllegalArgumentException("That identity is not linked to this user");
 		}
+		accountChanged(userId);
+	}
+
+	/** Links a Discord identity and Minecraft UUID to one account, creating it if needed. */
+	public synchronized UUID linkDiscordToMinecraft(String discordId, UUID minecraftId) throws SQLException {
+		String normalizedDiscordId = normalizeExternalId("discord", discordId);
+		requireUserId(minecraftId);
+		UUID accountId = store.linkDiscordToMinecraft(normalizedDiscordId, minecraftId.toString());
+		accountChanged(accountId);
+		return accountId;
+	}
+
+	/** Installs a callback used by integrations to synchronize account changes. */
+	public synchronized void setAccountChangeListener(Consumer<UUID> listener) {
+		accountChangeListener = listener == null ? ignored -> { } : listener;
 	}
 
 	/**
@@ -177,6 +197,7 @@ public final class AccountService implements AutoCloseable {
 		if (!store.setNickname(userId, nickname)) {
 			throw new IllegalArgumentException("Account does not exist: " + userId);
 		}
+		accountChanged(userId);
 	}
 
 	/**
@@ -189,6 +210,7 @@ public final class AccountService implements AutoCloseable {
 	public synchronized void clearNickname(UUID userId) throws SQLException {
 		requireUser(userId);
 		store.clearNickname(userId);
+		accountChanged(userId);
 	}
 
 	/**
@@ -325,6 +347,7 @@ public final class AccountService implements AutoCloseable {
 		}
 		try {
 			store.grantRole(userId, serverId, roleId);
+			accountChanged(userId);
 		} catch (SQLException e) {
 			if (isConstraintViolation(e)) {
 				throw new IllegalArgumentException("Account, role, or assignment changed while granting the role", e);
@@ -348,6 +371,42 @@ public final class AccountService implements AutoCloseable {
 		if (!store.revokeRole(userId, serverId, roleId)) {
 			throw new IllegalArgumentException("That role is not assigned to this user");
 		}
+		accountChanged(userId);
+	}
+
+	/** Maps a Baseline channel identifier to a Discord text channel snowflake. */
+	public synchronized void linkDiscordChannel(String baselineChannel, String discordChannelId)
+			throws SQLException {
+		if (baselineChannel == null || baselineChannel.isBlank() || baselineChannel.length() > 257) {
+			throw new IllegalArgumentException("Baseline channel must be a non-blank channel identifier");
+		}
+		validateDiscordSnowflake(discordChannelId, "Discord channel ID");
+		store.linkDiscordChannel(baselineChannel, discordChannelId);
+	}
+
+	/** Maps a defined, server-scoped Baseline role to a Discord role snowflake. */
+	public synchronized void linkDiscordRole(String serverId, String roleId, String discordRoleId)
+			throws SQLException {
+		validateRoleReference(serverId, roleId);
+		validateDiscordSnowflake(discordRoleId, "Discord role ID");
+		requireDefinedRole(serverId, roleId);
+		store.linkDiscordRole(serverId, roleId, discordRoleId);
+		for (Account account : store.list()) {
+			accountChanged(account.id());
+		}
+	}
+
+	public synchronized Map<String, String> discordChannelMappings() throws SQLException {
+		return store.discordChannelMappings();
+	}
+
+	public synchronized Map<String, String> discordRoleMappings() throws SQLException {
+		return store.discordRoleMappings();
+	}
+
+	public synchronized boolean isRegisteredServer(String serverId) throws SQLException {
+		validateServerId(serverId);
+		return store.serverExists(serverId);
 	}
 
 	/**
@@ -540,6 +599,16 @@ public final class AccountService implements AutoCloseable {
 		if (nickname == null || !NICKNAME_PATTERN.matcher(nickname).matches()) {
 			throw new IllegalArgumentException(
 					"Nickname must be 1-32 characters using letters, numbers, underscores, and spaces, with no leading or trailing spaces");
+		}
+	}
+
+	private void accountChanged(UUID userId) {
+		accountChangeListener.accept(userId);
+	}
+
+	private static void validateDiscordSnowflake(String id, String subject) {
+		if (id == null || !id.matches("[0-9]{1,24}")) {
+			throw new IllegalArgumentException(subject + " must be a numeric Discord snowflake");
 		}
 	}
 

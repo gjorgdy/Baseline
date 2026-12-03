@@ -1,6 +1,7 @@
 package eu.hexasis.baseline.central;
 
 import eu.hexasis.baseline.central.stores.AccountService;
+import eu.hexasis.baseline.discord.DiscordConfiguration;
 
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -21,6 +22,8 @@ public final class Main {
 		Path databaseFile = Path.of("data", "baseline.sqlite");
 		String channelPrefix = "baseline";
 		String globalChannelName = "global";
+		DiscordConfiguration discordConfiguration = DiscordConfiguration.load();
+		boolean discordEnabled = discordConfiguration.enabled();
 
 		for (int i = 0; i < args.length; i++) {
 			switch (args[i]) {
@@ -31,13 +34,18 @@ public final class Main {
 						requireValue(args, ++i, "--channel-prefix");
 				case "--global-channel-name" -> globalChannelName =
 						requireValue(args, ++i, "--global-channel-name");
+				case "--discord-enabled" -> discordEnabled = true;
+				case "--no-discord" -> discordEnabled = false;
 				default -> throw new IllegalArgumentException("Unknown option: " + args[i]);
 			}
 		}
+		discordConfiguration = discordConfiguration.withEnabled(discordEnabled);
+		discordConfiguration.validate();
 		BaselineServer.validateChannelNames(channelPrefix, globalChannelName);
 
 		try (AccountService accounts = new AccountService(databaseFile)) {
-			new BaselineServer(host, port, channelPrefix, globalChannelName, accounts).run();
+			new BaselineServer(host, port, channelPrefix, globalChannelName,
+					accounts, discordConfiguration).run();
 		} catch (SQLException e) {
 			throw new IllegalStateException("Could not open Baseline account database.", e);
 		}

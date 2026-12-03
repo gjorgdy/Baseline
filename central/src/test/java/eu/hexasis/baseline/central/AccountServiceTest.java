@@ -178,6 +178,65 @@ final class AccountServiceTest {
 	}
 
 	@Test
+	void discordMinecraftLinkCreatesAccountAndReusesExistingMinecraftAccount() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("discord-links.sqlite"))) {
+			UUID minecraftId = UUID.fromString("00000000-0000-0000-0000-000000000910");
+			UUID discordId = accounts.linkDiscordToMinecraft("123456789012345678", minecraftId);
+
+			assertEquals(discordId, accounts.find("discord", "123456789012345678").id());
+			assertEquals(discordId, accounts.find("minecraft", minecraftId).id());
+			assertEquals(1, accounts.list().size());
+
+			UUID otherMinecraftId = UUID.fromString("00000000-0000-0000-0000-000000000911");
+			UUID existingAccount = accounts.create("Existing");
+			accounts.link(existingAccount, "minecraft", otherMinecraftId.toString());
+			assertEquals(existingAccount,
+					accounts.linkDiscordToMinecraft("123456789012345679", otherMinecraftId));
+			assertEquals(existingAccount,
+					accounts.find("discord", "123456789012345679").id());
+		}
+	}
+
+	@Test
+	void discordMinecraftLinkRejectsConflictsAtomically() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("discord-conflicts.sqlite"))) {
+			UUID first = accounts.create(null);
+			UUID second = accounts.create(null);
+			String discordId = "123456789012345680";
+			UUID minecraftId = UUID.fromString("00000000-0000-0000-0000-000000000912");
+			accounts.link(first, "discord", discordId);
+			accounts.link(second, "minecraft", minecraftId.toString());
+
+			assertThrows(IllegalArgumentException.class,
+					() -> accounts.linkDiscordToMinecraft(discordId, minecraftId));
+			assertEquals(2, accounts.list().size());
+			assertNull(accounts.find("minecraft", UUID.fromString("00000000-0000-0000-0000-000000000913")));
+			assertEquals(first, accounts.find("discord", discordId).id());
+			assertEquals(second, accounts.find("minecraft", minecraftId).id());
+		}
+	}
+
+	@Test
+	void discordMappingsPersistChannelAndServerScopedRole() throws Exception {
+		Path database = temporaryDirectory.resolve("discord-mappings.sqlite");
+		try (AccountService accounts = new AccountService(database)) {
+			accounts.registerServer("survival", "Survival");
+			accounts.registerRole("survival", "moderator", "Moderator", null);
+			accounts.linkDiscordChannel("baseline/global", "123456789012345681");
+			accounts.linkDiscordChannel("baseline/survival", "123456789012345682");
+			accounts.linkDiscordRole("survival", "moderator", "123456789012345683");
+			assertTrue(accounts.isRegisteredServer("survival"));
+		}
+		try (AccountService accounts = new AccountService(database)) {
+			assertEquals(java.util.Map.of(
+					"baseline/global", "123456789012345681",
+					"baseline/survival", "123456789012345682"), accounts.discordChannelMappings());
+			assertEquals(java.util.Map.of(
+					"survival:moderator", "123456789012345683"), accounts.discordRoleMappings());
+		}
+	}
+
+	@Test
 	void serviceValidatesUserSuppliedAccountData() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("validation.sqlite"))) {
 			UUID user = accounts.create(null);

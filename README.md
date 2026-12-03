@@ -82,7 +82,21 @@ Or run account commands through the central program's main entry point:
 .\gradlew.bat :central:run --args="account show <account-id>"
 ```
 
-Use `account help` in the central console or `.\gradlew.bat :central:run --args="account help"` for all commands. Role definitions accept an optional color and priority; higher priority numbers take precedence, and omitted priorities default to `0`. Merge two accounts with `merge <account-id> <account-id>`; the oldest account ID is retained, links and roles are combined, and its nickname takes precedence (the other nickname is used if the oldest has none). Account changes are stored transactionally. Assignments are stored but do not yet enforce whitelist/chat permissions or synchronize Discord roles. Account management is intended for trusted local operators; it has no remote admin authentication.
+Use `account help` in the central console or `.\gradlew.bat :central:run --args="account help"` for all commands. Role definitions accept an optional color and priority; higher priority numbers take precedence, and omitted priorities default to `0`. Merge two accounts with `merge <account-id> <account-id>`; the oldest account ID is retained, links and roles are combined, and its nickname takes precedence (the other nickname is used if the oldest has none). Account changes are stored transactionally. Assignments do not yet enforce Minecraft whitelist/chat permissions. Account management is intended for trusted local operators; it has no remote admin authentication.
+
+### Discord integration
+
+The central service can optionally run a Discord bot in one guild. Copy `example.env` to `.env`, then set `DISCORD_ENABLED=true`, the bot token, the guild ID, and a comma-separated allowlist of Discord admin user IDs. Set `DISCORD_LOG_CHANNEL_ID` optionally to receive synchronization-failure warnings. Environment variables override values in `.env`. Never commit `.env`; it is ignored by Git. Alternatively, start with `--discord-enabled` or `--no-discord` to override `DISCORD_ENABLED`.
+
+Invite the bot with the `bot` and `applications.commands` scopes. Enable the **Message Content Intent** for the bot in the Discord Developer Portal. Grant it View Channel and Send Messages for mapped channels, plus Manage Roles and Manage Nicknames for role/nickname synchronization. Place the bot's highest role above every mapped role. The central server prints explicit warnings when mapped channels or roles are missing, inaccessible, or above the bot in the role hierarchy.
+
+The allowlisted admins can run these guild slash commands:
+
+- `/baseline channel-link baseline-channel discord-channel` maps a Baseline channel such as `baseline/global` or `baseline/survival` to a Discord text channel. Server channels must belong to a registered Baseline server.
+- `/baseline role-link baseline-role discord-role` maps a server-scoped Baseline role such as `survival:moderator` to a Discord role. Baseline assignments are reconciled to Discord when an account or role mapping changes and when the bot starts. Discord roles are guild-wide, so a mapped role must not be used to distinguish server-only access in Discord.
+- `/baseline account-link discord-user minecraft-uuid` links the Discord user and Minecraft UUID to one Baseline account, creating the account if neither identity is linked yet. Conflicting links to different Baseline accounts are rejected.
+
+Mapped chat is relayed in both directions. Linked Discord users are resolved to their Baseline account; messages from unlinked Discord users still relay under their Discord identity without creating an account. Baseline account nickname changes synchronize to the linked Discord member. These commands are only available to IDs in `DISCORD_ADMIN_USER_IDS`.
 
 Nicknames are managed through account records and apply to linked Minecraft identities. Use `--database <path>` to select the SQLite database.
 
@@ -168,7 +182,8 @@ It creates `config/baseline-client.json` in the repository root with the localho
 
 - `core` — shared protocol, channel utilities, and chat/event message models.
 - `client` — loader-independent relay connection, nickname registry, and chat dispatch.
-- `central` — WebSocket relay, nickname file loading, console announcements, and a small console client.
+- `central` — WebSocket relay, account persistence, console announcements, and a small console client.
+- `discord` — Optional JDA bot module for Discord commands, mapped chat, and account role/nickname synchronization.
 - `minecraft/fabric` — Fabric 26.3 dedicated-server mod.
 - `minecraft/neoforge` — NeoForge 1.21.1 dedicated-server mod.
 
@@ -178,4 +193,4 @@ Minecraft integration is server-side. The Fabric and NeoForge modules adapt thei
 
 See [PROTOCOL.md](PROTOCOL.md) for wire-message formats, directions, fields, and validation rules.
 
-The relay has **no application-level authentication**. WSS encrypts traffic between clients and Caddy, but the Caddy-to-relay connection is plain WebSocket; keep the relay bound to loopback or use a trusted network. Registered servers currently have no production credentials, and Discord integration is not implemented.
+The relay has **no application-level authentication**. WSS encrypts traffic between clients and Caddy, but the Caddy-to-relay connection is plain WebSocket; keep the relay bound to loopback or use a trusted network. Registered servers currently have no production credentials.

@@ -17,4 +17,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = 'baseline'
-include 'core', 'client', 'central', 'minecraft:fabric', 'minecraft:neoforge'
+include 'core', 'client', 'central', 'discord', 'minecraft:fabric', 'minecraft:neoforge'

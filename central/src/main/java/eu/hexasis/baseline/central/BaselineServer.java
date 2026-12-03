@@ -2,6 +2,8 @@ package eu.hexasis.baseline.central;
 
 import com.google.gson.JsonObject;
 import eu.hexasis.baseline.central.stores.AccountService;
+import eu.hexasis.baseline.discord.DiscordConfiguration;
+import eu.hexasis.baseline.discord.DiscordModule;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
@@ -37,15 +39,19 @@ final class BaselineServer {
 	private final String channelPrefix;
 	private final String globalChannelName;
 	private final AccountService accountService;
+	private final DiscordConfiguration discordConfiguration;
 	private RelaySocketServer relay;
+	private volatile DiscordModule discordModule;
 
 	BaselineServer(
-			String host, int port, String channelPrefix, String globalChannelName, AccountService accountService) {
+			String host, int port, String channelPrefix, String globalChannelName, AccountService accountService,
+			DiscordConfiguration discordConfiguration) {
 		this.host = host;
 		this.port = port;
 		this.channelPrefix = channelPrefix;
 		this.globalChannelName = globalChannelName;
 		this.accountService = accountService;
+		this.discordConfiguration = discordConfiguration;
 	}
 
 	static void validateChannelNames(String prefix, String globalName) {
@@ -76,12 +82,23 @@ final class BaselineServer {
 			relay.stop(1000);
 			throw new IOException("Timed out starting Baseline WebSocket server");
 		}
-		System.out.printf("Baseline WebSocket server listening on %s:%d%n", host, port);
-		System.out.println("Type /help to see available console commands.");
-		startConsole();
 		try {
+			System.out.printf("Baseline WebSocket server listening on %s:%d%n", host, port);
+			if (discordConfiguration.enabled()) {
+				discordModule = new DiscordModule(
+						discordConfiguration, new AccountServiceDiscordAdapter(accountService),
+						globalChannel(), relay::broadcastFrame);
+				discordModule.start();
+			} else {
+				System.out.println("Discord integration is disabled (set DISCORD_ENABLED=true to enable).");
+			}
+			System.out.println("Type /help to see available console commands.");
+			startConsole();
 			new CountDownLatch(1).await();
 		} finally {
+			if (discordModule != null) {
+				discordModule.close();
+			}
 			relay.stop(1000);
 		}
 	}
@@ -367,6 +384,17 @@ final class BaselineServer {
 					client.send(json);
 				} catch (RuntimeException e) {
 					client.socket.close();
+				}
+			}
+			DiscordModule discord = discordModule;
+			if (discord != null) {
+				try {
+					Frame frame = BaselineProtocol.parseFrame(json);
+					if (frame.type().equals("CHAT")) {
+						discord.publishChat(BaselineProtocol.decodeChat(frame));
+					}
+				} catch (IllegalArgumentException e) {
+					System.err.println("Could not dispatch chat to Discord: " + e.getMessage());
 				}
 			}
 		}

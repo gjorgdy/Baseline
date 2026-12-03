@@ -11,6 +11,7 @@
             <option value="$PROJECT_DIR$/central" />
             <option value="$PROJECT_DIR$/client" />
             <option value="$PROJECT_DIR$/core" />
+            <option value="$PROJECT_DIR$/discord" />
             <option value="$PROJECT_DIR$/minecraft" />
             <option value="$PROJECT_DIR$/minecraft/fabric" />
             <option value="$PROJECT_DIR$/minecraft/neoforge" />

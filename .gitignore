@@ -8,6 +8,7 @@ config/baseline-client.json
 data/*.sqlite
 data/*.sqlite-shm
 data/*.sqlite-wal
+.env
 !**/src/main/**/out/
 !**/src/test/**/out/
 .kotlin

@@ -1,0 +1,146 @@
+package eu.hexasis.baseline.discord;
+
+import eu.hexasis.baseline.protocol.BaselineProtocol;
+import net.dv8tion.jda.api.entities.Role;
+import net.dv8tion.jda.api.entities.channel.ChannelType;
+import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
+import net.dv8tion.jda.api.hooks.ListenerAdapter;
+import net.dv8tion.jda.api.interactions.commands.OptionType;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
+import net.dv8tion.jda.api.interactions.commands.build.OptionData;
+import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
+
+import java.sql.SQLException;
+import java.util.UUID;
+
+final class DiscordAdminCommands extends ListenerAdapter {
+	private final DiscordContext context;
+
+	DiscordAdminCommands(DiscordContext context) {
+		this.context = context;
+	}
+
+	void register() {
+		SubcommandData channelLink = new SubcommandData("channel-link", "Map a Baseline chat channel to Discord")
+				.addOptions(
+						new OptionData(OptionType.STRING, "baseline-channel",
+								"Baseline channel, e.g. baseline/global or baseline/survival", true),
+						new OptionData(OptionType.CHANNEL, "discord-channel",
+								"Discord text channel", true).setChannelTypes(ChannelType.TEXT));
+		SubcommandData roleLink = new SubcommandData("role-link", "Map a Baseline role to a Discord role")
+				.addOptions(
+						new OptionData(OptionType.STRING, "baseline-role",
+								"Server-scoped role, e.g. survival:moderator", true),
+						new OptionData(OptionType.ROLE, "discord-role", "Discord role", true));
+		SubcommandData accountLink = new SubcommandData("account-link",
+				"Link a Discord user and Minecraft UUID; creates the Baseline account if needed")
+				.addOptions(
+						new OptionData(OptionType.USER, "discord-user", "Discord user", true),
+						new OptionData(OptionType.STRING, "minecraft-uuid", "Minecraft player UUID", true));
+		context.guild().updateCommands()
+				.addCommands(Commands.slash("baseline", "Administer Baseline Discord integration")
+						.addSubcommands(channelLink, roleLink, accountLink))
+				.queue(ignored -> { },
+						failure -> context.warnings().warnDiscordFailure("register slash commands", failure));
+	}
+
+	@Override
+	public void onSlashCommandInteraction(SlashCommandInteractionEvent event) {
+		if (!event.getName().equals("baseline")) {
+			return;
+		}
+		if (!event.isFromGuild() || !event.getGuild().getId().equals(context.configuration().guildId())) {
+			reply(event, "This command is only available in the configured Baseline guild.");
+			return;
+		}
+		if (!context.configuration().adminUserIds().contains(event.getUser().getId())) {
+			reply(event, "You are not authorized to administer Baseline's Discord integration.");
+			return;
+		}
+		try {
+			switch (event.getSubcommandName()) {
+				case "channel-link" -> linkChannel(event);
+				case "role-link" -> linkRole(event);
+				case "account-link" -> linkAccount(event);
+				default -> reply(event, "Unknown Baseline command.");
+			}
+		} catch (SQLException | IllegalArgumentException e) {
+			reply(event, "Command failed: " + e.getMessage());
+		}
+	}
+
+	private void linkChannel(SlashCommandInteractionEvent event) throws SQLException {
+		String baselineChannel = event.getOption("baseline-channel").getAsString();
+		validateBaselineChannel(baselineChannel);
+		TextChannel target = event.getOption("discord-channel").getAsChannel().asTextChannel();
+		context.accounts().linkDiscordChannel(baselineChannel, target.getId());
+		context.warnings().checkChannel(target);
+		System.out.printf("Discord admin %s linked %s to #%s (%s)%n",
+				event.getUser().getId(), baselineChannel, target.getName(), target.getId());
+		reply(event, "Linked Baseline `" + baselineChannel + "` to " + target.getAsMention() + ".");
+	}
+
+	private void linkRole(SlashCommandInteractionEvent event) throws SQLException {
+		String[] baselineRole = parseBaselineRole(event.getOption("baseline-role").getAsString());
+		Role target = event.getOption("discord-role").getAsRole();
+		context.accounts().linkDiscordRole(baselineRole[0], baselineRole[1], target.getId());
+		context.warnings().checkRole(target);
+		System.out.printf("Discord admin %s linked Baseline role %s:%s to %s (%s)%n",
+				event.getUser().getId(), baselineRole[0], baselineRole[1], target.getName(), target.getId());
+		reply(event, "Linked Baseline role `" + baselineRole[0] + ":" + baselineRole[1]
+				+ "` to **" + target.getName() + "**.");
+	}
+
+	private void linkAccount(SlashCommandInteractionEvent event) throws SQLException {
+		var discordUser = event.getOption("discord-user").getAsUser();
+		if (discordUser.isBot()) {
+			throw new IllegalArgumentException("A Discord bot user cannot be linked to a player account");
+		}
+		String uuidText = event.getOption("minecraft-uuid").getAsString();
+		UUID minecraftId;
+		try {
+			minecraftId = UUID.fromString(uuidText);
+		} catch (IllegalArgumentException e) {
+			throw new IllegalArgumentException("Minecraft UUID must be a canonical UUID", e);
+		}
+		if (!minecraftId.toString().equalsIgnoreCase(uuidText)) {
+			throw new IllegalArgumentException("Minecraft UUID must be a canonical UUID");
+		}
+		UUID accountId = context.accounts().linkDiscordToMinecraft(discordUser.getId(), minecraftId);
+		System.out.printf("Discord admin %s linked Discord user %s to Minecraft %s (Baseline %s)%n",
+				event.getUser().getId(), discordUser.getId(), minecraftId, accountId);
+		reply(event, "Linked " + discordUser.getAsMention() + " to Minecraft account `"
+				+ minecraftId + "` (Baseline account `" + accountId + "`).");
+	}
+
+	private void validateBaselineChannel(String channel) throws SQLException {
+		if (channel == null || channel.indexOf('/') <= 0
+				|| channel.indexOf('/') != channel.lastIndexOf('/')) {
+			throw new IllegalArgumentException("Baseline channel must use prefix/channel-name format");
+		}
+		String prefix = channel.substring(0, channel.indexOf('/'));
+		String suffix = channel.substring(channel.indexOf('/') + 1);
+		if (channel.equals(context.globalChannel())) {
+			return;
+		}
+		String expectedPrefix = context.globalChannel().substring(0, context.globalChannel().indexOf('/'));
+		if (!prefix.equals(expectedPrefix) || !BaselineProtocol.isValidServerId(suffix)
+				|| !context.accounts().isRegisteredServer(suffix)) {
+			throw new IllegalArgumentException("Baseline channel must be the configured global channel or "
+					+ "a registered server channel such as " + expectedPrefix + "/survival");
+		}
+	}
+
+	private static String[] parseBaselineRole(String value) {
+		int separator = value == null ? -1 : value.indexOf(':');
+		if (separator <= 0 || separator == value.length() - 1) {
+			throw new IllegalArgumentException("Baseline role must use server_id:role_id format");
+		}
+		return new String[] {value.substring(0, separator), value.substring(separator + 1)};
+	}
+
+	private static void reply(SlashCommandInteractionEvent event, String message) {
+		event.reply(message).setEphemeral(true).queue();
+	}
+}
