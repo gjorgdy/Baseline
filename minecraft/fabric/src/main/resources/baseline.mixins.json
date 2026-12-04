@@ -3,6 +3,7 @@
   "package": "eu.hexasis.baseline.fabric.mixin",
   "mixins": [
     "PlayerNicknameMixin",
+    "ServerPlayerTabListMixin",
     "EntityArgumentNicknameSuggestionsMixin",
     "BookNicknameMixin",
     "ServerPlayerBookNicknameMixin",
