@@ -1,9 +1,11 @@
 package eu.hexasis.baseline.central;
 
 import eu.hexasis.baseline.client.ChatMarkdownParser;
+import eu.hexasis.baseline.client.ChatImagePreviews;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 final class ChatMarkdownParserTest {
 	@Test
@@ -33,6 +35,33 @@ final class ChatMarkdownParserTest {
 						new ChatMarkdownParser.Segment("│ ", 0, 0xAAAAAA, null, false),
 						new ChatMarkdownParser.Segment("quoted", 2, 0xAAAAAA, null, false)),
 				ChatMarkdownParser.parse("- read [docs](<https://example.com>)\n> quoted"));
+	}
+
+	@Test
+	void recognizesStandaloneMaskedImageLinksAfterTheChatSenderPrefix() {
+		String link = "[farm](<https://example.com/image.png?token=abc>)";
+		assertEquals(
+				java.util.List.of(new ChatMarkdownParser.Segment(
+						"farm", 4, 0x55AAFF, "https://example.com/image.png?token=abc", false)),
+				ChatMarkdownParser.parse(link));
+		assertEquals("[S] <Player> ",
+				ChatImagePreviews.standalonePrefix("[S] <Player> farm", "farm"));
+		assertNull(ChatImagePreviews.standalonePrefix("[S] <Player> see farm", "farm"));
+	}
+
+	@Test
+	void parsesMultipleNumberedDiscordImageEmbedLinksAlongsideMessageText() {
+		assertEquals(
+				java.util.List.of(
+						new ChatMarkdownParser.Segment("See these: ", 0, null, null, false),
+						new ChatMarkdownParser.Segment(
+								"[embed_0]", 4, 0x55AAFF, "https://example.com/first.png", false),
+						new ChatMarkdownParser.Segment(" ", 0, null, null, false),
+						new ChatMarkdownParser.Segment(
+								"[embed_1]", 4, 0x55AAFF, "https://example.com/second.png", false),
+						new ChatMarkdownParser.Segment(" thanks", 0, null, null, false)),
+				ChatMarkdownParser.parse("See these: [[embed_0]](https://example.com/first.png) "
+						+ "[[embed_1]](https://example.com/second.png) thanks"));
 	}
 
 	@Test

@@ -1,13 +1,17 @@
 {
   "required": true,
   "package": "eu.hexasis.baseline.fabric.mixin",
-  "mixins": [
+  "server": [
     "PlayerNicknameMixin",
     "ServerPlayerTabListMixin",
     "EntityArgumentNicknameSuggestionsMixin",
     "BookNicknameMixin",
     "ServerPlayerBookNicknameMixin",
     "PlayerAdvancementEventMixin"
+  ],
+  "client": [
+    "client.ChatComponentAccessor",
+    "client.ChatComponentMixin"
   ],
   "injectors": {
     "defaultRequire": 1

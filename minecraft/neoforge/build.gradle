@@ -16,6 +16,11 @@ neoForge {
 	version = neoforge_version
 
 	runs {
+		client {
+			client()
+			gameDirectory = project.file('run-client')
+		}
+
 		server {
 			server()
 			programArgument '--nogui'

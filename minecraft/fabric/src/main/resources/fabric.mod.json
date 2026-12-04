@@ -6,8 +6,8 @@
   "authors": [
     "Gjorgdy"
   ],
-  "description": "Connects this Minecraft server to the Baseline chat relay.",
-  "environment": "server",
+  "description": "Connects Minecraft servers to Baseline and renders image links in client chat.",
+  "environment": "*",
   "entrypoints": {
     "server": [
       "eu.hexasis.baseline.fabric.BaselineFabricMod"

@@ -16,7 +16,7 @@ public final class ChatMarkdownParser {
 	private static final Pattern LIST = Pattern.compile("^( *)([-+*]|\\d+[.)])[ \\t]+");
 	private static final Pattern SUBTEXT = Pattern.compile("^ {0,3}-#[ \\t]+");
 	private static final Pattern MASKED_LINK =
-			Pattern.compile("\\[([^]\\n]+)]\\(<?(https?://[^\\s)>]+)>?\\)");
+			Pattern.compile("\\[((?:\\[[^]\\n]+]|[^]\\[\\n])+)]\\(<?(https?://[^\\s)>]+)>?\\)");
 	private static final int BOLD = 1;
 	private static final int ITALIC = 1 << 1;
 	private static final int UNDERLINE = 1 << 2;

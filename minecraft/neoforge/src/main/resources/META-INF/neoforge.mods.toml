@@ -7,7 +7,7 @@ modId="baseline"
 version="${file.jarVersion}"
 displayName="Baseline"
 authors="Gjorgdy"
-description='''Connects this Minecraft server to the Baseline chat relay.'''
+description='''Connects Minecraft servers to Baseline and renders image links in client chat.'''
 
 [[mixins]]
 config="baseline.mixins.json"

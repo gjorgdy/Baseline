@@ -8,6 +8,8 @@ import net.dv8tion.jda.api.hooks.ListenerAdapter;
 
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -35,7 +37,22 @@ final class DiscordChatListener extends ListenerAdapter {
 			if (baselineChannel == null) {
 				return;
 			}
-			String message = event.getMessage().getContentDisplay();
+			var discordMessage = event.getMessage();
+			String message = discordMessage.getContentDisplay();
+			List<String> imageUrls = discordMessage.getAttachments().stream()
+					.filter(DiscordChatListener::isImageAttachment)
+					.map(attachment -> attachment.getUrl())
+					.toList();
+			if (!imageUrls.isEmpty()) {
+				List<String> embeds = new ArrayList<>(imageUrls.size());
+				for (int index = 0; index < imageUrls.size(); index++) {
+					embeds.add("[[embed_" + index + "]](" + imageUrls.get(index) + ")");
+				}
+				if (!message.isBlank()) {
+					message += "\n";
+				}
+				message += String.join(" ", embeds);
+			}
 			if (message.isBlank()) {
 				context.warnings().warn("Could not relay message from "
 						+ event.getAuthor().getId()
@@ -65,6 +82,16 @@ final class DiscordChatListener extends ListenerAdapter {
 		} catch (RuntimeException e) {
 			context.warnings().warn("Could not deliver Discord message to Baseline: " + e.getMessage());
 		}
+	}
+
+	private static boolean isImageAttachment(net.dv8tion.jda.api.entities.Message.Attachment attachment) {
+		String contentType = attachment.getContentType();
+		if (contentType != null && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("image/")) {
+			return true;
+		}
+		String fileName = attachment.getFileName().toLowerCase(java.util.Locale.ROOT);
+		return fileName.endsWith(".png") || fileName.endsWith(".jpg") || fileName.endsWith(".jpeg")
+				|| fileName.endsWith(".gif") || fileName.endsWith(".bmp") || fileName.endsWith(".webp");
 	}
 
 	private String baselineChannelFor(String discordChannelId) throws SQLException {
