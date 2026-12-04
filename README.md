@@ -98,7 +98,7 @@ The allowlisted admins can run these guild slash commands:
 
 Mapped chat is relayed in both directions. Baseline chat is sent through the channel's webhook using the Baseline sender's display name. Join, leave, and death events use a compact colored embed with the player's avatar; advancement embeds include the player avatar, advancement title and description, and the advancement item's thumbnail when it is a vanilla item. Server start and close events include Discord-relative timestamps. Linked Discord users are resolved to their Baseline account; messages from unlinked Discord users still relay under their Discord identity without creating an account. Baseline account nickname changes synchronize to the linked Discord member. These commands are only available to IDs in `DISCORD_ADMIN_USER_IDS`.
 
-HTTP(S) URLs in relayed Minecraft chat are rendered as clickable links.
+Discord Markdown in relayed Minecraft chat supports bold, italic, underline, strikethrough, spoilers, headings, subtext, block quotes, lists, inline and fenced code, and clickable HTTP(S) links, including masked links.
 
 Nicknames are managed through account records and apply to linked Minecraft identities. Use `--database <path>` to select the SQLite database.
 

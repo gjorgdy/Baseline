@@ -4,7 +4,7 @@ import com.mojang.logging.LogUtils;
 import eu.hexasis.baseline.client.BaselineClientConfig;
 import eu.hexasis.baseline.client.BaselineConnection;
 import eu.hexasis.baseline.client.BaselineLogger;
-import eu.hexasis.baseline.client.ChatLinkParser;
+import eu.hexasis.baseline.client.ChatMarkdownParser;
 import eu.hexasis.baseline.client.NicknameRegistry;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
@@ -273,22 +273,28 @@ public final class BaselineNeoForgeMod {
 
 	private MutableComponent formatChatText(String text) {
 		MutableComponent formatted = Component.empty();
-		int cursor = 0;
-		for (ChatLinkParser.Link link : ChatLinkParser.findLinks(text)) {
-			if (link.start() > cursor) {
-				formatted = formatted.append(Component.literal(text.substring(cursor, link.start()))
-						.withStyle(style -> style.withColor(0xCCCCCC)));
-			}
-			Component clickable = Component.literal(text.substring(link.start(), link.end()))
-					.withStyle(style -> style.withColor(0x55AAFF).withUnderlined(true)
-							.withClickEvent(new net.minecraft.network.chat.ClickEvent(
-									net.minecraft.network.chat.ClickEvent.Action.OPEN_URL, link.target())));
-			formatted = formatted.append(clickable);
-			cursor = link.end();
-		}
-		if (cursor < text.length()) {
-			formatted = formatted.append(Component.literal(text.substring(cursor))
-					.withStyle(style -> style.withColor(0xCCCCCC)));
+		for (ChatMarkdownParser.Segment segment : ChatMarkdownParser.parse(text)) {
+			Component component = Component.literal(segment.text()).withStyle(style -> {
+				var updated = style.withColor(segment.color() == null ? 0xCCCCCC : segment.color())
+						.withBold(segment.bold())
+						.withItalic(segment.italic())
+						.withUnderlined(segment.underlined())
+						.withStrikethrough(segment.strikethrough())
+						.withObfuscated(segment.spoiler());
+				if (segment.link() != null) {
+					updated = updated.withClickEvent(new net.minecraft.network.chat.ClickEvent(
+							net.minecraft.network.chat.ClickEvent.Action.OPEN_URL, segment.link()));
+				}
+				if (segment.spoiler()) {
+					updated = updated.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+							Component.literal(segment.text())));
+				} else if (segment.link() != null) {
+					updated = updated.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+							Component.literal(segment.link())));
+				}
+				return updated;
+			});
+			formatted = formatted.append(component);
 		}
 		return formatted;
 	}
