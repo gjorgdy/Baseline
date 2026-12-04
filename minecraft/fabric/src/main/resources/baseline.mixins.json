@@ -11,7 +11,8 @@
   ],
   "client": [
     "client.ChatComponentAccessor",
-    "client.ChatComponentMixin"
+    "client.ChatComponentMixin",
+    "client.ChatScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1

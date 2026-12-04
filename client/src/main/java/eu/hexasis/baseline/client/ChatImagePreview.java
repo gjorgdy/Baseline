@@ -1,12 +1,37 @@
 package eu.hexasis.baseline.client;
 
+import java.net.URI;
+
 public record ChatImagePreview(String url, ChatImageData image) {
+	public String fileName() {
+		String path;
+		try {
+			path = URI.create(url).getPath();
+		} catch (IllegalArgumentException exception) {
+			path = url;
+		}
+		if (path == null || path.isBlank()) {
+			return "media";
+		}
+		int lastSlash = path.lastIndexOf('/');
+		String fileName = path.substring(lastSlash + 1);
+		return fileName.isBlank() ? "media" : fileName;
+	}
+
 	public int width() {
 		return image.width();
 	}
 
 	public int height() {
 		return image.height();
+	}
+
+	public int sourceWidth() {
+		return image.sourceWidth();
+	}
+
+	public int sourceHeight() {
+		return image.sourceHeight();
 	}
 
 	public byte[] pngBytes() {
@@ -19,6 +44,10 @@ public record ChatImagePreview(String url, ChatImageData image) {
 
 	public byte[] framePngBytes(int index) {
 		return image.framePngBytes(index);
+	}
+
+	public byte[] sourceFramePngBytes(int index) {
+		return image.sourceFramePngBytes(index);
 	}
 
 	public int frameDurationMillis(int index) {
@@ -38,5 +67,18 @@ public record ChatImagePreview(String url, ChatImageData image) {
 			}
 		}
 		return 0;
+	}
+
+	public boolean isVideo() {
+		int end = url.length();
+		int queryIndex = url.indexOf('?');
+		if (queryIndex >= 0) {
+			end = queryIndex;
+		}
+		int fragmentIndex = url.indexOf('#');
+		if (fragmentIndex >= 0 && fragmentIndex < end) {
+			end = fragmentIndex;
+		}
+		return url.substring(0, end).toLowerCase(java.util.Locale.ROOT).endsWith(".mp4");
 	}
 }

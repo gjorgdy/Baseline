@@ -3,15 +3,19 @@ package eu.hexasis.baseline.neoforge.mixin.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import eu.hexasis.baseline.client.ChatImagePreview;
 import eu.hexasis.baseline.client.ChatImagePreviews;
+import eu.hexasis.baseline.client.ChatMediaPreviewHitbox;
+import eu.hexasis.baseline.client.ChatMediaPreviewHitboxes;
 import eu.hexasis.baseline.client.ChatLinkCardLayout;
 import eu.hexasis.baseline.client.ChatLinkCardTextLine;
 import eu.hexasis.baseline.client.ChatLinkParser;
 import eu.hexasis.baseline.client.ChatLinkPreview;
 import eu.hexasis.baseline.client.ChatLinkPreviews;
+import eu.hexasis.baseline.neoforge.LegacyCursor;
 import net.minecraft.client.GuiMessage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
@@ -158,8 +162,10 @@ abstract class ChatComponentMixin {
 	@Inject(method = "render", at = @At("TAIL"))
 	private void baseline$renderChatImages(GuiGraphics graphics, int tickCount, int mouseX, int mouseY,
 			boolean focused, CallbackInfo callback) {
+		ChatMediaPreviewHitboxes.clear();
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft.options.chatVisibility().get() == ChatVisiblity.HIDDEN) {
+			LegacyCursor.setPointingHand(false);
 			return;
 		}
 		ChatComponent chat = (ChatComponent) (Object) this;
@@ -182,6 +188,7 @@ abstract class ChatComponentMixin {
 			start = end;
 		}
 		Map<Integer, Integer> usedRanges = new HashMap<>();
+		List<ChatMediaPreviewHitbox> hitboxes = new ArrayList<>();
 
 		for (GuiMessage message : accessor.baseline$getAllMessages()) {
 			float alpha = focused
@@ -250,6 +257,14 @@ abstract class ChatComponentMixin {
 							bottom, rowTopLine, EMBED_CHAT_LINES, scroll, lineHeight, scale, scaledHeight);
 					graphics.blit(texture, imageX, top, scaledWidth, scaledHeight, 0, 0,
 							preview.width(), preview.height(), preview.width(), preview.height());
+					int hitboxLeft = Math.max(imageX, clipLeft);
+					int hitboxTop = Math.max(top, clipTop);
+					int hitboxRight = Math.min(imageX + scaledWidth, clipRight);
+					int hitboxBottom = Math.min(top + scaledHeight, screenBottom);
+					if (hitboxRight > hitboxLeft && hitboxBottom > hitboxTop) {
+						hitboxes.add(new ChatMediaPreviewHitbox(hitboxLeft, hitboxTop,
+								hitboxRight - hitboxLeft, hitboxBottom - hitboxTop, preview));
+					}
 				}
 				graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
 				int mediaSlots = Math.max(baseline$embedCount(message.content()), previews.size());
@@ -270,6 +285,13 @@ abstract class ChatComponentMixin {
 				graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
 				graphics.disableScissor();
 			}
+		}
+		if (focused && minecraft.screen instanceof ChatScreen) {
+			ChatMediaPreviewHitboxes.replace(hitboxes);
+			LegacyCursor.setPointingHand(ChatMediaPreviewHitboxes.find(mouseX, mouseY) != null);
+		} else {
+			ChatMediaPreviewHitboxes.clear();
+			LegacyCursor.setPointingHand(false);
 		}
 	}
 

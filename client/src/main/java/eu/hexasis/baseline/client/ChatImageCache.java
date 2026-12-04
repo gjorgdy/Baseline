@@ -43,11 +43,14 @@ final class ChatImageCache {
 	private static final int MAX_SOURCE_DIMENSION = 4096;
 	private static final long MAX_SOURCE_PIXELS = 8_000_000L;
 	private static final int MAX_ANIMATION_FRAMES = 24;
-	private static final int MAX_CACHE_BYTES = 24 * 1024 * 1024;
+	private static final long MAX_ANIMATION_PIXELS = 16_000_000L;
+	private static final int MAX_PREVIEW_WIDTH = 512;
+	private static final int MAX_PREVIEW_HEIGHT = 384;
+	private static final int MAX_CACHE_BYTES = 64 * 1024 * 1024;
 	private static final int MAX_REDIRECTS = 3;
-	private static final long FAILURE_RETRY_MILLIS = TimeUnit.MINUTES.toMillis(1);
+	private static final int MAX_DOWNLOAD_ATTEMPTS = 3;
 	private static final Map<String, ChatImageData> IMAGES = new LinkedHashMap<>(16, 0.75f, true);
-	private static final Map<String, Long> FAILURES = new LinkedHashMap<>();
+	private static final Set<String> FAILURES = new java.util.LinkedHashSet<>();
 	private static final Set<String> PENDING = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	private static final ThreadPoolExecutor DOWNLOADS = new ThreadPoolExecutor(
 			2, 2, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(128),
@@ -65,8 +68,7 @@ final class ChatImageCache {
 
 	static boolean hasFailed(String url) {
 		synchronized (IMAGES) {
-			Long failedAt = FAILURES.get(url);
-			return failedAt != null && System.currentTimeMillis() - failedAt < FAILURE_RETRY_MILLIS;
+			return FAILURES.contains(url);
 		}
 	}
 
@@ -75,29 +77,22 @@ final class ChatImageCache {
 			if (IMAGES.containsKey(url) || PENDING.contains(url)) {
 				return;
 			}
-			Long failedAt = FAILURES.get(url);
-			if (failedAt != null && System.currentTimeMillis() - failedAt < FAILURE_RETRY_MILLIS) {
+			if (FAILURES.contains(url)) {
 				return;
 			}
-			FAILURES.remove(url);
 			PENDING.add(url);
 		}
 		try {
 			DOWNLOADS.execute(() -> {
 				try {
-					ChatImageData image = download(url);
-					if (image == null) {
-						markFailed(url);
-						return;
-					}
+					ChatImageData image = downloadWithRetries(url);
 					synchronized (IMAGES) {
 						IMAGES.put(url, image);
 						cachedBytes += image.encodedSize();
 						evictOldImages();
 					}
-				} catch (IOException | RuntimeException exception) {
+				} catch (IOException exception) {
 					markFailed(url);
-					LOGGER.log(System.Logger.Level.WARNING, "Could not load chat media.", exception);
 				} finally {
 					PENDING.remove(url);
 				}
@@ -105,15 +100,40 @@ final class ChatImageCache {
 		} catch (java.util.concurrent.RejectedExecutionException exception) {
 			PENDING.remove(url);
 			markFailed(url);
-			LOGGER.log(System.Logger.Level.WARNING, "Chat image download queue is full.");
 		}
+	}
+
+	private static ChatImageData downloadWithRetries(String url) throws IOException {
+		return retryDownload(() -> download(url));
+	}
+
+	static <T> T retryDownload(java.util.concurrent.Callable<T> downloadOperation) throws IOException {
+		IOException lastFailure = null;
+		for (int attempt = 1; attempt <= MAX_DOWNLOAD_ATTEMPTS; attempt++) {
+			try {
+				T result = downloadOperation.call();
+				if (result != null) {
+					return result;
+				}
+				lastFailure = new IOException("Media URL did not return supported image or video content.");
+			} catch (Exception exception) {
+				if (exception instanceof InterruptedException) {
+					Thread.currentThread().interrupt();
+				}
+				lastFailure = exception instanceof IOException ioException
+						? ioException : new IOException("Could not load chat media.", exception);
+			}
+		}
+		LOGGER.log(System.Logger.Level.WARNING, "Could not load chat media after "
+				+ MAX_DOWNLOAD_ATTEMPTS + " attempts.", lastFailure);
+		throw lastFailure;
 	}
 
 	private static void markFailed(String url) {
 		synchronized (IMAGES) {
-			FAILURES.put(url, System.currentTimeMillis());
+			FAILURES.add(url);
 			while (FAILURES.size() > 256) {
-				FAILURES.remove(FAILURES.keySet().iterator().next());
+				FAILURES.remove(FAILURES.iterator().next());
 			}
 		}
 	}
@@ -189,7 +209,7 @@ final class ChatImageCache {
 		if (body == null) {
 			throw new IOException("Image download did not return content.");
 		}
-		return decodeAndResize(body);
+		return decodeImage(body);
 	}
 
 	private static String safeRequestTarget(URI uri) {
@@ -248,7 +268,7 @@ final class ChatImageCache {
 		return output.toByteArray();
 	}
 
-	private static ChatImageData decodeAndResize(byte[] bytes) throws IOException {
+	static ChatImageData decodeImage(byte[] bytes) throws IOException {
 		try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
 			if (input == null) {
 				throw new IOException("Could not read the image.");
@@ -265,7 +285,7 @@ final class ChatImageCache {
 				int height = reader.getHeight(0);
 				if (width < 1 || height < 1 || width > MAX_SOURCE_DIMENSION || height > MAX_SOURCE_DIMENSION
 						|| (long) width * height > MAX_SOURCE_PIXELS) {
-					throw new IOException("Image dimensions exceed the preview limit.");
+					throw new IOException("Image dimensions exceed the supported limit.");
 				}
 				if ("gif".equalsIgnoreCase(reader.getFormatName())) {
 					return decodeGif(reader);
@@ -296,12 +316,13 @@ final class ChatImageCache {
 			if (totalFrames < 1) {
 				throw new IOException("Video has no decodable frames.");
 			}
-			int frameCount = Math.min(totalFrames, MAX_ANIMATION_FRAMES);
+			int frameCount = animationFrameCount(totalFrames, size.getWidth(), size.getHeight());
 			double totalDuration = metadata.getTotalDuration();
 			int frameDuration = Double.isFinite(totalDuration) && totalDuration > 0
 					? (int) Math.max(40, Math.min(1000, Math.round(totalDuration * 1000 / frameCount)))
 					: 100;
 			List<ChatImageData.Frame> frames = new ArrayList<>(frameCount);
+			List<ChatImageData.Frame> sourceFrames = new ArrayList<>(frameCount);
 			int width = 0;
 			int height = 0;
 			for (int index = 0; index < frameCount; index++) {
@@ -316,19 +337,21 @@ final class ChatImageCache {
 					width = decoded.getWidth();
 					height = decoded.getHeight();
 				}
-				frames.add(toPngFrame(decoded, frameDuration));
+				sourceFrames.add(toPngFrame(decoded, frameDuration));
+				frames.add(toPreviewPngFrame(decoded, frameDuration));
 			}
 			if (frames.isEmpty()) {
 				throw new IOException("Video has no decodable frames.");
 			}
-			return new ChatImageData(width, height, frames);
+			return new ChatImageData(previewWidth(width, height), previewHeight(width, height), frames,
+					width, height, sourceFrames);
 		} catch (JCodecException exception) {
 			throw new IOException("Could not decode the MP4 preview.", exception);
 		}
 	}
 
 	private static ChatImageData decodeGif(ImageReader reader) throws IOException {
-		int frameCount = Math.min(reader.getNumImages(true), MAX_ANIMATION_FRAMES);
+		int totalFrameCount = reader.getNumImages(true);
 		int canvasWidth = reader.getWidth(0);
 		int canvasHeight = reader.getHeight(0);
 		IIOMetadata streamMetadata = reader.getStreamMetadata();
@@ -343,11 +366,13 @@ final class ChatImageCache {
 		if (canvasWidth < 1 || canvasHeight < 1 || canvasWidth > MAX_SOURCE_DIMENSION
 				|| canvasHeight > MAX_SOURCE_DIMENSION
 				|| (long) canvasWidth * canvasHeight > MAX_SOURCE_PIXELS) {
-			throw new IOException("GIF dimensions exceed the preview limit.");
+			throw new IOException("GIF dimensions exceed the supported limit.");
 		}
+		int frameCount = animationFrameCount(totalFrameCount, canvasWidth, canvasHeight);
 
 		BufferedImage canvas = new BufferedImage(canvasWidth, canvasHeight, BufferedImage.TYPE_INT_ARGB);
 		List<ChatImageData.Frame> frames = new ArrayList<>(frameCount);
+		List<ChatImageData.Frame> sourceFrames = new ArrayList<>(frameCount);
 		IIOMetadataNode previousControl = null;
 		BufferedImage previousCanvas = null;
 		int previousLeft = 0;
@@ -390,7 +415,9 @@ final class ChatImageCache {
 				graphics.dispose();
 			}
 			int delay = control == null ? 10 : integerAttribute(control, "delayTime", 10);
-			frames.add(toPngFrame(canvas, Math.max(2, delay) * 10));
+			int durationMillis = Math.max(2, delay) * 10;
+			sourceFrames.add(toPngFrame(canvas, durationMillis));
+			frames.add(toPreviewPngFrame(canvas, durationMillis));
 
 			previousControl = control;
 			previousCanvas = previous;
@@ -402,25 +429,24 @@ final class ChatImageCache {
 		if (frames.isEmpty()) {
 			throw new IOException("GIF has no decodable frames.");
 		}
-		double scale = Math.min(1.0, Math.min(512.0 / canvasWidth, 384.0 / canvasHeight));
-		int width = Math.max(1, (int) Math.round(canvasWidth * scale));
-		int height = Math.max(1, (int) Math.round(canvasHeight * scale));
-		return new ChatImageData(width, height, frames);
+		return new ChatImageData(previewWidth(canvasWidth, canvasHeight), previewHeight(canvasWidth, canvasHeight),
+				frames, canvasWidth, canvasHeight, sourceFrames);
 	}
 
 	private static ChatImageData.Frame toPngFrame(BufferedImage source, int durationMillis) throws IOException {
-		double scale = Math.min(1.0, Math.min(512.0 / source.getWidth(), 384.0 / source.getHeight()));
-		int width = Math.max(1, (int) Math.round(source.getWidth() * scale));
-		int height = Math.max(1, (int) Math.round(source.getHeight() * scale));
-		BufferedImage resized = resize(source, width, height);
-		ByteArrayOutputStream output = new ByteArrayOutputStream();
-		if (!ImageIO.write(resized, "png", output)) {
-			throw new IOException("Could not encode the GIF preview frame.");
-		}
-		return new ChatImageData.Frame(output.toByteArray(), durationMillis);
+		return new ChatImageData.Frame(encodePng(source), durationMillis);
 	}
 
-	private static BufferedImage resize(BufferedImage source, int width, int height) {
+	private static ChatImageData.Frame toPreviewPngFrame(BufferedImage source, int durationMillis) throws IOException {
+		return new ChatImageData.Frame(encodePng(resizeForPreview(source)), durationMillis);
+	}
+
+	private static BufferedImage resizeForPreview(BufferedImage source) {
+		int width = previewWidth(source.getWidth(), source.getHeight());
+		int height = previewHeight(source.getWidth(), source.getHeight());
+		if (width == source.getWidth() && height == source.getHeight()) {
+			return source;
+		}
 		BufferedImage resized = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D graphics = resized.createGraphics();
 		try {
@@ -430,6 +456,24 @@ final class ChatImageCache {
 			graphics.dispose();
 		}
 		return resized;
+	}
+
+	private static int previewWidth(int sourceWidth, int sourceHeight) {
+		return Math.max(1, (int) Math.round(sourceWidth * previewScale(sourceWidth, sourceHeight)));
+	}
+
+	private static int previewHeight(int sourceWidth, int sourceHeight) {
+		return Math.max(1, (int) Math.round(sourceHeight * previewScale(sourceWidth, sourceHeight)));
+	}
+
+	private static double previewScale(int sourceWidth, int sourceHeight) {
+		return Math.min(1.0, Math.min((double) MAX_PREVIEW_WIDTH / sourceWidth,
+				(double) MAX_PREVIEW_HEIGHT / sourceHeight));
+	}
+
+	private static int animationFrameCount(int availableFrames, int width, int height) {
+		int pixelBudgetFrameCount = (int) Math.max(1, MAX_ANIMATION_PIXELS / ((long) width * height));
+		return Math.min(availableFrames, Math.min(MAX_ANIMATION_FRAMES, pixelBudgetFrameCount));
 	}
 
 	private static BufferedImage copyImage(BufferedImage source) {
@@ -471,15 +515,20 @@ final class ChatImageCache {
 	}
 
 	private static ChatImageData toPng(BufferedImage source) throws IOException {
-		double scale = Math.min(1.0, Math.min(512.0 / source.getWidth(), 384.0 / source.getHeight()));
-		int width = Math.max(1, (int) Math.round(source.getWidth() * scale));
-		int height = Math.max(1, (int) Math.round(source.getHeight() * scale));
-		BufferedImage preview = resize(source, width, height);
+		int previewWidth = previewWidth(source.getWidth(), source.getHeight());
+		int previewHeight = previewHeight(source.getWidth(), source.getHeight());
+		List<ChatImageData.Frame> previewFrames = List.of(toPreviewPngFrame(source, 100));
+		List<ChatImageData.Frame> sourceFrames = List.of(toPngFrame(source, 100));
+		return new ChatImageData(previewWidth, previewHeight, previewFrames,
+				source.getWidth(), source.getHeight(), sourceFrames);
+	}
+
+	private static byte[] encodePng(BufferedImage source) throws IOException {
 		ByteArrayOutputStream output = new ByteArrayOutputStream();
-		if (!ImageIO.write(preview, "png", output)) {
-			throw new IOException("Could not encode the image preview.");
+		if (!ImageIO.write(source, "png", output)) {
+			throw new IOException("Could not encode the image.");
 		}
-		return new ChatImageData(width, height, output.toByteArray());
+		return output.toByteArray();
 	}
 
 	private static void evictOldImages() {

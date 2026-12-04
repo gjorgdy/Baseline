@@ -1,8 +1,11 @@
 package eu.hexasis.baseline.fabric.mixin.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import eu.hexasis.baseline.client.ChatImagePreview;
 import eu.hexasis.baseline.client.ChatImagePreviews;
+import eu.hexasis.baseline.client.ChatMediaPreviewHitbox;
+import eu.hexasis.baseline.client.ChatMediaPreviewHitboxes;
 import eu.hexasis.baseline.client.ChatLinkCardLayout;
 import eu.hexasis.baseline.client.ChatLinkCardTextLine;
 import eu.hexasis.baseline.client.ChatLinkParser;
@@ -156,6 +159,7 @@ abstract class ChatComponentMixin {
 	private void baseline$renderChatImages(
 			GuiGraphicsExtractor graphics, Font font, int ticks, int mouseX, int mouseY,
 			ChatComponent.DisplayMode displayMode, boolean changeCursorOnInsertions, CallbackInfo callback) {
+		ChatMediaPreviewHitboxes.clear();
 		Minecraft minecraft = Minecraft.getInstance();
 		ChatComponent chat = (ChatComponent) (Object) this;
 		boolean chatFocused = displayMode.foreground || chat.isChatFocused();
@@ -169,6 +173,7 @@ abstract class ChatComponentMixin {
 		int bottom = (int) ((screenHeight - 40) / scale);
 		Set<GuiMessage> rendered = Collections.newSetFromMap(new IdentityHashMap<>());
 		Map<GuiMessage, List<Integer>> messageLines = new IdentityHashMap<>();
+		List<ChatMediaPreviewHitbox> hitboxes = new ArrayList<>();
 		for (int index = 0; index < lines.size(); index++) {
 			Line line = lines.get(index);
 			messageLines.computeIfAbsent(line.parent(), ignored -> new ArrayList<>()).add(index);
@@ -234,6 +239,14 @@ abstract class ChatComponentMixin {
 					graphics.blit(RenderPipelines.GUI_TEXTURED, texture, imageX, top, 0.0F, 0.0F,
 							scaledWidth, scaledHeight, preview.width(), preview.height(),
 							preview.width(), preview.height(), imageTint);
+					int hitboxLeft = Math.max(imageX, clipLeft);
+					int hitboxTop = Math.max(top, clipTop);
+					int hitboxRight = Math.min(imageX + scaledWidth, clipRight);
+					int hitboxBottom = Math.min(top + scaledHeight, screenBottom);
+					if (hitboxRight > hitboxLeft && hitboxBottom > hitboxTop) {
+						hitboxes.add(new ChatMediaPreviewHitbox(hitboxLeft, hitboxTop,
+								hitboxRight - hitboxLeft, hitboxBottom - hitboxTop, preview));
+					}
 				}
 				int mediaSlots = Math.max(baseline$embedCount(message.content()), previews.size());
 				int cardRowOffset = mediaSlots * EMBED_CHAT_LINES;
@@ -252,6 +265,13 @@ abstract class ChatComponentMixin {
 			} finally {
 				graphics.disableScissor();
 			}
+		}
+		ChatMediaPreviewHitboxes.replace(hitboxes);
+		if (chat.isChatFocused()
+				&& ChatMediaPreviewHitboxes.find(mouseX, mouseY) != null) {
+			graphics.requestCursor(CursorTypes.POINTING_HAND);
+		} else if (!chat.isChatFocused()) {
+			ChatMediaPreviewHitboxes.clear();
 		}
 	}
 
