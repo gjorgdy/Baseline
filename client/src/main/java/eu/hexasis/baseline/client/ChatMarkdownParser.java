@@ -1,5 +1,7 @@
 package eu.hexasis.baseline.client;
 
+import eu.hexasis.baseline.protocol.BaselineProtocol;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -24,7 +26,7 @@ public final class ChatMarkdownParser {
 
 	public static List<Segment> parse(String text) {
 		List<Segment> result = new ArrayList<>();
-		String[] lines = text.split("\\n", -1);
+		String[] lines = BaselineProtocol.normalizeEscapedNewlines(text).split("\\n", -1);
 		boolean inCodeBlock = false;
 		boolean inMultilineQuote = false;
 		boolean renderedLine = false;

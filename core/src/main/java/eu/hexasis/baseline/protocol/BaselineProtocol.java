@@ -79,6 +79,10 @@ public final class BaselineProtocol {
 		return value.getAsString();
 	}
 
+	public static String normalizeEscapedNewlines(String text) {
+		return text.replace("\\n", "\n");
+	}
+
 	public static String encodeChat(BaselineChatMessage message) {
 		JsonObject data = new JsonObject();
 		data.addProperty("source_server_id", message.sourceServerId());

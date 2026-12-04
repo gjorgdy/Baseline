@@ -59,4 +59,12 @@ final class ChatMarkdownParserTest {
 								"https://example.com", false)),
 				ChatMarkdownParser.parse(">>> first\nsecond https://example.com"));
 	}
+
+	@Test
+	void interpretsEscapedNewlinesAsLineBreaks() {
+		assertEquals(
+				java.util.List.of(
+						new ChatMarkdownParser.Segment("first\nsecond", 0, null, null, false)),
+				ChatMarkdownParser.parse("first\\nsecond"));
+	}
 }

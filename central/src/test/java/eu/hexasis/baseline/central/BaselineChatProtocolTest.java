@@ -58,4 +58,9 @@ final class BaselineChatProtocolTest {
 
 		assertEquals(chat, BaselineProtocol.decodeChat(BaselineProtocol.encodeChat(chat)));
 	}
+
+	@Test
+	void convertsEscapedNewlinesForChatDelivery() {
+		assertEquals("first\nsecond", BaselineProtocol.normalizeEscapedNewlines("first\\nsecond"));
+	}
 }

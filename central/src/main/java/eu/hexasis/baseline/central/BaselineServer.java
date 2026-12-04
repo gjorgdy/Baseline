@@ -161,10 +161,14 @@ final class BaselineServer {
 			return;
 		}
 
-		System.out.printf("[%s] %s: %s%n", channel, CONSOLE_SERVER_NAME, message);
+		System.out.printf("[%s] %s: %s%n", channel, CONSOLE_SERVER_NAME, consoleText(message));
 		relay.broadcastFrame(BaselineProtocol.encodeChat(new BaselineChatMessage(
 				CONSOLE_SERVER_ID, CONSOLE_SERVER_NAME, channel,
 				new BaselineUser(CONSOLE_PLAYER_UUID, CONSOLE_SERVER_NAME, Map.of()), message)));
+	}
+
+	private static String consoleText(String text) {
+		return text.replace("\r\n", "\n").replace('\r', '\n').replace("\n", "\\n");
 	}
 
 	private void handleConsoleEvent(String commandLine) {
@@ -415,7 +419,7 @@ final class BaselineServer {
 				recipientCount = clients.size();
 			}
 			System.out.printf("[%s] %s: %s (Discord; forwarded to %d connected client%s)%n",
-					message.channel(), message.user().displayName(), message.message(),
+					message.channel(), message.user().displayName(), consoleText(message.message()),
 					recipientCount, recipientCount == 1 ? "" : "s");
 			broadcastFrame(json);
 		}
@@ -528,7 +532,8 @@ final class BaselineServer {
 						id, name, event.channel(), event.color(), event.title(),
 						event.icon(), event.image(), event.content(), event.author());
 				System.out.printf("[%s] %s%s%n", event.channel(), event.title(),
-						event.content() == null || event.content().isBlank() ? "" : ": " + event.content());
+						event.content() == null || event.content().isBlank()
+								? "" : ": " + consoleText(event.content()));
 				relay.broadcastFrame(BaselineProtocol.encodeEvent(broadcastEvent));
 			} catch (IllegalArgumentException e) {
 				sendError(e.getMessage());
@@ -560,7 +565,7 @@ final class BaselineServer {
 					return;
 				}
 				BaselineUser user = resolveUser(suppliedUser);
-				System.out.printf("[%s] %s: %s%n", channel, user.displayName(), message);
+				System.out.printf("[%s] %s: %s%n", channel, user.displayName(), consoleText(message));
 				relay.broadcastFrame(BaselineProtocol.encodeChat(new BaselineChatMessage(
 						id, name, channel, user, message, "Minecraft",
 						sourceUsername == null ? suppliedUser.displayName() : sourceUsername)));

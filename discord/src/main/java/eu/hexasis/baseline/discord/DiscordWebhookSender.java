@@ -2,6 +2,7 @@ package eu.hexasis.baseline.discord;
 
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.JDA;
@@ -30,7 +31,7 @@ final class DiscordWebhookSender {
 		if (webhook == null) {
 			return;
 		}
-		webhook.sendMessage(message.message())
+		webhook.sendMessage(BaselineProtocol.normalizeEscapedNewlines(message.message()))
 				.setUsername(message.user().displayName())
 				.setAvatarUrl(chatAvatarUrl(message.user()))
 				.setAllowedMentions(EnumSet.noneOf(Message.MentionType.class))

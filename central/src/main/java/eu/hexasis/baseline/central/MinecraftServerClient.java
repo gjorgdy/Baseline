@@ -167,7 +167,7 @@ public final class MinecraftServerClient {
 					} else if (frame.type().equals("CHAT")) {
 						var chat = BaselineProtocol.decodeChat(frame);
 						System.out.printf("[%s] %s: %s%n",
-								chat.channel(), chat.user().displayName(), chat.message());
+								chat.channel(), chat.user().displayName(), consoleText(chat.message()));
 					} else if (frame.type().equals("EVENT")) {
 						var event = BaselineProtocol.decodeEvent(frame);
 						System.out.printf("[%s] %s%s%n", event.channel(), event.title(),
@@ -187,6 +187,10 @@ public final class MinecraftServerClient {
 			}
 			webSocket.request(1);
 			return CompletableFuture.completedFuture(null);
+		}
+
+		private static String consoleText(String text) {
+			return text.replace("\r\n", "\n").replace('\r', '\n').replace("\n", "\\n");
 		}
 
 		@Override
