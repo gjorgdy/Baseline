@@ -67,8 +67,8 @@ abstract class ChatComponentMixin {
 			+ "Lnet/minecraft/client/gui/Font;IIILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V",
 			at = @At("HEAD"), remap = false)
 	private void baseline$prepareChatImages(
-			GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, int focusedLine,
-			ChatComponent.DisplayMode displayMode, boolean focused, CallbackInfo callback) {
+			GuiGraphicsExtractor graphics, Font font, int ticks, int mouseX, int mouseY,
+			ChatComponent.DisplayMode displayMode, boolean changeCursorOnInsertions, CallbackInfo callback) {
 		ChatComponentAccessor accessor = (ChatComponentAccessor) this;
 		boolean refresh = false;
 		List<GuiMessage> messages = accessor.baseline$getAllMessages();
@@ -154,13 +154,11 @@ abstract class ChatComponentMixin {
 			+ "Lnet/minecraft/client/gui/Font;IIILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V",
 			at = @At("TAIL"), remap = false)
 	private void baseline$renderChatImages(
-			GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, int focusedLine,
-			ChatComponent.DisplayMode displayMode, boolean focused, CallbackInfo callback) {
-		if (!displayMode.foreground) {
-			return;
-		}
+			GuiGraphicsExtractor graphics, Font font, int ticks, int mouseX, int mouseY,
+			ChatComponent.DisplayMode displayMode, boolean changeCursorOnInsertions, CallbackInfo callback) {
 		Minecraft minecraft = Minecraft.getInstance();
 		ChatComponent chat = (ChatComponent) (Object) this;
+		boolean chatFocused = displayMode.foreground || chat.isChatFocused();
 		ChatComponentAccessor accessor = (ChatComponentAccessor) this;
 		List<Line> lines = accessor.baseline$getTrimmedMessages();
 		int scroll = accessor.baseline$getChatScrollbarPos();
@@ -179,6 +177,12 @@ abstract class ChatComponentMixin {
 		for (int first = 0; first < lines.size(); first++) {
 			GuiMessage message = lines.get(first).parent();
 			if (!rendered.add(message)) {
+				continue;
+			}
+			float alpha = chatFocused
+					? 1.0F
+					: ChatLinkCardLayout.messageFadeAlpha(ticks, message.addedTime());
+			if (alpha < 0.02F) {
 				continue;
 			}
 			int reservedLineCount = baseline$reservedChatLines(message.content(), font);
@@ -207,6 +211,7 @@ abstract class ChatComponentMixin {
 			if (clipTop >= screenBottom || clipLeft >= clipRight) {
 				continue;
 			}
+			int imageTint = ChatLinkCardLayout.applyAlpha(0xFFFFFFFF, alpha);
 			graphics.enableScissor(clipLeft, clipTop, clipRight, screenBottom);
 			try {
 				for (int index = 0; index < previews.size(); index++) {
@@ -228,7 +233,7 @@ abstract class ChatComponentMixin {
 							bottom, rowTopLine, EMBED_CHAT_LINES, scroll, lineHeight, scale, scaledHeight);
 					graphics.blit(RenderPipelines.GUI_TEXTURED, texture, imageX, top, 0.0F, 0.0F,
 							scaledWidth, scaledHeight, preview.width(), preview.height(),
-							preview.width(), preview.height());
+							preview.width(), preview.height(), imageTint);
 				}
 				int mediaSlots = Math.max(baseline$embedCount(message.content()), previews.size());
 				int cardRowOffset = mediaSlots * EMBED_CHAT_LINES;
@@ -240,7 +245,8 @@ abstract class ChatComponentMixin {
 							linkPreview, thumbnail, font, chatWidth, scale, lineHeight);
 					int cardTop = ChatLinkCardLayout.centeredSlotTop(bottom, rowTopLine,
 							layout.reservedChatLines(), scroll, lineHeight, scale, layout.height());
-					baseline$renderLinkCard(graphics, font, minecraft, thumbnail, layout, x, cardTop);
+					baseline$renderLinkCard(
+							graphics, font, minecraft, thumbnail, layout, x, cardTop, alpha);
 					cardRowOffset += layout.reservedChatLines();
 				}
 			} finally {
@@ -369,11 +375,13 @@ abstract class ChatComponentMixin {
 
 	private static void baseline$renderLinkCard(
 			GuiGraphicsExtractor graphics, Font font, Minecraft minecraft,
-			ChatImagePreview thumbnail, ChatLinkCardLayout layout, int x, int y) {
+			ChatImagePreview thumbnail, ChatLinkCardLayout layout, int x, int y, float alpha) {
 		int cardWidth = layout.width();
 		int cardHeight = layout.height();
-		graphics.fill(x, y, x + cardWidth, y + cardHeight, 0xE6101218);
-		graphics.outline(x, y, cardWidth, cardHeight, 0xFF3C424B);
+		graphics.fill(x, y, x + cardWidth, y + cardHeight,
+				ChatLinkCardLayout.applyAlpha(0xE6101218, alpha));
+		graphics.outline(x, y, cardWidth, cardHeight,
+				ChatLinkCardLayout.applyAlpha(0xFF3C424B, alpha));
 
 		int padding = layout.padding();
 		if (thumbnail != null && layout.thumbnailWidth() > 0 && layout.thumbnailHeight() > 0) {
@@ -383,12 +391,14 @@ abstract class ChatComponentMixin {
 						x + padding, y + padding, 0.0F, 0.0F,
 						layout.thumbnailWidth(), layout.thumbnailHeight(),
 						thumbnail.width(), thumbnail.height(),
-						thumbnail.width(), thumbnail.height());
+						thumbnail.width(), thumbnail.height(),
+						ChatLinkCardLayout.applyAlpha(0xFFFFFFFF, alpha));
 			}
 		}
 		int textX = x + padding;
 		for (ChatLinkCardTextLine line : layout.textLines()) {
-			graphics.text(font, line.text(), textX, y + line.yOffset(), line.color());
+			graphics.text(font, line.text(), textX, y + line.yOffset(),
+					ChatLinkCardLayout.applyAlpha(line.color(), alpha));
 		}
 	}
 

@@ -103,6 +103,27 @@ public record ChatLinkCardLayout(
 		return slotTop + Math.max(0, (slotBottom - slotTop - contentHeight) / 2);
 	}
 
+	public static float messageFadeAlpha(int currentTicks, int messageAddedTicks) {
+		int age = currentTicks - messageAddedTicks;
+		if (age >= 200) {
+			return 0.0F;
+		}
+		if (age <= 0) {
+			return 1.0F;
+		}
+		double normalized = 1.0 - (double) age / 200.0;
+		double clamped = Math.max(0.0, Math.min(1.0, normalized * 10.0));
+		return (float) (clamped * clamped);
+	}
+
+	public static int applyAlpha(int argbColor, float alpha) {
+		int clampedAlpha = Math.round(((argbColor >>> 24) & 0xFF) * Math.max(0.0F, Math.min(1.0F, alpha)));
+		if (clampedAlpha <= 0) {
+			return 0;
+		}
+		return (clampedAlpha << 24) | (argbColor & 0x00FFFFFF);
+	}
+
 	private static int appendTextLine(
 			List<ChatLinkCardTextLine> textLines,
 			String rawText,

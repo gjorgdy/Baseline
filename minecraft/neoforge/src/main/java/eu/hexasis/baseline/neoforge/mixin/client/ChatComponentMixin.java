@@ -184,7 +184,10 @@ abstract class ChatComponentMixin {
 		Map<Integer, Integer> usedRanges = new HashMap<>();
 
 		for (GuiMessage message : accessor.baseline$getAllMessages()) {
-			if (!focused && tickCount - message.addedTime() >= 200) {
+			float alpha = focused
+					? 1.0F
+					: ChatLinkCardLayout.messageFadeAlpha(tickCount, message.addedTime());
+			if (alpha < 0.02F) {
 				continue;
 			}
 			List<int[]> ranges = lineRanges.get(message.addedTime());
@@ -227,6 +230,7 @@ abstract class ChatComponentMixin {
 			}
 			graphics.enableScissor(clipLeft, clipTop, clipRight, screenBottom);
 			try {
+				graphics.setColor(1.0F, 1.0F, 1.0F, alpha);
 				for (int index = 0; index < previews.size(); index++) {
 					ChatImagePreview preview = previews.get(index);
 					ResourceLocation texture = baseline$texture(minecraft, preview);
@@ -247,6 +251,7 @@ abstract class ChatComponentMixin {
 					graphics.blit(texture, imageX, top, scaledWidth, scaledHeight, 0, 0,
 							preview.width(), preview.height(), preview.width(), preview.height());
 				}
+				graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
 				int mediaSlots = Math.max(baseline$embedCount(message.content()), previews.size());
 				int cardRowOffset = mediaSlots * EMBED_CHAT_LINES;
 				for (int index = 0; index < linkPreviews.size(); index++) {
@@ -257,10 +262,12 @@ abstract class ChatComponentMixin {
 							linkPreview, thumbnail, minecraft.font, chat.getWidth(), scale, lineHeight);
 					int cardTop = ChatLinkCardLayout.centeredSlotTop(bottom, rowTopLine,
 							layout.reservedChatLines(), scroll, lineHeight, scale, layout.height());
-					baseline$renderLinkCard(graphics, minecraft.font, minecraft, thumbnail, layout, x, cardTop);
+					baseline$renderLinkCard(
+							graphics, minecraft.font, minecraft, thumbnail, layout, x, cardTop, alpha);
 					cardRowOffset += layout.reservedChatLines();
 				}
 			} finally {
+				graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
 				graphics.disableScissor();
 			}
 		}
@@ -387,25 +394,33 @@ abstract class ChatComponentMixin {
 
 	private static void baseline$renderLinkCard(
 			GuiGraphics graphics, net.minecraft.client.gui.Font font, Minecraft minecraft,
-			ChatImagePreview thumbnail, ChatLinkCardLayout layout, int x, int y) {
+			ChatImagePreview thumbnail, ChatLinkCardLayout layout, int x, int y, float alpha) {
 		int cardWidth = layout.width();
 		int cardHeight = layout.height();
-		graphics.fill(x, y, x + cardWidth, y + cardHeight, 0xE6101218);
-		graphics.renderOutline(x, y, cardWidth, cardHeight, 0xFF3C424B);
+		graphics.fill(x, y, x + cardWidth, y + cardHeight,
+				ChatLinkCardLayout.applyAlpha(0xE6101218, alpha));
+		graphics.renderOutline(x, y, cardWidth, cardHeight,
+				ChatLinkCardLayout.applyAlpha(0xFF3C424B, alpha));
 
 		int padding = layout.padding();
 		if (thumbnail != null && layout.thumbnailWidth() > 0 && layout.thumbnailHeight() > 0) {
 			ResourceLocation texture = baseline$texture(minecraft, thumbnail);
 			if (texture != null) {
-				graphics.blit(texture, x + padding, y + padding,
-						layout.thumbnailWidth(), layout.thumbnailHeight(), 0, 0,
-						thumbnail.width(), thumbnail.height(),
-						thumbnail.width(), thumbnail.height());
+				graphics.setColor(1.0F, 1.0F, 1.0F, alpha);
+				try {
+					graphics.blit(texture, x + padding, y + padding,
+							layout.thumbnailWidth(), layout.thumbnailHeight(), 0, 0,
+							thumbnail.width(), thumbnail.height(),
+							thumbnail.width(), thumbnail.height());
+				} finally {
+					graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
+				}
 			}
 		}
 		int textX = x + padding;
 		for (ChatLinkCardTextLine line : layout.textLines()) {
-			graphics.drawString(font, line.text(), textX, y + line.yOffset(), line.color());
+			graphics.drawString(font, line.text(), textX, y + line.yOffset(),
+					ChatLinkCardLayout.applyAlpha(line.color(), alpha));
 		}
 	}
 

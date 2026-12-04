@@ -74,4 +74,14 @@ class ChatLinkCardLayoutTest {
 
 		assertEquals(slotTop + 24, centeredTop);
 	}
+
+	@Test
+	@Tag("TestID=VCS-UT-LCL-005")
+	void computesMessageFadeAlphaAndAppliesToArgbColors() {
+		assertEquals(1.0F, ChatLinkCardLayout.messageFadeAlpha(100, 50));
+		assertEquals(0.25F, ChatLinkCardLayout.messageFadeAlpha(190, 0), 0.0001F);
+		assertEquals(0.0F, ChatLinkCardLayout.messageFadeAlpha(200, 0));
+		assertEquals(0x80FFFFFF, ChatLinkCardLayout.applyAlpha(0xFFFFFFFF, 0.5F));
+		assertEquals(0, ChatLinkCardLayout.applyAlpha(0xFFFFFFFF, 0.0F));
+	}
 }
