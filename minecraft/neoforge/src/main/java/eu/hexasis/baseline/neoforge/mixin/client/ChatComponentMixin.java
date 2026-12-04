@@ -3,6 +3,9 @@ package eu.hexasis.baseline.neoforge.mixin.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import eu.hexasis.baseline.client.ChatImagePreview;
 import eu.hexasis.baseline.client.ChatImagePreviews;
+import eu.hexasis.baseline.client.ChatLinkParser;
+import eu.hexasis.baseline.client.ChatLinkPreview;
+import eu.hexasis.baseline.client.ChatLinkPreviews;
 import net.minecraft.client.GuiMessage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -32,6 +35,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -43,6 +47,8 @@ import java.util.regex.Pattern;
 @Mixin(ChatComponent.class)
 abstract class ChatComponentMixin {
 	private static final int EMBED_CHAT_LINES = 12;
+	private static final int LINK_CARD_CHAT_LINES = 18;
+	private static final int LINK_CARD_TEXT_CHAT_LINES = 6;
 	private static final int MAX_IMAGE_HEIGHT = 100;
 	private static final Pattern EMBED_LABEL = Pattern.compile("\\[embed_\\d+]");
 	private static final Pattern RAW_EMBED_LINK =
@@ -53,6 +59,7 @@ abstract class ChatComponentMixin {
 	private static final Set<GuiMessage> HIDDEN_MESSAGES =
 			Collections.newSetFromMap(new IdentityHashMap<>());
 	private static final Map<GuiMessage, Integer> LOADED_EMBED_COUNTS = new IdentityHashMap<>();
+	private static final Map<GuiMessage, String> LOADED_LINK_PREVIEWS = new IdentityHashMap<>();
 	private static final System.Logger LOGGER = System.getLogger(ChatComponentMixin.class.getName());
 	private static int textureCount;
 
@@ -66,14 +73,22 @@ abstract class ChatComponentMixin {
 		currentMessages.addAll(messages);
 		HIDDEN_MESSAGES.retainAll(currentMessages);
 		LOADED_EMBED_COUNTS.keySet().retainAll(currentMessages);
+		LOADED_LINK_PREVIEWS.keySet().retainAll(currentMessages);
 		for (GuiMessage message : messages) {
-			if (baseline$embedCount(message.content()) > 0) {
-				int loadedCount = baseline$previews(message.content()).size();
-				int previousLoadedCount = LOADED_EMBED_COUNTS.getOrDefault(message, 0);
-				if (loadedCount > previousLoadedCount) {
-					LOADED_EMBED_COUNTS.put(message, loadedCount);
+			List<ChatLinkPreview> linkPreviews = baseline$linkPreviews(message.content());
+			if (!linkPreviews.isEmpty()) {
+				String fingerprint = baseline$linkPreviewFingerprint(linkPreviews);
+				if (!fingerprint.equals(LOADED_LINK_PREVIEWS.put(message, fingerprint))) {
 					refresh = true;
 				}
+			}
+			int loadedCount = baseline$previews(message.content()).size();
+			int previousLoadedCount = LOADED_EMBED_COUNTS.getOrDefault(message, 0);
+			if (loadedCount > previousLoadedCount) {
+				LOADED_EMBED_COUNTS.put(message, loadedCount);
+				refresh = true;
+			}
+			if (baseline$embedCount(message.content()) > 0) {
 				if (HIDDEN_MESSAGES.add(message)) {
 					refresh = true;
 				}
@@ -101,7 +116,8 @@ abstract class ChatComponentMixin {
 			List<FormattedCharSequence> lines = new ArrayList<>(
 					net.minecraft.client.gui.components.ComponentRenderUtils.wrapComponents(
 							baseline$hideEmbedLinks(message), width, font));
-			lines.addAll(Collections.nCopies(baseline$reservedChatLines(embedCount), FormattedCharSequence.EMPTY));
+			lines.addAll(Collections.nCopies(
+					baseline$reservedChatLines(message), FormattedCharSequence.EMPTY));
 			return lines;
 		}
 		String standaloneUrl = baseline$standaloneUrl(message);
@@ -111,9 +127,18 @@ abstract class ChatComponentMixin {
 					baseline$failedImageComponent(message, prefix, standaloneUrl), width, font);
 		}
 		Component visibleMessage = baseline$hideEmbedLinks(message);
-		if (baseline$preview(message) == null) {
+		List<ChatLinkPreview> linkPreviews = baseline$linkPreviews(message);
+		if (baseline$preview(message) == null && linkPreviews.isEmpty()) {
 			return net.minecraft.client.gui.components.ComponentRenderUtils.wrapComponents(
 					visibleMessage, width, font);
+		}
+		if (!linkPreviews.isEmpty()) {
+			List<FormattedCharSequence> lines = new ArrayList<>(
+					net.minecraft.client.gui.components.ComponentRenderUtils.wrapComponents(
+							visibleMessage, width, font));
+			lines.addAll(Collections.nCopies(
+					baseline$reservedChatLines(message), FormattedCharSequence.EMPTY));
+			return lines;
 		}
 		List<FormattedCharSequence> lines = new ArrayList<>();
 		String prefix = baseline$standalonePrefix(message);
@@ -182,7 +207,8 @@ abstract class ChatComponentMixin {
 				messageRows.add(lineIndex);
 			}
 			List<ChatImagePreview> previews = baseline$previews(message.content());
-			if (previews.isEmpty()) {
+			List<ChatLinkPreview> linkPreviews = baseline$linkPreviews(message.content());
+			if (previews.isEmpty() && linkPreviews.isEmpty()) {
 				continue;
 			}
 			int lowestRow = messageRows.getFirst();
@@ -222,6 +248,21 @@ abstract class ChatComponentMixin {
 					graphics.blit(texture, imageX, top, scaledWidth, scaledHeight, 0, 0,
 							preview.width(), preview.height(), preview.width(), preview.height());
 				}
+				int mediaSlots = Math.max(baseline$embedCount(message.content()), previews.size());
+				int cardRowOffset = mediaSlots * EMBED_CHAT_LINES;
+				for (int index = 0; index < linkPreviews.size(); index++) {
+					ChatLinkPreview linkPreview = linkPreviews.get(index);
+					int rowTopLine = highestRow - cardRowOffset;
+					int rowTop = (int) Math.round(
+							(bottom - (rowTopLine - scroll + 1) * lineHeight) * scale);
+					int cardWidth = Math.max(1, (int) Math.round((chat.getWidth() - 8) * scale));
+					int cardLines = baseline$linkCardChatLines(linkPreview);
+					int cardHeight = Math.max(1, (int) Math.round(
+							Math.min(cardLines * lineHeight - 4, cardLines * 9) * scale));
+					baseline$renderLinkCard(graphics, minecraft.font, minecraft, linkPreview,
+							x, rowTop, cardWidth, cardHeight, scale);
+					cardRowOffset += cardLines;
+				}
 			} finally {
 				graphics.disableScissor();
 			}
@@ -229,39 +270,48 @@ abstract class ChatComponentMixin {
 	}
 
 	private static ChatImagePreview baseline$preview(Component component) {
-		List<ChatImagePreview> direct = ChatImagePreviews.find(List.of(component.getString()), 1);
-		if (!direct.isEmpty()) {
-			return direct.getFirst();
-		}
-		for (ClickableLink link : baseline$clickableLinks(component)) {
-			ChatImagePreview preview = ChatImagePreviews.findUrl(link.url());
-			if (preview != null) {
-				return preview;
-			}
-		}
-		return null;
+		List<ChatImagePreview> previews = baseline$previews(component);
+		return previews.isEmpty() ? null : previews.getFirst();
 	}
 
 	private static List<ChatImagePreview> baseline$previews(Component component) {
 		int embedCount = baseline$embedCount(component);
+		Map<String, ChatImagePreview> previews = new LinkedHashMap<>();
 		if (embedCount == 0) {
-			List<ChatImagePreview> direct = ChatImagePreviews.find(List.of(component.getString()), 1);
-			if (!direct.isEmpty()) {
-				return direct;
-			}
+			ChatImagePreviews.find(List.of(component.getString()), 1)
+					.forEach(preview -> previews.put(preview.url(), preview));
 			for (ClickableLink link : baseline$clickableLinks(component)) {
 				ChatImagePreview preview = ChatImagePreviews.findUrl(link.url());
 				if (preview != null) {
-					return List.of(preview);
+					previews.putIfAbsent(preview.url(), preview);
 				}
 			}
-			return List.of();
+		} else {
+			for (ClickableLink link : baseline$embedLinks(component)) {
+				ChatImagePreview preview = ChatImagePreviews.findUrl(link.url());
+				if (preview != null) {
+					previews.putIfAbsent(preview.url(), preview);
+				}
+			}
 		}
-		List<ChatImagePreview> previews = new ArrayList<>();
-		for (ClickableLink link : baseline$embedLinks(component)) {
-			ChatImagePreview preview = ChatImagePreviews.findUrl(link.url());
-			if (preview != null) {
-				previews.add(preview);
+		return List.copyOf(previews.values());
+	}
+
+	private static List<ChatLinkPreview> baseline$linkPreviews(Component component) {
+		LinkedHashSet<String> urls = new LinkedHashSet<>();
+		for (ChatLinkParser.Link link : ChatLinkParser.findLinks(component.getString())) {
+			urls.add(link.target());
+		}
+		for (ClickableLink link : baseline$clickableLinks(component)) {
+			urls.add(link.url());
+		}
+		List<ChatLinkPreview> previews = new ArrayList<>();
+		for (String url : urls) {
+			if (!ChatImagePreviews.isPreviewMediaUrl(url)) {
+				ChatLinkPreview preview = ChatLinkPreviews.get(url);
+				if (preview != null) {
+					previews.add(preview);
+				}
 			}
 		}
 		return List.copyOf(previews);
@@ -287,11 +337,99 @@ abstract class ChatComponentMixin {
 	}
 
 	private static int baseline$reservedChatLines(Component component) {
-		return baseline$reservedChatLines(baseline$embedCount(component));
+		int embedCount = baseline$embedCount(component);
+		int mediaSlots = Math.max(embedCount, baseline$previews(component).size());
+		int reservedLines = mediaSlots * EMBED_CHAT_LINES;
+		for (ChatLinkPreview preview : baseline$linkPreviews(component)) {
+			reservedLines += baseline$linkCardChatLines(preview);
+		}
+		return reservedLines;
+	}
+
+	private static int baseline$linkCardChatLines(ChatLinkPreview preview) {
+		return preview.imageUrl() == null ? LINK_CARD_TEXT_CHAT_LINES : LINK_CARD_CHAT_LINES;
 	}
 
 	private static int baseline$reservedChatLines(int embedCount) {
 		return EMBED_CHAT_LINES * Math.max(1, embedCount);
+	}
+
+	private static String baseline$linkPreviewFingerprint(List<ChatLinkPreview> previews) {
+		List<String> fingerprints = new ArrayList<>(previews.size());
+		for (ChatLinkPreview preview : previews) {
+			boolean imageLoaded = preview.imageUrl() != null
+					&& ChatImagePreviews.findOpenGraphImage(preview.imageUrl()) != null;
+			fingerprints.add(preview + ":" + imageLoaded);
+		}
+		return fingerprints.toString();
+	}
+
+	private static void baseline$renderLinkCard(
+			GuiGraphics graphics, net.minecraft.client.gui.Font font, Minecraft minecraft,
+			ChatLinkPreview preview, int x, int y, int width, int height, double scale) {
+		int accentWidth = Math.max(2, (int) Math.round(3 * scale));
+		int padding = Math.max(4, (int) Math.round(6 * scale));
+		int cardRight = x + width;
+		int cardBottom = y + height;
+		graphics.fill(x, y, cardRight, cardBottom, 0xE6101218);
+		graphics.renderOutline(x, y, width, height, 0xFF3C424B);
+		graphics.fill(x, y, x + accentWidth, cardBottom, 0xFF5865F2);
+
+		int textTop = y + padding;
+		int bannerHeight = Math.max(1, (int) Math.round(80 * scale));
+		if (preview.imageUrl() != null) {
+			ChatImagePreview image = ChatImagePreviews.findOpenGraphImage(preview.imageUrl());
+			if (image != null) {
+				ResourceLocation texture = baseline$texture(minecraft, image);
+				if (texture != null) {
+					int bannerX = x + padding;
+					int bannerY = y + padding;
+					int bannerWidth = Math.max(1, width - 2 * padding);
+					baseline$blitBanner(graphics, texture, image, bannerX, bannerY,
+							bannerWidth, bannerHeight);
+					textTop = bannerY + bannerHeight + Math.max(2, (int) Math.round(4 * scale));
+				}
+			}
+		}
+		int textX = x + padding;
+		int textWidth = Math.max(1, width - 2 * padding);
+		int lineStep = Math.max(8, (int) Math.round(10 * scale));
+		int textY = textTop;
+		if (preview.siteName() != null) {
+			graphics.drawString(font, baseline$fitText(font, preview.siteName(), textWidth),
+					textX, textY, 0xFFB7BBC4);
+			textY += lineStep;
+		}
+		if (preview.title() != null) {
+			graphics.drawString(font, baseline$fitText(font, preview.title(), textWidth),
+					textX, textY, 0xFFFFFFFF);
+			textY += lineStep;
+		}
+		if (preview.description() != null && textY + lineStep <= cardBottom - padding / 2) {
+			graphics.drawString(font, baseline$fitText(font, preview.description(), textWidth),
+					textX, textY, 0xFFD1D4DA);
+		}
+	}
+
+	private static void baseline$blitBanner(
+			GuiGraphics graphics, ResourceLocation texture, ChatImagePreview image,
+			int x, int y, int width, int height) {
+		double coverScale = Math.max((double) width / image.width(), (double) height / image.height());
+		int sourceWidth = Math.max(1, Math.min(image.width(), (int) Math.round(width / coverScale)));
+		int sourceHeight = Math.max(1, Math.min(image.height(), (int) Math.round(height / coverScale)));
+		float sourceX = (image.width() - sourceWidth) / 2.0F;
+		float sourceY = (image.height() - sourceHeight) / 2.0F;
+		graphics.blit(texture, x, y, width, height, sourceX, sourceY,
+				sourceWidth, sourceHeight, image.width(), image.height());
+	}
+
+	private static String baseline$fitText(
+			net.minecraft.client.gui.Font font, String text, int width) {
+		if (font.width(text) <= width) {
+			return text;
+		}
+		String shortened = font.plainSubstrByWidth(text, Math.max(1, width - font.width("...")));
+		return shortened + "...";
 	}
 
 	private static String baseline$standaloneUrl(Component component) {

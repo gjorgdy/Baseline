@@ -3,6 +3,8 @@ package eu.hexasis.baseline.discord;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineUser;
+import net.dv8tion.jda.api.entities.EmbedType;
+import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 
@@ -39,10 +41,16 @@ final class DiscordChatListener extends ListenerAdapter {
 			}
 			var discordMessage = event.getMessage();
 			String message = discordMessage.getContentDisplay();
-			List<String> mediaUrls = discordMessage.getAttachments().stream()
+			List<String> mediaUrls = new ArrayList<>();
+			discordMessage.getAttachments().stream()
 					.filter(DiscordChatListener::isPreviewAttachment)
 					.map(attachment -> attachment.getUrl())
-					.toList();
+					.filter(DiscordChatListener::isPreviewMediaUrl)
+					.forEach(mediaUrls::add);
+			discordMessage.getEmbeds().stream()
+					.map(DiscordChatListener::gifMediaUrl)
+					.filter(DiscordChatListener::isPreviewMediaUrl)
+					.forEach(mediaUrls::add);
 			if (!mediaUrls.isEmpty()) {
 				List<String> embeds = new ArrayList<>(mediaUrls.size());
 				for (int index = 0; index < mediaUrls.size(); index++) {
@@ -82,6 +90,73 @@ final class DiscordChatListener extends ListenerAdapter {
 		} catch (RuntimeException e) {
 			context.warnings().warn("Could not deliver Discord message to Baseline: " + e.getMessage());
 		}
+	}
+
+	private static String gifMediaUrl(MessageEmbed embed) {
+		boolean gifVideo = embed.getType() == EmbedType.GIFV
+				|| (embed.getType() == EmbedType.VIDEO && isTenorUrl(embed.getUrl()));
+		if (gifVideo && embed.getVideoInfo() != null) {
+			String videoUrl = firstAvailableUrl(
+					embed.getVideoInfo().getProxyUrl(), embed.getVideoInfo().getUrl());
+			if (isPreviewMediaUrl(videoUrl)) {
+				return videoUrl;
+			}
+		}
+		if (embed.getImage() != null
+				&& (embed.getType() == EmbedType.GIFV
+						|| isGifUrl(embed.getImage().getUrl()) || isGifUrl(embed.getImage().getProxyUrl()))) {
+			String imageUrl = firstAvailableUrl(
+					embed.getImage().getUrl(), embed.getImage().getProxyUrl());
+			if (isPreviewMediaUrl(imageUrl)) {
+				return imageUrl;
+			}
+		}
+		return null;
+	}
+
+	private static boolean isTenorUrl(String url) {
+		if (url == null) {
+			return false;
+		}
+		String normalizedUrl = url.toLowerCase(java.util.Locale.ROOT);
+		return normalizedUrl.startsWith("https://tenor.com/")
+				|| normalizedUrl.startsWith("http://tenor.com/")
+				|| normalizedUrl.startsWith("https://www.tenor.com/")
+				|| normalizedUrl.startsWith("http://www.tenor.com/");
+	}
+
+	private static String firstAvailableUrl(String preferredUrl, String fallbackUrl) {
+		return preferredUrl == null ? fallbackUrl : preferredUrl;
+	}
+
+	private static boolean isGifUrl(String url) {
+		return hasFileExtension(url, ".gif");
+	}
+
+	private static boolean isPreviewMediaUrl(String url) {
+		return hasFileExtension(url, ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".mp4");
+	}
+
+	private static boolean hasFileExtension(String url, String... extensions) {
+		if (url == null) {
+			return false;
+		}
+		int end = url.length();
+		int queryIndex = url.indexOf('?');
+		if (queryIndex >= 0) {
+			end = queryIndex;
+		}
+		int fragmentIndex = url.indexOf('#');
+		if (fragmentIndex >= 0 && fragmentIndex < end) {
+			end = fragmentIndex;
+		}
+		String mediaPath = url.substring(0, end).toLowerCase(java.util.Locale.ROOT);
+		for (String extension : extensions) {
+			if (mediaPath.endsWith(extension)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static boolean isPreviewAttachment(net.dv8tion.jda.api.entities.Message.Attachment attachment) {

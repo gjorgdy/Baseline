@@ -213,7 +213,7 @@ final class ChatImageCache {
 				&& path != null && path.startsWith("/external/");
 	}
 
-	private static void validateRemoteUri(URI uri) throws IOException {
+	static void validateRemoteUri(URI uri) throws IOException {
 		String scheme = uri.getScheme();
 		String host = uri.getHost();
 		if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))

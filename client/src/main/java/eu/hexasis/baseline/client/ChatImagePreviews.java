@@ -48,16 +48,25 @@ public final class ChatImagePreviews {
 	}
 
 	public static boolean isLoaded(String url) {
+		if (!isPreviewMediaUrl(url)) {
+			return false;
+		}
 		ChatImageCache.request(url);
 		return ChatImageCache.get(url) != null;
 	}
 
 	public static boolean hasFailed(String url) {
+		if (!isPreviewMediaUrl(url)) {
+			return false;
+		}
 		ChatImageCache.request(url);
 		return ChatImageCache.hasFailed(url);
 	}
 
 	public static ChatImagePreview findUrl(String url) {
+		if (!isPreviewMediaUrl(url)) {
+			return null;
+		}
 		List<ChatLinkParser.Link> links = ChatLinkParser.findLinks(url);
 		if (links.size() != 1 || links.getFirst().start() != 0 || links.getFirst().end() != url.length()) {
 			return null;
@@ -65,6 +74,15 @@ public final class ChatImagePreviews {
 		ChatImageCache.request(links.getFirst().target());
 		ChatImageData image = ChatImageCache.get(links.getFirst().target());
 		return image == null ? null : new ChatImagePreview(links.getFirst().target(), image);
+	}
+
+	public static ChatImagePreview findOpenGraphImage(String url) {
+		if (url == null || url.isBlank()) {
+			return null;
+		}
+		ChatImageCache.request(url);
+		ChatImageData image = ChatImageCache.get(url);
+		return image == null ? null : new ChatImagePreview(url, image);
 	}
 
 	public static boolean hasLoadedImage(String message) {
@@ -84,7 +102,9 @@ public final class ChatImagePreviews {
 		int messageCount = Math.min(MAX_MESSAGES_TO_SCAN, newestMessages.size());
 		for (int index = 0; index < messageCount && candidates.size() < MAX_CANDIDATES; index++) {
 			for (ChatLinkParser.Link link : ChatLinkParser.findLinks(newestMessages.get(index))) {
-				candidates.add(link.target());
+				if (isPreviewMediaUrl(link.target())) {
+					candidates.add(link.target());
+				}
 				if (candidates.size() == MAX_CANDIDATES) {
 					break;
 				}
@@ -103,6 +123,25 @@ public final class ChatImagePreviews {
 			}
 		}
 		return List.copyOf(previews);
+	}
+
+	public static boolean isPreviewMediaUrl(String url) {
+		if (url == null) {
+			return false;
+		}
+		int end = url.length();
+		int queryIndex = url.indexOf('?');
+		if (queryIndex >= 0) {
+			end = queryIndex;
+		}
+		int fragmentIndex = url.indexOf('#');
+		if (fragmentIndex >= 0 && fragmentIndex < end) {
+			end = fragmentIndex;
+		}
+		String path = url.substring(0, end).toLowerCase(java.util.Locale.ROOT);
+		return path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".jpeg")
+				|| path.endsWith(".gif") || path.endsWith(".bmp") || path.endsWith(".webp")
+				|| path.endsWith(".mp4");
 	}
 
 }
