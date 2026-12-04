@@ -244,12 +244,8 @@ public final class BaselineNeoForgeMod {
 		int roleColor = playerId == null ? 0xFFFFFF : NicknameRegistry.roleColorValueFor(playerId);
 		var player = Component.literal(displayName)
 				.withStyle(style -> style.withColor(roleColor));
-		if (playerId != null) {
-			player = player.withStyle(style -> style.withHoverEvent(
-					new HoverEvent(HoverEvent.Action.SHOW_ENTITY,
-							new HoverEvent.EntityTooltipInfo(EntityType.PLAYER, playerId,
-									Optional.of(Component.literal(displayName))))));
-		}
+		player = player.withStyle(style -> style.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+				playerHoverText(message))));
 		boolean offline = BaselineProtocol.isOfflineChannel(message.channel());
 		String ownChannelName = connection == null
 				? BaselineProtocol.channelForServer(config.serverId())
@@ -269,6 +265,16 @@ public final class BaselineNeoForgeMod {
 		return Component.literal("[").append(label).append(Component.literal("] <"))
 				.append(player).append(Component.literal("> "))
 				.append(formatChatText(message.message()));
+	}
+
+	private Component playerHoverText(BaselineChatMessage message) {
+		String originalUsername = message.sourceUsername() == null
+				? "Unknown" : message.sourceUsername();
+		String origin = message.sourcePlatform().equals("Minecraft")
+				? "Minecraft · " + message.sourceServerName() : message.sourcePlatform();
+		return Component.literal("Nickname: " + message.user().displayName()
+				+ "\nSent from: " + origin
+				+ "\n" + message.sourcePlatform() + " username: " + originalUsername);
 	}
 
 	private MutableComponent formatChatText(String text) {

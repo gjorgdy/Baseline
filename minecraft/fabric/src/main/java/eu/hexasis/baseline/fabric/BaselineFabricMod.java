@@ -243,12 +243,8 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 		int roleColor = playerId == null ? 0xFFFFFF : NicknameRegistry.roleColorValueFor(playerId);
 		var player = Component.literal(displayName)
 				.withStyle(style -> style.withColor(roleColor));
-		if (playerId != null) {
-			player = player.withStyle(style -> style.withHoverEvent(new HoverEvent.ShowEntity(
-					new HoverEvent.EntityTooltipInfo(
-							BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.withDefaultNamespace("player")),
-							playerId, Component.literal(displayName)))));
-		}
+		player = player.withStyle(style -> style.withHoverEvent(
+				new HoverEvent.ShowText(playerHoverText(message))));
 		boolean offline = BaselineProtocol.isOfflineChannel(message.channel());
 		String ownChannelName = connection == null
 				? BaselineProtocol.channelForServer(config.serverId())
@@ -267,6 +263,16 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 		return Component.literal("[").append(label).append(Component.literal("] <"))
 				.append(player).append(Component.literal("> "))
 				.append(formatChatText(message.message()));
+	}
+
+	private static Component playerHoverText(BaselineChatMessage message) {
+		String originalUsername = message.sourceUsername() == null
+				? "Unknown" : message.sourceUsername();
+		String origin = message.sourcePlatform().equals("Minecraft")
+				? "Minecraft · " + message.sourceServerName() : message.sourcePlatform();
+		return Component.literal("Nickname: " + message.user().displayName()
+				+ "\nSent from: " + origin
+				+ "\n" + message.sourcePlatform() + " username: " + originalUsername);
 	}
 
 	private static MutableComponent formatChatText(String text) {

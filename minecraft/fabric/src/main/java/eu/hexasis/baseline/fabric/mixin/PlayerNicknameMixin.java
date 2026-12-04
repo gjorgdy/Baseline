@@ -22,6 +22,7 @@ abstract class PlayerNicknameMixin {
 	@Inject(method = "getGameProfile", at = @At("RETURN"), cancellable = true, remap = false)
 	private void baseline$applyNickname(CallbackInfoReturnable<GameProfile> callback) {
 		GameProfile profile = callback.getReturnValue();
+		NicknameRegistry.setOriginalUsername(profile.id(), profile.name());
 		String nickname = NicknameRegistry.nicknameFor(profile.id());
 		if (nickname == null || nickname.equals(profile.name())) {
 			return;

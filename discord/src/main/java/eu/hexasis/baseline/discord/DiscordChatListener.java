@@ -58,7 +58,8 @@ final class DiscordChatListener extends ListenerAdapter {
 				resolvedUser = new BaselineUser(stableId, displayName, Map.of(), "#FFFFFF");
 			}
 			inboundFrames.accept(BaselineProtocol.encodeChat(new BaselineChatMessage(
-					SOURCE_ID, SOURCE_NAME, baselineChannel, resolvedUser, message)));
+					SOURCE_ID, SOURCE_NAME, baselineChannel, resolvedUser, message,
+					"Discord", event.getAuthor().getName())));
 		} catch (SQLException | IllegalArgumentException e) {
 			context.warnings().warn("Could not relay Discord message: " + e.getMessage());
 		} catch (RuntimeException e) {

@@ -86,6 +86,10 @@ public final class BaselineProtocol {
 		data.addProperty("channel", message.channel());
 		data.add("user", encodeUser(message.user()));
 		data.addProperty("message", message.message());
+		data.addProperty("source_platform", message.sourcePlatform());
+		if (message.sourceUsername() != null) {
+			data.addProperty("source_username", message.sourceUsername());
+		}
 		return frame("CHAT", data);
 	}
 
@@ -98,12 +102,16 @@ public final class BaselineProtocol {
 			throw new IllegalArgumentException("Expected a CHAT frame");
 		}
 		JsonObject data = frame.data();
+		String sourceServerId = requireString(data, "source_server_id");
+		String sourcePlatform = optionalString(data, "source_platform");
 		return new BaselineChatMessage(
-				requireString(data, "source_server_id"),
+				sourceServerId,
 				requireString(data, "source_server_name"),
 				requireString(data, "channel"),
 				decodeUser(requireObject(data, "user")),
-				requireString(data, "message"));
+				requireString(data, "message"),
+				sourcePlatform == null ? (sourceServerId.equals("discord") ? "Discord" : "Minecraft") : sourcePlatform,
+				optionalString(data, "source_username"));
 	}
 
 	public static JsonObject encodeUser(BaselineUser user) {
@@ -250,7 +258,7 @@ public final class BaselineProtocol {
 		}
 	}
 
-	private static String optionalString(JsonObject data, String key) {
+	public static String optionalString(JsonObject data, String key) {
 		JsonElement value = data.get(key);
 		if (value == null || value.isJsonNull()) {
 			return null;

@@ -10,6 +10,7 @@ public final class NicknameRegistry {
 	private static final String DEFAULT_ROLE_COLOR = "#FFFFFF";
 	private static final ConcurrentMap<UUID, String> NICKNAMES = new ConcurrentHashMap<>();
 	private static final ConcurrentMap<UUID, String> ROLE_COLORS = new ConcurrentHashMap<>();
+	private static final ConcurrentMap<UUID, String> ORIGINAL_USERNAMES = new ConcurrentHashMap<>();
 
 	private NicknameRegistry() {
 	}
@@ -30,6 +31,14 @@ public final class NicknameRegistry {
 
 	public static String displayNameFor(UUID playerId, String fallback) {
 		return NICKNAMES.getOrDefault(playerId, fallback);
+	}
+
+	public static void setOriginalUsername(UUID playerId, String username) {
+		ORIGINAL_USERNAMES.put(playerId, username);
+	}
+
+	public static String originalUsernameFor(UUID playerId, String fallback) {
+		return ORIGINAL_USERNAMES.getOrDefault(playerId, fallback);
 	}
 
 	public static boolean setRoleColor(UUID playerId, String roleColor) {
@@ -69,5 +78,6 @@ public final class NicknameRegistry {
 	public static void clear() {
 		NICKNAMES.clear();
 		ROLE_COLORS.clear();
+		ORIGINAL_USERNAMES.clear();
 	}
 }

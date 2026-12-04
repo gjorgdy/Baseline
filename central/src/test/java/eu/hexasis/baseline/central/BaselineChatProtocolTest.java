@@ -48,4 +48,14 @@ final class BaselineChatProtocolTest {
 
 		assertEquals(chat, BaselineProtocol.decodeChat(BaselineProtocol.encodeChat(chat)));
 	}
+
+	@Test
+	void chatRoundTripsOriginPlatformAndUsername() {
+		BaselineChatMessage chat = new BaselineChatMessage(
+				"discord", "Discord", "baseline/global",
+				new BaselineUser(UUID.randomUUID(), "Jordy", Map.of("discord", "123456789012345678")),
+				"Hello", "Discord", "jordy#1234");
+
+		assertEquals(chat, BaselineProtocol.decodeChat(BaselineProtocol.encodeChat(chat)));
+	}
 }

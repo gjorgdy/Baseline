@@ -541,6 +541,7 @@ final class BaselineServer {
 				BaselineUser suppliedUser = BaselineProtocol.decodeUser(
 						requireObject(frame.data(), "user"));
 				String message = BaselineProtocol.requireString(frame.data(), "message");
+				String sourceUsername = BaselineProtocol.optionalString(frame.data(), "source_username");
 				if (!channel.equals(globalChannel()) && !channel.equals(serverChannel(id))) {
 					sendError("Channel is not available to this server");
 					return;
@@ -554,10 +555,15 @@ final class BaselineServer {
 					sendError("Message must be 1-2000 characters");
 					return;
 				}
+				if (sourceUsername != null && (sourceUsername.isBlank() || sourceUsername.length() > 128)) {
+					sendError("Original username must be 1-128 non-blank characters when present");
+					return;
+				}
 				BaselineUser user = resolveUser(suppliedUser);
 				System.out.printf("[%s] %s: %s%n", channel, user.displayName(), message);
 				relay.broadcastFrame(BaselineProtocol.encodeChat(new BaselineChatMessage(
-						id, name, channel, user, message)));
+						id, name, channel, user, message, "Minecraft",
+						sourceUsername == null ? suppliedUser.displayName() : sourceUsername)));
 			} catch (IllegalArgumentException e) {
 				sendError(e.getMessage());
 			}

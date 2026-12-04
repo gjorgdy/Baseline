@@ -89,6 +89,7 @@ public final class BaselineConnection {
 	}
 
 	public SendResult sendChat(UUID playerUuid, String playerName, String text) {
+		String originalUsername = NicknameRegistry.originalUsernameFor(playerUuid, playerName);
 		String displayName = NicknameRegistry.displayNameFor(playerUuid, playerName);
 		boolean global = text.startsWith("!");
 		String message = normalizeMessage(text);
@@ -101,20 +102,21 @@ public final class BaselineConnection {
 		BaselineUser user = minecraftUser(playerUuid, displayName);
 		synchronized (connectionLock) {
 			if (!connected) {
-				chatHandler.accept(offlineChatMessage(config, user, text));
+				chatHandler.accept(offlineChatMessage(config, playerUuid, originalUsername, text));
 				return SendResult.NOT_CONNECTED;
 			}
 			JsonObject data = new JsonObject();
 			data.addProperty("channel", channel);
 			data.add("user", BaselineProtocol.encodeUser(user));
 			data.addProperty("message", message);
+			data.addProperty("source_username", originalUsername);
 			String frame = BaselineProtocol.frame("MESSAGE", data);
 			if (!outbound.offer(frame)) {
 				return SendResult.QUEUE_FULL;
 			}
 		}
 		chatHandler.accept(new BaselineChatMessage(
-				config.serverId(), config.serverName(), channel, user, message));
+				config.serverId(), config.serverName(), channel, user, message, "Minecraft", originalUsername));
 		return SendResult.ACCEPTED;
 	}
 
@@ -165,17 +167,12 @@ public final class BaselineConnection {
 
 	public static BaselineChatMessage offlineChatMessage(
 			BaselineClientConfig config, UUID playerUuid, String playerName, String text) {
+		String originalUsername = NicknameRegistry.originalUsernameFor(playerUuid, playerName);
 		String message = normalizeMessage(text);
 		return new BaselineChatMessage(config.serverId(), config.serverName(),
 				BaselineProtocol.offlineChannelForServer(config.serverId()),
-				minecraftUser(playerUuid, NicknameRegistry.displayNameFor(playerUuid, playerName)), message);
-	}
-
-	private static BaselineChatMessage offlineChatMessage(
-			BaselineClientConfig config, BaselineUser user, String text) {
-		return new BaselineChatMessage(config.serverId(), config.serverName(),
-				BaselineProtocol.offlineChannelForServer(config.serverId()),
-				user, normalizeMessage(text));
+				minecraftUser(playerUuid, NicknameRegistry.displayNameFor(playerUuid, playerName)), message,
+				"Minecraft", originalUsername);
 	}
 
 	private static BaselineUser minecraftUser(UUID playerUuid, String nickname) {
@@ -336,7 +333,7 @@ public final class BaselineConnection {
 					}
 					chatHandler.accept(new BaselineChatMessage(
 							received.sourceServerId(), received.sourceServerName(), received.channel(),
-							user, received.message()));
+							user, received.message(), received.sourcePlatform(), received.sourceUsername()));
 				} catch (IllegalArgumentException e) {
 					logger.warn("Ignoring malformed chat from Baseline.", e);
 				}
