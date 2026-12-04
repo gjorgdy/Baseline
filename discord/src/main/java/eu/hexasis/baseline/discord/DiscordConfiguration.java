@@ -10,7 +10,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 public record DiscordConfiguration(boolean enabled, String token, String guildId,
-		Set<String> adminUserIds, String logChannelId) {
+		Set<String> adminUserIds, String logChannelId, String statusCategoryId) {
 	public DiscordConfiguration {
 		adminUserIds = Set.copyOf(adminUserIds);
 	}
@@ -52,11 +52,12 @@ public record DiscordConfiguration(boolean enabled, String token, String guildId
 				emptyToNull(values.get("DISCORD_TOKEN")),
 				emptyToNull(values.get("DISCORD_GUILD_ID")),
 				adminIds,
-				emptyToNull(values.get("DISCORD_LOG_CHANNEL_ID")));
+				emptyToNull(values.get("DISCORD_LOG_CHANNEL_ID")),
+				emptyToNull(values.get("DISCORD_STATUS_CATEGORY_ID")));
 	}
 
 	public DiscordConfiguration withEnabled(boolean enabled) {
-		return new DiscordConfiguration(enabled, token, guildId, adminUserIds, logChannelId);
+		return new DiscordConfiguration(enabled, token, guildId, adminUserIds, logChannelId, statusCategoryId);
 	}
 
 	public void validate() {
@@ -75,6 +76,9 @@ public record DiscordConfiguration(boolean enabled, String token, String guildId
 		}
 		if (logChannelId != null && !isSnowflake(logChannelId)) {
 			throw new IllegalArgumentException("DISCORD_LOG_CHANNEL_ID must be a numeric Discord channel ID");
+		}
+		if (statusCategoryId != null && !isSnowflake(statusCategoryId)) {
+			throw new IllegalArgumentException("DISCORD_STATUS_CATEGORY_ID must be a numeric Discord channel ID");
 		}
 	}
 

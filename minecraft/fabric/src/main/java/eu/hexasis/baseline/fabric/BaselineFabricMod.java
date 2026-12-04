@@ -9,6 +9,7 @@ import eu.hexasis.baseline.client.NicknameRegistry;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import net.fabricmc.api.DedicatedServerModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -42,6 +43,8 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 	private static BaselineConnection connection;
 	private static BaselineClientConfig config;
 	private static boolean startupEventPending;
+	private static long lastStatusTick = -200;
+	private static long serverStartedAtNanos;
 
 	@Override
 	public void onInitializeServer() {
@@ -51,12 +54,14 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 				connection.requestNickname(handler.player.getUUID());
 			}
 			ServerPlayer player = handler.player;
+			publishServerStatus(server);
 			publishPlayerEvent("Player joined", player.getGameProfile().name() + " joined the game",
 					config == null ? null : config.joinEventColorHex(),
 					player.getGameProfile().name() + " joined the game", player.getUUID(), null);
 		});
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
 			PENDING_DEATH_MESSAGES.remove(handler.player.getUUID());
+			publishServerStatus(server);
 			publishPlayerEvent("Player left",
 					handler.player.getGameProfile().name() + " left the game",
 					config == null ? null : config.leaveEventColorHex(),
@@ -92,11 +97,17 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 					startupEventPending = false;
 				}
 			}
+			if (server.getTickCount() - lastStatusTick >= 200) {
+				lastStatusTick = server.getTickCount();
+				publishServerStatus(server);
+			}
 		});
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			config = createConfig();
 			connection = createConnection(server, config);
 			startupEventPending = true;
+			lastStatusTick = -200;
+			serverStartedAtNanos = System.nanoTime();
 			connection.start();
 		});
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
@@ -170,6 +181,22 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 							viewer -> BookNicknameUpdater.refreshBooksForAuthor(viewer, playerId));
 				}),
 				event -> server.execute(() -> displayEvent(server, config, event)));
+	}
+
+	private static void publishServerStatus(MinecraftServer server) {
+		BaselineConnection currentConnection = connection;
+		if (currentConnection == null) {
+			return;
+		}
+		var players = server.getPlayerList().getPlayers().stream()
+				.map(player -> new BaselineServerStatus.Player(player.getUUID(), player.getGameProfile().name()))
+				.toList();
+		BaselineConnection.SendResult result = currentConnection.sendStatus(
+				(System.nanoTime() - serverStartedAtNanos) / 1_000_000_000L,
+				server.getPlayerList().getMaxPlayers(), players);
+		if (result == BaselineConnection.SendResult.QUEUE_FULL) {
+			LOGGER.warn("Could not send Baseline server status because the outbound queue is full.");
+		}
 	}
 
 	public static void onAdvancementGranted(ServerPlayer player, AdvancementHolder advancement) {

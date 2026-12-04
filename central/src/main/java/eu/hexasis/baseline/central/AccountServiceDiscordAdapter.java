@@ -82,6 +82,26 @@ final class AccountServiceDiscordAdapter implements DiscordAccountStore {
 	}
 
 	@Override
+	public Map<String, String> serverDisplayNames() throws SQLException {
+		return accounts.serverDisplayNames();
+	}
+
+	@Override
+	public Map<String, String> discordStatusChannels() throws SQLException {
+		return accounts.discordStatusChannels();
+	}
+
+	@Override
+	public void setDiscordStatusChannel(String serverId, String channelId) throws SQLException {
+		accounts.setDiscordStatusChannel(serverId, channelId);
+	}
+
+	@Override
+	public void removeDiscordStatusChannel(String serverId) throws SQLException {
+		accounts.removeDiscordStatusChannel(serverId);
+	}
+
+	@Override
 	public boolean updateDiscordNickname(String discordId, String nickname) throws SQLException {
 		return accounts.updateDiscordNickname(discordId, nickname);
 	}

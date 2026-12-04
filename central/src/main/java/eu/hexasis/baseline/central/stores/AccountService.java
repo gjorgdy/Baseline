@@ -300,6 +300,31 @@ public final class AccountService implements AutoCloseable {
 		return displayName;
 	}
 
+	/** Returns all registered server IDs and display names. */
+	public synchronized Map<String, String> serverDisplayNames() throws SQLException {
+		return store.serverDisplayNames();
+	}
+
+	public synchronized Map<String, String> discordStatusChannels() throws SQLException {
+		return store.discordStatusChannels();
+	}
+
+	public synchronized void setDiscordStatusChannel(String serverId, String channelId) throws SQLException {
+		validateServerId(serverId);
+		if (!store.serverExists(serverId)) {
+			throw new IllegalArgumentException("Server is not registered: " + serverId);
+		}
+		if (channelId == null || !channelId.matches("[0-9]{1,24}")) {
+			throw new IllegalArgumentException("Discord status channel ID must be numeric");
+		}
+		store.setDiscordStatusChannel(serverId, channelId);
+	}
+
+	public synchronized void removeDiscordStatusChannel(String serverId) throws SQLException {
+		validateServerId(serverId);
+		store.removeDiscordStatusChannel(serverId);
+	}
+
 	/**
 	 * Stores a server profile received during relay registration, adding the server record if needed.
 	 */

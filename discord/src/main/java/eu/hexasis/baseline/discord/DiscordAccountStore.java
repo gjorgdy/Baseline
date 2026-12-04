@@ -40,6 +40,14 @@ public interface DiscordAccountStore {
 
 	String serverDisplayName(String serverId) throws SQLException;
 
+	Map<String, String> serverDisplayNames() throws SQLException;
+
+	Map<String, String> discordStatusChannels() throws SQLException;
+
+	void setDiscordStatusChannel(String serverId, String channelId) throws SQLException;
+
+	void removeDiscordStatusChannel(String serverId) throws SQLException;
+
 	boolean updateDiscordNickname(String discordId, String nickname) throws SQLException;
 
 	void setAccountChangeListener(Consumer<UUID> listener);
