@@ -514,6 +514,23 @@ final class AccountStore implements AutoCloseable {
 		}
 	}
 
+	synchronized boolean synchronizeRoleDefinition(
+			String serverId, String roleId, String displayName, String color) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement("""
+				UPDATE roles SET display_name = ?, color = ?
+				WHERE server_id = ? AND role_id = ?
+					AND (display_name != ? OR color IS NOT ?)
+				""")) {
+			statement.setString(1, displayName);
+			statement.setString(2, color);
+			statement.setString(3, serverId);
+			statement.setString(4, roleId);
+			statement.setString(5, displayName);
+			statement.setString(6, color);
+			return statement.executeUpdate() != 0;
+		}
+	}
+
 	/** Inserts a role assignment. */
 	synchronized void grantRole(UUID userId, String serverId, String roleSlug) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("""

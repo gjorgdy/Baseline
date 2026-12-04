@@ -131,13 +131,22 @@ final class DiscordAdminCommands extends ListenerAdapter {
 	private void linkRole(SlashCommandInteractionEvent event) throws SQLException {
 		String[] baselineRole = parseBaselineRole(event.getOption("baseline-role").getAsString());
 		Role target = event.getOption("discord-role").getAsRole();
+		java.awt.Color discordColor = target.getColor();
+		String roleColor = discordColor == null ? null
+				: String.format(java.util.Locale.ROOT, "#%06X", discordColor.getRGB() & 0xFFFFFF);
+		boolean created = context.accounts().ensureRole(
+				baselineRole[0], baselineRole[1], target.getName(), roleColor);
 		boolean replaced = context.accounts().linkDiscordRole(baselineRole[0], baselineRole[1], target.getId());
 		context.warnings().checkRole(target);
 		System.out.printf("Discord admin %s linked Baseline role %s:%s to %s (%s)%n",
 				event.getUser().getId(), baselineRole[0], baselineRole[1], target.getName(), target.getId());
-		reply(event, (replaced ? "Replaced the existing Discord role mapping for Baseline role `"
-				: "Linked Baseline role `") + baselineRole[0] + ":" + baselineRole[1]
-				+ "` to **" + target.getName() + "**.");
+		String reply = created
+				? "Created Baseline role `" + baselineRole[0] + ":" + baselineRole[1]
+						+ "` from **" + target.getName() + "** and linked it."
+				: (replaced ? "Replaced the existing Discord role mapping for Baseline role `"
+						: "Linked Baseline role `") + baselineRole[0] + ":" + baselineRole[1]
+						+ "` to **" + target.getName() + "**.";
+		reply(event, reply);
 	}
 
 	private void linkAccount(SlashCommandInteractionEvent event) throws SQLException {

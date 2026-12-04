@@ -23,6 +23,7 @@ final class DiscordAccountSynchronizer implements AutoCloseable {
 	}
 
 	void start() {
+		synchronizeMappedRoleDefinitions();
 		if (!context.guild().getSelfMember().hasPermission(Permission.MANAGE_ROLES)) {
 			context.warnings().warn("Bot lacks Manage Roles; mapped Baseline roles cannot be synchronized.");
 		}
@@ -37,6 +38,49 @@ final class DiscordAccountSynchronizer implements AutoCloseable {
 			return thread;
 		});
 		reconciler.scheduleWithFixedDelay(this::reconcile, 5, 5, TimeUnit.MINUTES);
+	}
+
+	private void synchronizeMappedRoleDefinitions() {
+		Map<String, String> mappings;
+		try {
+			mappings = context.accounts().discordRoleMappings();
+		} catch (SQLException e) {
+			context.warnings().warn("Could not load mapped Discord roles: " + e.getMessage());
+			return;
+		}
+		int updated = 0;
+		for (Map.Entry<String, String> mapping : mappings.entrySet()) {
+			int separator = mapping.getKey().indexOf(':');
+			if (separator <= 0 || separator == mapping.getKey().length() - 1) {
+				context.warnings().warn("Ignoring invalid Baseline role mapping key: " + mapping.getKey());
+				continue;
+			}
+			String serverId = mapping.getKey().substring(0, separator);
+			String roleId = mapping.getKey().substring(separator + 1);
+			Role discordRole = context.guild().getRoleById(mapping.getValue());
+			if (discordRole == null) {
+				context.warnings().warn("Mapped Discord role " + mapping.getValue() + " no longer exists.");
+				continue;
+			}
+			java.awt.Color discordColor = discordRole.getColor();
+			String color = discordColor == null ? null
+					: String.format(java.util.Locale.ROOT, "#%06X", discordColor.getRGB() & 0xFFFFFF);
+			try {
+				if (context.accounts().synchronizeRoleDefinition(
+						serverId, roleId, discordRole.getName(), color)) {
+					updated++;
+				}
+			} catch (SQLException e) {
+				context.warnings().warn("Could not synchronize Baseline role "
+						+ serverId + ":" + roleId + ": " + e.getMessage());
+				return;
+			} catch (IllegalArgumentException e) {
+				context.warnings().warn("Could not synchronize Baseline role "
+						+ serverId + ":" + roleId + ": " + e.getMessage());
+			}
+		}
+		System.out.printf("Checked %d mapped Discord roles; synchronized %d Baseline role definitions%n",
+				mappings.size(), updated);
 	}
 
 	void synchronize(UUID accountId) {

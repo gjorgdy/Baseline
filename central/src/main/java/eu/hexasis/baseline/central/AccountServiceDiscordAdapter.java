@@ -51,6 +51,17 @@ final class AccountServiceDiscordAdapter implements DiscordAccountStore {
 	}
 
 	@Override
+	public boolean ensureRole(String serverId, String roleId, String displayName, String color) throws SQLException {
+		return accounts.ensureRole(serverId, roleId, displayName, color);
+	}
+
+	@Override
+	public boolean synchronizeRoleDefinition(String serverId, String roleId, String displayName, String color)
+			throws SQLException {
+		return accounts.synchronizeRoleDefinition(serverId, roleId, displayName, color);
+	}
+
+	@Override
 	public Map<String, DiscordChannelMapping> discordChannelMappings() throws SQLException {
 		return accounts.discordChannelMappings();
 	}

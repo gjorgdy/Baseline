@@ -96,6 +96,42 @@ final class AccountServiceTest {
 	}
 
 	@Test
+	void ensureRoleCreatesMissingRoleAndPreservesExistingDefinition() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("ensure-role.sqlite"))) {
+			accounts.registerServer("fabric-server", "Fabric Server");
+
+			assertTrue(accounts.ensureRole("fabric-server", "moderator", "Moderator", "#12AB34"));
+			assertFalse(accounts.ensureRole("fabric-server", "moderator", "Changed Name", "#ABCDEF"));
+			UUID user = accounts.create(null);
+			accounts.grantRole(user, "fabric-server", "moderator");
+
+			var assignedRole = accounts.find(user).roles().getFirst();
+			assertEquals("Moderator", assignedRole.displayName());
+			assertEquals("#12AB34", assignedRole.color());
+		}
+	}
+
+	@Test
+	void synchronizeRoleDefinitionUpdatesNameAndColorWithoutChangingPriority() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("sync-role.sqlite"))) {
+			accounts.registerServer("fabric-server", "Fabric Server");
+			accounts.registerRole("fabric-server", "moderator", "Old Name", "#123456", 12);
+
+			assertTrue(accounts.synchronizeRoleDefinition(
+					"fabric-server", "moderator", "Discord Name", "#ABCDEF"));
+			assertFalse(accounts.synchronizeRoleDefinition(
+					"fabric-server", "moderator", "Discord Name", "#ABCDEF"));
+			UUID user = accounts.create(null);
+			accounts.grantRole(user, "fabric-server", "moderator");
+
+			var role = accounts.find(user).roles().getFirst();
+			assertEquals("Discord Name", role.displayName());
+			assertEquals("#ABCDEF", role.color());
+			assertEquals(12, role.priority());
+		}
+	}
+
+	@Test
 	void highestPriorityRoleControlsMinecraftNameColor() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("role-colors.sqlite"))) {
 			UUID minecraftId = UUID.fromString("00000000-0000-0000-0000-000000000456");

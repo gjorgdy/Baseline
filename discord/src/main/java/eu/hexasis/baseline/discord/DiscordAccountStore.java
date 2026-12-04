@@ -27,6 +27,11 @@ public interface DiscordAccountStore {
 
 	boolean linkDiscordRole(String serverId, String roleId, String discordRoleId) throws SQLException;
 
+	boolean ensureRole(String serverId, String roleId, String displayName, String color) throws SQLException;
+
+	boolean synchronizeRoleDefinition(String serverId, String roleId, String displayName, String color)
+			throws SQLException;
+
 	Map<String, DiscordChannelMapping> discordChannelMappings() throws SQLException;
 
 	Map<String, String> discordRoleMappings() throws SQLException;

@@ -321,7 +321,7 @@ public final class AccountService implements AutoCloseable {
 	 *
 	 * @param serverId lowercase kebab-case registered server identifier
 	 * @param roleId lowercase kebab-case role identifier
-	 * @param displayName non-blank role display name of at most 64 characters
+	 * @param displayName non-blank role display name of at most 100 characters
 	 * @param color optional six-digit hexadecimal color, such as {@code #55AAFF}
 	 * @throws IllegalArgumentException if a value is invalid, the server is unregistered, or the role exists
 	 * @throws SQLException if the role cannot be stored
@@ -336,7 +336,7 @@ public final class AccountService implements AutoCloseable {
 	 *
 	 * @param serverId lowercase kebab-case registered server identifier
 	 * @param roleId lowercase kebab-case role identifier
-	 * @param displayName non-blank role display name of at most 64 characters
+	 * @param displayName non-blank role display name of at most 100 characters
 	 * @param color optional six-digit hexadecimal color, such as {@code #55AAFF}
 	 * @param priority higher values take precedence over lower values
 	 * @throws IllegalArgumentException if a value is invalid, the server is unregistered, or the role exists
@@ -346,7 +346,7 @@ public final class AccountService implements AutoCloseable {
 			String serverId, String roleId, String displayName, String color, int priority) throws SQLException {
 		validateServerId(serverId);
 		validateRoleId(roleId);
-		validateDisplayName(displayName, "Role", 64);
+		validateDisplayName(displayName, "Role", 100);
 		if (color != null && !COLOR_PATTERN.matcher(color).matches()) {
 			throw new IllegalArgumentException("Role color must use #RRGGBB format");
 		}
@@ -365,6 +365,43 @@ public final class AccountService implements AutoCloseable {
 			}
 			throw e;
 		}
+	}
+
+	/** Creates a missing role definition and leaves existing definitions unchanged. */
+	public synchronized boolean ensureRole(String serverId, String roleId, String displayName, String color)
+			throws SQLException {
+		validateRoleReference(serverId, roleId);
+		if (!store.serverExists(serverId)) {
+			throw new IllegalArgumentException("Server is not registered: " + serverId);
+		}
+		if (store.roleExists(serverId, roleId)) {
+			return false;
+		}
+		registerRole(serverId, roleId, displayName, color);
+		return true;
+	}
+
+	/** Updates a mapped role's display name and color from its Discord role. */
+	public synchronized boolean synchronizeRoleDefinition(
+			String serverId, String roleId, String displayName, String color) throws SQLException {
+		validateRoleReference(serverId, roleId);
+		validateDisplayName(displayName, "Role", 100);
+		if (color != null && !COLOR_PATTERN.matcher(color).matches()) {
+			throw new IllegalArgumentException("Role color must use #RRGGBB format");
+		}
+		if (!store.serverExists(serverId)) {
+			throw new IllegalArgumentException("Server is not registered: " + serverId);
+		}
+		if (!store.roleExists(serverId, roleId)) {
+			throw new IllegalArgumentException("Role is not registered: " + serverId + "/" + roleId);
+		}
+		if (!store.synchronizeRoleDefinition(serverId, roleId, displayName, color)) {
+			return false;
+		}
+		for (Account account : store.list()) {
+			accountChanged(account.id());
+		}
+		return true;
 	}
 
 	/**
