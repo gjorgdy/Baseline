@@ -8,6 +8,7 @@ import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
+import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import org.java_websocket.WebSocket;
 import org.java_websocket.drafts.Draft_6455;
@@ -89,6 +90,7 @@ final class BaselineServer {
 						discordConfiguration, new AccountServiceDiscordAdapter(accountService),
 						globalChannel(), relay::broadcastDiscordMessage);
 				discordModule.start();
+				relay.publishConnectedStatuses();
 			} else {
 				System.out.println("Discord integration is disabled (set DISCORD_ENABLED=true to enable).");
 			}
@@ -324,7 +326,12 @@ final class BaselineServer {
 		public void onClose(WebSocket socket, int code, String reason, boolean remote) {
 			ClientConnection client = connections.remove(socket);
 			if (client != null && client.id != null) {
-				clients.remove(client.id, client);
+				if (clients.remove(client.id, client)) {
+					DiscordModule discord = discordModule;
+					if (discord != null) {
+						discord.markServerOffline(client.id, client.name);
+					}
+				}
 				System.out.printf("Disconnected: %s (%s)%n", client.name, client.id);
 			}
 		}
@@ -423,12 +430,23 @@ final class BaselineServer {
 					recipientCount, recipientCount == 1 ? "" : "s");
 			broadcastFrame(json);
 		}
+
+		private void publishConnectedStatuses() throws IOException {
+			ArrayList<ClientConnection> connectedClients;
+			synchronized (clients) {
+				connectedClients = new ArrayList<>(clients.values());
+			}
+			for (ClientConnection client : connectedClients) {
+				client.publishLastStatus();
+			}
+		}
 	}
 
 	private final class ClientConnection {
 		private final WebSocket socket;
 		private String id;
 		private String name;
+		private volatile BaselineServerStatus latestStatus;
 
 		private ClientConnection(WebSocket socket) {
 			this.socket = socket;
@@ -513,8 +531,39 @@ final class BaselineServer {
 						BaselineProtocol.requireString(frame.data(), "player_uuid"));
 				case "MESSAGE" -> handleMessage(frame);
 				case "EVENT" -> handleEvent(frame);
-				default -> sendError("Expected MESSAGE, EVENT, NICK_REQUEST, or QUIT");
+				case "STATUS" -> handleStatus(frame);
+				default -> sendError("Expected MESSAGE, EVENT, STATUS, NICK_REQUEST, or QUIT");
 			}
+		}
+
+		private void handleStatus(Frame frame) throws IOException {
+			try {
+				BaselineServerStatus status = BaselineProtocol.decodeServerStatus(frame);
+				if (!id.equals(status.serverId())) {
+					sendError("Status server ID does not match this connection");
+					return;
+				}
+				latestStatus = status;
+				publishStatus(status);
+			} catch (IllegalArgumentException e) {
+				sendError(e.getMessage());
+			}
+		}
+
+		private void publishLastStatus() throws IOException {
+			BaselineServerStatus status = latestStatus;
+			if (status != null) {
+				publishStatus(status);
+			}
+		}
+
+		private void publishStatus(BaselineServerStatus status) throws IOException {
+			DiscordModule discord = discordModule;
+			if (discord == null) {
+				return;
+			}
+			discord.updateServerStatus(status.serverId(), status.serverName(), status.uptimeSeconds(),
+					status.players().size(), status.maxPlayers());
 		}
 
 		private void handleEvent(Frame frame) {

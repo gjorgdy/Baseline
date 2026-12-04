@@ -1,0 +1,18 @@
+package eu.hexasis.baseline.protocol;
+
+import java.util.List;
+import java.util.UUID;
+
+public record BaselineServerStatus(
+		String serverId,
+		String serverName,
+		long uptimeSeconds,
+		int maxPlayers,
+		List<Player> players) {
+	public BaselineServerStatus {
+		players = List.copyOf(players);
+	}
+
+	public record Player(UUID id, String username) {
+	}
+}

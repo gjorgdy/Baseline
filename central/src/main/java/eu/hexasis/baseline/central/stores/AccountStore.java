@@ -116,6 +116,12 @@ final class AccountStore implements AutoCloseable {
 						FOREIGN KEY (server_id, role_id) REFERENCES roles(server_id, role_id) ON DELETE CASCADE
 					)
 					""");
+			statement.execute("""
+					CREATE TABLE IF NOT EXISTS discord_status_channels (
+						server_id TEXT PRIMARY KEY NOT NULL REFERENCES servers(server_id) ON DELETE CASCADE,
+						discord_channel_id TEXT NOT NULL UNIQUE
+					)
+					""");
 		} catch (SQLException e) {
 			connection.close();
 			throw e;
@@ -484,6 +490,50 @@ final class AccountStore implements AutoCloseable {
 			try (ResultSet result = statement.executeQuery()) {
 				return result.next() ? result.getString(1) : null;
 			}
+		}
+	}
+
+	synchronized Map<String, String> serverDisplayNames() throws SQLException {
+		Map<String, String> servers = new LinkedHashMap<>();
+		try (PreparedStatement statement = connection.prepareStatement(
+				"SELECT server_id, display_name FROM servers ORDER BY server_id");
+				ResultSet result = statement.executeQuery()) {
+			while (result.next()) {
+				servers.put(result.getString("server_id"), result.getString("display_name"));
+			}
+		}
+		return Map.copyOf(servers);
+	}
+
+	synchronized Map<String, String> discordStatusChannels() throws SQLException {
+		Map<String, String> channels = new LinkedHashMap<>();
+		try (PreparedStatement statement = connection.prepareStatement(
+				"SELECT server_id, discord_channel_id FROM discord_status_channels");
+				ResultSet result = statement.executeQuery()) {
+			while (result.next()) {
+				channels.put(result.getString("server_id"), result.getString("discord_channel_id"));
+			}
+		}
+		return Map.copyOf(channels);
+	}
+
+	synchronized void setDiscordStatusChannel(String serverId, String discordChannelId) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement("""
+				INSERT INTO discord_status_channels(server_id, discord_channel_id)
+				VALUES (?, ?)
+				ON CONFLICT(server_id) DO UPDATE SET discord_channel_id = excluded.discord_channel_id
+				""")) {
+			statement.setString(1, serverId);
+			statement.setString(2, discordChannelId);
+			statement.executeUpdate();
+		}
+	}
+
+	synchronized void removeDiscordStatusChannel(String serverId) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"DELETE FROM discord_status_channels WHERE server_id = ?")) {
+			statement.setString(1, serverId);
+			statement.executeUpdate();
 		}
 	}
 

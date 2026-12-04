@@ -5,6 +5,7 @@ import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.protocol.BaselineUser;
 
 import java.io.IOException;
@@ -12,6 +13,7 @@ import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.time.Duration;
 import java.util.Set;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -140,6 +142,18 @@ public final class BaselineConnection {
 			}
 		}
 		return SendResult.ACCEPTED;
+	}
+
+	public SendResult sendStatus(long uptimeSeconds, int maxPlayers, List<BaselineServerStatus.Player> players) {
+		BaselineServerStatus status = new BaselineServerStatus(
+				config.serverId(), config.serverName(), uptimeSeconds, maxPlayers, players);
+		String frame = BaselineProtocol.encodeServerStatus(status);
+		synchronized (connectionLock) {
+			if (!connected) {
+				return SendResult.NOT_CONNECTED;
+			}
+			return outbound.offer(frame) ? SendResult.ACCEPTED : SendResult.QUEUE_FULL;
+		}
 	}
 
 	public void requestNickname(UUID playerUuid) {

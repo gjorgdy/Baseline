@@ -23,6 +23,19 @@ final class AccountServiceTest {
 	Path temporaryDirectory;
 
 	@Test
+	void registeredServerNamesAndDiscordStatusChannelMappingsAreAvailable() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("status-servers.sqlite"))) {
+			accounts.registerServer("survival", "Survival Server");
+
+			assertEquals("Survival Server", accounts.serverDisplayNames().get("survival"));
+			accounts.setDiscordStatusChannel("survival", "123456789012345678");
+			assertEquals("123456789012345678", accounts.discordStatusChannels().get("survival"));
+			accounts.removeDiscordStatusChannel("survival");
+			assertFalse(accounts.discordStatusChannels().containsKey("survival"));
+		}
+	}
+
+	@Test
 	void mergingKeepsOldestAccountAndCombinesLinksNicknameAndRoles() throws Exception {
 		Path database = temporaryDirectory.resolve("accounts.sqlite");
 		UUID firstMinecraftId = UUID.fromString("00000000-0000-0000-0000-000000000001");

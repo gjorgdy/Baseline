@@ -5,6 +5,7 @@ import eu.hexasis.baseline.protocol.BaselineEvent;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
 import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.channel.concrete.Category;
 import net.dv8tion.jda.api.requests.GatewayIntent;
 
 import java.util.function.Consumer;
@@ -20,6 +21,7 @@ public final class DiscordModule implements AutoCloseable {
 	private DiscordAccountSynchronizer synchronizer;
 	private DiscordChatListener chatListener;
 	private DiscordWebhookSender webhookSender;
+	private DiscordStatusManager statusManager;
 
 	public DiscordModule(DiscordConfiguration configuration, DiscordAccountStore accounts,
 			String globalChannel, Consumer<String> inboundFrames) {
@@ -43,6 +45,16 @@ public final class DiscordModule implements AutoCloseable {
 					+ configuration.guildId());
 		}
 		warnings.setGuild(guild);
+		if (configuration.statusCategoryId() != null) {
+			Category category = guild.getCategoryById(configuration.statusCategoryId());
+			if (category == null) {
+				close();
+				throw new IllegalStateException("Discord status category "
+						+ configuration.statusCategoryId() + " was not found in the configured guild");
+			}
+			statusManager = new DiscordStatusManager(accounts, warnings, guild, category);
+			statusManager.start();
+		}
 		DiscordContext context = new DiscordContext(configuration, accounts, globalChannel, guild, warnings);
 		chatListener = new DiscordChatListener(context, inboundFrames);
 		DiscordNicknameListener nicknameListener = new DiscordNicknameListener(context);
@@ -72,6 +84,19 @@ public final class DiscordModule implements AutoCloseable {
 	public void publishEvent(BaselineEvent event) {
 		if (webhookSender != null) {
 			webhookSender.publishEvent(event);
+		}
+	}
+
+	public void updateServerStatus(String serverId, String serverName, long uptimeSeconds, int onlinePlayers,
+			int maxPlayers) {
+		if (statusManager != null) {
+			statusManager.update(serverId, serverName, uptimeSeconds, onlinePlayers, maxPlayers);
+		}
+	}
+
+	public void markServerOffline(String serverId, String serverName) {
+		if (statusManager != null) {
+			statusManager.markOffline(serverId, serverName);
 		}
 	}
 

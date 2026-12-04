@@ -9,6 +9,7 @@ import eu.hexasis.baseline.client.NicknameRegistry;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLPaths;
@@ -45,6 +46,8 @@ public final class BaselineNeoForgeMod {
 	private BaselineConnection connection;
 	private BaselineClientConfig config;
 	private boolean startupEventPending;
+	private long lastStatusTick = -200;
+	private long serverStartedAtNanos;
 
 	public BaselineNeoForgeMod(IEventBus modEventBus) {
 		NeoForge.EVENT_BUS.addListener(this::onServerStarted);
@@ -61,16 +64,20 @@ public final class BaselineNeoForgeMod {
 		config = createConfig();
 		connection = createConnection(event.getServer(), config);
 		startupEventPending = true;
+		lastStatusTick = -200;
+		serverStartedAtNanos = System.nanoTime();
 		connection.start();
 	}
 
 	private void onServerTick(ServerTickEvent.Post event) {
-		if (!startupEventPending || connection == null) {
-			return;
-		}
-		if (connection.sendEvent(0x55AA55, "server_started", null, null, null)
-				== BaselineConnection.SendResult.ACCEPTED) {
+		if (startupEventPending && connection != null
+				&& connection.sendEvent(0x55AA55, "server_started", null, null, null)
+						== BaselineConnection.SendResult.ACCEPTED) {
 			startupEventPending = false;
+		}
+		if (connection != null && event.getServer().getTickCount() - lastStatusTick >= 200) {
+			lastStatusTick = event.getServer().getTickCount();
+			publishServerStatus(event.getServer());
 		}
 	}
 
@@ -91,6 +98,7 @@ public final class BaselineNeoForgeMod {
 		if (connection != null && event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
 			BookNicknameUpdater.refreshInventory(player);
 			connection.requestNickname(player.getUUID());
+			publishServerStatus(player.level().getServer());
 		}
 		if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
 			publishPlayerEvent("Player joined", player.getGameProfile().getName() + " joined the game",
@@ -101,6 +109,7 @@ public final class BaselineNeoForgeMod {
 
 	private void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
 		if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
+			publishServerStatus(player.level().getServer());
 			publishPlayerEvent("Player left", player.getGameProfile().getName() + " left the game",
 					config == null ? null : config.leaveEventColorHex(),
 					player.getGameProfile().getName() + " left the game", player.getUUID(), null);
@@ -190,6 +199,22 @@ public final class BaselineNeoForgeMod {
 							viewer -> BookNicknameUpdater.refreshBooksForAuthor(viewer, playerId));
 				}),
 				event -> server.execute(() -> displayEvent(server, config, event)));
+	}
+
+	private void publishServerStatus(MinecraftServer server) {
+		BaselineConnection currentConnection = connection;
+		if (currentConnection == null) {
+			return;
+		}
+		var players = server.getPlayerList().getPlayers().stream()
+				.map(player -> new BaselineServerStatus.Player(player.getUUID(), player.getGameProfile().getName()))
+				.toList();
+		BaselineConnection.SendResult result = currentConnection.sendStatus(
+				(System.nanoTime() - serverStartedAtNanos) / 1_000_000_000L,
+				server.getPlayerList().getMaxPlayers(), players);
+		if (result == BaselineConnection.SendResult.QUEUE_FULL) {
+			LOGGER.warn("Could not send Baseline server status because the outbound queue is full.");
+		}
 	}
 
 	private static String advancementIconUrl(net.minecraft.world.item.Item item) {
