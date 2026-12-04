@@ -3,6 +3,8 @@ package eu.hexasis.baseline.neoforge.mixin.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import eu.hexasis.baseline.client.ChatImagePreview;
 import eu.hexasis.baseline.client.ChatImagePreviews;
+import eu.hexasis.baseline.client.ChatLinkCardLayout;
+import eu.hexasis.baseline.client.ChatLinkCardTextLine;
 import eu.hexasis.baseline.client.ChatLinkParser;
 import eu.hexasis.baseline.client.ChatLinkPreview;
 import eu.hexasis.baseline.client.ChatLinkPreviews;
@@ -47,8 +49,6 @@ import java.util.regex.Pattern;
 @Mixin(ChatComponent.class)
 abstract class ChatComponentMixin {
 	private static final int EMBED_CHAT_LINES = 12;
-	private static final int LINK_CARD_CHAT_LINES = 18;
-	private static final int LINK_CARD_TEXT_CHAT_LINES = 6;
 	private static final int MAX_IMAGE_HEIGHT = 100;
 	private static final Pattern EMBED_LABEL = Pattern.compile("\\[embed_\\d+]");
 	private static final Pattern RAW_EMBED_LINK =
@@ -117,7 +117,7 @@ abstract class ChatComponentMixin {
 					net.minecraft.client.gui.components.ComponentRenderUtils.wrapComponents(
 							baseline$hideEmbedLinks(message), width, font));
 			lines.addAll(Collections.nCopies(
-					baseline$reservedChatLines(message), FormattedCharSequence.EMPTY));
+					baseline$reservedChatLines(message, font), FormattedCharSequence.EMPTY));
 			return lines;
 		}
 		String standaloneUrl = baseline$standaloneUrl(message);
@@ -137,7 +137,7 @@ abstract class ChatComponentMixin {
 					net.minecraft.client.gui.components.ComponentRenderUtils.wrapComponents(
 							visibleMessage, width, font));
 			lines.addAll(Collections.nCopies(
-					baseline$reservedChatLines(message), FormattedCharSequence.EMPTY));
+					baseline$reservedChatLines(message, font), FormattedCharSequence.EMPTY));
 			return lines;
 		}
 		List<FormattedCharSequence> lines = new ArrayList<>();
@@ -198,7 +198,7 @@ abstract class ChatComponentMixin {
 			if (last < first) {
 				continue;
 			}
-			int reservedLineCount = baseline$reservedChatLines(message.content());
+			int reservedLineCount = baseline$reservedChatLines(message.content(), minecraft.font);
 			if (last - first + 1 < reservedLineCount) {
 				continue;
 			}
@@ -242,9 +242,8 @@ abstract class ChatComponentMixin {
 					int scaledWidth = (int) Math.round(width * scale);
 					int scaledHeight = (int) Math.round(height * scale);
 					int imageX = x;
-					int rowTop = (int) Math.round(
-							(bottom - (rowTopLine - scroll + 1) * lineHeight) * scale);
-					int top = rowTop;
+					int top = ChatLinkCardLayout.centeredSlotTop(
+							bottom, rowTopLine, EMBED_CHAT_LINES, scroll, lineHeight, scale, scaledHeight);
 					graphics.blit(texture, imageX, top, scaledWidth, scaledHeight, 0, 0,
 							preview.width(), preview.height(), preview.width(), preview.height());
 				}
@@ -253,15 +252,13 @@ abstract class ChatComponentMixin {
 				for (int index = 0; index < linkPreviews.size(); index++) {
 					ChatLinkPreview linkPreview = linkPreviews.get(index);
 					int rowTopLine = highestRow - cardRowOffset;
-					int rowTop = (int) Math.round(
-							(bottom - (rowTopLine - scroll + 1) * lineHeight) * scale);
-					int cardWidth = Math.max(1, (int) Math.round((chat.getWidth() - 8) * scale));
-					int cardLines = baseline$linkCardChatLines(linkPreview);
-					int cardHeight = Math.max(1, (int) Math.round(
-							Math.min(cardLines * lineHeight - 4, cardLines * 9) * scale));
-					baseline$renderLinkCard(graphics, minecraft.font, minecraft, linkPreview,
-							x, rowTop, cardWidth, cardHeight, scale);
-					cardRowOffset += cardLines;
+					ChatImagePreview thumbnail = baseline$openGraphThumbnail(linkPreview);
+					ChatLinkCardLayout layout = baseline$linkCardLayout(
+							linkPreview, thumbnail, minecraft.font, chat.getWidth(), scale, lineHeight);
+					int cardTop = ChatLinkCardLayout.centeredSlotTop(bottom, rowTopLine,
+							layout.reservedChatLines(), scroll, lineHeight, scale, layout.height());
+					baseline$renderLinkCard(graphics, minecraft.font, minecraft, thumbnail, layout, x, cardTop);
+					cardRowOffset += layout.reservedChatLines();
 				}
 			} finally {
 				graphics.disableScissor();
@@ -336,18 +333,24 @@ abstract class ChatComponentMixin {
 		return List.copyOf(embeds);
 	}
 
-	private static int baseline$reservedChatLines(Component component) {
+	private static int baseline$reservedChatLines(Component component, net.minecraft.client.gui.Font font) {
 		int embedCount = baseline$embedCount(component);
 		int mediaSlots = Math.max(embedCount, baseline$previews(component).size());
 		int reservedLines = mediaSlots * EMBED_CHAT_LINES;
-		for (ChatLinkPreview preview : baseline$linkPreviews(component)) {
-			reservedLines += baseline$linkCardChatLines(preview);
+		List<ChatLinkPreview> linkPreviews = baseline$linkPreviews(component);
+		if (!linkPreviews.isEmpty()) {
+			Minecraft minecraft = Minecraft.getInstance();
+			ChatComponent chat = minecraft.gui.getChat();
+			double scale = chat.getScale();
+			int chatWidth = chat.getWidth();
+			int lineHeight = (int) (9.0 * (minecraft.options.chatLineSpacing().get() + 1.0));
+			for (ChatLinkPreview preview : linkPreviews) {
+				ChatImagePreview thumbnail = baseline$openGraphThumbnail(preview);
+				reservedLines += baseline$linkCardLayout(
+						preview, thumbnail, font, chatWidth, scale, lineHeight).reservedChatLines();
+			}
 		}
 		return reservedLines;
-	}
-
-	private static int baseline$linkCardChatLines(ChatLinkPreview preview) {
-		return preview.imageUrl() == null ? LINK_CARD_TEXT_CHAT_LINES : LINK_CARD_CHAT_LINES;
 	}
 
 	private static int baseline$reservedChatLines(int embedCount) {
@@ -357,70 +360,53 @@ abstract class ChatComponentMixin {
 	private static String baseline$linkPreviewFingerprint(List<ChatLinkPreview> previews) {
 		List<String> fingerprints = new ArrayList<>(previews.size());
 		for (ChatLinkPreview preview : previews) {
-			boolean imageLoaded = preview.imageUrl() != null
-					&& ChatImagePreviews.findOpenGraphImage(preview.imageUrl()) != null;
+			boolean imageLoaded = baseline$openGraphThumbnail(preview) != null;
 			fingerprints.add(preview + ":" + imageLoaded);
 		}
 		return fingerprints.toString();
 	}
 
+	private static ChatImagePreview baseline$openGraphThumbnail(ChatLinkPreview preview) {
+		if (preview.imageUrl() == null) {
+			return null;
+		}
+		ChatImagePreview image = ChatImagePreviews.findOpenGraphImage(preview.imageUrl());
+		return image != null && !FAILED_TEXTURES.contains(image.url()) ? image : null;
+	}
+
+	private static ChatLinkCardLayout baseline$linkCardLayout(
+			ChatLinkPreview preview, ChatImagePreview thumbnail, net.minecraft.client.gui.Font font,
+			int chatWidth, double scale, int lineHeight) {
+		int maxCardWidth = Math.max(1, (int) Math.round((chatWidth - 8) * scale));
+		int sourceWidth = thumbnail == null ? 0 : thumbnail.width();
+		int sourceHeight = thumbnail == null ? 0 : thumbnail.height();
+		return ChatLinkCardLayout.compute(
+				preview, sourceWidth, sourceHeight, maxCardWidth, scale, lineHeight, font.lineHeight,
+				font::width, (text, maxWidth) -> baseline$fitText(font, text, maxWidth));
+	}
+
 	private static void baseline$renderLinkCard(
 			GuiGraphics graphics, net.minecraft.client.gui.Font font, Minecraft minecraft,
-			ChatLinkPreview preview, int x, int y, int width, int height, double scale) {
-		int accentWidth = Math.max(2, (int) Math.round(3 * scale));
-		int padding = Math.max(4, (int) Math.round(6 * scale));
-		int cardRight = x + width;
-		int cardBottom = y + height;
-		graphics.fill(x, y, cardRight, cardBottom, 0xE6101218);
-		graphics.renderOutline(x, y, width, height, 0xFF3C424B);
-		graphics.fill(x, y, x + accentWidth, cardBottom, 0xFF5865F2);
+			ChatImagePreview thumbnail, ChatLinkCardLayout layout, int x, int y) {
+		int cardWidth = layout.width();
+		int cardHeight = layout.height();
+		graphics.fill(x, y, x + cardWidth, y + cardHeight, 0xE6101218);
+		graphics.renderOutline(x, y, cardWidth, cardHeight, 0xFF3C424B);
 
-		int textTop = y + padding;
-		int bannerHeight = Math.max(1, (int) Math.round(80 * scale));
-		if (preview.imageUrl() != null) {
-			ChatImagePreview image = ChatImagePreviews.findOpenGraphImage(preview.imageUrl());
-			if (image != null) {
-				ResourceLocation texture = baseline$texture(minecraft, image);
-				if (texture != null) {
-					int bannerX = x + padding;
-					int bannerY = y + padding;
-					int bannerWidth = Math.max(1, width - 2 * padding);
-					baseline$blitBanner(graphics, texture, image, bannerX, bannerY,
-							bannerWidth, bannerHeight);
-					textTop = bannerY + bannerHeight + Math.max(2, (int) Math.round(4 * scale));
-				}
+		int padding = layout.padding();
+		if (thumbnail != null && layout.thumbnailWidth() > 0 && layout.thumbnailHeight() > 0) {
+			ResourceLocation texture = baseline$texture(minecraft, thumbnail);
+			if (texture != null) {
+				graphics.blit(texture, x + padding, y + padding,
+						layout.thumbnailWidth(), layout.thumbnailHeight(), 0, 0,
+						thumbnail.width(), thumbnail.height(),
+						thumbnail.width(), thumbnail.height());
 			}
 		}
 		int textX = x + padding;
-		int textWidth = Math.max(1, width - 2 * padding);
-		int lineStep = Math.max(8, (int) Math.round(10 * scale));
-		int textY = textTop;
-		if (preview.siteName() != null) {
-			graphics.drawString(font, baseline$fitText(font, preview.siteName(), textWidth),
-					textX, textY, 0xFFB7BBC4);
-			textY += lineStep;
+		for (ChatLinkCardTextLine line : layout.textLines()) {
+			graphics.drawString(font, line.text(), textX, y + line.yOffset(), line.color());
 		}
-		if (preview.title() != null) {
-			graphics.drawString(font, baseline$fitText(font, preview.title(), textWidth),
-					textX, textY, 0xFFFFFFFF);
-			textY += lineStep;
-		}
-		if (preview.description() != null && textY + lineStep <= cardBottom - padding / 2) {
-			graphics.drawString(font, baseline$fitText(font, preview.description(), textWidth),
-					textX, textY, 0xFFD1D4DA);
-		}
-	}
-
-	private static void baseline$blitBanner(
-			GuiGraphics graphics, ResourceLocation texture, ChatImagePreview image,
-			int x, int y, int width, int height) {
-		double coverScale = Math.max((double) width / image.width(), (double) height / image.height());
-		int sourceWidth = Math.max(1, Math.min(image.width(), (int) Math.round(width / coverScale)));
-		int sourceHeight = Math.max(1, Math.min(image.height(), (int) Math.round(height / coverScale)));
-		float sourceX = (image.width() - sourceWidth) / 2.0F;
-		float sourceY = (image.height() - sourceHeight) / 2.0F;
-		graphics.blit(texture, x, y, width, height, sourceX, sourceY,
-				sourceWidth, sourceHeight, image.width(), image.height());
 	}
 
 	private static String baseline$fitText(
