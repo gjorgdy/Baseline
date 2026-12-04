@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import eu.hexasis.baseline.client.BaselineClientConfig;
 import eu.hexasis.baseline.client.BaselineConnection;
 import eu.hexasis.baseline.client.BaselineLogger;
+import eu.hexasis.baseline.client.ChatLinkParser;
 import eu.hexasis.baseline.client.NicknameRegistry;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
@@ -13,10 +14,12 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
@@ -34,8 +37,11 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class BaselineFabricMod implements DedicatedServerModInitializer {
 	private static final Logger LOGGER = LogUtils.getLogger();
 	private static final Set<UUID> OFFLINE_WARNED_PLAYERS = ConcurrentHashMap.newKeySet();
+	private static final ConcurrentHashMap<UUID, PendingDeathMessage> PENDING_DEATH_MESSAGES =
+			new ConcurrentHashMap<>();
 	private static BaselineConnection connection;
 	private static BaselineClientConfig config;
+	private static boolean startupEventPending;
 
 	@Override
 	public void onInitializeServer() {
@@ -49,30 +55,61 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 					config == null ? null : config.joinEventColorHex(),
 					player.getGameProfile().name() + " joined the game", player.getUUID(), null);
 		});
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-				publishPlayerEvent("Player left",
-						handler.player.getGameProfile().name() + " left the game",
-						config == null ? null : config.leaveEventColorHex(),
-						handler.player.getGameProfile().name() + " left the game",
-						handler.player.getUUID(), null));
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+			PENDING_DEATH_MESSAGES.remove(handler.player.getUUID());
+			publishPlayerEvent("Player left",
+					handler.player.getGameProfile().name() + " left the game",
+					config == null ? null : config.leaveEventColorHex(),
+					handler.player.getGameProfile().name() + " left the game",
+					handler.player.getUUID(), null);
+		});
+		ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> {
+			if (entity instanceof ServerPlayer player) {
+				PENDING_DEATH_MESSAGES.put(player.getUUID(), new PendingDeathMessage(
+						player.getCombatTracker().getDeathMessage().getString(),
+						player.level().getServer().getTickCount() + 1));
+			}
+			return true;
+		});
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
 			if (entity instanceof ServerPlayer player) {
-				String deathMessage = player.getCombatTracker().getDeathMessage().getString();
+				PendingDeathMessage pending = PENDING_DEATH_MESSAGES.remove(player.getUUID());
+				String deathMessage = pending == null
+						? player.getCombatTracker().getDeathMessage().getString()
+						: pending.message();
 				publishPlayerEvent("Player died", deathMessage,
 						config == null ? null : config.deathEventColorHex(),
-						deathMessage, player.getUUID(), null);
+						player.getGameProfile().name(), player.getUUID(), null);
+			}
+		});
+		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			PENDING_DEATH_MESSAGES.entrySet().removeIf(
+					entry -> entry.getValue().expiresAtTick() <= server.getTickCount());
+			if (startupEventPending && connection != null) {
+				BaselineConnection.SendResult result =
+						connection.sendEvent(0x55AA55, "server_started", null, null, null);
+				if (result == BaselineConnection.SendResult.ACCEPTED) {
+					startupEventPending = false;
+				}
 			}
 		});
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			config = createConfig();
 			connection = createConnection(server, config);
+			startupEventPending = true;
 			connection.start();
 		});
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
 			if (connection != null) {
-				connection.stop();
+				if (connection.sendEvent(0xFF5555, "server_closed", null, null, null)
+						== BaselineConnection.SendResult.ACCEPTED) {
+					connection.stopAfterQueuedEvents();
+				} else {
+					connection.stop();
+				}
 				connection = null;
 			}
+			startupEventPending = false;
 		});
 		ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, sender, parameters) -> {
 			if (connection == null) {
@@ -164,7 +201,7 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 			return;
 		}
 		int color = Integer.parseInt(colorHex.substring(1), 16);
-		String icon = "https://mc-heads.net/avatar/" + playerId + "/64";
+		String icon = "https://render.crafty.gg/3d/head/" + playerId;
 		BaselineConnection.SendResult result =
 				currentConnection.sendEvent(color, title, icon, image, content, author);
 		if (result == BaselineConnection.SendResult.QUEUE_FULL) {
@@ -229,8 +266,29 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 						.withHoverEvent(new HoverEvent.ShowText(Component.literal(message.channel()))));
 		return Component.literal("[").append(label).append(Component.literal("] <"))
 				.append(player).append(Component.literal("> "))
-				.append(Component.literal(message.message())
+				.append(formatChatText(message.message()));
+	}
+
+	private static MutableComponent formatChatText(String text) {
+		MutableComponent formatted = Component.empty();
+		int cursor = 0;
+		for (ChatLinkParser.Link link : ChatLinkParser.findLinks(text)) {
+			if (link.start() > cursor) {
+				formatted = formatted.append(Component.literal(text.substring(cursor, link.start()))
 						.withStyle(style -> style.withColor(0xCCCCCC)));
+			}
+			Component clickable = Component.literal(text.substring(link.start(), link.end()))
+					.withStyle(style -> style.withColor(0x55AAFF).withUnderlined(true)
+							.withClickEvent(new net.minecraft.network.chat.ClickEvent.OpenUrl(
+									java.net.URI.create(link.target()))));
+			formatted = formatted.append(clickable);
+			cursor = link.end();
+		}
+		if (cursor < text.length()) {
+			formatted = formatted.append(Component.literal(text.substring(cursor))
+					.withStyle(style -> style.withColor(0xCCCCCC)));
+		}
+		return formatted;
 	}
 
 	private static void displayEvent(MinecraftServer server, BaselineClientConfig config, BaselineEvent event) {
@@ -247,17 +305,24 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 				.withStyle(style -> style.withColor(channelColor));
 		var title = Component.literal(event.title())
 				.withStyle(style -> style.withColor(event.color()));
-		var message = label.append(title);
+		boolean deathEvent = event.title().equals("Player died");
+		var message = deathEvent && event.content() != null && !event.content().isBlank()
+				? label.append(Component.literal(event.content()).withStyle(style -> style.withColor(event.color())))
+				: label.append(title);
 		if (event.author() != null
 				&& !event.title().equals("Player joined")
 				&& !event.title().equals("Player left")
-				&& !event.title().equals("Player died")) {
+				&& !deathEvent) {
 			String localContent = event.content() == null ? "" : event.content().replaceFirst("^## ", "");
 			message = label.append(Component.literal(event.author() + ": " + localContent));
 		}
-		if (event.author() == null && event.content() != null && !event.content().isBlank()) {
+		if (!deathEvent && event.author() == null
+				&& event.content() != null && !event.content().isBlank()) {
 			message = message.append(Component.literal(": " + event.content()));
 		}
 		server.getPlayerList().broadcastSystemMessage(message, false);
+	}
+
+	private record PendingDeathMessage(String message, int expiresAtTick) {
 	}
 }

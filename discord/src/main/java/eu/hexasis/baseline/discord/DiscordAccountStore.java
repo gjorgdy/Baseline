@@ -19,12 +19,13 @@ public interface DiscordAccountStore {
 
 	BaselineUser resolveChatUser(BaselineUser suppliedUser) throws SQLException;
 
-	UUID linkDiscordToMinecraft(String discordId, UUID minecraftId) throws SQLException;
+	DiscordLinkResult linkDiscordToMinecraft(String discordId, UUID minecraftId) throws SQLException;
 
-	void linkDiscordChannel(String baselineChannel, String discordChannelId, String webhookId, String webhookToken)
+	boolean linkDiscordChannel(
+			String baselineChannel, String discordChannelId, String webhookId, String webhookToken)
 			throws SQLException;
 
-	void linkDiscordRole(String serverId, String roleId, String discordRoleId) throws SQLException;
+	boolean linkDiscordRole(String serverId, String roleId, String discordRoleId) throws SQLException;
 
 	Map<String, DiscordChannelMapping> discordChannelMappings() throws SQLException;
 
@@ -32,7 +33,14 @@ public interface DiscordAccountStore {
 
 	boolean isRegisteredServer(String serverId) throws SQLException;
 
+	String serverDisplayName(String serverId) throws SQLException;
+
+	boolean updateDiscordNickname(String discordId, String nickname) throws SQLException;
+
 	void setAccountChangeListener(Consumer<UUID> listener);
+
+	record DiscordLinkResult(UUID accountId, UUID replacedAccountId) {
+	}
 
 	record DiscordChannelMapping(String channelId, String webhookId, String webhookToken) {
 		public DiscordChannelMapping {

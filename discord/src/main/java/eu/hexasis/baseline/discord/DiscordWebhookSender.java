@@ -2,6 +2,7 @@ package eu.hexasis.baseline.discord;
 
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselineUser;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Message;
@@ -31,7 +32,7 @@ final class DiscordWebhookSender {
 		}
 		webhook.sendMessage(message.message())
 				.setUsername(message.user().displayName())
-				.setAvatarUrl(botAvatarUrl())
+				.setAvatarUrl(chatAvatarUrl(message.user()))
 				.setAllowedMentions(EnumSet.noneOf(Message.MentionType.class))
 				.queue(ignored -> { },
 						failure -> context.warnings().warnDiscordFailure(
@@ -44,28 +45,43 @@ final class DiscordWebhookSender {
 			return;
 		}
 		boolean playerLifecycleEvent = isPlayerLifecycleEvent(event.title());
-		String author = event.author();
+		boolean deathEvent = event.title().equals("Player died");
+		boolean serverLifecycleEvent = event.title().equals("server_started")
+				|| event.title().equals("server_closed");
+		String author;
+		if (serverLifecycleEvent) {
+			author = null;
+		} else {
+			author = deathEvent && event.content() != null && !event.content().isBlank()
+					? event.content() : event.author();
+		}
 		if (author == null) {
 			author = legacyAdvancementAuthor(event.title(), event.content());
 		}
 		boolean advancementEvent = event.title().equals("Advancement earned") && author != null;
 		if (author == null) {
-			author = playerLifecycleEvent && event.content() != null
+			author = !serverLifecycleEvent && playerLifecycleEvent && event.content() != null
 					? event.content() : event.sourceServerName();
 		}
 		EmbedBuilder embed = new EmbedBuilder()
-				.setColor(new Color(event.color()))
-				.setAuthor(author, null, event.icon() == null ? botAvatarUrl() : event.icon());
-		if (!playerLifecycleEvent && !advancementEvent) {
+				.setColor(new Color(event.color()));
+		if (!serverLifecycleEvent) {
+			embed.setAuthor(author, null, event.icon() == null ? botAvatarUrl() : event.icon());
+		}
+		if (!serverLifecycleEvent && !playerLifecycleEvent && !advancementEvent) {
 			embed.setTitle(event.title());
 		}
-		if (!playerLifecycleEvent && event.content() != null && !event.content().isBlank()) {
+		if (serverLifecycleEvent) {
+			String status = event.title().equals("server_started") ? "Server started" : "Server closed";
+			embed.setDescription(status + " <t:" + java.time.Instant.now().getEpochSecond() + ":R>");
+		} else if (!playerLifecycleEvent && event.content() != null && !event.content().isBlank()) {
 			embed.setDescription(event.content());
 		}
 		if (event.image() != null) {
-			embed.setThumbnail(event.image());
+			embed.setImage(event.image());
 		}
 		webhook.sendMessageEmbeds(embed.build())
+				.setUsername(event.sourceServerName())
 				.setAllowedMentions(EnumSet.noneOf(Message.MentionType.class))
 				.queue(
 				ignored -> { },
@@ -92,6 +108,13 @@ final class DiscordWebhookSender {
 
 	private String botAvatarUrl() {
 		return jda.getSelfUser().getEffectiveAvatarUrl();
+	}
+
+	private String chatAvatarUrl(BaselineUser user) {
+		var minecraftUuid = user.minecraftUuid();
+		return minecraftUuid == null
+				? botAvatarUrl()
+				: "https://render.crafty.gg/3d/head/" + minecraftUuid;
 	}
 
 	private IncomingWebhookClient findWebhook(String baselineChannel) {

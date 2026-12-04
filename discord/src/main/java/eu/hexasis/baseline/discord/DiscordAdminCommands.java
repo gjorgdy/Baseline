@@ -76,12 +76,18 @@ final class DiscordAdminCommands extends ListenerAdapter {
 		validateBaselineChannel(baselineChannel);
 		TextChannel target = event.getOption("discord-channel").getAsChannel().asTextChannel();
 		context.warnings().checkChannel(target);
-		event.deferReply(true).queue();
-		String webhookName = "Baseline " + baselineChannel;
+		String webhookName;
+		if (baselineChannel.equals(context.globalChannel())) {
+			webhookName = "Baseline";
+		} else {
+			String serverId = baselineChannel.substring(baselineChannel.indexOf('/') + 1);
+			webhookName = context.accounts().serverDisplayName(serverId);
+		}
 		if (webhookName.length() > 100) {
 			webhookName = webhookName.substring(0, 100);
 		}
 		String configuredWebhookName = webhookName;
+		event.deferReply(true).queue();
 		target.createWebhook(configuredWebhookName).queue(
 				webhook -> persistChannelWebhook(event, baselineChannel, target, webhook),
 				failure -> {
@@ -104,12 +110,13 @@ final class DiscordAdminCommands extends ListenerAdapter {
 			return;
 		}
 		try {
-			context.accounts().linkDiscordChannel(
+			boolean replaced = context.accounts().linkDiscordChannel(
 					baselineChannel, channel.getId(), webhook.getId(), token);
 			System.out.printf("Discord admin %s linked %s to #%s using webhook %s%n",
 					event.getUser().getId(), baselineChannel, channel.getName(), webhook.getId());
-			event.getHook().editOriginal("Linked Baseline `" + baselineChannel + "` to "
-					+ channel.getAsMention() + " with a dedicated webhook.").queue();
+			String message = replaced ? "Replaced the existing Discord channel mapping for Baseline `"
+					+ baselineChannel + "` with " : "Linked Baseline `" + baselineChannel + "` to ";
+			event.getHook().editOriginal(message + channel.getAsMention() + " with a dedicated webhook.").queue();
 		} catch (SQLException | IllegalArgumentException e) {
 			context.warnings().warn("Could not save Discord webhook mapping for "
 					+ baselineChannel + ": " + e.getMessage());
@@ -124,11 +131,12 @@ final class DiscordAdminCommands extends ListenerAdapter {
 	private void linkRole(SlashCommandInteractionEvent event) throws SQLException {
 		String[] baselineRole = parseBaselineRole(event.getOption("baseline-role").getAsString());
 		Role target = event.getOption("discord-role").getAsRole();
-		context.accounts().linkDiscordRole(baselineRole[0], baselineRole[1], target.getId());
+		boolean replaced = context.accounts().linkDiscordRole(baselineRole[0], baselineRole[1], target.getId());
 		context.warnings().checkRole(target);
 		System.out.printf("Discord admin %s linked Baseline role %s:%s to %s (%s)%n",
 				event.getUser().getId(), baselineRole[0], baselineRole[1], target.getName(), target.getId());
-		reply(event, "Linked Baseline role `" + baselineRole[0] + ":" + baselineRole[1]
+		reply(event, (replaced ? "Replaced the existing Discord role mapping for Baseline role `"
+				: "Linked Baseline role `") + baselineRole[0] + ":" + baselineRole[1]
 				+ "` to **" + target.getName() + "**.");
 	}
 
@@ -147,11 +155,17 @@ final class DiscordAdminCommands extends ListenerAdapter {
 		if (!minecraftId.toString().equalsIgnoreCase(uuidText)) {
 			throw new IllegalArgumentException("Minecraft UUID must be a canonical UUID");
 		}
-		UUID accountId = context.accounts().linkDiscordToMinecraft(discordUser.getId(), minecraftId);
+		var result = context.accounts().linkDiscordToMinecraft(discordUser.getId(), minecraftId);
+		UUID accountId = result.accountId();
 		System.out.printf("Discord admin %s linked Discord user %s to Minecraft %s (Baseline %s)%n",
 				event.getUser().getId(), discordUser.getId(), minecraftId, accountId);
-		reply(event, "Linked " + discordUser.getAsMention() + " to Minecraft account `"
-				+ minecraftId + "` (Baseline account `" + accountId + "`).");
+		if (result.replacedAccountId() != null) {
+			reply(event, "Replaced the existing Minecraft link for " + discordUser.getAsMention()
+					+ " with Minecraft account `" + minecraftId + "` (Baseline account `" + accountId + "`).");
+		} else {
+			reply(event, "Linked " + discordUser.getAsMention() + " to Minecraft account `"
+					+ minecraftId + "` (Baseline account `" + accountId + "`).");
+		}
 	}
 
 	private void validateBaselineChannel(String channel) throws SQLException {

@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -45,7 +46,9 @@ public final class BaselineConnection {
 	private final LinkedBlockingQueue<String> outbound = new LinkedBlockingQueue<>(OUTBOUND_QUEUE_CAPACITY);
 	private final Set<UUID> pendingNicknameLookups = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	private final Object connectionLock = new Object();
+	private final CountDownLatch gracefulStopComplete = new CountDownLatch(1);
 	private volatile boolean running = true;
+	private volatile boolean gracefulStop;
 	private boolean connected;
 	private volatile WebSocket activeSocket;
 	private volatile String channelPrefix = "baseline";
@@ -186,6 +189,8 @@ public final class BaselineConnection {
 
 	public void stop() {
 		running = false;
+		gracefulStop = false;
+		gracefulStopComplete.countDown();
 		synchronized (connectionLock) {
 			connected = false;
 			outbound.clear();
@@ -193,6 +198,27 @@ public final class BaselineConnection {
 		WebSocket socket = activeSocket;
 		if (socket != null) {
 			socket.abort();
+		}
+	}
+
+	/** Stops after the currently queued frames have been sent. */
+	public void stopAfterQueuedEvents() {
+		synchronized (connectionLock) {
+			if (!connected) {
+				stop();
+				return;
+			}
+			running = false;
+			gracefulStop = true;
+			connected = false;
+		}
+		try {
+			if (!gracefulStopComplete.await(3, TimeUnit.SECONDS)) {
+				logger.warn("Timed out while sending the final Baseline server event.");
+			}
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			logger.warn("Interrupted while sending the final Baseline server event.");
 		}
 	}
 
@@ -254,13 +280,17 @@ public final class BaselineConnection {
 	private Thread startWriter(WebSocket socket) {
 		Thread thread = new Thread(() -> {
 			try {
-				while (running && !socket.isOutputClosed()) {
+				while ((running || gracefulStop) && !socket.isOutputClosed()) {
 					String frame = outbound.poll(1, TimeUnit.SECONDS);
 					if (frame != null) {
 						socket.sendText(frame, true).join();
 						synchronized (connectionLock) {
 							enqueuePendingNicknameLookups();
 						}
+					} else if (gracefulStop) {
+						gracefulStopComplete.countDown();
+						socket.sendClose(WebSocket.NORMAL_CLOSURE, "Minecraft server stopping").join();
+						return;
 					}
 				}
 			} catch (RuntimeException | InterruptedException e) {
@@ -270,6 +300,10 @@ public final class BaselineConnection {
 				socket.abort();
 				if (e instanceof InterruptedException) {
 					Thread.currentThread().interrupt();
+				}
+			} finally {
+				if (gracefulStop) {
+					gracefulStopComplete.countDown();
 				}
 			}
 		}, "baseline-writer");

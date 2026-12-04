@@ -33,7 +33,7 @@ public final class DiscordModule implements AutoCloseable {
 	public void start() throws InterruptedException {
 		configuration.validate();
 		jda = JDABuilder.createDefault(configuration.token(),
-						GatewayIntent.GUILD_MESSAGES, GatewayIntent.MESSAGE_CONTENT)
+						GatewayIntent.GUILD_MESSAGES, GatewayIntent.MESSAGE_CONTENT, GatewayIntent.GUILD_MEMBERS)
 				.build()
 				.awaitReady();
 		Guild guild = jda.getGuildById(configuration.guildId());
@@ -45,14 +45,22 @@ public final class DiscordModule implements AutoCloseable {
 		warnings.setGuild(guild);
 		DiscordContext context = new DiscordContext(configuration, accounts, globalChannel, guild, warnings);
 		chatListener = new DiscordChatListener(context, inboundFrames);
+		DiscordNicknameListener nicknameListener = new DiscordNicknameListener(context);
 		webhookSender = new DiscordWebhookSender(context, jda);
 		DiscordAdminCommands adminCommands = new DiscordAdminCommands(context);
 		synchronizer = new DiscordAccountSynchronizer(context);
-		jda.addEventListener(chatListener, adminCommands);
+		jda.addEventListener(chatListener, nicknameListener, adminCommands);
 		adminCommands.register();
-		accounts.setAccountChangeListener(synchronizer::synchronize);
-		synchronizer.start();
-		System.out.printf("Discord integration connected to guild %s (%s)%n", guild.getName(), guild.getId());
+		nicknameListener.synchronizeGuildMembers(nicknamesSynchronized -> {
+			if (!nicknamesSynchronized) {
+				warnings.warn("Discord account synchronization was not started because the initial guild nickname "
+						+ "scan was incomplete; restart the integration after resolving the reported errors.");
+				return;
+			}
+			accounts.setAccountChangeListener(synchronizer::synchronize);
+			synchronizer.start();
+			System.out.printf("Discord integration connected to guild %s (%s)%n", guild.getName(), guild.getId());
+		});
 	}
 
 	public void publishChat(BaselineChatMessage message) {

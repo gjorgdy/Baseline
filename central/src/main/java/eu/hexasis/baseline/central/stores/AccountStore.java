@@ -4,6 +4,7 @@ import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.Link;
 import eu.hexasis.baseline.central.objects.UserRole;
 import eu.hexasis.baseline.discord.DiscordAccountStore.DiscordChannelMapping;
+import eu.hexasis.baseline.discord.DiscordAccountStore.DiscordLinkResult;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -252,15 +253,10 @@ final class AccountStore implements AutoCloseable {
 	}
 
 	/** Links both identities in one transaction, creating an account when neither is linked yet. */
-	synchronized UUID linkDiscordToMinecraft(String discordId, String minecraftId) throws SQLException {
+	synchronized DiscordLinkResult linkDiscordToMinecraft(String discordId, String minecraftId) throws SQLException {
 		return inTransaction(() -> {
 			UUID discordAccount = accountIdForLink("discord", discordId);
 			UUID minecraftAccount = accountIdForLink("minecraft", minecraftId);
-			if (discordAccount != null && minecraftAccount != null
-					&& !discordAccount.equals(minecraftAccount)) {
-				throw new IllegalArgumentException(
-						"Discord user and Minecraft account are already linked to different Baseline accounts");
-			}
 			UUID accountId = discordAccount != null ? discordAccount : minecraftAccount;
 			if (accountId == null) {
 				accountId = UUID.randomUUID();
@@ -274,10 +270,24 @@ final class AccountStore implements AutoCloseable {
 			if (discordAccount == null) {
 				insertLink(accountId, "discord", discordId);
 			}
+			UUID replacedAccountId = null;
 			if (minecraftAccount == null) {
 				insertLink(accountId, "minecraft", minecraftId);
+			} else if (!minecraftAccount.equals(accountId)) {
+				try (PreparedStatement statement = connection.prepareStatement("""
+						UPDATE user_links SET user_id = ?, linked_at = ?
+						WHERE platform = 'minecraft' AND external_id = ?
+						""")) {
+					statement.setString(1, accountId.toString());
+					statement.setLong(2, System.currentTimeMillis());
+					statement.setString(3, minecraftId);
+					if (statement.executeUpdate() != 1) {
+						throw new SQLException("Minecraft link changed while linking Discord account");
+					}
+				}
+				replacedAccountId = minecraftAccount;
 			}
-			return accountId;
+			return new DiscordLinkResult(accountId, replacedAccountId);
 		});
 	}
 
@@ -303,35 +313,80 @@ final class AccountStore implements AutoCloseable {
 		}
 	}
 
-	synchronized void linkDiscordChannel(
+	synchronized boolean linkDiscordChannel(
 			String baselineChannel, String discordChannelId, String webhookId, String webhookToken)
 			throws SQLException {
-		try (PreparedStatement statement = connection.prepareStatement("""
-				INSERT INTO discord_channel_mappings(
-					baseline_channel, discord_channel_id, webhook_id, webhook_token) VALUES (?, ?, ?, ?)
-				ON CONFLICT(baseline_channel) DO UPDATE SET
-					discord_channel_id = excluded.discord_channel_id,
-					webhook_id = excluded.webhook_id,
-					webhook_token = excluded.webhook_token
-				""")) {
-			statement.setString(1, baselineChannel);
-			statement.setString(2, discordChannelId);
-			statement.setString(3, webhookId);
-			statement.setString(4, webhookToken);
-			statement.executeUpdate();
-		}
+		return inTransaction(() -> {
+			boolean replaced;
+			try (PreparedStatement statement = connection.prepareStatement("""
+					SELECT 1 FROM discord_channel_mappings
+					WHERE baseline_channel = ? OR discord_channel_id = ? OR webhook_id = ?
+					LIMIT 1
+					""")) {
+				statement.setString(1, baselineChannel);
+				statement.setString(2, discordChannelId);
+				statement.setString(3, webhookId);
+				try (ResultSet result = statement.executeQuery()) {
+					replaced = result.next();
+				}
+			}
+			try (PreparedStatement statement = connection.prepareStatement("""
+					DELETE FROM discord_channel_mappings
+					WHERE baseline_channel = ? OR discord_channel_id = ? OR webhook_id = ?
+					""")) {
+				statement.setString(1, baselineChannel);
+				statement.setString(2, discordChannelId);
+				statement.setString(3, webhookId);
+				statement.executeUpdate();
+			}
+			try (PreparedStatement statement = connection.prepareStatement("""
+					INSERT INTO discord_channel_mappings(
+						baseline_channel, discord_channel_id, webhook_id, webhook_token) VALUES (?, ?, ?, ?)
+					""")) {
+				statement.setString(1, baselineChannel);
+				statement.setString(2, discordChannelId);
+				statement.setString(3, webhookId);
+				statement.setString(4, webhookToken);
+				statement.executeUpdate();
+			}
+			return replaced;
+		});
 	}
 
-	synchronized void linkDiscordRole(String serverId, String roleId, String discordRoleId) throws SQLException {
-		try (PreparedStatement statement = connection.prepareStatement("""
-				INSERT INTO discord_role_mappings(server_id, role_id, discord_role_id) VALUES (?, ?, ?)
-				ON CONFLICT(server_id, role_id) DO UPDATE SET discord_role_id = excluded.discord_role_id
-				""")) {
-			statement.setString(1, serverId);
-			statement.setString(2, roleId);
-			statement.setString(3, discordRoleId);
-			statement.executeUpdate();
-		}
+	synchronized boolean linkDiscordRole(String serverId, String roleId, String discordRoleId) throws SQLException {
+		return inTransaction(() -> {
+			boolean replaced;
+			try (PreparedStatement statement = connection.prepareStatement("""
+					SELECT 1 FROM discord_role_mappings
+					WHERE (server_id = ? AND role_id = ?) OR discord_role_id = ?
+					LIMIT 1
+					""")) {
+				statement.setString(1, serverId);
+				statement.setString(2, roleId);
+				statement.setString(3, discordRoleId);
+				try (ResultSet result = statement.executeQuery()) {
+					replaced = result.next();
+				}
+			}
+			try (PreparedStatement statement = connection.prepareStatement("""
+					DELETE FROM discord_role_mappings
+					WHERE (server_id = ? AND role_id = ?) OR discord_role_id = ?
+					""")) {
+				statement.setString(1, serverId);
+				statement.setString(2, roleId);
+				statement.setString(3, discordRoleId);
+				statement.executeUpdate();
+			}
+			try (PreparedStatement statement = connection.prepareStatement("""
+					INSERT INTO discord_role_mappings(server_id, role_id, discord_role_id) VALUES (?, ?, ?)
+					""")) {
+				statement.setString(1, serverId);
+				statement.setString(2, roleId);
+				statement.setString(3, discordRoleId);
+				statement.executeUpdate();
+			}
+			return replaced;
+		});
 	}
 
 	synchronized Map<String, DiscordChannelMapping> discordChannelMappings() throws SQLException {
@@ -415,6 +470,16 @@ final class AccountStore implements AutoCloseable {
 	synchronized String serverProfilePictureUrl(String serverId) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement(
 				"SELECT profile_picture_url FROM servers WHERE server_id = ?")) {
+			statement.setString(1, serverId);
+			try (ResultSet result = statement.executeQuery()) {
+				return result.next() ? result.getString(1) : null;
+			}
+		}
+	}
+
+	synchronized String serverDisplayName(String serverId) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"SELECT display_name FROM servers WHERE server_id = ?")) {
 			statement.setString(1, serverId);
 			try (ResultSet result = statement.executeQuery()) {
 				return result.next() ? result.getString(1) : null;

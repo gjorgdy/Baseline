@@ -34,20 +34,20 @@ final class AccountServiceDiscordAdapter implements DiscordAccountStore {
 	}
 
 	@Override
-	public UUID linkDiscordToMinecraft(String discordId, UUID minecraftId) throws SQLException {
-		return accounts.linkDiscordToMinecraft(discordId, minecraftId);
+	public DiscordLinkResult linkDiscordToMinecraft(String discordId, UUID minecraftId) throws SQLException {
+		return accounts.linkDiscordToMinecraftWithResult(discordId, minecraftId);
 	}
 
 	@Override
-	public void linkDiscordChannel(
+	public boolean linkDiscordChannel(
 			String baselineChannel, String discordChannelId, String webhookId, String webhookToken)
 			throws SQLException {
-		accounts.linkDiscordChannel(baselineChannel, discordChannelId, webhookId, webhookToken);
+		return accounts.linkDiscordChannel(baselineChannel, discordChannelId, webhookId, webhookToken);
 	}
 
 	@Override
-	public void linkDiscordRole(String serverId, String roleId, String discordRoleId) throws SQLException {
-		accounts.linkDiscordRole(serverId, roleId, discordRoleId);
+	public boolean linkDiscordRole(String serverId, String roleId, String discordRoleId) throws SQLException {
+		return accounts.linkDiscordRole(serverId, roleId, discordRoleId);
 	}
 
 	@Override
@@ -63,6 +63,16 @@ final class AccountServiceDiscordAdapter implements DiscordAccountStore {
 	@Override
 	public boolean isRegisteredServer(String serverId) throws SQLException {
 		return accounts.isRegisteredServer(serverId);
+	}
+
+	@Override
+	public String serverDisplayName(String serverId) throws SQLException {
+		return accounts.serverDisplayName(serverId);
+	}
+
+	@Override
+	public boolean updateDiscordNickname(String discordId, String nickname) throws SQLException {
+		return accounts.updateDiscordNickname(discordId, nickname);
 	}
 
 	@Override

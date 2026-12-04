@@ -178,6 +178,20 @@ final class AccountServiceTest {
 	}
 
 	@Test
+	void discordNicknameChangesAreStoredForLinkedAccounts() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("discord-nicknames.sqlite"))) {
+			UUID accountId = accounts.create(null);
+			accounts.link(accountId, "discord", "123456789012345690");
+
+			assertTrue(accounts.updateDiscordNickname("123456789012345690", "Player Nick"));
+			assertEquals("Player Nick", accounts.find(accountId).nickname());
+			assertTrue(accounts.updateDiscordNickname("123456789012345690", "Global Display"));
+			assertEquals("Global Display", accounts.find(accountId).nickname());
+			assertFalse(accounts.updateDiscordNickname("123456789012345691", "Unlinked"));
+		}
+	}
+
+	@Test
 	void discordMinecraftLinkCreatesAccountAndReusesExistingMinecraftAccount() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("discord-links.sqlite"))) {
 			UUID minecraftId = UUID.fromString("00000000-0000-0000-0000-000000000910");
@@ -198,7 +212,7 @@ final class AccountServiceTest {
 	}
 
 	@Test
-	void discordMinecraftLinkRejectsConflictsAtomically() throws Exception {
+	void discordMinecraftLinkReplacesConflictingMinecraftLinkWithDiscordAccount() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("discord-conflicts.sqlite"))) {
 			UUID first = accounts.create(null);
 			UUID second = accounts.create(null);
@@ -207,12 +221,13 @@ final class AccountServiceTest {
 			accounts.link(first, "discord", discordId);
 			accounts.link(second, "minecraft", minecraftId.toString());
 
-			assertThrows(IllegalArgumentException.class,
-					() -> accounts.linkDiscordToMinecraft(discordId, minecraftId));
+			var result = accounts.linkDiscordToMinecraftWithResult(discordId, minecraftId);
+			assertEquals(first, result.accountId());
+			assertEquals(second, result.replacedAccountId());
 			assertEquals(2, accounts.list().size());
 			assertNull(accounts.find("minecraft", UUID.fromString("00000000-0000-0000-0000-000000000913")));
 			assertEquals(first, accounts.find("discord", discordId).id());
-			assertEquals(second, accounts.find("minecraft", minecraftId).id());
+			assertEquals(first, accounts.find("minecraft", minecraftId).id());
 		}
 	}
 
@@ -222,23 +237,33 @@ final class AccountServiceTest {
 		try (AccountService accounts = new AccountService(database)) {
 			accounts.registerServer("survival", "Survival");
 			accounts.registerRole("survival", "moderator", "Moderator", null);
-			accounts.linkDiscordChannel(
-					"baseline/global", "123456789012345681", "123456789012345684", "global-webhook-token");
-			accounts.linkDiscordChannel(
-					"baseline/survival", "123456789012345682", "123456789012345685", "survival-webhook-token");
-			accounts.linkDiscordRole("survival", "moderator", "123456789012345683");
+			assertEquals("Survival", accounts.serverDisplayName("survival"));
+			assertFalse(accounts.linkDiscordChannel(
+					"baseline/global", "123456789012345681", "123456789012345684", "global-webhook-token"));
+			assertFalse(accounts.linkDiscordChannel(
+					"baseline/survival", "123456789012345682", "123456789012345685", "survival-webhook-token"));
+			assertFalse(accounts.linkDiscordRole("survival", "moderator", "123456789012345683"));
+
+			assertTrue(accounts.linkDiscordChannel(
+					"baseline/global", "123456789012345686", "123456789012345687", "replacement-token"));
+			assertTrue(accounts.linkDiscordChannel(
+					"baseline/new", "123456789012345682", "123456789012345688", "transferred-token"));
+
+			accounts.registerRole("survival", "member", "Member", null);
+			assertTrue(accounts.linkDiscordRole("survival", "moderator", "123456789012345689"));
+			assertTrue(accounts.linkDiscordRole("survival", "member", "123456789012345689"));
 			assertTrue(accounts.isRegisteredServer("survival"));
 		}
 		try (AccountService accounts = new AccountService(database)) {
 			var channelMappings = accounts.discordChannelMappings();
-			assertEquals("123456789012345681", channelMappings.get("baseline/global").channelId());
-			assertEquals("123456789012345684", channelMappings.get("baseline/global").webhookId());
-			assertEquals("global-webhook-token", channelMappings.get("baseline/global").webhookToken());
-			assertEquals("123456789012345682", channelMappings.get("baseline/survival").channelId());
-			assertEquals("123456789012345685", channelMappings.get("baseline/survival").webhookId());
-			assertEquals("survival-webhook-token", channelMappings.get("baseline/survival").webhookToken());
+			assertEquals("123456789012345686", channelMappings.get("baseline/global").channelId());
+			assertEquals("123456789012345687", channelMappings.get("baseline/global").webhookId());
+			assertEquals("replacement-token", channelMappings.get("baseline/global").webhookToken());
+			assertEquals("123456789012345682", channelMappings.get("baseline/new").channelId());
+			assertEquals("123456789012345688", channelMappings.get("baseline/new").webhookId());
+			assertEquals("transferred-token", channelMappings.get("baseline/new").webhookToken());
 			assertEquals(java.util.Map.of(
-					"survival:moderator", "123456789012345683"), accounts.discordRoleMappings());
+					"survival:member", "123456789012345689"), accounts.discordRoleMappings());
 		}
 	}
 

@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import eu.hexasis.baseline.client.BaselineClientConfig;
 import eu.hexasis.baseline.client.BaselineConnection;
 import eu.hexasis.baseline.client.BaselineLogger;
+import eu.hexasis.baseline.client.ChatLinkParser;
 import eu.hexasis.baseline.client.NicknameRegistry;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
@@ -14,12 +15,14 @@ import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.AdvancementEvent;
 import net.neoforged.neoforge.event.ServerChatEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.ChatFormatting;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
@@ -41,10 +44,12 @@ public final class BaselineNeoForgeMod {
 	private static final Set<UUID> OFFLINE_WARNED_PLAYERS = ConcurrentHashMap.newKeySet();
 	private BaselineConnection connection;
 	private BaselineClientConfig config;
+	private boolean startupEventPending;
 
 	public BaselineNeoForgeMod(IEventBus modEventBus) {
 		NeoForge.EVENT_BUS.addListener(this::onServerStarted);
 		NeoForge.EVENT_BUS.addListener(this::onServerStopping);
+		NeoForge.EVENT_BUS.addListener(this::onServerTick);
 		NeoForge.EVENT_BUS.addListener(this::onServerChat);
 		NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedIn);
 		NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedOut);
@@ -55,14 +60,31 @@ public final class BaselineNeoForgeMod {
 	private void onServerStarted(ServerStartedEvent event) {
 		config = createConfig();
 		connection = createConnection(event.getServer(), config);
+		startupEventPending = true;
 		connection.start();
+	}
+
+	private void onServerTick(ServerTickEvent.Post event) {
+		if (!startupEventPending || connection == null) {
+			return;
+		}
+		if (connection.sendEvent(0x55AA55, "server_started", null, null, null)
+				== BaselineConnection.SendResult.ACCEPTED) {
+			startupEventPending = false;
+		}
 	}
 
 	private void onServerStopping(ServerStoppingEvent event) {
 		if (connection != null) {
-			connection.stop();
+			if (connection.sendEvent(0xFF5555, "server_closed", null, null, null)
+					== BaselineConnection.SendResult.ACCEPTED) {
+				connection.stopAfterQueuedEvents();
+			} else {
+				connection.stop();
+			}
 			connection = null;
 		}
+		startupEventPending = false;
 	}
 
 	private void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
@@ -90,7 +112,7 @@ public final class BaselineNeoForgeMod {
 			String deathMessage = player.getCombatTracker().getDeathMessage().getString();
 			publishPlayerEvent("Player died", deathMessage,
 					config == null ? null : config.deathEventColorHex(),
-					deathMessage, player.getUUID(), null);
+					player.getGameProfile().getName(), player.getUUID(), null);
 		}
 	}
 
@@ -185,7 +207,7 @@ public final class BaselineNeoForgeMod {
 			return;
 		}
 		int color = Integer.parseInt(colorHex.substring(1), 16);
-		String icon = "https://mc-heads.net/avatar/" + playerId + "/64";
+		String icon = "https://render.crafty.gg/3d/head/" + playerId;
 		BaselineConnection.SendResult result =
 				connection.sendEvent(color, title, icon, image, content, author);
 		if (result == BaselineConnection.SendResult.QUEUE_FULL) {
@@ -246,8 +268,29 @@ public final class BaselineNeoForgeMod {
 								Component.literal(message.channel()))));
 		return Component.literal("[").append(label).append(Component.literal("] <"))
 				.append(player).append(Component.literal("> "))
-				.append(Component.literal(message.message())
+				.append(formatChatText(message.message()));
+	}
+
+	private MutableComponent formatChatText(String text) {
+		MutableComponent formatted = Component.empty();
+		int cursor = 0;
+		for (ChatLinkParser.Link link : ChatLinkParser.findLinks(text)) {
+			if (link.start() > cursor) {
+				formatted = formatted.append(Component.literal(text.substring(cursor, link.start()))
 						.withStyle(style -> style.withColor(0xCCCCCC)));
+			}
+			Component clickable = Component.literal(text.substring(link.start(), link.end()))
+					.withStyle(style -> style.withColor(0x55AAFF).withUnderlined(true)
+							.withClickEvent(new net.minecraft.network.chat.ClickEvent(
+									net.minecraft.network.chat.ClickEvent.Action.OPEN_URL, link.target())));
+			formatted = formatted.append(clickable);
+			cursor = link.end();
+		}
+		if (cursor < text.length()) {
+			formatted = formatted.append(Component.literal(text.substring(cursor))
+					.withStyle(style -> style.withColor(0xCCCCCC)));
+		}
+		return formatted;
 	}
 
 	private void displayEvent(MinecraftServer server, BaselineClientConfig config, BaselineEvent event) {
@@ -264,15 +307,19 @@ public final class BaselineNeoForgeMod {
 				.withStyle(style -> style.withColor(channelColor));
 		var title = Component.literal(event.title())
 				.withStyle(style -> style.withColor(event.color()));
-		var message = label.append(title);
+		boolean deathEvent = event.title().equals("Player died");
+		var message = deathEvent && event.content() != null && !event.content().isBlank()
+				? label.append(Component.literal(event.content()).withStyle(style -> style.withColor(event.color())))
+				: label.append(title);
 		if (event.author() != null
 				&& !event.title().equals("Player joined")
 				&& !event.title().equals("Player left")
-				&& !event.title().equals("Player died")) {
+				&& !deathEvent) {
 			String localContent = event.content() == null ? "" : event.content().replaceFirst("^## ", "");
 			message = label.append(Component.literal(event.author() + ": " + localContent));
 		}
-		if (event.author() == null && event.content() != null && !event.content().isBlank()) {
+		if (!deathEvent && event.author() == null
+				&& event.content() != null && !event.content().isBlank()) {
 			message = message.append(Component.literal(": " + event.content()));
 		}
 		server.getPlayerList().broadcastSystemMessage(message, false);

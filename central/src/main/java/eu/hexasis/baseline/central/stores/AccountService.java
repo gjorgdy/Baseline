@@ -2,6 +2,7 @@ package eu.hexasis.baseline.central.stores;
 
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.discord.DiscordAccountStore.DiscordChannelMapping;
+import eu.hexasis.baseline.discord.DiscordAccountStore.DiscordLinkResult;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineUser;
 
@@ -10,6 +11,7 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.function.Consumer;
@@ -172,11 +174,20 @@ public final class AccountService implements AutoCloseable {
 
 	/** Links a Discord identity and Minecraft UUID to one account, creating it if needed. */
 	public synchronized UUID linkDiscordToMinecraft(String discordId, UUID minecraftId) throws SQLException {
+		return linkDiscordToMinecraftWithResult(discordId, minecraftId).accountId();
+	}
+
+	/** Links a Discord identity and Minecraft UUID, reporting an existing Minecraft link that was replaced. */
+	public synchronized DiscordLinkResult linkDiscordToMinecraftWithResult(String discordId, UUID minecraftId)
+			throws SQLException {
 		String normalizedDiscordId = normalizeExternalId("discord", discordId);
 		requireUserId(minecraftId);
-		UUID accountId = store.linkDiscordToMinecraft(normalizedDiscordId, minecraftId.toString());
-		accountChanged(accountId);
-		return accountId;
+		DiscordLinkResult result = store.linkDiscordToMinecraft(normalizedDiscordId, minecraftId.toString());
+		if (result.replacedAccountId() != null) {
+			accountChanged(result.replacedAccountId());
+		}
+		accountChanged(result.accountId());
+		return result;
 	}
 
 	/** Installs a callback used by integrations to synchronize account changes. */
@@ -212,6 +223,22 @@ public final class AccountService implements AutoCloseable {
 		requireUser(userId);
 		store.clearNickname(userId);
 		accountChanged(userId);
+	}
+
+	/** Stores the current Discord display name as the nickname for a linked account. */
+	public synchronized boolean updateDiscordNickname(String discordId, String nickname) throws SQLException {
+		if (nickname == null) {
+			throw new IllegalArgumentException("Discord display name must not be null");
+		}
+		Account account = find("discord", discordId);
+		if (account == null) {
+			return false;
+		}
+		if (Objects.equals(account.nickname(), nickname)) {
+			return true;
+		}
+		setNickname(account.id(), nickname);
+		return true;
 	}
 
 	/**
@@ -261,6 +288,16 @@ public final class AccountService implements AutoCloseable {
 			throw new IllegalArgumentException("Server is not registered: " + serverId);
 		}
 		return store.serverProfilePictureUrl(serverId);
+	}
+
+	/** Returns the display name for a registered server. */
+	public synchronized String serverDisplayName(String serverId) throws SQLException {
+		validateServerId(serverId);
+		String displayName = store.serverDisplayName(serverId);
+		if (displayName == null) {
+			throw new IllegalArgumentException("Server is not registered: " + serverId);
+		}
+		return displayName;
 	}
 
 	/**
@@ -376,7 +413,7 @@ public final class AccountService implements AutoCloseable {
 	}
 
 	/** Maps a Baseline channel identifier to a Discord text channel snowflake. */
-	public synchronized void linkDiscordChannel(
+	public synchronized boolean linkDiscordChannel(
 			String baselineChannel, String discordChannelId, String webhookId, String webhookToken)
 			throws SQLException {
 		if (baselineChannel == null || baselineChannel.isBlank() || baselineChannel.length() > 257) {
@@ -387,19 +424,20 @@ public final class AccountService implements AutoCloseable {
 		if (webhookToken == null || webhookToken.isBlank()) {
 			throw new IllegalArgumentException("Discord webhook token must not be blank");
 		}
-		store.linkDiscordChannel(baselineChannel, discordChannelId, webhookId, webhookToken);
+		return store.linkDiscordChannel(baselineChannel, discordChannelId, webhookId, webhookToken);
 	}
 
 	/** Maps a defined, server-scoped Baseline role to a Discord role snowflake. */
-	public synchronized void linkDiscordRole(String serverId, String roleId, String discordRoleId)
+	public synchronized boolean linkDiscordRole(String serverId, String roleId, String discordRoleId)
 			throws SQLException {
 		validateRoleReference(serverId, roleId);
 		validateDiscordSnowflake(discordRoleId, "Discord role ID");
 		requireDefinedRole(serverId, roleId);
-		store.linkDiscordRole(serverId, roleId, discordRoleId);
+		boolean replaced = store.linkDiscordRole(serverId, roleId, discordRoleId);
 		for (Account account : store.list()) {
 			accountChanged(account.id());
 		}
+		return replaced;
 	}
 
 	public synchronized Map<String, DiscordChannelMapping> discordChannelMappings() throws SQLException {
