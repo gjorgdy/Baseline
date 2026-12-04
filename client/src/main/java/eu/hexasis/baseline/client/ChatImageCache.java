@@ -28,6 +28,14 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.nio.ByteBuffer;
+import org.jcodec.api.FrameGrab;
+import org.jcodec.api.JCodecException;
+import org.jcodec.common.DemuxerTrackMeta;
+import org.jcodec.common.io.ByteBufferSeekableByteChannel;
+import org.jcodec.common.model.Picture;
+import org.jcodec.common.model.Size;
+import org.jcodec.scale.AWTUtil;
 
 final class ChatImageCache {
 	private static final System.Logger LOGGER = System.getLogger(ChatImageCache.class.getName());
@@ -89,7 +97,7 @@ final class ChatImageCache {
 					}
 				} catch (IOException | RuntimeException exception) {
 					markFailed(url);
-					LOGGER.log(System.Logger.Level.WARNING, "Could not load a chat image.", exception);
+					LOGGER.log(System.Logger.Level.WARNING, "Could not load chat media.", exception);
 				} finally {
 					PENDING.remove(url);
 				}
@@ -137,7 +145,7 @@ final class ChatImageCache {
 				if (status >= 300 && status < 400) {
 					String location = http.getHeaderField("Location");
 					if (location == null || redirect == MAX_REDIRECTS) {
-						throw new IOException("Image URL redirected too many times.");
+						throw new IOException("Media URL redirected too many times.");
 					}
 					uri = uri.resolve(location);
 					continue;
@@ -152,15 +160,26 @@ final class ChatImageCache {
 							+ safeRequestTarget(uri) + ".");
 				}
 				String contentType = http.getContentType();
-				if (contentType == null || !contentType.toLowerCase(java.util.Locale.ROOT).startsWith("image/")) {
+				if (contentType == null) {
+					return null;
+				}
+				contentType = contentType.toLowerCase(java.util.Locale.ROOT);
+				boolean video = contentType.startsWith("video/mp4");
+				if (video && (isKlipyHost(uri.getHost()) || isDiscordProxyVideo(uri))) {
+					throw new IOException("This video source requires an approved direct-delivery method.");
+				}
+				if (!video && !contentType.startsWith("image/")) {
 					return null;
 				}
 				int contentLength = http.getContentLength();
 				if (contentLength > MAX_DOWNLOAD_BYTES) {
-					throw new IOException("Image exceeds the download size limit.");
+					throw new IOException("Chat media exceeds the download size limit.");
 				}
 				try (InputStream input = http.getInputStream()) {
 					body = readLimited(input);
+				}
+				if (video) {
+					return decodeMp4(body);
 				}
 				break;
 			} finally {
@@ -183,12 +202,23 @@ final class ChatImageCache {
 				|| "cdn.discordapp.com".equalsIgnoreCase(host);
 	}
 
+	private static boolean isKlipyHost(String host) {
+		return host != null && ("klipy.com".equalsIgnoreCase(host)
+				|| host.toLowerCase(java.util.Locale.ROOT).endsWith(".klipy.com"));
+	}
+
+	private static boolean isDiscordProxyVideo(URI uri) {
+		String path = uri.getRawPath();
+		return "media.discordapp.net".equalsIgnoreCase(uri.getHost())
+				&& path != null && path.startsWith("/external/");
+	}
+
 	private static void validateRemoteUri(URI uri) throws IOException {
 		String scheme = uri.getScheme();
 		String host = uri.getHost();
 		if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
 				|| host == null || uri.getUserInfo() != null) {
-			throw new IOException("Only public HTTP(S) image URLs are supported.");
+			throw new IOException("Only public HTTP(S) media URLs are supported.");
 		}
 		for (InetAddress address : InetAddress.getAllByName(host)) {
 			if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress()
@@ -211,7 +241,7 @@ final class ChatImageCache {
 		while ((count = input.read(buffer)) != -1) {
 			total += count;
 			if (total > MAX_DOWNLOAD_BYTES) {
-				throw new IOException("Image exceeds the download size limit.");
+				throw new IOException("Chat media exceeds the download size limit.");
 			}
 			output.write(buffer, 0, count);
 		}
@@ -223,6 +253,7 @@ final class ChatImageCache {
 			if (input == null) {
 				throw new IOException("Could not read the image.");
 			}
+
 			Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
 			if (!readers.hasNext()) {
 				throw new IOException("Unsupported image format.");
@@ -247,6 +278,52 @@ final class ChatImageCache {
 			} finally {
 				reader.dispose();
 			}
+		}
+	}
+
+	static ChatImageData decodeMp4(byte[] bytes) throws IOException {
+		try (ByteBufferSeekableByteChannel channel =
+					 ByteBufferSeekableByteChannel.readFromByteBuffer(ByteBuffer.wrap(bytes))) {
+			FrameGrab grab = FrameGrab.createFrameGrab(channel);
+			DemuxerTrackMeta metadata = grab.getVideoTrack().getMeta();
+			Size size = metadata.getVideoCodecMeta().getSize();
+			if (size == null || size.getWidth() < 1 || size.getHeight() < 1
+					|| size.getWidth() > MAX_SOURCE_DIMENSION || size.getHeight() > MAX_SOURCE_DIMENSION
+					|| (long) size.getWidth() * size.getHeight() > MAX_SOURCE_PIXELS) {
+				throw new IOException("Video dimensions exceed the preview limit.");
+			}
+			int totalFrames = metadata.getTotalFrames();
+			if (totalFrames < 1) {
+				throw new IOException("Video has no decodable frames.");
+			}
+			int frameCount = Math.min(totalFrames, MAX_ANIMATION_FRAMES);
+			double totalDuration = metadata.getTotalDuration();
+			int frameDuration = Double.isFinite(totalDuration) && totalDuration > 0
+					? (int) Math.max(40, Math.min(1000, Math.round(totalDuration * 1000 / frameCount)))
+					: 100;
+			List<ChatImageData.Frame> frames = new ArrayList<>(frameCount);
+			int width = 0;
+			int height = 0;
+			for (int index = 0; index < frameCount; index++) {
+				int frameNumber = frameCount == 1
+						? 0 : (int) Math.round((double) index * (totalFrames - 1) / (frameCount - 1));
+				Picture picture = grab.seekToFramePrecise(frameNumber).getNativeFrame();
+				if (picture == null) {
+					continue;
+				}
+				BufferedImage decoded = AWTUtil.toBufferedImage(picture);
+				if (width == 0) {
+					width = decoded.getWidth();
+					height = decoded.getHeight();
+				}
+				frames.add(toPngFrame(decoded, frameDuration));
+			}
+			if (frames.isEmpty()) {
+				throw new IOException("Video has no decodable frames.");
+			}
+			return new ChatImageData(width, height, frames);
+		} catch (JCodecException exception) {
+			throw new IOException("Could not decode the MP4 preview.", exception);
 		}
 	}
 

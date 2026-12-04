@@ -25,6 +25,8 @@ dependencies {
 	implementation project(':client')
 	include project(':core')
 	include project(':client')
+	include 'org.jcodec:jcodec:0.2.5'
+	include 'org.jcodec:jcodec-javase:0.2.5'
 }
 
 java {

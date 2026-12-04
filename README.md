@@ -21,7 +21,7 @@ Run a modded survival world, a creative build server, and a minigame hub? Give e
 - **Send announcements from the console.** Use `say <channel> <message>` to post as Baseline. Unknown channels safely fall back to global.
 - **Test event announcements from the console.** Use `event help` for sample join, leave, death, and advancement events. Target `global` or a connected server ID, for example `event advancement survival Alex Stone Age`.
 - **Relay server events.** Player joins, leaves, deaths, and earned advancements are sent with an RGB color, player avatar, and structured advancement details for Discord embeds.
-- **Preview chat images.** Client installs render full, aspect-ratio-preserving previews beneath chat messages with PNG, JPEG, GIF, or BMP links; a message containing only an image URL displays the image in place of the URL.
+- **Preview chat media.** Client installs render compact previews beneath chat messages for PNG, JPEG, GIF, BMP, and H.264 MP4 links; MP4 previews animate sampled frames. A message containing only a media URL displays its preview in place of the URL.
 
 ## Good fits
 
@@ -97,7 +97,7 @@ The allowlisted admins can run these guild slash commands:
 - `/baseline role-link baseline-role discord-role` maps a server-scoped Baseline role such as `survival:moderator` to a Discord role. If the Baseline role does not exist, it is created using the Discord role's name and color. Mapped Baseline role names and colors are refreshed from Discord at bot startup; role assignments are reconciled when an account or mapping changes and when the bot starts. Discord roles are guild-wide, so a mapped role must not be used to distinguish server-only access in Discord.
 - `/baseline account-link discord-user minecraft-uuid` links the Discord user and Minecraft UUID to one Baseline account, creating the account if neither identity is linked yet. Conflicting links to different Baseline accounts are rejected.
 
-Mapped chat is relayed in both directions. Baseline chat is sent through the channel's webhook using the Baseline sender's display name. Images attached to Discord messages are relayed as `[[embed_0]](URL)` links, numbered from `embed_0` when several images are attached; client mods hide these markers, reserve a separate compact row below the complete message for each image, and render animated GIFs. Join, leave, and death events use a compact colored embed with the player's avatar; advancement embeds include the player avatar, advancement title and description, and the advancement item's thumbnail when it is a vanilla item. Server start and close events include Discord-relative timestamps. Linked Discord users are resolved to their Baseline account; messages from unlinked Discord users still relay under their Discord identity without creating an account. Baseline account nickname changes synchronize to the linked Discord member. These commands are only available to IDs in `DISCORD_ADMIN_USER_IDS`.
+Mapped chat is relayed in both directions. Baseline chat is sent through the channel's webhook using the Baseline sender's display name. Image and MP4 attachments are relayed as `[[embed_0]](URL)` links, numbered from `embed_0` when several attachments are included; client mods hide these markers and render the media beneath the complete message, including animated GIF and sampled H.264 MP4 previews. Join, leave, and death events use a compact colored embed with the player's avatar; advancement embeds include the player avatar, advancement title and description, and the advancement item's thumbnail when it is a vanilla item. Server start and close events include Discord-relative timestamps. Linked Discord users are resolved to their Baseline account; messages from unlinked Discord users still relay under their Discord identity without creating an account. Baseline account nickname changes synchronize to the linked Discord member. These commands are only available to IDs in `DISCORD_ADMIN_USER_IDS`.
 
 Discord Markdown in relayed Minecraft chat supports bold, italic, underline, strikethrough, spoilers, headings, subtext, block quotes, lists, inline and fenced code, and clickable HTTP(S) links, including masked links.
 
@@ -160,7 +160,7 @@ Keep the default `ws://127.0.0.1:25579/baseline` URL for local development when 
 
 The first development-server launch creates `eula.txt`. Set `eula=true` only after reviewing and accepting the EULA, then launch again.
 
-Install the matching built mod jar on a dedicated server, or use the Gradle development tasks above. To show chat image previews, also install the matching jar on each client. Clients download public HTTP(S) image links directly; previews are limited to 8 MiB downloads and resized before display. Image URLs must still be accessible: deleted Discord attachments and expired signed links cannot be previewed, so copy a fresh URL and keep its query parameters. For dedicated servers, edit `config/baseline.json` in the Minecraft server directory. Restart after changing the file.
+Install the matching built mod jar on a dedicated server, or use the Gradle development tasks above. To show chat media previews, also install the matching jar on each client. Clients download public HTTP(S) image links and H.264 MP4 attachments directly; previews are limited to 8 MiB downloads and resized before display. Media URLs must still be accessible: deleted Discord attachments and expired signed links cannot be previewed, so copy a fresh URL and keep its query parameters. For dedicated servers, edit `config/baseline.json` in the Minecraft server directory. Restart after changing the file.
 
 ### Test clients with a Minecraft account
 
@@ -214,13 +214,13 @@ It creates `config/baseline-client.json` in the repository root with the localho
 ## Project layout
 
 - `core` — shared protocol, channel utilities, and chat/event message models.
-- `client` — shared relay connection, nickname registry, chat dispatch, and bounded image-link downloading.
+- `client` — shared relay connection, nickname registry, chat dispatch, and bounded image/video preview downloading.
 - `central` — WebSocket relay, account persistence, console announcements, and a small console client.
 - `discord` — Optional JDA bot module for Discord commands, mapped chat, and account role/nickname synchronization.
 - `minecraft/fabric` — Fabric 26.3 server and client mod.
 - `minecraft/neoforge` — NeoForge 1.21.1 server and client mod.
 
-The Fabric and NeoForge modules adapt their respective server APIs to the shared relay. Their client-side chat integration uses the shared image-link handling to display previews.
+The Fabric and NeoForge modules adapt their respective server APIs to the shared relay. Their client-side chat integration uses the shared media-link handling to display previews.
 
 ## Protocol and limitations
 

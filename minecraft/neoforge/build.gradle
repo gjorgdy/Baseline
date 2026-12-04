@@ -40,4 +40,9 @@ neoForge {
 jar {
 	from project(':core').sourceSets.main.output
 	from project(':client').sourceSets.main.output
+	from {
+		configurations.runtimeClasspath.findAll { it.name.startsWith('jcodec-') }
+				.collect { zipTree(it) }
+	}
+	exclude 'META-INF/MANIFEST.MF'
 }

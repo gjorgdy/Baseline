@@ -39,14 +39,14 @@ final class DiscordChatListener extends ListenerAdapter {
 			}
 			var discordMessage = event.getMessage();
 			String message = discordMessage.getContentDisplay();
-			List<String> imageUrls = discordMessage.getAttachments().stream()
-					.filter(DiscordChatListener::isImageAttachment)
+			List<String> mediaUrls = discordMessage.getAttachments().stream()
+					.filter(DiscordChatListener::isPreviewAttachment)
 					.map(attachment -> attachment.getUrl())
 					.toList();
-			if (!imageUrls.isEmpty()) {
-				List<String> embeds = new ArrayList<>(imageUrls.size());
-				for (int index = 0; index < imageUrls.size(); index++) {
-					embeds.add("[[embed_" + index + "]](" + imageUrls.get(index) + ")");
+			if (!mediaUrls.isEmpty()) {
+				List<String> embeds = new ArrayList<>(mediaUrls.size());
+				for (int index = 0; index < mediaUrls.size(); index++) {
+					embeds.add("[[embed_" + index + "]](" + mediaUrls.get(index) + ")");
 				}
 				if (!message.isBlank()) {
 					message += "\n";
@@ -84,14 +84,16 @@ final class DiscordChatListener extends ListenerAdapter {
 		}
 	}
 
-	private static boolean isImageAttachment(net.dv8tion.jda.api.entities.Message.Attachment attachment) {
+	private static boolean isPreviewAttachment(net.dv8tion.jda.api.entities.Message.Attachment attachment) {
 		String contentType = attachment.getContentType();
 		if (contentType != null && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("image/")) {
 			return true;
 		}
 		String fileName = attachment.getFileName().toLowerCase(java.util.Locale.ROOT);
 		return fileName.endsWith(".png") || fileName.endsWith(".jpg") || fileName.endsWith(".jpeg")
-				|| fileName.endsWith(".gif") || fileName.endsWith(".bmp") || fileName.endsWith(".webp");
+				|| fileName.endsWith(".gif") || fileName.endsWith(".bmp") || fileName.endsWith(".webp")
+				|| (contentType != null && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("video/mp4"))
+				|| fileName.endsWith(".mp4");
 	}
 
 	private String baselineChannelFor(String discordChannelId) throws SQLException {
