@@ -1,6 +1,6 @@
 package eu.hexasis.baseline.central;
 
-import eu.hexasis.baseline.client.NicknameRegistry;
+import eu.hexasis.baseline.client.nickname.NicknameRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 

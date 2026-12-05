@@ -1,6 +1,6 @@
 package eu.hexasis.baseline.neoforge.mixin.client;
 
-import eu.hexasis.baseline.client.ScreenshotShareState;
+import eu.hexasis.baseline.client.image.ScreenshotShareState;
 import net.minecraft.client.Screenshot;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

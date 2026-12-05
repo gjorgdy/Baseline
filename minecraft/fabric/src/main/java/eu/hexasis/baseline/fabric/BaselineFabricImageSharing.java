@@ -1,6 +1,6 @@
 package eu.hexasis.baseline.fabric;
 
-import eu.hexasis.baseline.client.BaselineImageUploadProcessor;
+import eu.hexasis.baseline.client.image.ImageUploadProcessor;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -19,7 +19,7 @@ public final class BaselineFabricImageSharing {
 			showMessage("Your screenshot could not be shared: the connected server does not support image uploads.");
 			return false;
 		}
-		boolean queued = BaselineImageUploadProcessor.submitScreenshot(
+		boolean queued = ImageUploadProcessor.submitScreenshot(
 				screenshot, caption, chunk -> ClientPlayNetworking.send(new ImageUploadChunkPayload(chunk)),
 				failure -> showMessage("Your screenshot could not be shared: " + failure.getMessage()));
 		if (!queued) {
@@ -31,7 +31,7 @@ public final class BaselineFabricImageSharing {
 	public static void openClipboardImageShare(Screen parent, String caption, Runnable onShared) {
 		byte[] imageBytes;
 		try {
-			imageBytes = BaselineImageUploadProcessor.captureClipboardImage();
+			imageBytes = ImageUploadProcessor.captureClipboardImage();
 		} catch (IOException exception) {
 			showMessage("Your clipboard image could not be opened: " + exception.getMessage());
 			return;
@@ -45,7 +45,7 @@ public final class BaselineFabricImageSharing {
 			showMessage("Your clipboard image could not be shared: the connected server does not support image uploads.");
 			return false;
 		}
-		boolean queued = BaselineImageUploadProcessor.submitClipboardImage(
+		boolean queued = ImageUploadProcessor.submitClipboardImage(
 				imageBytes, caption, chunk -> ClientPlayNetworking.send(new ImageUploadChunkPayload(chunk)),
 				failure -> showMessage("Your clipboard image could not be shared: " + failure.getMessage()));
 		if (!queued) {

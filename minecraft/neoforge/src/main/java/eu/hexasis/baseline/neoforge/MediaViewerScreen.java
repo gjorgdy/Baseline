@@ -1,7 +1,7 @@
 package eu.hexasis.baseline.neoforge;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import eu.hexasis.baseline.client.ChatImagePreview;
+import eu.hexasis.baseline.client.chat.ChatImagePreview;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;

@@ -1,7 +1,7 @@
 package eu.hexasis.baseline.central;
 
-import eu.hexasis.baseline.client.ChatMarkdownParser;
-import eu.hexasis.baseline.client.ChatImagePreviews;
+import eu.hexasis.baseline.client.chat.ChatMarkdownParser;
+import eu.hexasis.baseline.client.chat.ChatImagePreviews;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

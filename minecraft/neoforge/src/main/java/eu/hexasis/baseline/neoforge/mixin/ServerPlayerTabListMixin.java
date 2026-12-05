@@ -1,6 +1,6 @@
 package eu.hexasis.baseline.neoforge.mixin;
 
-import eu.hexasis.baseline.client.NicknameRegistry;
+import eu.hexasis.baseline.client.nickname.NicknameRegistry;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import org.spongepowered.asm.mixin.Mixin;

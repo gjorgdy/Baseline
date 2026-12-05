@@ -2,7 +2,7 @@ package eu.hexasis.baseline.central;
 
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
-import eu.hexasis.baseline.client.BaselineClientConfig;
+import eu.hexasis.baseline.client.config.ClientConfig;
 
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
@@ -23,7 +23,7 @@ public final class MinecraftServerClient {
 		if (args.length != 0) {
 			throw new IllegalArgumentException("Configure the console client in config/baseline-client.json");
 		}
-		BaselineClientConfig config = BaselineClientConfig.loadOrCreate(
+		ClientConfig config = ClientConfig.loadOrCreate(
 				Path.of("config", "baseline-client.json"),
 				"console-client", "Console Client", "C",
 				BaselineProtocol.serverColorHex("console-client"));
@@ -87,7 +87,7 @@ public final class MinecraftServerClient {
 	}
 
 	private static void sendMessage(
-			WebSocket socket, BaselineClientConfig config, UUID playerUuid, String channel, String message) {
+				WebSocket socket, ClientConfig config, UUID playerUuid, String channel, String message) {
 		if (message.isBlank()) {
 			System.out.println("Message cannot be empty.");
 			return;

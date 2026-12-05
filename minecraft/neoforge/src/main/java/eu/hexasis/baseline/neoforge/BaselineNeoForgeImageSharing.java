@@ -1,6 +1,6 @@
 package eu.hexasis.baseline.neoforge;
 
-import eu.hexasis.baseline.client.BaselineImageUploadProcessor;
+import eu.hexasis.baseline.client.image.ImageUploadProcessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -18,7 +18,7 @@ public final class BaselineNeoForgeImageSharing {
 			showMessage("Your screenshot could not be shared: you are not connected to a server.");
 			return false;
 		}
-		boolean queued = BaselineImageUploadProcessor.submitScreenshot(
+		boolean queued = ImageUploadProcessor.submitScreenshot(
 				screenshot, caption, chunk -> PacketDistributor.sendToServer(new ImageUploadChunkPayload(chunk)),
 				failure -> showMessage("Your screenshot could not be shared: " + failure.getMessage()));
 		if (!queued) {
@@ -30,7 +30,7 @@ public final class BaselineNeoForgeImageSharing {
 	public static void openClipboardImageShare(Screen parent, String caption, Runnable onShared) {
 		byte[] imageBytes;
 		try {
-			imageBytes = BaselineImageUploadProcessor.captureClipboardImage();
+			imageBytes = ImageUploadProcessor.captureClipboardImage();
 		} catch (IOException exception) {
 			showMessage("Your clipboard image could not be opened: " + exception.getMessage());
 			return;
@@ -43,7 +43,7 @@ public final class BaselineNeoForgeImageSharing {
 			showMessage("Your clipboard image could not be shared: you are not connected to a server.");
 			return false;
 		}
-		boolean queued = BaselineImageUploadProcessor.submitClipboardImage(
+		boolean queued = ImageUploadProcessor.submitClipboardImage(
 				imageBytes, caption, chunk -> PacketDistributor.sendToServer(new ImageUploadChunkPayload(chunk)),
 				failure -> showMessage("Your clipboard image could not be shared: " + failure.getMessage()));
 		if (!queued) {

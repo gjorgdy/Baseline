@@ -1,6 +1,6 @@
 package eu.hexasis.baseline.central;
 
-import eu.hexasis.baseline.client.ChatLinkParser;
+import eu.hexasis.baseline.client.chat.ChatLinkParser;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

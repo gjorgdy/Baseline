@@ -1,17 +1,18 @@
 package eu.hexasis.baseline.neoforge.mixin.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import eu.hexasis.baseline.client.ScreenshotShareState;
-import eu.hexasis.baseline.client.ChatImagePreview;
-import eu.hexasis.baseline.client.ChatImagePreviews;
-import eu.hexasis.baseline.client.ChatMediaPreviewHitbox;
-import eu.hexasis.baseline.client.ChatMediaPreviewHitboxes;
-import eu.hexasis.baseline.client.ChatLinkCardLayout;
-import eu.hexasis.baseline.client.ChatLinkCardTextLine;
-import eu.hexasis.baseline.client.ChatLinkParser;
-import eu.hexasis.baseline.client.ChatLinkPreview;
-import eu.hexasis.baseline.client.ChatLinkPreviews;
-import eu.hexasis.baseline.client.ChatPreviewRowBounds;
+import eu.hexasis.baseline.client.chat.ChannelPolicy;
+import eu.hexasis.baseline.client.chat.ChatImagePreview;
+import eu.hexasis.baseline.client.chat.ChatImagePreviews;
+import eu.hexasis.baseline.client.chat.ChatMediaPreviewHitbox;
+import eu.hexasis.baseline.client.chat.ChatMediaPreviewHitboxes;
+import eu.hexasis.baseline.client.chat.ChatPreviewRowBounds;
+import eu.hexasis.baseline.client.chat.ChatLinkCardLayout;
+import eu.hexasis.baseline.client.chat.ChatLinkCardTextLine;
+import eu.hexasis.baseline.client.chat.ChatLinkParser;
+import eu.hexasis.baseline.client.chat.ChatLinkPreview;
+import eu.hexasis.baseline.client.chat.ChatLinkPreviews;
+import eu.hexasis.baseline.client.image.ScreenshotShareState;
 import eu.hexasis.baseline.neoforge.LegacyCursor;
 import net.minecraft.client.GuiMessage;
 import net.minecraft.client.Minecraft;
@@ -74,6 +75,11 @@ abstract class ChatComponentMixin {
 	@ModifyVariable(method = "addMessage(Lnet/minecraft/network/chat/Component;)V",
 			at = @At("HEAD"), argsOnly = true, ordinal = 0)
 	private Component baseline$addScreenshotShareAction(Component message) {
+		var integratedServer = Minecraft.getInstance().getSingleplayerServer();
+		if (!ChannelPolicy.isEnabled(
+				integratedServer != null, integratedServer != null && integratedServer.isPublished())) {
+			return message;
+		}
 		Path screenshot = ScreenshotShareState.latestScreenshot();
 		if (screenshot == null || !message.getString().contains(screenshot.getFileName().toString())) {
 			return message;

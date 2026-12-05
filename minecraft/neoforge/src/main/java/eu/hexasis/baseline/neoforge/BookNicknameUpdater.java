@@ -1,6 +1,6 @@
 package eu.hexasis.baseline.neoforge;
 
-import eu.hexasis.baseline.client.NicknameRegistry;
+import eu.hexasis.baseline.client.nickname.NicknameRegistry;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;

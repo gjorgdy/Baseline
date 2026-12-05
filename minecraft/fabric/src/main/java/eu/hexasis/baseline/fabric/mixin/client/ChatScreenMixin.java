@@ -1,10 +1,10 @@
 package eu.hexasis.baseline.fabric.mixin.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import eu.hexasis.baseline.client.BaselineImageUploadProcessor;
-import eu.hexasis.baseline.client.ChatImagePreview;
-import eu.hexasis.baseline.client.ChatMediaPreviewHitboxes;
-import eu.hexasis.baseline.client.ScreenshotShareState;
+import eu.hexasis.baseline.client.chat.ChatImagePreview;
+import eu.hexasis.baseline.client.chat.ChatMediaPreviewHitboxes;
+import eu.hexasis.baseline.client.image.ImageUploadProcessor;
+import eu.hexasis.baseline.client.image.ScreenshotShareState;
 import eu.hexasis.baseline.fabric.BaselineFabricImageSharing;
 import eu.hexasis.baseline.fabric.MediaViewerScreen;
 import eu.hexasis.baseline.fabric.ScreenshotShareScreen;
@@ -32,7 +32,7 @@ abstract class ChatScreenMixin {
 			cancellable = true, remap = false)
 	private void baseline$pasteClipboardImage(KeyEvent event, CallbackInfoReturnable<Boolean> callback) {
 		if (!event.isPaste()
-				|| !BaselineImageUploadProcessor.clipboardContainsImage()) {
+				|| !ImageUploadProcessor.clipboardContainsImage()) {
 			return;
 		}
 		String caption = input.getValue().isBlank() ? null : input.getValue();

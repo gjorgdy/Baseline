@@ -1,14 +1,14 @@
 package eu.hexasis.baseline.neoforge;
 
 import com.mojang.logging.LogUtils;
-import eu.hexasis.baseline.client.BaselineClientConfig;
-import eu.hexasis.baseline.client.BaselineConnection;
-import eu.hexasis.baseline.client.BaselineEventDisplayPolicy;
-import eu.hexasis.baseline.client.BaselineImageUploadReceiver;
-import eu.hexasis.baseline.client.BaselineLogger;
-import eu.hexasis.baseline.client.BaselineMessageHistory;
-import eu.hexasis.baseline.client.ChatMarkdownParser;
-import eu.hexasis.baseline.client.NicknameRegistry;
+import eu.hexasis.baseline.client.chat.ChannelPolicy;
+import eu.hexasis.baseline.client.chat.EventDisplayPolicy;
+import eu.hexasis.baseline.client.chat.MessageHistory;
+import eu.hexasis.baseline.client.chat.ChatMarkdownParser;
+import eu.hexasis.baseline.client.config.ClientConfig;
+import eu.hexasis.baseline.client.connection.Connection;
+import eu.hexasis.baseline.client.image.ImageUploadReceiver;
+import eu.hexasis.baseline.client.nickname.NicknameRegistry;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
@@ -47,11 +47,11 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class BaselineNeoForgeMod {
 	static final String MOD_ID = "baseline";
 	private static final Logger LOGGER = LogUtils.getLogger();
-	private final BaselineMessageHistory messageHistory = new BaselineMessageHistory();
+	private final MessageHistory messageHistory = new MessageHistory();
 	private static final Set<UUID> OFFLINE_WARNED_PLAYERS = ConcurrentHashMap.newKeySet();
-	private BaselineConnection connection;
-	private BaselineImageUploadReceiver imageUploadReceiver;
-	private BaselineClientConfig config;
+	private Connection connection;
+	private ImageUploadReceiver imageUploadReceiver;
+	private ClientConfig config;
 	private boolean startupEventPending;
 	private long lastStatusTick = -200;
 	private long serverStartedAtNanos;
@@ -79,19 +79,22 @@ public final class BaselineNeoForgeMod {
 
 	private void onServerStarted(ServerStartedEvent event) {
 		messageHistory.clear();
-		config = createConfig();
-		connection = createConnection(event.getServer(), config);
-		imageUploadReceiver = new BaselineImageUploadReceiver(connection);
-		startupEventPending = true;
-		lastStatusTick = -200;
-		serverStartedAtNanos = System.nanoTime();
-		connection.start();
+		config = null;
+		connection = null;
+		imageUploadReceiver = null;
+		startupEventPending = false;
+		if (isBaselineEnabled(event.getServer())) {
+			startBaseline(event.getServer());
+		}
 	}
 
 	private void onServerTick(ServerTickEvent.Post event) {
+		if (connection == null && isBaselineEnabled(event.getServer())) {
+			startBaseline(event.getServer());
+		}
 		if (startupEventPending && connection != null
 				&& connection.sendEvent(0x55AA55, "server_started", null, null, null)
-						== BaselineConnection.SendResult.ACCEPTED) {
+						== Connection.SendResult.ACCEPTED) {
 			startupEventPending = false;
 		}
 		if (connection != null && event.getServer().getTickCount() - lastStatusTick >= 200) {
@@ -107,7 +110,7 @@ public final class BaselineNeoForgeMod {
 		}
 		if (connection != null) {
 			if (connection.sendEvent(0xFF5555, "server_closed", null, null, null)
-					== BaselineConnection.SendResult.ACCEPTED) {
+					== Connection.SendResult.ACCEPTED) {
 				connection.stopAfterQueuedEvents();
 			} else {
 				connection.stop();
@@ -115,6 +118,7 @@ public final class BaselineNeoForgeMod {
 			connection = null;
 		}
 		startupEventPending = false;
+		config = null;
 	}
 
 	private void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
@@ -124,6 +128,9 @@ public final class BaselineNeoForgeMod {
 			publishServerStatus(player.level().getServer());
 		}
 		if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
+			if (!isBaselineEnabled(player.level().getServer())) {
+				return;
+			}
 			replayRecentMessages(player, config);
 			publishJoinEvent(player);
 		}
@@ -143,7 +150,7 @@ public final class BaselineNeoForgeMod {
 
 	private void receiveImageUploadChunk(
 			net.minecraft.server.level.ServerPlayer player, BaselineImageUploadChunk chunk) {
-		BaselineImageUploadReceiver receiver = imageUploadReceiver;
+		ImageUploadReceiver receiver = imageUploadReceiver;
 		if (receiver == null) {
 			player.sendSystemMessage(sendImageWarning("Baseline is not ready."));
 			return;
@@ -180,30 +187,64 @@ public final class BaselineNeoForgeMod {
 	}
 
 	private void onServerChat(ServerChatEvent event) {
+		MinecraftServer server = event.getPlayer().level().getServer();
+		if (!isBaselineEnabled(server)) {
+			if (server.isSingleplayer()) {
+				event.setCanceled(true);
+				String text = event.getRawText();
+				if (!Connection.normalizeMessage(text).isBlank()) {
+					event.getPlayer().sendSystemMessage(Component.translatable(
+							"chat.type.text", event.getPlayer().getDisplayName(), formatChatText(text)));
+				}
+			}
+			return;
+		}
 		event.setCanceled(true);
 		if (connection == null) {
-			BaselineClientConfig currentConfig = config == null ? createConfig() : config;
-			if (!BaselineConnection.normalizeMessage(event.getRawText()).isBlank()) {
+			ClientConfig currentConfig = config == null
+					? createConfig(event.getPlayer().level().getServer()) : config;
+			if (!Connection.normalizeMessage(event.getRawText()).isBlank()) {
 				displayMessage(event.getPlayer().level().getServer(), currentConfig,
-						BaselineConnection.offlineChatMessage(currentConfig, event.getPlayer().getUUID(),
+						Connection.offlineChatMessage(currentConfig, event.getPlayer().getUUID(),
 								event.getPlayer().getGameProfile().getName(), event.getRawText()));
 			}
 			return;
 		}
-		BaselineConnection.SendResult result =
+		Connection.SendResult result =
 				connection.sendChat(event.getPlayer().getUUID(),
 						event.getPlayer().getGameProfile().getName(), event.getRawText());
-		if (result == BaselineConnection.SendResult.QUEUE_FULL) {
+		if (result == Connection.SendResult.QUEUE_FULL) {
 			event.getPlayer().sendSystemMessage(sendWarning("Baseline is busy."));
 		}
 	}
 
-	private static BaselineClientConfig createConfig() {
+	private static boolean isBaselineEnabled(MinecraftServer server) {
+		return ChannelPolicy.isEnabled(server.isSingleplayer(), server.getPort() > 0);
+	}
+
+	private void startBaseline(MinecraftServer server) {
+		config = createConfig(server);
+		connection = createConnection(server, config);
+		imageUploadReceiver = new ImageUploadReceiver(connection);
+		startupEventPending = true;
+		lastStatusTick = -200;
+		serverStartedAtNanos = System.nanoTime();
+		connection.start();
+	}
+
+	private static ClientConfig createConfig(MinecraftServer server) {
+		var configFile = FMLPaths.CONFIGDIR.get().resolve("baseline.json");
+		String serverId = "neoforge-server";
+		String serverName = "NeoForge Server";
+		String channelLabel = "N";
+		String channelColor = BaselineProtocol.serverColorHex(serverId);
 		try {
-			return BaselineClientConfig.loadOrCreate(
-					FMLPaths.CONFIGDIR.get().resolve("baseline.json"),
-					"neoforge-server", "NeoForge Server", "N",
-					BaselineProtocol.serverColorHex("neoforge-server"));
+			if (server.isSingleplayer()) {
+				return ClientConfig.loadOrDefault(
+						configFile, serverId, serverName, channelLabel, channelColor);
+			}
+			return ClientConfig.loadOrCreate(
+					configFile, serverId, serverName, channelLabel, channelColor);
 		} catch (IOException e) {
 			throw new IllegalStateException("Could not load Baseline config.", e);
 		}
@@ -218,8 +259,9 @@ public final class BaselineNeoForgeMod {
 		return Component.literal("Your image could not be shared: " + reason).withStyle(ChatFormatting.RED);
 	}
 
-	private BaselineConnection createConnection(MinecraftServer server, BaselineClientConfig config) {
-		BaselineLogger logger = new BaselineLogger() {
+	private Connection createConnection(MinecraftServer server, ClientConfig config) {
+		eu.hexasis.baseline.client.logging.Logger logger =
+				new eu.hexasis.baseline.client.logging.Logger() {
 			@Override
 			public void info(String message) {
 				LOGGER.info("{}", message);
@@ -235,7 +277,7 @@ public final class BaselineNeoForgeMod {
 				LOGGER.warn(message, error);
 			}
 		};
-		return new BaselineConnection(config, logger,
+		return new Connection(config, logger,
 				message -> server.execute(() -> {
 					messageHistory.add(message);
 					displayMessage(server, config, message);
@@ -246,28 +288,28 @@ public final class BaselineNeoForgeMod {
 							viewer -> BookNicknameUpdater.refreshBooksForAuthor(viewer, playerId));
 				}),
 				event -> server.execute(() -> {
-					if (BaselineEventDisplayPolicy.isLocallyPublishedJoin(event, config.serverId())) {
+					if (EventDisplayPolicy.isLocallyPublishedJoin(event, config.serverId())) {
 						return;
 					}
 					messageHistory.add(event);
-					if (BaselineEventDisplayPolicy.shouldDisplayLive(event, config.serverId())) {
+					if (EventDisplayPolicy.shouldDisplayLive(event, config.serverId())) {
 						displayEvent(server, config, event);
 					}
 				}));
 	}
 
 	private void publishServerStatus(MinecraftServer server) {
-		BaselineConnection currentConnection = connection;
+		Connection currentConnection = connection;
 		if (currentConnection == null) {
 			return;
 		}
 		var players = server.getPlayerList().getPlayers().stream()
 				.map(player -> new BaselineServerStatus.Player(player.getUUID(), player.getGameProfile().getName()))
 				.toList();
-		BaselineConnection.SendResult result = currentConnection.sendStatus(
+		Connection.SendResult result = currentConnection.sendStatus(
 				(System.nanoTime() - serverStartedAtNanos) / 1_000_000_000L,
 				server.getPlayerList().getMaxPlayers(), players);
-		if (result == BaselineConnection.SendResult.QUEUE_FULL) {
+		if (result == Connection.SendResult.QUEUE_FULL) {
 			LOGGER.warn("Could not send Baseline server status because the outbound queue is full.");
 		}
 	}
@@ -300,9 +342,9 @@ public final class BaselineNeoForgeMod {
 		}
 		int color = Integer.parseInt(colorHex.substring(1), 16);
 		String icon = "https://render.crafty.gg/3d/head/" + playerId;
-		BaselineConnection.SendResult result =
+		Connection.SendResult result =
 				connection.sendEvent(color, title, icon, image, content, author, authorColor);
-		if (result == BaselineConnection.SendResult.QUEUE_FULL) {
+		if (result == Connection.SendResult.QUEUE_FULL) {
 			LOGGER.warn("Could not send Baseline event because the outbound queue is full: {}", title);
 		}
 	}
@@ -310,7 +352,7 @@ public final class BaselineNeoForgeMod {
 	private void publishJoinEvent(net.minecraft.server.level.ServerPlayer player) {
 		String playerName = player.getGameProfile().getName();
 		String content = playerName + " joined the game";
-		BaselineClientConfig currentConfig = config;
+		ClientConfig currentConfig = config;
 		if (currentConfig == null) {
 			player.sendSystemMessage(Component.literal(content).withStyle(ChatFormatting.YELLOW));
 			return;
@@ -318,7 +360,7 @@ public final class BaselineNeoForgeMod {
 
 		String colorHex = currentConfig.joinEventColorHex();
 		int color = colorHex == null ? 0xFFFF55 : Integer.parseInt(colorHex.substring(1), 16);
-		BaselineConnection currentConnection = connection;
+		Connection currentConnection = connection;
 		String channel = currentConnection == null
 				? BaselineProtocol.channelForServer(currentConfig.serverId())
 				: currentConnection.channelForServer(currentConfig.serverId());
@@ -328,12 +370,12 @@ public final class BaselineNeoForgeMod {
 		messageHistory.add(event);
 		player.sendSystemMessage(formatEvent(currentConfig, event));
 		if (currentConnection != null && colorHex != null) {
-			BaselineConnection.SendResult result = currentConnection.sendEvent(
+			Connection.SendResult result = currentConnection.sendEvent(
 					color, "Player joined", icon, null, content, content);
-			if (result == BaselineConnection.SendResult.ACCEPTED) {
+			if (result == Connection.SendResult.ACCEPTED) {
 				return;
 			}
-			if (result == BaselineConnection.SendResult.QUEUE_FULL) {
+			if (result == Connection.SendResult.QUEUE_FULL) {
 				LOGGER.warn("Could not send Baseline event because the outbound queue is full: Player joined");
 			}
 		}
@@ -350,7 +392,7 @@ public final class BaselineNeoForgeMod {
 	}
 
 	private void displayMessage(
-			MinecraftServer server, BaselineClientConfig config, BaselineChatMessage message) {
+			MinecraftServer server, ClientConfig config, BaselineChatMessage message) {
 		UUID playerId = message.user().minecraftUuid();
 		if (BaselineProtocol.isOfflineChannel(message.channel())
 				&& playerId != null && OFFLINE_WARNED_PLAYERS.add(playerId)) {
@@ -363,7 +405,7 @@ public final class BaselineNeoForgeMod {
 	}
 
 	private void replayRecentMessages(
-			net.minecraft.server.level.ServerPlayer player, BaselineClientConfig config) {
+			net.minecraft.server.level.ServerPlayer player, ClientConfig config) {
 		if (config == null) {
 			return;
 		}
@@ -376,7 +418,7 @@ public final class BaselineNeoForgeMod {
 		}
 	}
 
-	private Component formatMessage(BaselineClientConfig config, BaselineChatMessage message) {
+	private Component formatMessage(ClientConfig config, BaselineChatMessage message) {
 		String displayName = message.user().displayName();
 		UUID playerId = message.user().minecraftUuid();
 		int roleColor = playerId == null ? 0xFFFFFF : NicknameRegistry.roleColorValueFor(playerId);
@@ -443,11 +485,11 @@ public final class BaselineNeoForgeMod {
 		return formatted;
 	}
 
-	private void displayEvent(MinecraftServer server, BaselineClientConfig config, BaselineEvent event) {
+	private void displayEvent(MinecraftServer server, ClientConfig config, BaselineEvent event) {
 		server.getPlayerList().broadcastSystemMessage(formatEvent(config, event), false);
 	}
 
-	private Component formatEvent(BaselineClientConfig config, BaselineEvent event) {
+	private Component formatEvent(ClientConfig config, BaselineEvent event) {
 		if (event.title().equals("server_started")) {
 			return Component.literal("Server started").withStyle(ChatFormatting.AQUA);
 		}

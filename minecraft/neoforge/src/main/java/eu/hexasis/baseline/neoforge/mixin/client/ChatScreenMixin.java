@@ -1,10 +1,10 @@
 package eu.hexasis.baseline.neoforge.mixin.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import eu.hexasis.baseline.client.BaselineImageUploadProcessor;
-import eu.hexasis.baseline.client.ChatImagePreview;
-import eu.hexasis.baseline.client.ChatMediaPreviewHitboxes;
-import eu.hexasis.baseline.client.ScreenshotShareState;
+import eu.hexasis.baseline.client.chat.ChatImagePreview;
+import eu.hexasis.baseline.client.chat.ChatMediaPreviewHitboxes;
+import eu.hexasis.baseline.client.image.ImageUploadProcessor;
+import eu.hexasis.baseline.client.image.ScreenshotShareState;
 import eu.hexasis.baseline.neoforge.BaselineNeoForgeImageSharing;
 import eu.hexasis.baseline.neoforge.LegacyCursor;
 import eu.hexasis.baseline.neoforge.MediaViewerScreen;
@@ -37,7 +37,7 @@ abstract class ChatScreenMixin {
 			CallbackInfoReturnable<Boolean> callback) {
 		if (keyCode != InputConstants.KEY_V
 				|| (modifiers & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER)) == 0
-				|| !BaselineImageUploadProcessor.clipboardContainsImage()) {
+				|| !ImageUploadProcessor.clipboardContainsImage()) {
 			return;
 		}
 		String caption = input.getValue().isBlank() ? null : input.getValue();

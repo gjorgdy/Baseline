@@ -1,7 +1,7 @@
 package eu.hexasis.baseline.neoforge.mixin;
 
 import com.mojang.authlib.GameProfile;
-import eu.hexasis.baseline.client.NicknameRegistry;
+import eu.hexasis.baseline.client.nickname.NicknameRegistry;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
