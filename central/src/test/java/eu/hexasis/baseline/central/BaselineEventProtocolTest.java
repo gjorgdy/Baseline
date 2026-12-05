@@ -2,6 +2,7 @@ package eu.hexasis.baseline.central;
 
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -35,6 +36,17 @@ final class BaselineEventProtocolTest {
 		assertNull(event.image());
 		assertNull(event.content());
 		assertNull(event.author());
+		assertNull(event.authorColor());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-EVT-001")
+	void eventRoundTripsOptionalAuthorColor() {
+		BaselineEvent event = new BaselineEvent(
+				"survival", "Survival", "baseline/survival", 0x55AAFF,
+				"Player died", null, null, "Alex fell from a high place", "Alex", 0x33CC77);
+
+		assertEquals(event, BaselineProtocol.decodeEvent(BaselineProtocol.encodeEvent(event)));
 	}
 
 	@Test

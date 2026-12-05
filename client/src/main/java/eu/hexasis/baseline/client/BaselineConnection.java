@@ -170,10 +170,15 @@ public final class BaselineConnection {
 
 	public SendResult sendEvent(
 			int color, String title, String icon, String image, String content, String author) {
+		return sendEvent(color, title, icon, image, content, author, null);
+	}
+
+	public SendResult sendEvent(
+			int color, String title, String icon, String image, String content, String author, Integer authorColor) {
 		BaselineEvent event = new BaselineEvent(
 				config.serverId(), config.serverName(),
 				channelForServer(config.serverId()),
-				color, title, icon, image, content, author);
+				color, title, icon, image, content, author, authorColor);
 		BaselineProtocol.validateEvent(event);
 		synchronized (connectionLock) {
 			if (!connected) {
@@ -183,6 +188,7 @@ public final class BaselineConnection {
 				return SendResult.QUEUE_FULL;
 			}
 		}
+		eventHandler.accept(event);
 		return SendResult.ACCEPTED;
 	}
 

@@ -3,8 +3,10 @@ package eu.hexasis.baseline.fabric;
 import com.mojang.logging.LogUtils;
 import eu.hexasis.baseline.client.BaselineClientConfig;
 import eu.hexasis.baseline.client.BaselineConnection;
+import eu.hexasis.baseline.client.BaselineEventDisplayPolicy;
 import eu.hexasis.baseline.client.BaselineImageUploadReceiver;
 import eu.hexasis.baseline.client.BaselineLogger;
+import eu.hexasis.baseline.client.BaselineMessageHistory;
 import eu.hexasis.baseline.client.ChatMarkdownParser;
 import eu.hexasis.baseline.client.NicknameRegistry;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
@@ -41,6 +43,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public final class BaselineFabricMod implements ModInitializer {
 	private static final Logger LOGGER = LogUtils.getLogger();
+	private static final BaselineMessageHistory MESSAGE_HISTORY = new BaselineMessageHistory();
 	private static final Set<UUID> OFFLINE_WARNED_PLAYERS = ConcurrentHashMap.newKeySet();
 	private static final ConcurrentHashMap<UUID, PendingDeathMessage> PENDING_DEATH_MESSAGES =
 			new ConcurrentHashMap<>();
@@ -64,9 +67,8 @@ public final class BaselineFabricMod implements ModInitializer {
 			}
 			ServerPlayer player = handler.player;
 			publishServerStatus(server);
-			publishPlayerEvent("Player joined", player.getGameProfile().name() + " joined the game",
-					config == null ? null : config.joinEventColorHex(),
-					player.getGameProfile().name() + " joined the game", player.getUUID(), null);
+			replayRecentMessages(player, config);
+			publishJoinEvent(player);
 		});
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
 			if (imageUploadReceiver != null) {
@@ -83,7 +85,7 @@ public final class BaselineFabricMod implements ModInitializer {
 		ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> {
 			if (entity instanceof ServerPlayer player) {
 				PENDING_DEATH_MESSAGES.put(player.getUUID(), new PendingDeathMessage(
-						player.getCombatTracker().getDeathMessage().getString(),
+						player.getCombatTracker().getDeathMessage(),
 						player.level().getServer().getTickCount() + 1));
 			}
 			return true;
@@ -91,12 +93,15 @@ public final class BaselineFabricMod implements ModInitializer {
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
 			if (entity instanceof ServerPlayer player) {
 				PendingDeathMessage pending = PENDING_DEATH_MESSAGES.remove(player.getUUID());
-				String deathMessage = pending == null
-						? player.getCombatTracker().getDeathMessage().getString()
+				Component deathMessage = pending == null
+						? player.getCombatTracker().getDeathMessage()
 						: pending.message();
+				Component displayName = player.getDisplayName();
+				var nameColor = displayName.getStyle().getColor();
 				publishPlayerEvent("Player died", deathMessage,
 						config == null ? null : config.deathEventColorHex(),
-						player.getGameProfile().name(), player.getUUID(), null);
+						displayName.getString(), player.getUUID(), null,
+						nameColor == null ? null : nameColor.getValue());
 			}
 		});
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
@@ -115,6 +120,7 @@ public final class BaselineFabricMod implements ModInitializer {
 			}
 		});
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+			MESSAGE_HISTORY.clear();
 			config = createConfig();
 			connection = createConnection(server, config);
 			imageUploadReceiver = new BaselineImageUploadReceiver(connection);
@@ -206,13 +212,24 @@ public final class BaselineFabricMod implements ModInitializer {
 			}
 		};
 		return new BaselineConnection(config, logger,
-				message -> server.execute(() -> displayMessage(server, config, message)),
+				message -> server.execute(() -> {
+					MESSAGE_HISTORY.add(message);
+					displayMessage(server, config, message);
+				}),
 				playerId -> server.execute(() -> {
 					refreshPlayerList(server, playerId);
 					server.getPlayerList().getPlayers().forEach(
 							viewer -> BookNicknameUpdater.refreshBooksForAuthor(viewer, playerId));
 				}),
-				event -> server.execute(() -> displayEvent(server, config, event)));
+				event -> server.execute(() -> {
+					if (BaselineEventDisplayPolicy.isLocallyPublishedJoin(event, config.serverId())) {
+						return;
+					}
+					MESSAGE_HISTORY.add(event);
+					if (BaselineEventDisplayPolicy.shouldDisplayLive(event, config.serverId())) {
+						displayEvent(server, config, event);
+					}
+				}));
 	}
 
 	private static void publishServerStatus(MinecraftServer server) {
@@ -255,6 +272,18 @@ public final class BaselineFabricMod implements ModInitializer {
 
 	private static void publishPlayerEvent(
 			String title, String content, String colorHex, String author, UUID playerId, String image) {
+		publishPlayerEvent(title, content, colorHex, author, playerId, image, null);
+	}
+
+	private static void publishPlayerEvent(
+			String title, Component content, String colorHex, String author, UUID playerId, String image,
+			Integer authorColor) {
+		publishPlayerEvent(title, content.getString(), colorHex, author, playerId, image, authorColor);
+	}
+
+	private static void publishPlayerEvent(
+			String title, String content, String colorHex, String author, UUID playerId, String image,
+			Integer authorColor) {
 		BaselineConnection currentConnection = connection;
 		if (currentConnection == null || colorHex == null) {
 			return;
@@ -262,9 +291,41 @@ public final class BaselineFabricMod implements ModInitializer {
 		int color = Integer.parseInt(colorHex.substring(1), 16);
 		String icon = "https://render.crafty.gg/3d/head/" + playerId;
 		BaselineConnection.SendResult result =
-				currentConnection.sendEvent(color, title, icon, image, content, author);
+				currentConnection.sendEvent(color, title, icon, image, content, author, authorColor);
 		if (result == BaselineConnection.SendResult.QUEUE_FULL) {
 			LOGGER.warn("Could not send Baseline event because the outbound queue is full: {}", title);
+		}
+	}
+
+	private static void publishJoinEvent(ServerPlayer player) {
+		String playerName = player.getGameProfile().name();
+		String content = playerName + " joined the game";
+		BaselineClientConfig currentConfig = config;
+		if (currentConfig == null) {
+			player.sendSystemMessage(Component.literal(content).withStyle(ChatFormatting.YELLOW));
+			return;
+		}
+
+		String colorHex = currentConfig.joinEventColorHex();
+		int color = colorHex == null ? 0xFFFF55 : Integer.parseInt(colorHex.substring(1), 16);
+		BaselineConnection currentConnection = connection;
+		String channel = currentConnection == null
+				? BaselineProtocol.channelForServer(currentConfig.serverId())
+				: currentConnection.channelForServer(currentConfig.serverId());
+		String icon = "https://render.crafty.gg/3d/head/" + player.getUUID();
+		BaselineEvent event = new BaselineEvent(currentConfig.serverId(), currentConfig.serverName(), channel,
+				color, "Player joined", icon, null, content, content);
+		MESSAGE_HISTORY.add(event);
+		player.sendSystemMessage(formatEvent(currentConfig, event));
+		if (currentConnection != null && colorHex != null) {
+			BaselineConnection.SendResult result = currentConnection.sendEvent(
+					color, "Player joined", icon, null, content, content);
+			if (result == BaselineConnection.SendResult.ACCEPTED) {
+				return;
+			}
+			if (result == BaselineConnection.SendResult.QUEUE_FULL) {
+				LOGGER.warn("Could not send Baseline event because the outbound queue is full: Player joined");
+			}
 		}
 	}
 
@@ -289,6 +350,19 @@ public final class BaselineFabricMod implements ModInitializer {
 			}
 		}
 		server.getPlayerList().broadcastSystemMessage(formatMessage(config, message), false);
+	}
+
+	private static void replayRecentMessages(ServerPlayer player, BaselineClientConfig config) {
+		if (config == null) {
+			return;
+		}
+		for (BaselineProtocol.Frame frame : MESSAGE_HISTORY.snapshot()) {
+			switch (frame.type()) {
+				case "CHAT" -> player.sendSystemMessage(formatMessage(config, BaselineProtocol.decodeChat(frame)));
+				case "EVENT" -> player.sendSystemMessage(formatEvent(config, BaselineProtocol.decodeEvent(frame)));
+				default -> LOGGER.warn("Ignoring unexpected frame in Baseline message history: {}", frame.type());
+			}
+		}
 	}
 
 	private static void displayOfflineMessage(
@@ -361,6 +435,22 @@ public final class BaselineFabricMod implements ModInitializer {
 	}
 
 	private static void displayEvent(MinecraftServer server, BaselineClientConfig config, BaselineEvent event) {
+		server.getPlayerList().broadcastSystemMessage(formatEvent(config, event), false);
+	}
+
+	private static Component formatEvent(BaselineClientConfig config, BaselineEvent event) {
+		if (event.title().equals("server_started")) {
+			return Component.literal("Server started").withStyle(ChatFormatting.AQUA);
+		}
+		if (event.title().equals("Player joined") && event.content() != null) {
+			return Component.literal(event.content()).withStyle(ChatFormatting.YELLOW);
+		}
+		if (event.title().equals("Player left") && event.content() != null) {
+			return Component.literal(event.content()).withStyle(ChatFormatting.YELLOW);
+		}
+		if (event.title().equals("Player died") && event.content() != null && !event.content().isBlank()) {
+			return formatDeathMessage(event);
+		}
 		String labelText = BaselineProtocol.channelLabel(event.channel());
 		String ownChannelName = connection == null
 				? BaselineProtocol.channelForServer(config.serverId())
@@ -389,9 +479,24 @@ public final class BaselineFabricMod implements ModInitializer {
 				&& event.content() != null && !event.content().isBlank()) {
 			message = message.append(Component.literal(": " + event.content()));
 		}
-		server.getPlayerList().broadcastSystemMessage(message, false);
+		return message;
 	}
 
-	private record PendingDeathMessage(String message, int expiresAtTick) {
+	private static Component formatDeathMessage(BaselineEvent event) {
+		String content = event.content();
+		String playerName = event.author();
+		int nameStart = playerName == null ? -1 : content.indexOf(playerName);
+		if (nameStart < 0) {
+			return Component.literal(content).withStyle(ChatFormatting.GRAY);
+		}
+
+		return Component.literal(content.substring(0, nameStart)).withStyle(ChatFormatting.GRAY)
+				.append(Component.literal(playerName).withStyle(style ->
+						style.withColor(event.authorColor() == null ? 0xFFFFFF : event.authorColor())))
+				.append(Component.literal(content.substring(nameStart + playerName.length()))
+						.withStyle(ChatFormatting.GRAY));
+	}
+
+	private record PendingDeathMessage(Component message, int expiresAtTick) {
 	}
 }

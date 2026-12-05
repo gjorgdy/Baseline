@@ -703,7 +703,7 @@ final class BaselineServer {
 				}
 				BaselineEvent broadcastEvent = new BaselineEvent(
 						id, name, event.channel(), event.color(), event.title(),
-						event.icon(), event.image(), event.content(), event.author());
+						event.icon(), event.image(), event.content(), event.author(), event.authorColor());
 				DiscordModule discord = discordModule;
 				if (discord != null) {
 					if (event.title().equals("server_started")) {

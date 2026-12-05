@@ -279,6 +279,11 @@ public final class BaselineProtocol {
 		data.addProperty("image", event.image());
 		data.addProperty("content", event.content());
 		data.addProperty("author", event.author());
+		if (event.authorColor() == null) {
+			data.add("author_color", null);
+		} else {
+			data.addProperty("author_color", event.authorColor());
+		}
 		return frame("EVENT", data);
 	}
 
@@ -310,7 +315,8 @@ public final class BaselineProtocol {
 				optionalString(data, "icon"),
 				optionalString(data, "image"),
 				optionalString(data, "content"),
-				optionalString(data, "author"));
+				optionalString(data, "author"),
+				optionalInt(data, "author_color"));
 		validateEvent(event);
 		return event;
 	}
@@ -335,8 +341,19 @@ public final class BaselineProtocol {
 				&& (event.author().isBlank() || event.author().length() > MAX_EVENT_TITLE_LENGTH)) {
 			throw new IllegalArgumentException("Event author must be 1-256 non-blank characters");
 		}
+		if (event.authorColor() != null && (event.authorColor() < 0 || event.authorColor() > 0xFFFFFF)) {
+			throw new IllegalArgumentException("Event author color must be an RGB value from 0 to 16777215");
+		}
 		validateImageUrl(event.icon(), "icon");
 		validateImageUrl(event.image(), "image");
+	}
+
+	private static Integer optionalInt(JsonObject data, String key) {
+		JsonElement value = data.get(key);
+		if (value == null || value.isJsonNull()) {
+			return null;
+		}
+		return requireInt(data, key);
 	}
 
 	public static void validateImageUrl(String url, String field) {
