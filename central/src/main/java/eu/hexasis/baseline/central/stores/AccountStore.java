@@ -11,7 +11,6 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,109 +37,11 @@ final class AccountStore implements AutoCloseable {
 			throw new SQLException("Could not create database directory " + parent, e);
 		}
 		connection = DriverManager.getConnection("jdbc:sqlite:" + absolutePath);
-		try (Statement statement = connection.createStatement()) {
-			statement.execute("PRAGMA foreign_keys = ON");
-			statement.execute("PRAGMA busy_timeout = 5000");
-			statement.execute("PRAGMA journal_mode = WAL");
-			statement.execute("""
-					CREATE TABLE IF NOT EXISTS users (
-						creation_order INTEGER PRIMARY KEY AUTOINCREMENT,
-						user_id TEXT NOT NULL UNIQUE,
-						created_at INTEGER NOT NULL,
-						nickname TEXT
-					)
-					""");
-			statement.execute("""
-					CREATE TABLE IF NOT EXISTS user_links (
-						platform TEXT NOT NULL CHECK (platform IN ('minecraft', 'discord')),
-						external_id TEXT NOT NULL,
-						user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-						linked_at INTEGER NOT NULL,
-						PRIMARY KEY (platform, external_id)
-					)
-					""");
-			statement.execute("CREATE INDEX IF NOT EXISTS user_links_by_user ON user_links(user_id)");
-			statement.execute("""
-					CREATE TABLE IF NOT EXISTS servers (
-						server_id TEXT PRIMARY KEY NOT NULL,
-						display_name TEXT NOT NULL,
-						profile_picture_url TEXT,
-						auth_token_hash TEXT,
-						created_at INTEGER NOT NULL
-					)
-					""");
-			ensureColumn(statement, "servers", "profile_picture_url", "TEXT");
-			statement.execute("""
-					CREATE TABLE IF NOT EXISTS roles (
-						server_id TEXT NOT NULL REFERENCES servers(server_id) ON DELETE CASCADE,
-						role_id TEXT NOT NULL,
-						display_name TEXT NOT NULL,
-						color TEXT,
-						priority INTEGER NOT NULL DEFAULT 0,
-						created_at INTEGER NOT NULL,
-						PRIMARY KEY (server_id, role_id),
-						CHECK (color IS NULL OR (
-							length(color) = 7 AND substr(color, 1, 1) = '#'
-							AND substr(color, 2) NOT GLOB '*[^0-9a-fA-F]*'
-						))
-					)
-					""");
-			ensureColumn(statement, "roles", "priority", "INTEGER NOT NULL DEFAULT 0");
-			statement.execute("""
-					CREATE TABLE IF NOT EXISTS user_roles (
-						user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-						server_id TEXT NOT NULL,
-						role_id TEXT NOT NULL,
-						granted_at INTEGER NOT NULL,
-						PRIMARY KEY (user_id, server_id, role_id),
-						FOREIGN KEY (server_id, role_id) REFERENCES roles(server_id, role_id) ON DELETE CASCADE
-					)
-					""");
-			statement.execute("CREATE INDEX IF NOT EXISTS user_roles_by_role ON user_roles(server_id, role_id)");
-			statement.execute("""
-					CREATE TABLE IF NOT EXISTS discord_channel_mappings (
-						baseline_channel TEXT PRIMARY KEY NOT NULL,
-						discord_channel_id TEXT NOT NULL UNIQUE,
-						webhook_id TEXT UNIQUE,
-						webhook_token TEXT
-					)
-					""");
-			ensureColumn(statement, "discord_channel_mappings", "webhook_id", "TEXT");
-			ensureColumn(statement, "discord_channel_mappings", "webhook_token", "TEXT");
-			statement.execute("""
-					CREATE TABLE IF NOT EXISTS discord_role_mappings (
-						server_id TEXT NOT NULL,
-						role_id TEXT NOT NULL,
-						discord_role_id TEXT NOT NULL UNIQUE,
-						PRIMARY KEY (server_id, role_id),
-						FOREIGN KEY (server_id, role_id) REFERENCES roles(server_id, role_id) ON DELETE CASCADE
-					)
-					""");
-			statement.execute("""
-					CREATE TABLE IF NOT EXISTS discord_status_channels (
-						server_id TEXT PRIMARY KEY NOT NULL REFERENCES servers(server_id) ON DELETE CASCADE,
-						discord_channel_id TEXT NOT NULL UNIQUE
-					)
-					""");
+		try {
+			AccountDatabaseSchema.initialize(connection);
 		} catch (SQLException e) {
 			connection.close();
 			throw e;
-		}
-	}
-
-	private static void ensureColumn(Statement statement, String table, String column, String definition)
-			throws SQLException {
-		boolean present = false;
-		try (ResultSet columns = statement.executeQuery("PRAGMA table_info(" + table + ")")) {
-			while (columns.next()) {
-				if (columns.getString("name").equals(column)) {
-					present = true;
-					break;
-				}
-			}
-		}
-		if (!present) {
-			statement.execute("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
 		}
 	}
 

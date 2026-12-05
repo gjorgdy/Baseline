@@ -16,8 +16,11 @@ public record DiscordConfiguration(boolean enabled, String token, String guildId
 	}
 
 	public static DiscordConfiguration load() throws IOException {
+		return load(Path.of(".env"), System.getenv());
+	}
+
+	static DiscordConfiguration load(Path envFile, Map<String, String> environment) throws IOException {
 		Map<String, String> values = new LinkedHashMap<>();
-		Path envFile = Path.of(".env");
 		if (Files.exists(envFile)) {
 			for (String line : Files.readAllLines(envFile)) {
 				String entry = line.strip();
@@ -38,7 +41,7 @@ public record DiscordConfiguration(boolean enabled, String token, String guildId
 				values.put(key, value);
 			}
 		}
-		System.getenv().forEach(values::put);
+		values.putAll(environment);
 		String enabledValue = values.getOrDefault("DISCORD_ENABLED", "false");
 		if (!enabledValue.equalsIgnoreCase("true") && !enabledValue.equalsIgnoreCase("false")) {
 			throw new IllegalArgumentException("DISCORD_ENABLED must be true or false");
@@ -67,23 +70,23 @@ public record DiscordConfiguration(boolean enabled, String token, String guildId
 		if (token == null || token.isBlank()) {
 			throw new IllegalArgumentException("Discord is enabled but DISCORD_TOKEN is missing from .env");
 		}
-		if (!isSnowflake(guildId)) {
+		if (isNotSnowflake(guildId)) {
 			throw new IllegalArgumentException("Discord is enabled but DISCORD_GUILD_ID is missing or invalid");
 		}
-		if (adminUserIds.isEmpty() || adminUserIds.stream().anyMatch(id -> !isSnowflake(id))) {
+		if (adminUserIds.isEmpty() || adminUserIds.stream().anyMatch(id -> isNotSnowflake(id))) {
 			throw new IllegalArgumentException(
 					"Discord is enabled but DISCORD_ADMIN_USER_IDS must contain one or more numeric user IDs");
 		}
-		if (logChannelId != null && !isSnowflake(logChannelId)) {
+		if (logChannelId != null && isNotSnowflake(logChannelId)) {
 			throw new IllegalArgumentException("DISCORD_LOG_CHANNEL_ID must be a numeric Discord channel ID");
 		}
-		if (statusCategoryId != null && !isSnowflake(statusCategoryId)) {
+		if (statusCategoryId != null && isNotSnowflake(statusCategoryId)) {
 			throw new IllegalArgumentException("DISCORD_STATUS_CATEGORY_ID must be a numeric Discord channel ID");
 		}
 	}
 
-	private static boolean isSnowflake(String id) {
-		return id != null && id.matches("[0-9]{1,24}");
+	private static boolean isNotSnowflake(String id) {
+		return id == null || !id.matches("[0-9]{1,24}");
 	}
 
 	private static String emptyToNull(String value) {

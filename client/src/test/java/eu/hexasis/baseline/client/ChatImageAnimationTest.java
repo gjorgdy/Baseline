@@ -1,7 +1,6 @@
 package eu.hexasis.baseline.client;
 
 import org.junit.jupiter.api.Test;
-import org.w3c.dom.Node;
 
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
@@ -27,7 +26,7 @@ final class ChatImageAnimationTest {
 		Method decode = Class.forName("eu.hexasis.baseline.client.ChatImageCache")
 				.getDeclaredMethod("decodeImage", byte[].class);
 		decode.setAccessible(true);
-		ChatImageData image = (ChatImageData) decode.invoke(null, animatedGif());
+		ChatImageData image = (ChatImageData) decode.invoke(null, (Object) animatedGif());
 
 		assertEquals(2, image.frameCount());
 		assertNotEquals(java.util.Arrays.toString(image.framePngBytes(0)),
@@ -77,16 +76,4 @@ final class ChatImageAnimationTest {
 		writer.writeToSequence(new IIOImage(image, null, metadata), parameters);
 	}
 
-	private static IIOMetadataNode findNode(Node node, String name) {
-		if (name.equals(node.getNodeName())) {
-			return (IIOMetadataNode) node;
-		}
-		for (Node child = node.getFirstChild(); child != null; child = child.getNextSibling()) {
-			IIOMetadataNode found = findNode(child, name);
-			if (found != null) {
-				return found;
-			}
-		}
-		throw new IllegalStateException("Missing GIF metadata node " + name);
-	}
 }
