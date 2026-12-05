@@ -25,7 +25,7 @@ final class ChatImageAnimationTest {
 	@Test
 	void decodesAnimatedGifFramesForChatPreviews() throws Exception {
 		Method decode = Class.forName("eu.hexasis.baseline.client.ChatImageCache")
-				.getDeclaredMethod("decodeAndResize", byte[].class);
+				.getDeclaredMethod("decodeImage", byte[].class);
 		decode.setAccessible(true);
 		ChatImageData image = (ChatImageData) decode.invoke(null, animatedGif());
 

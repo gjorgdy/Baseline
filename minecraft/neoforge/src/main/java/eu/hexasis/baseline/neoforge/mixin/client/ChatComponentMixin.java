@@ -1,6 +1,7 @@
 package eu.hexasis.baseline.neoforge.mixin.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import eu.hexasis.baseline.client.ScreenshotShareState;
 import eu.hexasis.baseline.client.ChatImagePreview;
 import eu.hexasis.baseline.client.ChatImagePreviews;
 import eu.hexasis.baseline.client.ChatMediaPreviewHitbox;
@@ -28,12 +29,14 @@ import net.minecraft.world.entity.player.ChatVisiblity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -66,6 +69,27 @@ abstract class ChatComponentMixin {
 	private static final Map<GuiMessage, String> LOADED_LINK_PREVIEWS = new IdentityHashMap<>();
 	private static final System.Logger LOGGER = System.getLogger(ChatComponentMixin.class.getName());
 	private static int textureCount;
+
+	@ModifyVariable(method = "addMessage(Lnet/minecraft/network/chat/Component;)V",
+			at = @At("HEAD"), argsOnly = true, ordinal = 0)
+	private Component baseline$addScreenshotShareAction(Component message) {
+		Path screenshot = ScreenshotShareState.latestScreenshot();
+		if (screenshot == null || !message.getString().contains(screenshot.getFileName().toString())) {
+			return message;
+		}
+		String token = ScreenshotShareState.registerShareableScreenshot(screenshot);
+		if (token == null) {
+			return message;
+		}
+		Component shareAction = Component.literal(" [Share]").withStyle(style -> style
+				.withColor(ChatFormatting.GREEN)
+				.withBold(true)
+				.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, "baseline://share/" + token))
+				.withHoverEvent(new net.minecraft.network.chat.HoverEvent(
+						net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT,
+						Component.literal("Share screenshot to Discord"))));
+		return message.copy().append(shareAction);
+	}
 
 	@Inject(method = "render", at = @At("HEAD"))
 	private void baseline$prepareChatImages(GuiGraphics graphics, int tickCount, int mouseX, int mouseY,

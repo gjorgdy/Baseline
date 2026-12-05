@@ -2,6 +2,7 @@ package eu.hexasis.baseline.discord;
 
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselineImageUpload;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import net.dv8tion.jda.api.EmbedBuilder;
@@ -9,10 +10,12 @@ import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.IncomingWebhookClient;
 import net.dv8tion.jda.api.entities.WebhookClient;
+import net.dv8tion.jda.api.utils.FileUpload;
 
 import java.awt.Color;
 import java.sql.SQLException;
 import java.util.EnumSet;
+import java.util.function.Consumer;
 
 final class DiscordWebhookSender {
 	private final DiscordContext context;
@@ -38,6 +41,26 @@ final class DiscordWebhookSender {
 				.queue(ignored -> { },
 						failure -> context.warnings().warnDiscordFailure(
 								"send chat for " + message.channel(), failure));
+	}
+
+	void publishImage(BaselineImageUpload upload, Consumer<Boolean> completion) {
+		var metadata = upload.metadata();
+		IncomingWebhookClient webhook = findWebhook(metadata.channel());
+		if (webhook == null) {
+			completion.accept(false);
+			return;
+		}
+		var action = webhook.sendFiles(FileUpload.fromData(upload.imageBytes(), metadata.fileName()))
+				.setUsername(metadata.user().displayName())
+				.setAvatarUrl(chatAvatarUrl(metadata.user()))
+				.setAllowedMentions(EnumSet.noneOf(Message.MentionType.class));
+		if (metadata.caption() != null && !metadata.caption().isBlank()) {
+			action.setContent(BaselineProtocol.normalizeEscapedNewlines(metadata.caption()));
+		}
+		action.queue(ignored -> completion.accept(true), failure -> {
+			context.warnings().warnDiscordFailure("send image for " + metadata.channel(), failure);
+			completion.accept(false);
+		});
 	}
 
 	void publishEvent(BaselineEvent event) {

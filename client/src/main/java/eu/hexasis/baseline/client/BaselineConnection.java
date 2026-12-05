@@ -5,6 +5,9 @@ import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselineImageUpload;
+import eu.hexasis.baseline.protocol.BaselineImageUploadChunk;
+import eu.hexasis.baseline.protocol.BaselineImageUploadCodec;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.protocol.BaselineUser;
 
@@ -15,6 +18,7 @@ import java.time.Duration;
 import java.util.Set;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -29,6 +33,7 @@ import java.util.regex.Pattern;
 public final class BaselineConnection {
 	private static final int RECONNECT_DELAY_SECONDS = 5;
 	private static final int OUTBOUND_QUEUE_CAPACITY = 256;
+	private static final int OUTBOUND_IMAGE_QUEUE_CAPACITY = 1;
 	private static final Pattern CHANNEL_NAME_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
 	private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
 			.connectTimeout(Duration.ofSeconds(5))
@@ -46,6 +51,9 @@ public final class BaselineConnection {
 	private final Consumer<BaselineEvent> eventHandler;
 	private final Consumer<UUID> nicknameUpdateHandler;
 	private final LinkedBlockingQueue<String> outbound = new LinkedBlockingQueue<>(OUTBOUND_QUEUE_CAPACITY);
+	private final LinkedBlockingQueue<BaselineImageUpload> outboundImages =
+			new LinkedBlockingQueue<>(OUTBOUND_IMAGE_QUEUE_CAPACITY);
+	private final BaselineImageUploadAssembler inboundImageAssembler = new BaselineImageUploadAssembler();
 	private final Set<UUID> pendingNicknameLookups = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	private final Object connectionLock = new Object();
 	private final CountDownLatch gracefulStopComplete = new CountDownLatch(1);
@@ -120,6 +128,40 @@ public final class BaselineConnection {
 		chatHandler.accept(new BaselineChatMessage(
 				config.serverId(), config.serverName(), channel, user, message, "Minecraft", originalUsername));
 		return SendResult.ACCEPTED;
+	}
+
+	public SendResult sendImageUpload(BaselineImageUpload upload) {
+		synchronized (connectionLock) {
+			if (!connected) {
+				return SendResult.NOT_CONNECTED;
+			}
+			return outboundImages.offer(upload) ? SendResult.ACCEPTED : SendResult.QUEUE_FULL;
+		}
+	}
+
+	public Optional<BaselineImageUpload> acceptImageUploadChunk(
+			UUID playerUuid, String playerName, BaselineImageUploadChunk chunk) {
+		BaselineUser user = minecraftUser(playerUuid,
+				NicknameRegistry.displayNameFor(playerUuid, playerName));
+		return inboundImageAssembler.accept(playerUuid, user, channelForServer(config.serverId()), chunk);
+	}
+
+	public void removeIncompleteImageUpload(UUID playerUuid) {
+		inboundImageAssembler.removeForPlayer(playerUuid);
+	}
+
+	public void clearIncompleteImageUploads() {
+		inboundImageAssembler.clear();
+	}
+
+	public void cleanupIncompleteImageUploads() {
+		inboundImageAssembler.cleanupExpired();
+	}
+
+	public boolean isConnected() {
+		synchronized (connectionLock) {
+			return connected;
+		}
 	}
 
 	public SendResult sendEvent(int color, String title, String icon, String image, String content) {
@@ -205,6 +247,7 @@ public final class BaselineConnection {
 		synchronized (connectionLock) {
 			connected = false;
 			outbound.clear();
+			outboundImages.clear();
 		}
 		WebSocket socket = activeSocket;
 		if (socket != null) {
@@ -259,6 +302,7 @@ public final class BaselineConnection {
 					synchronized (connectionLock) {
 						connected = false;
 						outbound.clear();
+						outboundImages.clear();
 					}
 					socket.abort();
 					writerThread.interrupt();
@@ -291,13 +335,27 @@ public final class BaselineConnection {
 	private Thread startWriter(WebSocket socket) {
 		Thread thread = new Thread(() -> {
 			try {
+				boolean preferImage = false;
 				while ((running || gracefulStop) && !socket.isOutputClosed()) {
-					String frame = outbound.poll(1, TimeUnit.SECONDS);
+					BaselineImageUpload upload = preferImage ? outboundImages.poll() : null;
+					if (upload != null) {
+						socket.sendBinary(BaselineImageUploadCodec.encode(upload), true).join();
+						preferImage = false;
+						continue;
+					}
+					String frame = outbound.poll(100, TimeUnit.MILLISECONDS);
 					if (frame != null) {
 						socket.sendText(frame, true).join();
 						synchronized (connectionLock) {
 							enqueuePendingNicknameLookups();
 						}
+						preferImage = true;
+						continue;
+					}
+					upload = outboundImages.poll();
+					if (upload != null) {
+						socket.sendBinary(BaselineImageUploadCodec.encode(upload), true).join();
+						preferImage = false;
 					} else if (gracefulStop) {
 						gracefulStopComplete.countDown();
 						socket.sendClose(WebSocket.NORMAL_CLOSURE, "Minecraft server stopping").join();
@@ -306,7 +364,7 @@ public final class BaselineConnection {
 				}
 			} catch (RuntimeException | InterruptedException e) {
 				if (running && !socket.isOutputClosed()) {
-					logger.warn("Failed to send chat to Baseline: " + e.getMessage());
+					logger.warn("Failed to send queued message to Baseline: " + e.getMessage());
 				}
 				socket.abort();
 				if (e instanceof InterruptedException) {

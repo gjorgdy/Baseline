@@ -91,6 +91,16 @@ Requests a clean disconnect. Closing the WebSocket also disconnects.
 
 The central server resolves any linked account and broadcasts its Baseline ID, current nickname, linked identities, and highest-priority assigned role color in the user object. It ignores supplied role colors for unlinked users. Otherwise, the supplied user identity is preserved. Message text must be 1–2000 non-blank characters. A server may send only to its own `<channel_prefix>/<server-id>` channel or to `<channel_prefix>/<global_channel_name>`.
 
+## Image uploads
+
+Minecraft servers send image uploads to the central server as one WebSocket binary message, not as a JSON text frame or a base64-encoded `MESSAGE`. The binary message layout is big-endian: four bytes `BIMG`, one format-version byte (`1`), a four-byte metadata length, UTF-8 JSON metadata, then exactly the declared number of raw image bytes. The header is limited to 4,096 bytes and the image to 8 MiB; these limits are independent of the 16,384-character JSON text-frame limit.
+
+Metadata contains `channel`, `user`, `file_name`, `content_type`, nullable `caption`, and `byte_length`. The server-side Minecraft payload handler supplies the validated player identity; central derives the source server identity from the registered WebSocket connection and must not accept a client-supplied server ID as authoritative. Central validates that the channel is allowed for that connection before sending the attachment to its mapped Discord channel.
+
+The Minecraft client-to-server custom payload is chunked separately: each chunk has a random upload ID, a zero-based chunk index, the total chunk count and byte length, safe filename, content type, nullable caption, and at most 16 KiB of image bytes. The server accepts ordered chunks, allows at most four incomplete uploads across players, binds assembly to the sending player UUID and channel, and expires incomplete uploads after 30 seconds. Client payloads do not supply a server identity, player UUID, or destination channel.
+
+Supported content types are `image/png`, `image/jpeg`, `image/gif`, and `image/webp`; the filename must be a safe basename with a matching extension. The content signature must match the declared type. Captions are limited to 2,000 characters. Uploads are delivered as Discord file attachments and are not persisted or exposed through a hosted media URL.
+
 ### `CHAT`
 
 **Direction:** central server → all connected Minecraft servers/clients  

@@ -3,15 +3,19 @@ package eu.hexasis.baseline.fabric;
 import com.mojang.logging.LogUtils;
 import eu.hexasis.baseline.client.BaselineClientConfig;
 import eu.hexasis.baseline.client.BaselineConnection;
+import eu.hexasis.baseline.client.BaselineImageUploadReceiver;
 import eu.hexasis.baseline.client.BaselineLogger;
 import eu.hexasis.baseline.client.ChatMarkdownParser;
 import eu.hexasis.baseline.client.NicknameRegistry;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselineImageUploadChunk;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
-import net.fabricmc.api.DedicatedServerModInitializer;
+import net.fabricmc.api.ModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -35,19 +39,24 @@ import java.io.IOException;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-public final class BaselineFabricMod implements DedicatedServerModInitializer {
+public final class BaselineFabricMod implements ModInitializer {
 	private static final Logger LOGGER = LogUtils.getLogger();
 	private static final Set<UUID> OFFLINE_WARNED_PLAYERS = ConcurrentHashMap.newKeySet();
 	private static final ConcurrentHashMap<UUID, PendingDeathMessage> PENDING_DEATH_MESSAGES =
 			new ConcurrentHashMap<>();
 	private static BaselineConnection connection;
+	private static BaselineImageUploadReceiver imageUploadReceiver;
 	private static BaselineClientConfig config;
 	private static boolean startupEventPending;
 	private static long lastStatusTick = -200;
 	private static long serverStartedAtNanos;
 
 	@Override
-	public void onInitializeServer() {
+	public void onInitialize() {
+		PayloadTypeRegistry.serverboundPlay().register(
+				ImageUploadChunkPayload.TYPE, ImageUploadChunkPayload.STREAM_CODEC);
+		ServerPlayNetworking.registerGlobalReceiver(ImageUploadChunkPayload.TYPE,
+				(payload, context) -> receiveImageUploadChunk(context.player(), payload.chunk()));
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			BookNicknameUpdater.refreshInventory(handler.player);
 			if (connection != null) {
@@ -60,6 +69,9 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 					player.getGameProfile().name() + " joined the game", player.getUUID(), null);
 		});
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+			if (imageUploadReceiver != null) {
+				imageUploadReceiver.removePlayer(handler.player.getUUID());
+			}
 			PENDING_DEATH_MESSAGES.remove(handler.player.getUUID());
 			publishServerStatus(server);
 			publishPlayerEvent("Player left",
@@ -105,12 +117,17 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			config = createConfig();
 			connection = createConnection(server, config);
+			imageUploadReceiver = new BaselineImageUploadReceiver(connection);
 			startupEventPending = true;
 			lastStatusTick = -200;
 			serverStartedAtNanos = System.nanoTime();
 			connection.start();
 		});
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+			if (imageUploadReceiver != null) {
+				imageUploadReceiver.close();
+				imageUploadReceiver = null;
+			}
 			if (connection != null) {
 				if (connection.sendEvent(0xFF5555, "server_closed", null, null, null)
 						== BaselineConnection.SendResult.ACCEPTED) {
@@ -141,6 +158,17 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 		});
 	}
 
+	private static void receiveImageUploadChunk(ServerPlayer player, BaselineImageUploadChunk chunk) {
+		BaselineImageUploadReceiver receiver = imageUploadReceiver;
+		if (receiver == null) {
+			player.sendSystemMessage(sendImageWarning("Baseline is not ready."));
+			return;
+		}
+		MinecraftServer server = player.level().getServer();
+		receiver.receive(player.getUUID(), player.getGameProfile().name(), chunk,
+				reason -> server.execute(() -> player.sendSystemMessage(sendImageWarning(reason))));
+	}
+
 	private static BaselineClientConfig createConfig() {
 		try {
 			return BaselineClientConfig.loadOrCreate(
@@ -154,6 +182,10 @@ public final class BaselineFabricMod implements DedicatedServerModInitializer {
 	private static Component sendWarning(String reason) {
 		return Component.literal("Your message could not be sent to other servers: " + reason)
 				.withStyle(ChatFormatting.RED);
+	}
+
+	private static Component sendImageWarning(String reason) {
+		return Component.literal("Your image could not be shared: " + reason).withStyle(ChatFormatting.RED);
 	}
 
 	private static BaselineConnection createConnection(MinecraftServer server, BaselineClientConfig config) {

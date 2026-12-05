@@ -3,12 +3,14 @@ package eu.hexasis.baseline.neoforge;
 import com.mojang.logging.LogUtils;
 import eu.hexasis.baseline.client.BaselineClientConfig;
 import eu.hexasis.baseline.client.BaselineConnection;
+import eu.hexasis.baseline.client.BaselineImageUploadReceiver;
 import eu.hexasis.baseline.client.BaselineLogger;
 import eu.hexasis.baseline.client.ChatMarkdownParser;
 import eu.hexasis.baseline.client.NicknameRegistry;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselineImageUploadChunk;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -16,6 +18,7 @@ import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.AdvancementEvent;
@@ -44,12 +47,14 @@ public final class BaselineNeoForgeMod {
 	private static final Logger LOGGER = LogUtils.getLogger();
 	private static final Set<UUID> OFFLINE_WARNED_PLAYERS = ConcurrentHashMap.newKeySet();
 	private BaselineConnection connection;
+	private BaselineImageUploadReceiver imageUploadReceiver;
 	private BaselineClientConfig config;
 	private boolean startupEventPending;
 	private long lastStatusTick = -200;
 	private long serverStartedAtNanos;
 
 	public BaselineNeoForgeMod(IEventBus modEventBus) {
+		modEventBus.addListener(this::registerPayloadHandlers);
 		NeoForge.EVENT_BUS.addListener(this::onServerStarted);
 		NeoForge.EVENT_BUS.addListener(this::onServerStopping);
 		NeoForge.EVENT_BUS.addListener(this::onServerTick);
@@ -60,9 +65,19 @@ public final class BaselineNeoForgeMod {
 		NeoForge.EVENT_BUS.addListener(this::onAdvancementEarned);
 	}
 
+	private void registerPayloadHandlers(RegisterPayloadHandlersEvent event) {
+		event.registrar("1").playToServer(ImageUploadChunkPayload.TYPE, ImageUploadChunkPayload.STREAM_CODEC,
+				(payload, context) -> context.enqueueWork(() -> {
+					if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) {
+						receiveImageUploadChunk(player, payload.chunk());
+					}
+				}));
+	}
+
 	private void onServerStarted(ServerStartedEvent event) {
 		config = createConfig();
 		connection = createConnection(event.getServer(), config);
+		imageUploadReceiver = new BaselineImageUploadReceiver(connection);
 		startupEventPending = true;
 		lastStatusTick = -200;
 		serverStartedAtNanos = System.nanoTime();
@@ -82,6 +97,10 @@ public final class BaselineNeoForgeMod {
 	}
 
 	private void onServerStopping(ServerStoppingEvent event) {
+		if (imageUploadReceiver != null) {
+			imageUploadReceiver.close();
+			imageUploadReceiver = null;
+		}
 		if (connection != null) {
 			if (connection.sendEvent(0xFF5555, "server_closed", null, null, null)
 					== BaselineConnection.SendResult.ACCEPTED) {
@@ -109,11 +128,26 @@ public final class BaselineNeoForgeMod {
 
 	private void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
 		if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
+			if (imageUploadReceiver != null) {
+				imageUploadReceiver.removePlayer(player.getUUID());
+			}
 			publishServerStatus(player.level().getServer());
 			publishPlayerEvent("Player left", player.getGameProfile().getName() + " left the game",
 					config == null ? null : config.leaveEventColorHex(),
 					player.getGameProfile().getName() + " left the game", player.getUUID(), null);
 		}
+	}
+
+	private void receiveImageUploadChunk(
+			net.minecraft.server.level.ServerPlayer player, BaselineImageUploadChunk chunk) {
+		BaselineImageUploadReceiver receiver = imageUploadReceiver;
+		if (receiver == null) {
+			player.sendSystemMessage(sendImageWarning("Baseline is not ready."));
+			return;
+		}
+		MinecraftServer server = player.level().getServer();
+		receiver.receive(player.getUUID(), player.getGameProfile().getName(), chunk,
+				reason -> server.execute(() -> player.sendSystemMessage(sendImageWarning(reason))));
 	}
 
 	private void onLivingDeath(LivingDeathEvent event) {
@@ -172,6 +206,10 @@ public final class BaselineNeoForgeMod {
 	private static Component sendWarning(String reason) {
 		return Component.literal("Your message could not be sent to other servers: " + reason)
 				.withStyle(ChatFormatting.RED);
+	}
+
+	private static Component sendImageWarning(String reason) {
+		return Component.literal("Your image could not be shared: " + reason).withStyle(ChatFormatting.RED);
 	}
 
 	private BaselineConnection createConnection(MinecraftServer server, BaselineClientConfig config) {

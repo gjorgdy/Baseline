@@ -2,6 +2,7 @@ package eu.hexasis.baseline.discord;
 
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselineImageUpload;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
 import net.dv8tion.jda.api.entities.Guild;
@@ -78,6 +79,14 @@ public final class DiscordModule implements AutoCloseable {
 	public void publishChat(BaselineChatMessage message) {
 		if (webhookSender != null) {
 			webhookSender.publishChat(message);
+		}
+	}
+
+	public void publishImage(BaselineImageUpload upload, Consumer<Boolean> completion) {
+		if (webhookSender != null) {
+			webhookSender.publishImage(upload, completion);
+		} else {
+			completion.accept(false);
 		}
 	}
 

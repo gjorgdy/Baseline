@@ -9,7 +9,7 @@
   "description": "Connects Minecraft servers to Baseline and renders image links in client chat.",
   "environment": "*",
   "entrypoints": {
-    "server": [
+    "main": [
       "eu.hexasis.baseline.fabric.BaselineFabricMod"
     ]
   },

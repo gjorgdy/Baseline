@@ -18,6 +18,8 @@ import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.URLConnection;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -86,11 +88,7 @@ final class ChatImageCache {
 			DOWNLOADS.execute(() -> {
 				try {
 					ChatImageData image = downloadWithRetries(url);
-					synchronized (IMAGES) {
-						IMAGES.put(url, image);
-						cachedBytes += image.encodedSize();
-						evictOldImages();
-					}
+					cacheImage(url, image);
 				} catch (IOException exception) {
 					markFailed(url);
 				} finally {
@@ -100,6 +98,38 @@ final class ChatImageCache {
 		} catch (java.util.concurrent.RejectedExecutionException exception) {
 			PENDING.remove(url);
 			markFailed(url);
+		}
+	}
+
+	static void requestLocal(String cacheKey, Path imagePath) {
+		synchronized (IMAGES) {
+			if (IMAGES.containsKey(cacheKey) || PENDING.contains(cacheKey) || FAILURES.contains(cacheKey)) {
+				return;
+			}
+			PENDING.add(cacheKey);
+		}
+		try {
+			DOWNLOADS.execute(() -> {
+				try (InputStream input = Files.newInputStream(imagePath)) {
+					ChatImageData image = decodeImage(readLimited(input));
+					cacheImage(cacheKey, image);
+				} catch (IOException exception) {
+					markFailed(cacheKey);
+				} finally {
+					PENDING.remove(cacheKey);
+				}
+			});
+		} catch (java.util.concurrent.RejectedExecutionException exception) {
+			PENDING.remove(cacheKey);
+			markFailed(cacheKey);
+		}
+	}
+
+	private static void cacheImage(String key, ChatImageData image) {
+		synchronized (IMAGES) {
+			IMAGES.put(key, image);
+			cachedBytes += image.encodedSize();
+			evictOldImages();
 		}
 	}
 

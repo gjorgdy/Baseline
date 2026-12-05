@@ -6,6 +6,9 @@ import eu.hexasis.baseline.discord.DiscordConfiguration;
 import eu.hexasis.baseline.discord.DiscordModule;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselineImageUpload;
+import eu.hexasis.baseline.protocol.BaselineImageUploadCodec;
+import eu.hexasis.baseline.protocol.BaselineImageUploadMetadata;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
@@ -17,14 +20,18 @@ import org.java_websocket.server.WebSocketServer;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
@@ -41,6 +48,12 @@ final class BaselineServer {
 	private final String globalChannelName;
 	private final AccountService accountService;
 	private final DiscordConfiguration discordConfiguration;
+	private final ThreadPoolExecutor imageUploadExecutor = new ThreadPoolExecutor(
+			1, 1, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(2), runnable -> {
+				Thread thread = new Thread(runnable, "baseline-image-upload");
+				thread.setDaemon(true);
+				return thread;
+			}, new ThreadPoolExecutor.AbortPolicy());
 	private RelaySocketServer relay;
 	private volatile DiscordModule discordModule;
 
@@ -76,6 +89,28 @@ final class BaselineServer {
 		return serverChannel(globalChannelName);
 	}
 
+	static boolean isAllowedImageUploadChannel(String channel, String prefix, String globalName, String serverId) {
+		return BaselineProtocol.channelForServer(prefix, globalName).equals(channel)
+				|| BaselineProtocol.channelForServer(prefix, serverId).equals(channel);
+	}
+
+	static BaselineChatMessage imageShareMessage(
+			String sourceServerId, String sourceServerName, BaselineImageUploadMetadata metadata) {
+		String imageLabel = "[Shared image: " + metadata.fileName() + "]";
+		String caption = metadata.caption() == null || metadata.caption().isBlank()
+				? null : BaselineProtocol.normalizeEscapedNewlines(metadata.caption());
+		int captionLength = BaselineProtocol.MAX_MESSAGE_LENGTH - imageLabel.length() - 1;
+		if (caption != null && caption.length() > captionLength) {
+			caption = caption.substring(0, captionLength);
+		}
+		String message = caption == null
+				? "Shared an image: " + metadata.fileName()
+				: caption + " " + imageLabel;
+		return new BaselineChatMessage(
+				sourceServerId + "-image-share", sourceServerName, metadata.channel(), metadata.user(), message,
+				"Minecraft", metadata.user().displayName());
+	}
+
 	void run() throws IOException, InterruptedException {
 		relay = new RelaySocketServer(new InetSocketAddress(host, port));
 		relay.start();
@@ -98,6 +133,7 @@ final class BaselineServer {
 			startConsole();
 			new CountDownLatch(1).await();
 		} finally {
+			imageUploadExecutor.shutdownNow();
 			if (discordModule != null) {
 				discordModule.close();
 			}
@@ -314,7 +350,7 @@ final class BaselineServer {
 		private final CountDownLatch started = new CountDownLatch(1);
 
 		private RelaySocketServer(InetSocketAddress address) {
-			super(address, List.of(new Draft_6455(List.of(), BaselineProtocol.MAX_FRAME_LENGTH)));
+			super(address, List.of(new Draft_6455(List.of(), BaselineProtocol.MAX_IMAGE_UPLOAD_FRAME_BYTES)));
 		}
 
 		@Override
@@ -368,6 +404,31 @@ final class BaselineServer {
 			} catch (IOException e) {
 				System.err.println("Baseline request failed: " + e.getMessage());
 				socket.close();
+			}
+		}
+
+		@Override
+		public void onMessage(WebSocket socket, ByteBuffer binaryMessage) {
+			ClientConnection client = connections.get(socket);
+			if (client == null) {
+				socket.close();
+				return;
+			}
+			if (client.id == null) {
+				client.sendError("Expected HELLO before image uploads");
+				socket.close();
+				return;
+			}
+			if (binaryMessage.remaining() > BaselineProtocol.MAX_IMAGE_UPLOAD_FRAME_BYTES) {
+				client.sendError("Image upload frame is too large");
+				return;
+			}
+			ByteBuffer uploadFrame = ByteBuffer.allocate(binaryMessage.remaining());
+			uploadFrame.put(binaryMessage.slice()).flip();
+			try {
+				imageUploadExecutor.execute(() -> client.handleImageUpload(uploadFrame));
+			} catch (RejectedExecutionException e) {
+				client.sendError("Baseline image upload queue is full");
 			}
 		}
 
@@ -544,6 +605,58 @@ final class BaselineServer {
 				case "EVENT" -> handleEvent(frame);
 				case "STATUS" -> handleStatus(frame);
 				default -> sendError("Expected MESSAGE, EVENT, STATUS, NICK_REQUEST, or QUIT");
+			}
+		}
+
+		private void handleImageUpload(ByteBuffer binaryMessage) {
+			if (id == null || !socket.isOpen() || relay.clients.get(id) != this) {
+				return;
+			}
+			try {
+				BaselineImageUpload upload = BaselineImageUploadCodec.decode(binaryMessage);
+				BaselineImageUploadMetadata metadata = upload.metadata();
+				if (!isAllowedImageUploadChannel(metadata.channel(), channelPrefix, globalChannelName, id)) {
+					sendError("Channel is not available to this server");
+					return;
+				}
+				BaselineUser suppliedUser = metadata.user();
+				if (suppliedUser.nickname() != null
+						&& (suppliedUser.nickname().isBlank() || suppliedUser.nickname().length() > 128)) {
+					sendError("User nickname must be 1-128 non-blank characters when present");
+					return;
+				}
+				UUID playerUuid = suppliedUser.minecraftUuid();
+				BaselineUser resolvedUser = resolveUser(suppliedUser);
+				if (playerUuid == null || !playerUuid.equals(resolvedUser.minecraftUuid())) {
+					sendError("Resolved image user does not match the Minecraft player");
+					return;
+				}
+				BaselineImageUploadMetadata resolvedMetadata = new BaselineImageUploadMetadata(
+						metadata.channel(), resolvedUser, metadata.fileName(), metadata.contentType(),
+						metadata.caption(), metadata.byteLength());
+				BaselineImageUpload resolvedUpload = new BaselineImageUpload(resolvedMetadata, upload.imageBytes());
+				DiscordModule discord = discordModule;
+				if (discord == null) {
+					sendError("Discord integration is disabled");
+					return;
+				}
+				String sourceServerId = id;
+				String sourceServerName = name;
+				discord.publishImage(resolvedUpload, published -> {
+					if (!published) {
+						return;
+					}
+					BaselineChatMessage shareMessage = imageShareMessage(
+							sourceServerId, sourceServerName, resolvedMetadata);
+					send(BaselineProtocol.encodeChat(shareMessage));
+					System.out.printf("[%s] %s shared an image%n",
+							metadata.channel(), resolvedUser.displayName());
+				});
+			} catch (IllegalArgumentException e) {
+				sendError(e.getMessage());
+			} catch (IOException e) {
+				System.err.println("Could not process Baseline image upload: " + e.getMessage());
+				sendError("Could not process image upload");
 			}
 		}
 

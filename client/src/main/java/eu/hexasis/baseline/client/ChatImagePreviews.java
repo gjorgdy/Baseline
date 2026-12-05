@@ -1,12 +1,15 @@
 package eu.hexasis.baseline.client;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.regex.Pattern;
 
-/** Finds and loads direct image links from the newest chat messages. */
+/** Finds and loads image previews from the newest chat messages. */
 public final class ChatImagePreviews {
 	private static final int MAX_MESSAGES_TO_SCAN = 40;
 	private static final int MAX_CANDIDATES = 12;
@@ -98,12 +101,24 @@ public final class ChatImagePreviews {
 		if (maximumPreviews <= 0 || newestMessages.isEmpty()) {
 			return List.of();
 		}
-		LinkedHashSet<String> candidates = new LinkedHashSet<>();
+		Map<String, Path> candidates = new LinkedHashMap<>();
 		int messageCount = Math.min(MAX_MESSAGES_TO_SCAN, newestMessages.size());
 		for (int index = 0; index < messageCount && candidates.size() < MAX_CANDIDATES; index++) {
-			for (ChatLinkParser.Link link : ChatLinkParser.findLinks(newestMessages.get(index))) {
+			String message = newestMessages.get(index);
+			String screenshotToken = ScreenshotShareState.screenshotTokenForMessage(message);
+			if (screenshotToken != null && candidates.size() < MAX_CANDIDATES) {
+				Path screenshot = ScreenshotShareState.screenshotForShareToken(screenshotToken);
+				if (screenshot != null) {
+					String localUrl = localScreenshotUrl(screenshotToken, screenshot);
+					candidates.putIfAbsent(localUrl, screenshot);
+				}
+			}
+			for (ChatLinkParser.Link link : ChatLinkParser.findLinks(message)) {
+				if (candidates.size() >= MAX_CANDIDATES) {
+					break;
+				}
 				if (isPreviewMediaUrl(link.target())) {
-					candidates.add(link.target());
+					candidates.putIfAbsent(link.target(), null);
 				}
 				if (candidates.size() == MAX_CANDIDATES) {
 					break;
@@ -112,8 +127,13 @@ public final class ChatImagePreviews {
 		}
 
 		List<ChatImagePreview> previews = new ArrayList<>(Math.min(maximumPreviews, candidates.size()));
-		for (String url : candidates) {
-			ChatImageCache.request(url);
+		for (Map.Entry<String, Path> candidate : candidates.entrySet()) {
+			String url = candidate.getKey();
+			if (candidate.getValue() == null) {
+				ChatImageCache.request(url);
+			} else {
+				ChatImageCache.requestLocal(url, candidate.getValue());
+			}
 			ChatImageData image = ChatImageCache.get(url);
 			if (image != null) {
 				previews.add(new ChatImagePreview(url, image));
@@ -123,6 +143,11 @@ public final class ChatImagePreviews {
 			}
 		}
 		return List.copyOf(previews);
+	}
+
+	private static String localScreenshotUrl(String token, Path screenshot) {
+		String fileName = URLEncoder.encode(screenshot.getFileName().toString(), StandardCharsets.UTF_8);
+		return "baseline-local-image:///" + token + "/" + fileName;
 	}
 
 	public static boolean isPreviewMediaUrl(String url) {
