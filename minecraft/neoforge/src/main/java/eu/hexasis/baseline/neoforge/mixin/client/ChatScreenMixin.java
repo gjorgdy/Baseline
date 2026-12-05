@@ -41,9 +41,8 @@ abstract class ChatScreenMixin {
 			return;
 		}
 		String caption = input.getValue().isBlank() ? null : input.getValue();
-		if (BaselineNeoForgeImageSharing.handleClipboardPaste(caption)) {
-			input.setValue("");
-		}
+		BaselineNeoForgeImageSharing.openClipboardImageShare(
+				(ChatScreen) (Object) this, caption, () -> input.setValue(""));
 		callback.setReturnValue(true);
 	}
 

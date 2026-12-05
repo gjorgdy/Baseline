@@ -2,9 +2,11 @@ package eu.hexasis.baseline.neoforge;
 
 import eu.hexasis.baseline.client.BaselineImageUploadProcessor;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.network.PacketDistributor;
 
+import java.io.IOException;
 import java.nio.file.Path;
 
 public final class BaselineNeoForgeImageSharing {
@@ -25,16 +27,24 @@ public final class BaselineNeoForgeImageSharing {
 		return queued;
 	}
 
-	public static boolean handleClipboardPaste(String caption) {
-		if (!BaselineImageUploadProcessor.clipboardContainsImage()) {
-			return false;
+	public static void openClipboardImageShare(Screen parent, String caption, Runnable onShared) {
+		byte[] imageBytes;
+		try {
+			imageBytes = BaselineImageUploadProcessor.captureClipboardImage();
+		} catch (IOException exception) {
+			showMessage("Your clipboard image could not be opened: " + exception.getMessage());
+			return;
 		}
+		Minecraft.getInstance().setScreen(new ScreenshotShareScreen(parent, imageBytes, caption, onShared));
+	}
+
+	public static boolean shareClipboardImage(byte[] imageBytes, String caption) {
 		if (Minecraft.getInstance().getConnection() == null) {
 			showMessage("Your clipboard image could not be shared: you are not connected to a server.");
 			return false;
 		}
 		boolean queued = BaselineImageUploadProcessor.submitClipboardImage(
-				caption, chunk -> PacketDistributor.sendToServer(new ImageUploadChunkPayload(chunk)),
+				imageBytes, caption, chunk -> PacketDistributor.sendToServer(new ImageUploadChunkPayload(chunk)),
 				failure -> showMessage("Your clipboard image could not be shared: " + failure.getMessage()));
 		if (!queued) {
 			showMessage("Your clipboard image could not be shared: the image upload queue is full.");
@@ -44,6 +54,10 @@ public final class BaselineNeoForgeImageSharing {
 
 	public static void reportScreenshotCanceled() {
 		showMessage("Screenshot sharing canceled.");
+	}
+
+	public static void reportImageCanceled() {
+		showMessage("Image sharing canceled.");
 	}
 
 	private static void showMessage(String message) {

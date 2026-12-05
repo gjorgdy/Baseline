@@ -5,15 +5,19 @@ import eu.hexasis.baseline.protocol.BaselineProtocol;
 
 import javax.imageio.ImageIO;
 import javax.imageio.stream.ImageOutputStream;
+import java.awt.AWTError;
 import java.awt.Graphics2D;
 import java.awt.HeadlessException;
 import java.awt.Image;
 import java.awt.Toolkit;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.Transferable;
+import java.awt.datatransfer.UnsupportedFlavorException;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,10 +43,88 @@ public final class BaselineImageUploadProcessor {
 
 	public static boolean clipboardContainsImage() {
 		try {
-			return Toolkit.getDefaultToolkit().getSystemClipboard().isDataFlavorAvailable(DataFlavor.imageFlavor);
-		} catch (HeadlessException | IllegalStateException | SecurityException exception) {
+			return clipboardContainsImage(getSystemClipboardContents());
+		} catch (AWTError | HeadlessException | IllegalStateException | SecurityException exception) {
 			return false;
 		}
+	}
+
+	static void prepareAwtClipboardAccess() {
+		System.setProperty("java.awt.headless", "false");
+	}
+
+	private static Transferable getSystemClipboardContents() {
+		prepareAwtClipboardAccess();
+		return Toolkit.getDefaultToolkit().getSystemClipboard().getContents(null);
+	}
+
+	static boolean clipboardContainsImage(Transferable contents) {
+		if (contents == null) {
+			return false;
+		}
+		for (DataFlavor flavor : contents.getTransferDataFlavors()) {
+			if (isImageFlavor(flavor)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public static byte[] captureClipboardImage() throws IOException {
+		try {
+			return captureClipboardImage(getSystemClipboardContents());
+		} catch (AWTError | HeadlessException | IllegalStateException | SecurityException exception) {
+			throw new IOException("The system clipboard image could not be read", exception);
+		}
+	}
+
+	static byte[] captureClipboardImage(Transferable contents) throws IOException {
+		if (!clipboardContainsImage(contents)) {
+			throw new IOException("The system clipboard no longer contains an image");
+		}
+		IOException lastFailure = null;
+		for (DataFlavor flavor : contents.getTransferDataFlavors()) {
+			if (!isImageFlavor(flavor)) {
+				continue;
+			}
+			try {
+				return encodeClipboardImage(contents.getTransferData(flavor));
+			} catch (UnsupportedFlavorException exception) {
+				lastFailure = new IOException("The system clipboard image format is not supported", exception);
+			} catch (IOException exception) {
+				lastFailure = exception;
+			}
+		}
+		throw new IOException("The system clipboard image format is not supported", lastFailure);
+	}
+
+	private static boolean isImageFlavor(DataFlavor flavor) {
+		return DataFlavor.imageFlavor.equals(flavor) || "image".equalsIgnoreCase(flavor.getPrimaryType());
+	}
+
+	private static byte[] encodeClipboardImage(Object imageData) throws IOException {
+		if (imageData instanceof Image image) {
+			return encodeClipboardImage(image);
+		}
+		if (imageData instanceof InputStream imageStream) {
+			try (imageStream) {
+				return encodeClipboardImage(imageStream);
+			}
+		}
+		if (imageData instanceof byte[] imageBytes) {
+			try (ByteArrayInputStream imageStream = new ByteArrayInputStream(imageBytes)) {
+				return encodeClipboardImage(imageStream);
+			}
+		}
+		throw new IOException("The system clipboard image format is not supported");
+	}
+
+	private static byte[] encodeClipboardImage(InputStream imageStream) throws IOException {
+		BufferedImage image = ImageIO.read(imageStream);
+		if (image == null) {
+			throw new IOException("The system clipboard image could not be decoded");
+		}
+		return encodeClipboardImage(image);
 	}
 
 	public static boolean submitScreenshot(
@@ -54,10 +136,12 @@ public final class BaselineImageUploadProcessor {
 	}
 
 	public static boolean submitClipboardImage(
+			byte[] imageBytes,
 			String caption,
 			Consumer<BaselineImageUploadChunk> chunkSender,
 			Consumer<Throwable> failureHandler) {
-		return submit(() -> readClipboardImage(caption), chunkSender, failureHandler);
+		byte[] imageSnapshot = imageBytes.clone();
+		return submit(() -> createClipboardUploadChunks(imageSnapshot, caption), chunkSender, failureHandler);
 	}
 
 	private static boolean submit(
@@ -92,16 +176,11 @@ public final class BaselineImageUploadProcessor {
 		return BaselineImageUploadChunker.split(screenshot.getFileName().toString(), "image/png", caption, imageBytes);
 	}
 
-	private static List<BaselineImageUploadChunk> readClipboardImage(String caption) throws Exception {
-		Transferable contents = Toolkit.getDefaultToolkit().getSystemClipboard().getContents(null);
-		if (contents == null || !contents.isDataFlavorSupported(DataFlavor.imageFlavor)) {
-			throw new IOException("The system clipboard no longer contains an image");
+	private static List<BaselineImageUploadChunk> createClipboardUploadChunks(byte[] imageBytes, String caption)
+			throws IOException {
+		if (imageBytes.length < 1 || imageBytes.length > BaselineProtocol.MAX_IMAGE_UPLOAD_BYTES) {
+			throw new IOException("Clipboard image exceeds the image upload size limit");
 		}
-		Object imageData = contents.getTransferData(DataFlavor.imageFlavor);
-		if (!(imageData instanceof Image image)) {
-			throw new IOException("The system clipboard image format is not supported");
-		}
-		byte[] imageBytes = encodeClipboardImage(image);
 		return BaselineImageUploadChunker.split("clipboard.png", "image/png", caption, imageBytes);
 	}
 

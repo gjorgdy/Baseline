@@ -10,6 +10,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,6 +22,7 @@ public final class ScreenshotShareScreen extends Screen {
 	private static final int BUTTON_SPACING = 4;
 	private final Screen parent;
 	private final Path screenshot;
+	private final byte[] clipboardImage;
 	private final String caption;
 	private final Runnable onShared;
 	private Identifier screenshotTexture;
@@ -32,6 +34,16 @@ public final class ScreenshotShareScreen extends Screen {
 		super(Component.literal("Share screenshot"));
 		this.parent = parent;
 		this.screenshot = screenshot;
+		this.clipboardImage = null;
+		this.caption = caption;
+		this.onShared = onShared;
+	}
+
+	public ScreenshotShareScreen(Screen parent, byte[] clipboardImage, String caption, Runnable onShared) {
+		super(Component.literal("Share image"));
+		this.parent = parent;
+		this.screenshot = null;
+		this.clipboardImage = clipboardImage.clone();
 		this.caption = caption;
 		this.onShared = onShared;
 	}
@@ -58,7 +70,7 @@ public final class ScreenshotShareScreen extends Screen {
 		int panelTop = panelTop();
 		int imageTop = panelTop + 12;
 		if (screenshotTexture == null) {
-			graphics.text(font, "Screenshot preview unavailable", width / 2 - 83, imageTop + 4,
+			graphics.text(font, "Image preview unavailable", width / 2 - 75, imageTop + 4,
 					0xFFFF7777, true);
 		} else {
 			int imageWidth = displayImageWidth();
@@ -76,7 +88,11 @@ public final class ScreenshotShareScreen extends Screen {
 
 	@Override
 	public void onClose() {
-		BaselineFabricImageSharing.reportScreenshotCanceled();
+		if (clipboardImage == null) {
+			BaselineFabricImageSharing.reportScreenshotCanceled();
+		} else {
+			BaselineFabricImageSharing.reportImageCanceled();
+		}
 		Minecraft.getInstance().gui.setScreen(parent);
 	}
 
@@ -89,7 +105,10 @@ public final class ScreenshotShareScreen extends Screen {
 	}
 
 	private void share() {
-		if (BaselineFabricImageSharing.shareScreenshot(screenshot, caption)) {
+		boolean queued = clipboardImage == null
+				? BaselineFabricImageSharing.shareScreenshot(screenshot, caption)
+				: BaselineFabricImageSharing.shareClipboardImage(clipboardImage, caption);
+		if (queued) {
 			onShared.run();
 			Minecraft.getInstance().gui.setScreen(parent);
 		}
@@ -99,7 +118,8 @@ public final class ScreenshotShareScreen extends Screen {
 		if (screenshotTexture != null || textureFailed) {
 			return;
 		}
-		try (var input = Files.newInputStream(screenshot)) {
+		try (var input = clipboardImage == null
+				? Files.newInputStream(screenshot) : new ByteArrayInputStream(clipboardImage)) {
 			NativeImage image = NativeImage.read(input);
 			screenshotWidth = image.getWidth();
 			screenshotHeight = image.getHeight();
@@ -155,6 +175,7 @@ public final class ScreenshotShareScreen extends Screen {
 	private String screenshotDetails() {
 		String dimensions = screenshotTexture == null ? "Preview unavailable"
 				: screenshotWidth + " × " + screenshotHeight;
-		return screenshot.getFileName() + " - " + dimensions;
+		String imageName = screenshot == null ? "clipboard.png" : screenshot.getFileName().toString();
+		return imageName + " - " + dimensions;
 	}
 }

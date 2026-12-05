@@ -36,9 +36,8 @@ abstract class ChatScreenMixin {
 			return;
 		}
 		String caption = input.getValue().isBlank() ? null : input.getValue();
-		if (BaselineFabricImageSharing.handleClipboardPaste(caption)) {
-			input.setValue("");
-		}
+		BaselineFabricImageSharing.openClipboardImageShare(
+				(ChatScreen) (Object) this, caption, () -> input.setValue(""));
 		callback.setReturnValue(true);
 	}
 
