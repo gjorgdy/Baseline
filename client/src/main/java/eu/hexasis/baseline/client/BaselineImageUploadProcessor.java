@@ -22,6 +22,7 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.RejectedExecutionException;
@@ -31,6 +32,7 @@ import java.util.function.Consumer;
 
 public final class BaselineImageUploadProcessor {
 	private static final long MAX_IMAGE_PIXELS = 16_000_000L;
+	private static final System.Logger LOGGER = System.getLogger(BaselineImageUploadProcessor.class.getName());
 	private static final ThreadPoolExecutor EXECUTOR = new ThreadPoolExecutor(
 			1, 1, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(1), runnable -> {
 				Thread thread = new Thread(runnable, "baseline-image-processor");
@@ -181,7 +183,15 @@ public final class BaselineImageUploadProcessor {
 		if (imageBytes.length < 1 || imageBytes.length > BaselineProtocol.MAX_IMAGE_UPLOAD_BYTES) {
 			throw new IOException("Clipboard image exceeds the image upload size limit");
 		}
-		return BaselineImageUploadChunker.split("clipboard.png", "image/png", caption, imageBytes);
+		UUID imageId = UUID.randomUUID();
+		String fileName = ScreenshotShareState.clipboardImageFileName(imageId);
+		try {
+			ScreenshotShareState.registerShareableClipboardImage(imageId, imageBytes);
+		} catch (IOException exception) {
+			LOGGER.log(System.Logger.Level.WARNING,
+					"Could not make the clipboard image available for a local chat preview.", exception);
+		}
+		return BaselineImageUploadChunker.split(fileName, "image/png", caption, imageBytes);
 	}
 
 	private static byte[] encodeClipboardImage(Image image) throws IOException {

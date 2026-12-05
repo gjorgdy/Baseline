@@ -11,12 +11,16 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -135,10 +139,89 @@ final class BaselineImageUploadProcessorTest {
 		assertTrue(uploadFinished.await(5, TimeUnit.SECONDS));
 
 		assertNull(failure.get());
-		assertEquals("clipboard.png", sentChunk.get().fileName());
+		assertTrue(sentChunk.get().fileName().startsWith("clipboard-"));
+		assertTrue(sentChunk.get().fileName().endsWith(".png"));
 		assertEquals("image/png", sentChunk.get().contentType());
 		assertEquals("Clipboard caption", sentChunk.get().caption());
 		assertArrayEquals(imageBytes, sentChunk.get().data());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-IMG-020")
+	void makesUploadedClipboardImageAvailableToChatPreview() throws Exception {
+		BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+		image.setRGB(0, 0, 0x00654321);
+		byte[] imageBytes = BaselineImageUploadProcessor.captureClipboardImage(imageContents(image));
+		BaselineImageUploadChunk upload = submitClipboardImageAndAwait(imageBytes);
+
+		ChatImagePreview preview = null;
+		long timeout = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+		while (preview == null && System.nanoTime() < timeout) {
+			List<ChatImagePreview> previews =
+					ChatImagePreviews.find(List.of("Shared an image: " + upload.fileName()), 1);
+			if (!previews.isEmpty()) {
+				preview = previews.getFirst();
+			} else {
+				Thread.sleep(10);
+			}
+		}
+
+		assertNotNull(preview);
+		BufferedImage previewImage = ImageIO.read(new ByteArrayInputStream(preview.pngBytes()));
+		assertEquals(0xFF654321, previewImage.getRGB(0, 0));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-IMG-021")
+	void keepsEarlierClipboardImagePreviewWhenAnotherImageIsSent() throws Exception {
+		BufferedImage firstImage = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+		firstImage.setRGB(0, 0, 0x00123456);
+		BufferedImage secondImage = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+		secondImage.setRGB(0, 0, 0x00654321);
+
+		BaselineImageUploadChunk firstUpload = submitClipboardImageAndAwait(
+				BaselineImageUploadProcessor.captureClipboardImage(imageContents(firstImage)));
+		BaselineImageUploadChunk secondUpload = submitClipboardImageAndAwait(
+				BaselineImageUploadProcessor.captureClipboardImage(imageContents(secondImage)));
+
+		assertNotEquals(firstUpload.fileName(), secondUpload.fileName());
+		List<String> messages = List.of(
+				"Shared an image: " + secondUpload.fileName(),
+				"Shared an image: " + firstUpload.fileName());
+		Map<String, Integer> expectedPixels = Map.of(
+				firstUpload.fileName(), 0xFF123456,
+				secondUpload.fileName(), 0xFF654321);
+		List<ChatImagePreview> previews = List.of();
+		long timeout = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+		while (previews.size() < 2 && System.nanoTime() < timeout) {
+			previews = ChatImagePreviews.find(messages, 2);
+			if (previews.size() < 2) {
+				Thread.sleep(10);
+			}
+		}
+
+		assertEquals(2, previews.size());
+		for (ChatImagePreview preview : previews) {
+			BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(preview.pngBytes()));
+			assertEquals(expectedPixels.get(preview.fileName()), decoded.getRGB(0, 0));
+		}
+	}
+
+	private static BaselineImageUploadChunk submitClipboardImageAndAwait(byte[] imageBytes) throws Exception {
+		CountDownLatch uploadFinished = new CountDownLatch(1);
+		AtomicReference<BaselineImageUploadChunk> sentChunk = new AtomicReference<>();
+		AtomicReference<Throwable> failure = new AtomicReference<>();
+		assertTrue(BaselineImageUploadProcessor.submitClipboardImage(
+				imageBytes, null, chunk -> {
+					sentChunk.set(chunk);
+					uploadFinished.countDown();
+				}, exception -> {
+					failure.set(exception);
+					uploadFinished.countDown();
+				}));
+		assertTrue(uploadFinished.await(5, TimeUnit.SECONDS));
+		assertNull(failure.get());
+		return sentChunk.get();
 	}
 
 	private static Transferable imageContents(BufferedImage image) {
