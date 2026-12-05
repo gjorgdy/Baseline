@@ -11,6 +11,7 @@ import eu.hexasis.baseline.client.ChatLinkCardTextLine;
 import eu.hexasis.baseline.client.ChatLinkParser;
 import eu.hexasis.baseline.client.ChatLinkPreview;
 import eu.hexasis.baseline.client.ChatLinkPreviews;
+import eu.hexasis.baseline.client.ChatPreviewRowBounds;
 import eu.hexasis.baseline.neoforge.LegacyCursor;
 import net.minecraft.client.GuiMessage;
 import net.minecraft.client.Minecraft;
@@ -233,7 +234,7 @@ abstract class ChatComponentMixin {
 				continue;
 			}
 			int reservedLineCount = baseline$reservedChatLines(message.content(), minecraft.font);
-			if (last - first + 1 < reservedLineCount) {
+			if (!ChatPreviewRowBounds.hasReservedRows(last - first + 1, reservedLineCount)) {
 				continue;
 			}
 			List<Integer> messageRows = new ArrayList<>(reservedLineCount);

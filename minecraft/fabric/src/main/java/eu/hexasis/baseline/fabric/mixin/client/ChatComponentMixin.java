@@ -12,6 +12,7 @@ import eu.hexasis.baseline.client.ChatLinkCardTextLine;
 import eu.hexasis.baseline.client.ChatLinkParser;
 import eu.hexasis.baseline.client.ChatLinkPreview;
 import eu.hexasis.baseline.client.ChatLinkPreviews;
+import eu.hexasis.baseline.client.ChatPreviewRowBounds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -216,7 +217,8 @@ abstract class ChatComponentMixin {
 			}
 			int reservedLineCount = baseline$reservedChatLines(message.content(), font);
 			List<Integer> allMessageLines = messageLines.get(message);
-			if (allMessageLines == null || allMessageLines.size() < reservedLineCount) {
+			if (allMessageLines == null
+					|| !ChatPreviewRowBounds.hasReservedRows(allMessageLines.size(), reservedLineCount)) {
 				continue;
 			}
 			List<Integer> messageRows = allMessageLines.subList(0, reservedLineCount);
