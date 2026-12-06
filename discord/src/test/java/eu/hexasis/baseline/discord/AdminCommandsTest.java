@@ -35,10 +35,28 @@ final class AdminCommandsTest {
 
 	@Test
 	@Tag("TestID=VCS-UT-DCC-003")
-	void serverChannelGroupOffersLinkAndUnlink() {
+	void serverChannelGroupOffersLinkUnlinkAndList() {
 		List<String> subcommands = AdminCommands.serverCommand("survival").getSubcommandGroups().get(0)
 				.getSubcommands().stream().map(SubcommandData::getName).toList();
 
-		assertEquals(List.of("link", "unlink"), subcommands);
+		assertEquals(List.of("link", "unlink", "list"), subcommands);
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-DCC-004")
+	void channelMappingsAreListedInBaselineChannelOrder() {
+		Map<String, AccountStore.ChannelMapping> mappings = Map.of(
+				"vanilla/general", new AccountStore.ChannelMapping("222", null, null),
+				"baseline/general", new AccountStore.ChannelMapping("111", null, null));
+
+		assertEquals(List.of("Discord channel mappings:\n`baseline/general` → <#111>\n`vanilla/general` → <#222>"),
+				AdminCommands.channelMappingPages(mappings, channelId -> "<#" + channelId + ">"));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-DCC-005")
+	void emptyChannelMappingsProduceHelpfulListMessage() {
+		assertEquals(List.of("No Discord channel mappings are configured."),
+				AdminCommands.channelMappingPages(Map.of(), channelId -> channelId));
 	}
 }

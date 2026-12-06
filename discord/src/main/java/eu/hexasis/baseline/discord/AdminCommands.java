@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 
 final class AdminCommands extends ListenerAdapter {
 	private final Context context;
@@ -70,23 +71,22 @@ final class AdminCommands extends ListenerAdapter {
 
 	private static SlashCommandData baselineCommand() {
 		return Commands.slash("baseline", "Administer Baseline Discord integration")
-				.addSubcommandGroups(channelCommands(true), accountCommands(), roleCommands());
+				.addSubcommandGroups(channelCommands(), accountCommands(), roleCommands());
 	}
 
 	static SlashCommandData serverCommand(String commandName) {
 		return Commands.slash(commandName, "Manage this server's Baseline chat channel")
-				.addSubcommandGroups(channelCommands(true));
+				.addSubcommandGroups(channelCommands());
 	}
 
-	private static SubcommandGroupData channelCommands(boolean includeUnlink) {
-		SubcommandGroupData commands = new SubcommandGroupData("channel", "Manage the Baseline chat channel mapping")
-				.addSubcommands(new SubcommandData("link", "Link this Baseline channel to a Discord text channel")
-						.addOptions(new OptionData(OptionType.CHANNEL, "discord-channel",
-								"Discord text channel", true).setChannelTypes(ChannelType.TEXT)));
-		if (includeUnlink) {
-			commands.addSubcommands(new SubcommandData("unlink", "Remove this Baseline channel's Discord link"));
-		}
-		return commands;
+	private static SubcommandGroupData channelCommands() {
+		SubcommandData link = new SubcommandData("link", "Link this Baseline channel to a Discord text channel")
+				.addOptions(new OptionData(OptionType.CHANNEL, "discord-channel",
+						"Discord text channel", true).setChannelTypes(ChannelType.TEXT));
+		SubcommandData unlink = new SubcommandData("unlink", "Remove this Baseline channel's Discord link");
+		SubcommandData list = new SubcommandData("list", "List mapped Discord channels");
+		return new SubcommandGroupData("channel", "Manage the Baseline chat channel mapping")
+				.addSubcommands(link, unlink, list);
 	}
 
 	private static SubcommandGroupData accountCommands() {
@@ -155,6 +155,26 @@ final class AdminCommands extends ListenerAdapter {
 		return scope + "/" + generalName;
 	}
 
+	static List<String> channelMappingPages(
+			Map<String, AccountStore.ChannelMapping> mappings, Function<String, String> channelReference) {
+		if (mappings.isEmpty()) {
+			return List.of("No Discord channel mappings are configured.");
+		}
+		List<String> pages = new ArrayList<>();
+		StringBuilder page = new StringBuilder("Discord channel mappings:");
+		for (Map.Entry<String, AccountStore.ChannelMapping> entry : mappings.entrySet().stream()
+				.sorted(Map.Entry.comparingByKey()).toList()) {
+			String line = "\n`" + entry.getKey() + "` → " + channelReference.apply(entry.getValue().channelId());
+			if (page.length() + line.length() > 1_800) {
+				pages.add(page.toString());
+				page = new StringBuilder("Discord channel mappings (continued):");
+			}
+			page.append(line);
+		}
+		pages.add(page.toString());
+		return List.copyOf(pages);
+	}
+
 	@Override
 	public void onSlashCommandInteraction(SlashCommandInteractionEvent event) {
 		String serverId = serverIdsByCommandName.get(event.getName());
@@ -208,8 +228,28 @@ final class AdminCommands extends ListenerAdapter {
 		switch (command) {
 			case "link" -> linkChannel(event, baselineChannel);
 			case "unlink" -> unlinkChannel(event, baselineChannel);
+			case "list" -> listChannels(event, serverId, baselineChannel);
 			default -> reply(event, "Unknown Baseline channel command.");
 		}
+	}
+
+	private void listChannels(SlashCommandInteractionEvent event, String serverId, String baselineChannel)
+			throws SQLException {
+		Map<String, AccountStore.ChannelMapping> mappings = context.accounts().discordChannelMappings();
+		if (serverId != null) {
+			AccountStore.ChannelMapping mapping = mappings.get(baselineChannel);
+			if (mapping == null) {
+				reply(event, "No Discord channel link exists for Baseline `" + baselineChannel + "`.");
+				return;
+			}
+			mappings = Map.of(baselineChannel, mapping);
+		}
+		List<String> pages = channelMappingPages(mappings, channelId -> {
+			TextChannel channel = context.guild().getTextChannelById(channelId);
+			return channel == null ? "`" + channelId + "` (unavailable)" : channel.getAsMention();
+		});
+		event.reply(pages.get(0)).setEphemeral(true).queue(hook -> pages.subList(1, pages.size())
+				.forEach(page -> hook.sendMessage(page).setEphemeral(true).queue()));
 	}
 
 	private void linkChannel(SlashCommandInteractionEvent event, String baselineChannel) throws SQLException {
