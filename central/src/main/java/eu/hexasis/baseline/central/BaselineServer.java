@@ -298,6 +298,8 @@ final class BaselineServer {
 				Baseline central console commands
 				  help
 				    Show this help.
+				  stats
+				    Show linked accounts, channels, roles, and parent roles.
 				  say <channel> <message>
 				    Send chat to global or a scope (unknown targets use global).
 				  event <join|leave|death|advancement> <global|scope|server-id> <details>
@@ -317,7 +319,7 @@ final class BaselineServer {
 		}
 		String command = commandLine.split("\\s+", 2)[0].toLowerCase(java.util.Locale.ROOT);
 		return switch (command) {
-			case "help", "create", "list", "show", "merge", "link", "unlink",
+			case "help", "stats", "create", "list", "show", "merge", "link", "unlink",
 					"nickname", "clear-nickname", "role" -> commandLine;
 			default -> null;
 		};

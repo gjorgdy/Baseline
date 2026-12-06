@@ -56,7 +56,6 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 			context.warnings().warn("Could not load mapped Discord roles: " + e.getMessage());
 			return;
 		}
-		int updated = 0;
 		for (Map.Entry<String, String> mapping : mappings.entrySet()) {
 			BaselineRoleReference baselineRole;
 			try {
@@ -74,10 +73,8 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 			String color = discordColor == null ? null
 					: String.format(java.util.Locale.ROOT, "#%06X", discordColor.getRGB() & 0xFFFFFF);
 			try {
-				if (context.accounts().synchronizeRoleDefinition(
-						baselineRole.serverId(), baselineRole.roleId(), discordRole.getName(), color)) {
-					updated++;
-				}
+				context.accounts().synchronizeRoleDefinition(
+						baselineRole.serverId(), baselineRole.roleId(), discordRole.getName(), color);
 			} catch (SQLException e) {
 				context.warnings().warn("Could not synchronize Baseline role "
 						+ mapping.getKey() + ": " + e.getMessage());
@@ -87,8 +84,6 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 						+ mapping.getKey() + ": " + e.getMessage());
 			}
 		}
-		System.out.printf("Checked %d mapped Discord roles; synchronized %d Baseline role definitions%n",
-				mappings.size(), updated);
 	}
 
 	void synchronize(UUID accountId) {

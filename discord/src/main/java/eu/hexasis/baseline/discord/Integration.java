@@ -3,6 +3,7 @@ package eu.hexasis.baseline.discord;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineImageUpload;
+import eu.hexasis.baseline.stats.BaselineStatistics;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
 import net.dv8tion.jda.api.entities.Guild;
@@ -10,6 +11,7 @@ import net.dv8tion.jda.api.entities.channel.concrete.Category;
 import net.dv8tion.jda.api.requests.GatewayIntent;
 import net.dv8tion.jda.api.utils.MemberCachePolicy;
 
+import java.sql.SQLException;
 import java.util.Map;
 import java.util.function.Consumer;
 
@@ -79,7 +81,23 @@ public final class Integration implements AutoCloseable {
 			accounts.setAccountChangeListener(synchronizer::synchronize);
 			synchronizer.start();
 			System.out.printf("Discord integration connected to guild %s (%s)%n", guild.getName(), guild.getId());
+			printStatistics();
 		});
+	}
+
+	private void printStatistics() {
+		try {
+			BaselineStatistics statistics = accounts.statistics();
+			System.out.printf("Baseline integration statistics%n"
+					+ "  Linked accounts: %d%n"
+					+ "  Linked channels: %d%n"
+					+ "  Linked roles: %d%n"
+					+ "  Parent roles: %d%n",
+					statistics.linkedAccounts(), statistics.linkedChannels(),
+					statistics.linkedRoles(), statistics.parentRoles());
+		} catch (SQLException e) {
+			warnings.warn("Could not load Baseline integration statistics: " + e.getMessage());
+		}
 	}
 
 	public void publishChat(BaselineChatMessage message) {

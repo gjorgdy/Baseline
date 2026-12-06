@@ -63,6 +63,8 @@ This version changes the SQLite role schema and does not migrate existing databa
 
 Manage accounts from the central service console with `account <command>`, or from a separate local terminal while the relay is running:
 
+Run `stats` in the central console to display the number of distinct Discord-linked Baseline accounts, mapped Discord channels and roles, and parent-role relationships.
+
 ```powershell
 account create
 account server register fabric-server "Fabric Server" "https://example.com/fabric-server.png"
@@ -100,14 +102,17 @@ Invite the bot with the `bot` and `applications.commands` scopes. Enable the **M
 
 The allowlisted admins can run these guild slash commands:
 
-- `/baseline channel link discord-channel` maps the network-wide Baseline channel to a Discord text channel. It creates a dedicated webhook for outbound messages; the webhook token is stored with the mapping in SQLite, so protect access to the database.
+- `/stats` shows the same four totals in a compact embed. The linked-account count includes distinct Baseline accounts with a Discord identity.
+- `/baseline channel link baseline-channel discord-channel` maps a Baseline channel such as `baseline/general` or `vanilla/general` to a Discord text channel. The channel must use the configured general name and a configured or registered scope. It creates a dedicated webhook for outbound messages; the webhook token is stored with the mapping in SQLite, so protect access to the database.
 - `/<server-name> channel link discord-channel` maps that registered Baseline server's local channel to a Discord text channel. The server command root is its display name normalized to lowercase kebab case; duplicate names receive a numeric suffix. For example, a server displayed as `Survival` uses `/survival channel link`.
-- `/baseline channel unlink` removes the network-wide channel mapping.
+- `/baseline channel unlink baseline-channel` removes that Baseline channel mapping.
 - `/<server-name> channel unlink` removes that server's local channel mapping.
 - `/baseline channel list` lists all channel mappings; `/<server-name> channel list` shows only that server's local mapping.
 - `/baseline role link baseline-role discord-role` maps a Baseline role such as `survival/moderator` to a Discord role; use `*/member` for a global role. If the Baseline role does not exist, it is created using the Discord role's name and color. Mapped Baseline role names and colors are refreshed from Discord at bot startup; Baseline role assignments are synchronized to Discord when an account or mapping changes and when the bot starts. When a linked Discord user receives a mapped role, the corresponding Baseline role is granted; removing the Discord role does not revoke the Baseline assignment. Discord roles are guild-wide, so a mapped role must not be used to distinguish server-only access in Discord.
 - `/baseline role unlink baseline-role` removes a role mapping; `/baseline role parent child-role parent-role` assigns a parent role, and `/baseline role parent-unlink child-role` removes it.
 - `/baseline account link discord-user minecraft-uuid` links the Discord user and Minecraft UUID to one Baseline account, creating the account if neither identity is linked yet. Conflicting links to different Baseline accounts are rejected. `/baseline account unlink discord-user` removes only the Discord identity link.
+
+The `baseline-channel` argument suggests configured channel IDs. Baseline role arguments suggest defined global and server-scoped roles; they remain free-form so `/baseline role link` can create a new role.
 
 Mapped chat is relayed in both directions. Baseline chat is sent through the channel's webhook using the Baseline sender's display name. Image and MP4 attachments, along with direct GIF/MP4 media URLs from Discord-generated GIF embeds, are relayed as `[[embed_0]](URL)` links, numbered from `embed_0` when several media items are included; only URLs with a supported file extension before any query string are treated as media, and original attachment URLs retain Discord's signed query parameters. Client mods keep other links clickable and fetch their Open Graph title, site name, description, and image for a chat preview, displayed in a bordered card with a cropped banner image when available. Preview requests and image downloads are bounded and asynchronous. Client mods also hide media markers and render attachment previews, including animated GIF and sampled H.264 MP4 previews. Join, leave, and death events use a compact colored embed with the player's avatar; advancement embeds include the player avatar, advancement title and description, and the advancement item's thumbnail when it is a vanilla item. Server start and close events include Discord-relative timestamps. Linked Discord users are resolved to their Baseline account; messages from unlinked Discord users still relay under their Discord identity without creating an account. Baseline account nickname changes synchronize to the linked Discord member. These commands are only available to IDs in `DISCORD_ADMIN_USER_IDS`.
 

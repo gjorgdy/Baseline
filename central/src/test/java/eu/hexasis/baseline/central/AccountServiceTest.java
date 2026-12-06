@@ -1,8 +1,10 @@
 package eu.hexasis.baseline.central;
 
 import eu.hexasis.baseline.central.objects.Account;
+import eu.hexasis.baseline.central.objects.RoleDefinition;
 import eu.hexasis.baseline.central.objects.UserRole;
 import eu.hexasis.baseline.central.stores.AccountService;
+import eu.hexasis.baseline.stats.BaselineStatistics;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -49,6 +51,42 @@ final class AccountServiceTest {
 					primaryKeyColumns(connection, "user_roles"));
 			assertEquals(Map.of("server_id", 1, "role_id", 2),
 					primaryKeyColumns(connection, "discord_role_mappings"));
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-ROL-002")
+	void listsDefinedRolesEvenWhenTheyHaveNoAssignments() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("role-definitions.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+			accounts.registerRole(null, "member", "Global Member", null);
+			accounts.registerRole("survival", "helper", "Helper", null);
+
+			assertEquals(Set.of(new RoleDefinition(null, "member"), new RoleDefinition("survival", "helper")),
+					Set.copyOf(accounts.roleDefinitions()));
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-STA-001")
+	void statisticsCountDistinctDiscordAccountsAndConfiguredMappings() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("integration-stats.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+			accounts.registerRole("survival", "helper", "Helper", null);
+			accounts.registerRole("survival", "member", "Member", null);
+			accounts.linkDiscordChannel("survival/general", "111111111111111111",
+					"222222222222222222", "webhook-token");
+			accounts.linkDiscordRole("survival", "helper", "333333333333333333");
+			accounts.setRoleParent("survival", "helper", "survival", "member");
+
+			UUID firstLinkedAccount = accounts.create(null);
+			accounts.link(firstLinkedAccount, "discord", "444444444444444444");
+			UUID secondLinkedAccount = accounts.create(null);
+			accounts.link(secondLinkedAccount, "discord", "555555555555555555");
+			UUID minecraftOnlyAccount = accounts.create(null);
+			accounts.link(minecraftOnlyAccount, "minecraft", "00000000-0000-0000-0000-000000000001");
+
+			assertEquals(new BaselineStatistics(2, 1, 1, 1), accounts.statistics());
 		}
 	}
 

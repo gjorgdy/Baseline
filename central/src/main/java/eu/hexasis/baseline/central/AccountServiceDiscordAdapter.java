@@ -3,7 +3,9 @@ package eu.hexasis.baseline.central;
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.discord.AccountStore;
+import eu.hexasis.baseline.discord.BaselineRoleReference;
 import eu.hexasis.baseline.protocol.BaselineUser;
+import eu.hexasis.baseline.stats.BaselineStatistics;
 
 import java.sql.SQLException;
 import java.util.List;
@@ -110,6 +112,18 @@ final class AccountServiceDiscordAdapter implements AccountStore {
 	@Override
 	public Map<String, String> discordRoleMappings() throws SQLException {
 		return accounts.discordRoleMappings();
+	}
+
+	@Override
+	public List<BaselineRoleReference> baselineRoleReferences() throws SQLException {
+		return accounts.roleDefinitions().stream()
+				.map(role -> new BaselineRoleReference(role.serverId(), role.roleId()))
+				.toList();
+	}
+
+	@Override
+	public BaselineStatistics statistics() throws SQLException {
+		return accounts.statistics();
 	}
 
 	@Override

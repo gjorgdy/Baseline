@@ -2,9 +2,11 @@ package eu.hexasis.baseline.central.stores;
 
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.Link;
+import eu.hexasis.baseline.central.objects.RoleDefinition;
 import eu.hexasis.baseline.central.objects.UserRole;
 import eu.hexasis.baseline.discord.AccountStore.ChannelMapping;
 import eu.hexasis.baseline.discord.AccountStore.LinkResult;
+import eu.hexasis.baseline.stats.BaselineStatistics;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -833,6 +835,38 @@ final class AccountStore implements AutoCloseable {
 	/** Reports whether a server row with the given ID exists. */
 	synchronized boolean serverExists(String serverId) throws SQLException {
 		return exists("SELECT 1 FROM servers WHERE server_id = ?", serverId);
+	}
+
+	/** Lists all role definitions, including roles without assignments. */
+	 synchronized List<RoleDefinition> roleDefinitions() throws SQLException {
+		List<RoleDefinition> roles = new ArrayList<>();
+		try (PreparedStatement statement = connection.prepareStatement(
+				"SELECT server_id, role_id FROM roles ORDER BY server_id, role_id");
+				ResultSet result = statement.executeQuery()) {
+			while (result.next()) {
+				roles.add(new RoleDefinition(result.getString("server_id"), result.getString("role_id")));
+			}
+		}
+		return List.copyOf(roles);
+	}
+
+	/** Counts Discord-linked accounts, channel links, role links, and role-parent relationships. */
+	synchronized BaselineStatistics statistics() throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement("""
+				SELECT
+					(SELECT COUNT(DISTINCT user_id) FROM user_links WHERE platform = 'discord') AS linked_accounts,
+					(SELECT COUNT(*) FROM discord_channel_mappings) AS linked_channels,
+					(SELECT COUNT(*) FROM discord_role_mappings) AS linked_roles,
+					(SELECT COUNT(*) FROM role_parents) AS parent_roles
+				""");
+				ResultSet result = statement.executeQuery()) {
+			result.next();
+			return new BaselineStatistics(
+					result.getLong("linked_accounts"),
+					result.getLong("linked_channels"),
+					result.getLong("linked_roles"),
+					result.getLong("parent_roles"));
+		}
 	}
 
 	/** Reports whether a role definition exists for the server and role IDs. */

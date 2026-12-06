@@ -1,6 +1,7 @@
 package eu.hexasis.baseline.discord;
 
 import eu.hexasis.baseline.protocol.BaselineUser;
+import eu.hexasis.baseline.stats.BaselineStatistics;
 
 import java.sql.SQLException;
 import java.util.List;
@@ -180,6 +181,20 @@ public interface AccountStore {
 	 * @throws SQLException if the mappings cannot be read
 	 */
 	Map<String, String> discordRoleMappings() throws SQLException;
+
+	/** Returns all defined Baseline roles for Discord command suggestions.
+	 *
+	 * @return all global and server-scoped role references
+	 * @throws SQLException if the role definitions cannot be read
+	 */
+	List<BaselineRoleReference> baselineRoleReferences() throws SQLException;
+
+	/** Returns current counts of Discord-linked accounts, channel links, role links, and parent-role relationships.
+	 *
+	 * @return the current Baseline integration statistics
+	 * @throws SQLException if the statistics cannot be read
+	 */
+	BaselineStatistics statistics() throws SQLException;
 
 	/** Checks whether a server has been registered with Baseline.
 	 *

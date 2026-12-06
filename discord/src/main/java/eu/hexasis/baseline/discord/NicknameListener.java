@@ -28,7 +28,6 @@ final class NicknameListener extends ListenerAdapter {
 	}
 
 	private boolean synchronizeMembers(List<Member> members) {
-		int updated = 0;
 		boolean complete = true;
 		for (Member member : members) {
 			if (member.getUser().isBot()) {
@@ -38,17 +37,13 @@ final class NicknameListener extends ListenerAdapter {
 					? member.getUser().getEffectiveName()
 					: member.getNickname();
 			try {
-				if (context.accounts().updateDiscordNickname(member.getId(), nickname)) {
-					updated++;
-				}
+				context.accounts().updateDiscordNickname(member.getId(), nickname);
 			} catch (SQLException | IllegalArgumentException e) {
 				complete = false;
 				context.warnings().warn("Could not sync Discord nickname for "
 						+ member.getId() + ": " + e.getMessage());
 			}
 		}
-		System.out.printf("Checked %d Discord guild members; synchronized %d linked account nicknames%n",
-				members.size(), updated);
 		return complete;
 	}
 

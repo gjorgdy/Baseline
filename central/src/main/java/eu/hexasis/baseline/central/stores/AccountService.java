@@ -1,10 +1,12 @@
 package eu.hexasis.baseline.central.stores;
 
 import eu.hexasis.baseline.central.objects.Account;
+import eu.hexasis.baseline.central.objects.RoleDefinition;
 import eu.hexasis.baseline.discord.AccountStore.ChannelMapping;
 import eu.hexasis.baseline.discord.AccountStore.LinkResult;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineUser;
+import eu.hexasis.baseline.stats.BaselineStatistics;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -395,6 +397,11 @@ public final class AccountService implements AutoCloseable {
 		registerRole(serverId, roleId, displayName, color, 0);
 	}
 
+	/** Lists all defined Baseline roles, including roles that are not assigned to any account. */
+	public synchronized List<RoleDefinition> roleDefinitions() throws SQLException {
+		return store.roleDefinitions();
+	}
+
 	/**
 	 * Defines a role for a registered server, or a global role when {@code serverId} is null.
 	 *
@@ -611,6 +618,11 @@ public final class AccountService implements AutoCloseable {
 
 	public synchronized Map<String, String> discordRoleMappings() throws SQLException {
 		return store.discordRoleMappings();
+	}
+
+	/** Returns current counts of Discord-linked accounts, channels, roles, and parent-role relationships. */
+	public synchronized BaselineStatistics statistics() throws SQLException {
+		return store.statistics();
 	}
 
 	public synchronized boolean isRegisteredServer(String serverId) throws SQLException {

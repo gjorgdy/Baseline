@@ -1,12 +1,17 @@
 package eu.hexasis.baseline.discord;
 
 import eu.hexasis.baseline.protocol.BaselineProtocol;
-import net.dv8tion.jda.api.entities.Webhook;
+import eu.hexasis.baseline.stats.BaselineStatistics;
+import net.dv8tion.jda.api.EmbedBuilder;
+import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.entities.Role;
+import net.dv8tion.jda.api.entities.Webhook;
 import net.dv8tion.jda.api.entities.channel.ChannelType;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
+import net.dv8tion.jda.api.events.interaction.command.CommandAutoCompleteInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
+import net.dv8tion.jda.api.interactions.commands.Command;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
@@ -14,6 +19,7 @@ import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandGroupData;
 
+import java.awt.Color;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -44,8 +50,8 @@ final class AdminCommands extends ListenerAdapter {
 			context.warnings().warn("Could not load Baseline server names for Discord commands: " + e.getMessage());
 			return;
 		}
-		if (serverCommandNames.size() >= 100) {
-			context.warnings().warn("Could not register Discord commands: Baseline server roots exceed Discord's 100-command limit.");
+		if (serverCommandNames.size() + 2 > 100) {
+			context.warnings().warn("Could not register Discord commands: Baseline and server roots exceed Discord's 100-command limit.");
 			return;
 		}
 		if (serverCommandNames.equals(registeredServerCommandNames)) {
@@ -55,6 +61,7 @@ final class AdminCommands extends ListenerAdapter {
 		registeredServerCommandNames = serverCommandNames;
 		List<SlashCommandData> commands = new ArrayList<>();
 		commands.add(baselineCommand());
+		commands.add(statisticsCommand());
 		serverCommandNames.entrySet().stream()
 				.sorted(Map.Entry.comparingByKey())
 				.forEach(entry -> commands.add(serverCommand(entry.getKey())));
@@ -69,21 +76,44 @@ final class AdminCommands extends ListenerAdapter {
 						});
 	}
 
-	private static SlashCommandData baselineCommand() {
+	static SlashCommandData baselineCommand() {
 		return Commands.slash("baseline", "Administer Baseline Discord integration")
-				.addSubcommandGroups(channelCommands(), accountCommands(), roleCommands());
+				.addSubcommandGroups(channelCommands(true), accountCommands(), roleCommands());
+	}
+
+	static SlashCommandData statisticsCommand() {
+		return Commands.slash("stats", "Show Baseline account and Discord-link statistics");
+	}
+
+	static MessageEmbed statisticsEmbed(BaselineStatistics statistics) {
+		return new EmbedBuilder()
+				.setTitle("Baseline integration statistics")
+				.setColor(new Color(0x5865F2))
+				.addField("Linked accounts", Long.toString(statistics.linkedAccounts()), true)
+				.addField("Linked channels", Long.toString(statistics.linkedChannels()), true)
+				.addField("Linked roles", Long.toString(statistics.linkedRoles()), true)
+				.addField("Parent roles", Long.toString(statistics.parentRoles()), true)
+				.build();
 	}
 
 	static SlashCommandData serverCommand(String commandName) {
 		return Commands.slash(commandName, "Manage this server's Baseline chat channel")
-				.addSubcommandGroups(channelCommands());
+				.addSubcommandGroups(channelCommands(false));
 	}
 
-	private static SubcommandGroupData channelCommands() {
-		SubcommandData link = new SubcommandData("link", "Link this Baseline channel to a Discord text channel")
-				.addOptions(new OptionData(OptionType.CHANNEL, "discord-channel",
-						"Discord text channel", true).setChannelTypes(ChannelType.TEXT));
+	private static SubcommandGroupData channelCommands(boolean includeBaselineChannel) {
+		SubcommandData link = new SubcommandData("link", "Link a Baseline channel to a Discord text channel");
+		if (includeBaselineChannel) {
+			link.addOptions(new OptionData(OptionType.STRING, "baseline-channel",
+					"Baseline channel, e.g. baseline/general or vanilla/general", true).setAutoComplete(true));
+		}
+		link.addOptions(new OptionData(OptionType.CHANNEL, "discord-channel",
+				"Discord text channel", true).setChannelTypes(ChannelType.TEXT));
 		SubcommandData unlink = new SubcommandData("unlink", "Remove this Baseline channel's Discord link");
+		if (includeBaselineChannel) {
+			unlink.addOptions(new OptionData(OptionType.STRING, "baseline-channel",
+					"Baseline channel identifier", true).setAutoComplete(true));
+		}
 		SubcommandData list = new SubcommandData("list", "List mapped Discord channels");
 		return new SubcommandGroupData("channel", "Manage the Baseline chat channel mapping")
 				.addSubcommands(link, unlink, list);
@@ -104,23 +134,27 @@ final class AdminCommands extends ListenerAdapter {
 		SubcommandData link = new SubcommandData("link", "Map a Baseline role to a Discord role")
 				.addOptions(
 						new OptionData(OptionType.STRING, "baseline-role",
-								"Role, e.g. survival/moderator or */member for a global role", true),
+								"Role, e.g. survival/moderator or */member for a global role", true).setAutoComplete(true),
 						new OptionData(OptionType.ROLE, "discord-role", "Discord role", true));
 		SubcommandData unlink = new SubcommandData("unlink", "Remove a Baseline-to-Discord role link")
-				.addOption(OptionType.STRING, "baseline-role", "Baseline role, e.g. survival/moderator or */member", true);
+				.addOptions(new OptionData(OptionType.STRING, "baseline-role",
+						"Baseline role, e.g. survival/moderator or */member", true).setAutoComplete(true));
 		SubcommandData parent = new SubcommandData("parent", "Make a Baseline role inherit another role")
 				.addOptions(
-						new OptionData(OptionType.STRING, "child-role", "Child role, e.g. survival/helper", true),
-						new OptionData(OptionType.STRING, "parent-role", "Parent role, e.g. survival/member", true));
+						new OptionData(OptionType.STRING, "child-role", "Child role, e.g. survival/helper", true)
+								.setAutoComplete(true),
+						new OptionData(OptionType.STRING, "parent-role", "Parent role, e.g. survival/member", true)
+								.setAutoComplete(true));
 		SubcommandData parentUnlink = new SubcommandData("parent-unlink", "Remove a Baseline role's parent relation")
-				.addOption(OptionType.STRING, "child-role", "Child role, e.g. survival/helper", true);
+				.addOptions(new OptionData(OptionType.STRING, "child-role",
+						"Child role, e.g. survival/helper", true).setAutoComplete(true));
 		return new SubcommandGroupData("role", "Manage Baseline roles")
 				.addSubcommands(link, unlink, parent, parentUnlink);
 	}
 
 	static Map<String, String> serverCommandNames(Map<String, String> serverDisplayNames) {
 		Map<String, String> commandNames = new LinkedHashMap<>();
-		Set<String> usedNames = new HashSet<>(Set.of("baseline"));
+		Set<String> usedNames = new HashSet<>(Set.of("baseline", "stats"));
 		serverDisplayNames.entrySet().stream()
 				.sorted(Map.Entry.comparingByKey())
 				.forEach(entry -> {
@@ -155,6 +189,37 @@ final class AdminCommands extends ListenerAdapter {
 		return scope + "/" + generalName;
 	}
 
+	static List<String> availableBaselineChannels(
+			Map<String, String> registeredServers, Map<String, String> serverScopes, String globalChannel) {
+		String generalName = globalChannel.substring(globalChannel.indexOf('/') + 1);
+		Set<String> scopes = new HashSet<>(serverScopes.values());
+		registeredServers.keySet().stream()
+				.filter(serverId -> !serverScopes.containsKey(serverId))
+				.forEach(scopes::add);
+		List<String> channels = new ArrayList<>();
+		channels.add(globalChannel);
+		scopes.stream().map(scope -> scope + "/" + generalName).forEach(channels::add);
+		return channels.stream().distinct().sorted().toList();
+	}
+
+	static List<String> availableRoleReferences(List<BaselineRoleReference> roles) {
+		return roles.stream()
+				.map(role -> BaselineRoleReference.format(role.serverId(), role.roleId()))
+				.sorted()
+				.toList();
+	}
+
+	static List<String> matchingSuggestions(List<String> availableChoices, String currentInput) {
+		String query = currentInput == null ? "" : currentInput.toLowerCase(Locale.ROOT);
+		return availableChoices.stream()
+				.filter(choice -> choice.length() <= 100)
+				.filter(choice -> choice.toLowerCase(Locale.ROOT).contains(query))
+				.distinct()
+				.sorted()
+				.limit(25)
+				.toList();
+	}
+
 	static List<String> channelMappingPages(
 			Map<String, AccountStore.ChannelMapping> mappings, Function<String, String> channelReference) {
 		if (mappings.isEmpty()) {
@@ -176,9 +241,35 @@ final class AdminCommands extends ListenerAdapter {
 	}
 
 	@Override
+	public void onCommandAutoCompleteInteraction(CommandAutoCompleteInteractionEvent event) {
+		if (!event.isFromGuild()
+				|| !event.getGuild().getId().equals(context.configuration().guildId())
+				|| !context.configuration().adminUserIds().contains(event.getUser().getId())) {
+			event.replyChoices(List.of()).queue();
+			return;
+		}
+		List<String> suggestions;
+		try {
+			suggestions = switch (event.getFocusedOption().getName()) {
+				case "baseline-channel" -> matchingSuggestions(availableBaselineChannels(
+						context.accounts().serverDisplayNames(), context.serverScopes(), context.globalChannel()),
+						event.getFocusedOption().getValue());
+				case "baseline-role", "child-role", "parent-role" -> matchingSuggestions(
+						availableRoleReferences(context.accounts().baselineRoleReferences()),
+						event.getFocusedOption().getValue());
+				default -> List.of();
+			};
+		} catch (SQLException e) {
+			context.warnings().warn("Could not load Baseline autocomplete suggestions: " + e.getMessage());
+			suggestions = List.of();
+		}
+		event.replyChoices(suggestions.stream().map(choice -> new Command.Choice(choice, choice)).toList()).queue();
+	}
+
+	@Override
 	public void onSlashCommandInteraction(SlashCommandInteractionEvent event) {
 		String serverId = serverIdsByCommandName.get(event.getName());
-		if (!event.getName().equals("baseline") && serverId == null) {
+		if (!event.getName().equals("baseline") && !event.getName().equals("stats") && serverId == null) {
 			return;
 		}
 		if (!event.isFromGuild() || !event.getGuild().getId().equals(context.configuration().guildId())) {
@@ -190,6 +281,10 @@ final class AdminCommands extends ListenerAdapter {
 			return;
 		}
 		try {
+			if (event.getName().equals("stats")) {
+				event.replyEmbeds(statisticsEmbed(context.accounts().statistics())).setEphemeral(true).queue();
+				return;
+			}
 			String group = event.getSubcommandGroup();
 			String command = event.getSubcommandName();
 			if ("channel".equals(group)) {
@@ -223,11 +318,15 @@ final class AdminCommands extends ListenerAdapter {
 			return;
 		}
 		String baselineChannel = serverId == null
-				? context.globalChannel()
+				? null
 				: localChannel(serverId, context.serverScopes(), context.globalChannel());
 		switch (command) {
-			case "link" -> linkChannel(event, baselineChannel);
-			case "unlink" -> unlinkChannel(event, baselineChannel);
+			case "link" -> linkChannel(event, serverId == null
+					? event.getOption("baseline-channel").getAsString()
+					: baselineChannel);
+			case "unlink" -> unlinkChannel(event, serverId == null
+					? event.getOption("baseline-channel").getAsString()
+					: baselineChannel);
 			case "list" -> listChannels(event, serverId, baselineChannel);
 			default -> reply(event, "Unknown Baseline channel command.");
 		}
@@ -374,6 +473,7 @@ final class AdminCommands extends ListenerAdapter {
 	}
 
 	private void unlinkChannel(SlashCommandInteractionEvent event, String channel) throws SQLException {
+		validateBaselineChannel(channel);
 		if (context.accounts().unlinkDiscordChannel(channel)) {
 			reply(event, "Removed the Discord channel link for Baseline `" + channel + "`.");
 		} else {
