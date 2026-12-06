@@ -23,6 +23,7 @@ public final class Integration implements AutoCloseable {
 	private final Warnings warnings;
 	private JDA jda;
 	private AccountSynchronizer synchronizer;
+	private volatile AdminCommands adminCommands;
 	private ChatListener chatListener;
 	private WebhookSender webhookSender;
 	private StatusManager statusManager;
@@ -66,7 +67,7 @@ public final class Integration implements AutoCloseable {
 		NicknameListener nicknameListener = new NicknameListener(context);
 		webhookSender = new WebhookSender(context, jda);
 		synchronizer = new AccountSynchronizer(context);
-		AdminCommands adminCommands = new AdminCommands(context, synchronizer);
+		adminCommands = new AdminCommands(context, synchronizer);
 		jda.addEventListener(chatListener, nicknameListener, adminCommands, synchronizer);
 		adminCommands.register();
 		nicknameListener.synchronizeGuildMembers(nicknamesSynchronized -> {
@@ -111,6 +112,10 @@ public final class Integration implements AutoCloseable {
 	public void markServerOnline(String serverId, String serverName) {
 		if (statusManager != null) {
 			statusManager.markOnline(serverId, serverName);
+		}
+		AdminCommands commands = adminCommands;
+		if (commands != null) {
+			commands.register();
 		}
 	}
 
