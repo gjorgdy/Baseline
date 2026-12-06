@@ -18,10 +18,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Iterator;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -57,6 +59,22 @@ class ChatImageCacheTest {
 		}));
 
 		assertEquals(3, attempts.get());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-MVW-011")
+	void retainsOnlyTheFiftyMostRecentlyUsedMediaEntries() {
+		String keyPrefix = "https://example.com/session-cache/" + UUID.randomUUID() + "/";
+		for (int index = 0; index < 50; index++) {
+			ChatImageCache.cacheImage(keyPrefix + index, new ChatImageData(1, 1, new byte[]{1}));
+		}
+
+		ChatImageCache.get(keyPrefix + "0");
+		ChatImageCache.cacheImage(keyPrefix + "50", new ChatImageData(1, 1, new byte[]{1}));
+
+		assertNotNull(ChatImageCache.get(keyPrefix + "0"));
+		assertNull(ChatImageCache.get(keyPrefix + "1"));
+		assertNotNull(ChatImageCache.get(keyPrefix + "50"));
 	}
 
 	@Test

@@ -58,7 +58,7 @@ public record ChatLinkCardLayout(
 		}
 		int countBeforeTitle = textLines.size();
 		maxTextWidth = appendTextLine(
-				textLines, preview.title(), TITLE_COLOR, currentTextY,
+				textLines, preview.title(), preview.loading() ? SITE_NAME_COLOR : TITLE_COLOR, currentTextY,
 				maxContentWidth, maxTextWidth, textWidth, textFitter);
 		if (textLines.size() > countBeforeTitle) {
 			currentTextY += lineStep;

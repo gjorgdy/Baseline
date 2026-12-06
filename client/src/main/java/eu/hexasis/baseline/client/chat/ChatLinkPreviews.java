@@ -9,7 +9,6 @@ import java.net.URLEncoder;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -24,7 +23,8 @@ public final class ChatLinkPreviews {
 	private static final int MAX_HTML_BYTES = 1024 * 1024;
 	private static final int MAX_METADATA_URL_LENGTH = 4096;
 	private static final int MAX_REDIRECTS = 3;
-	private static final int MAX_ENTRIES = 256;
+	private static final int MAX_ENTRIES = 50;
+	private static final int DOWNLOAD_THREAD_COUNT = 4;
 	private static final long FAILURE_RETRY_MILLIS = TimeUnit.MINUTES.toMillis(1);
 	private static final Pattern META_TAG = Pattern.compile("<meta\\b[^>]*>", Pattern.CASE_INSENSITIVE);
 	private static final Pattern ATTRIBUTE = Pattern.compile(
@@ -37,9 +37,11 @@ public final class ChatLinkPreviews {
 			"\"%s\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
 	private static final Pattern YOUTUBE_VIDEO_ID = Pattern.compile("[A-Za-z0-9_-]{6,20}");
 	private static final Set<String> PENDING = java.util.concurrent.ConcurrentHashMap.newKeySet();
-	private static final Map<String, CacheEntry> CACHE = new LinkedHashMap<>(16, 0.75f, true);
+	private static final ChatSessionLruCache<String, CacheEntry> CACHE =
+			new ChatSessionLruCache<>(MAX_ENTRIES);
 	private static final ThreadPoolExecutor DOWNLOADS = new ThreadPoolExecutor(
-			2, 2, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(64), runnable -> {
+			DOWNLOAD_THREAD_COUNT, DOWNLOAD_THREAD_COUNT, 0L, TimeUnit.MILLISECONDS,
+			new ArrayBlockingQueue<>(64), runnable -> {
 				Thread thread = new Thread(runnable, "Baseline chat link previews");
 				thread.setDaemon(true);
 				return thread;
@@ -67,6 +69,19 @@ public final class ChatLinkPreviews {
 		}
 	}
 
+	public static boolean isLoading(String url) {
+		if (!isHttpUrl(url)) {
+			return false;
+		}
+		synchronized (CACHE) {
+			if (CACHE.containsKey(url)) {
+				return false;
+			}
+		}
+		request(url);
+		return PENDING.contains(url);
+	}
+
 	private static void request(String url) {
 		if (!isHttpUrl(url)) {
 			return;
@@ -86,27 +101,22 @@ public final class ChatLinkPreviews {
 							System.Logger.Level.DEBUG, "Could not load chat link preview ("
 									+ exception.getClass().getSimpleName() + ").");
 				} finally {
-					PENDING.remove(url);
-					synchronized (CACHE) {
-						CACHE.put(url, preview == null
-								? new CacheEntry(null, System.currentTimeMillis())
-								: new CacheEntry(preview, 0));
-						while (CACHE.size() > MAX_ENTRIES) {
-							CACHE.remove(CACHE.keySet().iterator().next());
-						}
-					}
+					completeRequest(url, preview);
 				}
 			});
 		} catch (java.util.concurrent.RejectedExecutionException exception) {
-			PENDING.remove(url);
-			synchronized (CACHE) {
-				CACHE.put(url, new CacheEntry(null, System.currentTimeMillis()));
-				while (CACHE.size() > MAX_ENTRIES) {
-					CACHE.remove(CACHE.keySet().iterator().next());
-				}
-			}
+			completeRequest(url, null);
 			System.getLogger(ChatLinkPreviews.class.getName()).log(
 					System.Logger.Level.WARNING, "Chat link preview download queue is full.");
+		}
+	}
+
+	private static void completeRequest(String url, ChatLinkPreview preview) {
+		synchronized (CACHE) {
+			CACHE.put(url, preview == null
+					? new CacheEntry(null, System.currentTimeMillis())
+					: new CacheEntry(preview, 0));
+			PENDING.remove(url);
 		}
 	}
 

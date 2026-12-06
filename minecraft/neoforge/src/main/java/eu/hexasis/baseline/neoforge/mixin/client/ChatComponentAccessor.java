@@ -20,6 +20,9 @@ public interface ChatComponentAccessor {
 	@Accessor("chatScrollbarPos")
 	int baseline$getChatScrollbarPos();
 
+	@Accessor("chatScrollbarPos")
+	void baseline$setChatScrollbarPos(int position);
+
 	@Invoker("refreshTrimmedMessages")
 	void baseline$refreshTrimmedMessages();
 }

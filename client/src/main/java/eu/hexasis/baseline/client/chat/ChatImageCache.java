@@ -22,9 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadFactory;
@@ -48,14 +46,18 @@ final class ChatImageCache {
 	private static final long MAX_ANIMATION_PIXELS = 16_000_000L;
 	private static final int MAX_PREVIEW_WIDTH = 512;
 	private static final int MAX_PREVIEW_HEIGHT = 384;
+	private static final int MAX_CACHE_ENTRIES = 50;
 	private static final int MAX_CACHE_BYTES = 64 * 1024 * 1024;
 	private static final int MAX_REDIRECTS = 3;
 	private static final int MAX_DOWNLOAD_ATTEMPTS = 3;
-	private static final Map<String, ChatImageData> IMAGES = new LinkedHashMap<>(16, 0.75f, true);
+	private static final int DOWNLOAD_THREAD_COUNT = 4;
+	private static final ChatSessionLruCache<String, ChatImageData> IMAGES =
+			new ChatSessionLruCache<>(MAX_CACHE_ENTRIES);
 	private static final Set<String> FAILURES = new java.util.LinkedHashSet<>();
 	private static final Set<String> PENDING = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	private static final ThreadPoolExecutor DOWNLOADS = new ThreadPoolExecutor(
-			2, 2, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(128),
+			DOWNLOAD_THREAD_COUNT, DOWNLOAD_THREAD_COUNT, 0L, TimeUnit.MILLISECONDS,
+			new ArrayBlockingQueue<>(128),
 			new ChatImageDownloadThreadFactory(), new ThreadPoolExecutor.AbortPolicy());
 	private static int cachedBytes;
 
@@ -68,10 +70,20 @@ final class ChatImageCache {
 		}
 	}
 
+	static boolean contains(String url) {
+		synchronized (IMAGES) {
+			return IMAGES.containsKey(url);
+		}
+	}
+
 	static boolean hasFailed(String url) {
 		synchronized (IMAGES) {
 			return FAILURES.contains(url);
 		}
+	}
+
+	static boolean isPending(String url) {
+		return PENDING.contains(url);
 	}
 
 	static void request(String url) {
@@ -125,10 +137,16 @@ final class ChatImageCache {
 		}
 	}
 
-	private static void cacheImage(String key, ChatImageData image) {
+	static void cacheImage(String key, ChatImageData image) {
 		synchronized (IMAGES) {
-			IMAGES.put(key, image);
+			ChatImageData previous = IMAGES.remove(key);
+			if (previous != null) {
+				cachedBytes -= previous.encodedSize();
+			}
 			cachedBytes += image.encodedSize();
+			for (ChatImageData evicted : IMAGES.put(key, image)) {
+				cachedBytes -= evicted.encodedSize();
+			}
 			evictOldImages();
 		}
 	}
@@ -562,11 +580,12 @@ final class ChatImageCache {
 	}
 
 	private static void evictOldImages() {
-		Iterator<Map.Entry<String, ChatImageData>> iterator = IMAGES.entrySet().iterator();
-		while (cachedBytes > MAX_CACHE_BYTES && iterator.hasNext()) {
-			ChatImageData removed = iterator.next().getValue();
+		while (cachedBytes > MAX_CACHE_BYTES || IMAGES.size() > MAX_CACHE_ENTRIES) {
+			ChatImageData removed = IMAGES.removeLeastRecentlyUsed();
+			if (removed == null) {
+				break;
+			}
 			cachedBytes -= removed.encodedSize();
-			iterator.remove();
 		}
 	}
 }

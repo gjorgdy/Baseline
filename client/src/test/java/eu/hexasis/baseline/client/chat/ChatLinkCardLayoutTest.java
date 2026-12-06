@@ -67,6 +67,37 @@ class ChatLinkCardLayoutTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-LCP-002")
+	void laysOutLoadingPlaceholderAsACompactCard() {
+		ChatLinkPreview preview = ChatLinkPreview.loading("https://example.com/article");
+
+		ChatLinkCardLayout layout = ChatLinkCardLayout.compute(
+				preview, 0, 0, 312, 1.0, 9, 9,
+				text -> text.length() * 6,
+				(text, maxWidth) -> text);
+
+		assertEquals("Loading preview...", layout.textLines().getFirst().text());
+		assertEquals(0xFFB7BBC4, layout.textLines().getFirst().color());
+		assertTrue(layout.width() > 0);
+		assertTrue(layout.height() > 0);
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-MVW-008")
+	void laysOutLoadingMediaPlaceholderWithItsUrlTarget() {
+		String sourceUrl = "https://example.com/image.png";
+		ChatLinkPreview preview = ChatLinkPreview.loadingMedia(sourceUrl);
+
+		ChatLinkCardLayout layout = ChatLinkCardLayout.compute(
+				preview, 0, 0, 240, 1.0, 9, 9,
+				String::length, (text, maxWidth) -> text);
+
+		assertEquals("Loading media...", layout.textLines().getFirst().text());
+		assertEquals(sourceUrl, preview.sourceUrl());
+		assertTrue(layout.width() > 0);
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-LCL-004")
 	void centersContentVerticallyWithinReservedLines() {
 		int slotTop = 200 - (11 + 1) * 9; // rowTopLine=11, slotLines=12 -> slotTop=92, slotBottom=200 (108px)

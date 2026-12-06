@@ -11,6 +11,7 @@ import eu.hexasis.baseline.neoforge.MediaViewerScreen;
 import eu.hexasis.baseline.neoforge.ScreenshotShareScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.ClickEvent;
@@ -58,6 +59,12 @@ abstract class ChatScreenMixin {
 			return;
 		}
 		if (baseline$openScreenshotShareAction(mouseX, mouseY)) {
+			callback.setReturnValue(true);
+			return;
+		}
+		String url = ChatMediaPreviewHitboxes.findUrl(mouseX, mouseY);
+		if (url != null) {
+			ConfirmLinkScreen.confirmLinkNow((ChatScreen) (Object) this, URI.create(url), false);
 			callback.setReturnValue(true);
 			return;
 		}

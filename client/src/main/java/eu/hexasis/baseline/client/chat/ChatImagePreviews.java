@@ -64,8 +64,11 @@ public final class ChatImagePreviews {
 		if (!isPreviewMediaUrl(url)) {
 			return false;
 		}
-		ChatImageCache.request(url);
 		return ChatImageCache.hasFailed(url);
+	}
+
+	public static boolean isCached(String url) {
+		return isPreviewMediaUrl(url) && ChatImageCache.contains(url);
 	}
 
 	public static ChatImagePreview findUrl(String url) {
@@ -103,6 +106,72 @@ public final class ChatImagePreviews {
 		if (maximumPreviews <= 0 || newestMessages.isEmpty()) {
 			return List.of();
 		}
+		Map<String, Path> candidates = candidates(newestMessages);
+
+		List<ChatImagePreview> previews = new ArrayList<>(Math.min(maximumPreviews, candidates.size()));
+		for (Map.Entry<String, Path> candidate : candidates.entrySet()) {
+			String url = candidate.getKey();
+			if (candidate.getValue() == null) {
+				ChatImageCache.request(url);
+			} else {
+				ChatImageCache.requestLocal(url, candidate.getValue());
+			}
+			ChatImageData image = ChatImageCache.get(url);
+			if (image != null) {
+				previews.add(new ChatImagePreview(url, image));
+				if (previews.size() == maximumPreviews) {
+					break;
+				}
+			}
+		}
+		return List.copyOf(previews);
+	}
+
+	public static List<ChatMediaPreviewSlot> findSlots(List<String> messages, List<String> additionalUrls) {
+		Map<String, Path> candidates = candidates(messages, additionalUrls);
+
+		List<ChatMediaPreviewSlot> slots = new ArrayList<>(candidates.size());
+		for (Map.Entry<String, Path> candidate : candidates.entrySet()) {
+			String url = candidate.getKey();
+			if (candidate.getValue() == null) {
+				ChatImageCache.request(url);
+			} else {
+				ChatImageCache.requestLocal(url, candidate.getValue());
+			}
+			ChatImageData image = ChatImageCache.get(url);
+			if (image != null) {
+				slots.add(ChatMediaPreviewSlot.loaded(new ChatImagePreview(url, image)));
+			} else if (ChatImageCache.isPending(url)) {
+				slots.add(ChatMediaPreviewSlot.loading(url));
+			}
+		}
+		return List.copyOf(slots);
+	}
+
+	public static int countSlots(List<String> messages, List<String> additionalUrls) {
+		int count = 0;
+		for (String url : candidates(messages, additionalUrls).keySet()) {
+			if (!ChatImageCache.hasFailed(url)) {
+				count++;
+			}
+		}
+		return count;
+	}
+
+	private static Map<String, Path> candidates(List<String> messages, List<String> additionalUrls) {
+		Map<String, Path> candidates = candidates(messages);
+		for (String url : additionalUrls) {
+			if (isPreviewMediaUrl(url)) {
+				candidates.putIfAbsent(url, null);
+				if (candidates.size() == MAX_CANDIDATES) {
+					break;
+				}
+			}
+		}
+		return candidates;
+	}
+
+	private static Map<String, Path> candidates(List<String> newestMessages) {
 		Map<String, Path> candidates = new LinkedHashMap<>();
 		int messageCount = Math.min(MAX_MESSAGES_TO_SCAN, newestMessages.size());
 		for (int index = 0; index < messageCount && candidates.size() < MAX_CANDIDATES; index++) {
@@ -127,24 +196,7 @@ public final class ChatImagePreviews {
 				}
 			}
 		}
-
-		List<ChatImagePreview> previews = new ArrayList<>(Math.min(maximumPreviews, candidates.size()));
-		for (Map.Entry<String, Path> candidate : candidates.entrySet()) {
-			String url = candidate.getKey();
-			if (candidate.getValue() == null) {
-				ChatImageCache.request(url);
-			} else {
-				ChatImageCache.requestLocal(url, candidate.getValue());
-			}
-			ChatImageData image = ChatImageCache.get(url);
-			if (image != null) {
-				previews.add(new ChatImagePreview(url, image));
-				if (previews.size() == maximumPreviews) {
-					break;
-				}
-			}
-		}
-		return List.copyOf(previews);
+		return candidates;
 	}
 
 	private static String localScreenshotUrl(String token, Path screenshot) {

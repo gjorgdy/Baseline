@@ -17,11 +17,21 @@ public final class ChatMediaPreviewHitboxes {
 	}
 
 	public static ChatImagePreview find(double mouseX, double mouseY) {
+		ChatMediaPreviewHitbox hitbox = findHitbox(mouseX, mouseY);
+		return hitbox == null ? null : hitbox.preview();
+	}
+
+	public static String findUrl(double mouseX, double mouseY) {
+		ChatMediaPreviewHitbox hitbox = findHitbox(mouseX, mouseY);
+		return hitbox == null ? null : hitbox.url();
+	}
+
+	public static ChatMediaPreviewHitbox findHitbox(double mouseX, double mouseY) {
 		List<ChatMediaPreviewHitbox> currentHitboxes = visibleHitboxes;
 		for (int index = currentHitboxes.size() - 1; index >= 0; index--) {
 			ChatMediaPreviewHitbox hitbox = currentHitboxes.get(index);
 			if (hitbox.contains(mouseX, mouseY)) {
-				return hitbox.preview();
+				return hitbox;
 			}
 		}
 		return null;

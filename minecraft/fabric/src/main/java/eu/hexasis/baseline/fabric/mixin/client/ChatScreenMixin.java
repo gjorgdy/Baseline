@@ -10,6 +10,7 @@ import eu.hexasis.baseline.fabric.MediaViewerScreen;
 import eu.hexasis.baseline.fabric.ScreenshotShareScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -46,6 +47,12 @@ abstract class ChatScreenMixin {
 	private void baseline$openMediaViewer(MouseButtonEvent event, boolean doubleClick,
 			CallbackInfoReturnable<Boolean> callback) {
 		if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) {
+			return;
+		}
+		String url = ChatMediaPreviewHitboxes.findUrl(event.x(), event.y());
+		if (url != null) {
+			ConfirmLinkScreen.confirmLinkNow((ChatScreen) (Object) this, URI.create(url), false);
+			callback.setReturnValue(true);
 			return;
 		}
 		ChatImagePreview preview = ChatMediaPreviewHitboxes.find(event.x(), event.y());

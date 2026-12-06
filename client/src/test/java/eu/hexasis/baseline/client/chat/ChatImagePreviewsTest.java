@@ -10,13 +10,24 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ChatImagePreviewsTest {
+	@Test
+	@Tag("TestID=VCS-UT-MVW-012")
+	void countsMediaSlotsWithoutStartingDownloads() {
+		String url = "https://example.com/slot-count/" + UUID.randomUUID() + ".gif";
+
+		assertEquals(1, ChatImagePreviews.countSlots(List.of(url), List.of()));
+		assertFalse(ChatImageCache.isPending(url));
+	}
+
 	@Test
 	@Tag("TestID=VCS-UT-CLT-001")
 	void onlyTreatsDirectMediaFileUrlsAsPreviewCandidates() {
