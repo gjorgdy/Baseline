@@ -1,0 +1,133 @@
+package eu.hexasis.baseline.discord;
+
+import net.dv8tion.jda.api.entities.EmbedType;
+import net.dv8tion.jda.api.entities.MessageEmbed;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+final class DiscordChatListenerTest {
+	@Test
+	@Tag("TestID:VCS-UT-DIS-012")
+	void prefersDirectTenorVideoUrlOverDiscordProxy() {
+		String mediaUrl = "https://media.tenor.com/example/tenor.mp4";
+		String proxyUrl = "https://media.discordapp.net/external/abc123/https/media.tenor.com/example/tenor.mp4"
+				+ "?width=640&height=360";
+		var embed = tenorVideoEmbed("https://tenor.com/view/dance-gif-123", mediaUrl, proxyUrl);
+
+		assertEquals(mediaUrl, DiscordChatListener.gifMediaUrl(embed));
+	}
+
+	@Test
+	@Tag("TestID:VCS-UT-DIS-013")
+	void extractsVideoFromTenorMediaHostEmbed() {
+		String mediaUrl = "https://media.tenor.com/example/tenor.mp4";
+		var embed = tenorVideoEmbed(mediaUrl, mediaUrl, mediaUrl);
+
+		assertEquals(mediaUrl, DiscordChatListener.gifMediaUrl(embed));
+	}
+
+	@Test
+	@Tag("TestID:VCS-UT-DIS-014")
+	void removesResolvedTenorSourceLinkFromMessage() {
+		String sourceUrl = "https://tenor.com/view/titanfall-titanfall2-titanfall-bread-cooper-jack-cooper-gif-24660089";
+		String mediaUrl = "https://media.tenor.com/vgVZZ1Cka3oAAAPo/titanfall-titanfall2.mp4";
+		var embed = tenorVideoEmbed(sourceUrl, mediaUrl,
+				"https://media.discordapp.net/external/example/https/media.tenor.com/video.mp4?width=640&height=360");
+		List<String> mediaUrls = new ArrayList<>();
+
+		String message = DiscordChatListener.collectEmbedMediaAndRemoveSourceLinks(
+				sourceUrl, List.of(embed), mediaUrls);
+
+		assertEquals("", message);
+		assertEquals(List.of(mediaUrl), mediaUrls);
+	}
+
+	@Test
+	@Tag("TestID:VCS-UT-DIS-015")
+	void removesResolvedGiphySourceLinkAndPreservesOtherLinks() {
+		String sourceUrl = "https://giphy.com/gifs/example-gif-abc123";
+		String mediaUrl = "https://media0.giphy.com/media/abc123/giphy.mp4";
+		var embed = tenorVideoEmbed(sourceUrl, mediaUrl,
+				"https://media.discordapp.net/external/example/https/media0.giphy.com/giphy.mp4?width=640&height=360");
+		List<String> mediaUrls = new ArrayList<>();
+
+		String message = DiscordChatListener.collectEmbedMediaAndRemoveSourceLinks(
+				"See https://example.com and " + sourceUrl, List.of(embed), mediaUrls);
+
+		assertEquals("See https://example.com and", message);
+		assertEquals(List.of(mediaUrl), mediaUrls);
+	}
+
+	@Test
+	@Tag("TestID:VCS-UT-DIS-017")
+	void removesResolvedKlipySourceLinkAndKeepsPlayableMediaUrl() {
+		String sourceUrl = "https://klipy.com/gifs/cute-cat-cat-cute-animals-gif-123";
+		String mediaUrl = "https://media.klipy.com/example/cute-cat.mp4";
+		var embed = tenorVideoEmbed(sourceUrl, mediaUrl,
+				"https://media.discordapp.net/external/example/https/media.klipy.com/example/cute-cat.mp4?width=640&height=360");
+		List<String> mediaUrls = new ArrayList<>();
+
+		String message = DiscordChatListener.collectEmbedMediaAndRemoveSourceLinks(
+				"Watch this " + sourceUrl, List.of(embed), mediaUrls);
+
+		assertEquals("Watch this", message);
+		assertEquals(List.of(mediaUrl), mediaUrls);
+	}
+
+	@Test
+	@Tag("TestID:VCS-UT-DIS-016")
+	void keepsTenorSourceLinkWhenNoPreviewMediaCanBeResolved() {
+		String sourceUrl = "https://tenor.com/view/dance-gif-123";
+		var embed = new MessageEmbed(sourceUrl, "Tenor GIF", null, EmbedType.VIDEO, null, 0,
+				null, null, null, null, null, null, List.of());
+		List<String> mediaUrls = new ArrayList<>();
+
+		String message = DiscordChatListener.collectEmbedMediaAndRemoveSourceLinks(
+				sourceUrl, List.of(embed), mediaUrls);
+
+		assertEquals(sourceUrl, message);
+		assertEquals(List.of(), mediaUrls);
+	}
+
+	private static MessageEmbed tenorVideoEmbed(String embedUrl, String mediaUrl, String proxyUrl) {
+		return new MessageEmbed(embedUrl, "Tenor GIF", null, EmbedType.VIDEO, null, 0,
+				null, null, null, new MessageEmbed.VideoInfo(mediaUrl, proxyUrl, 640, 360),
+				null, null, List.of());
+	}
+
+	@Test
+	@Tag("TestID:VCS-UT-DIS-006")
+	void usesSignedProxyUrlForGifAttachments() {
+		String originalUrl = "https://cdn.discordapp.com/attachments/844954262161457192/1568602828069412984/caption.gif";
+		String proxyUrl = "https://media.discordapp.net/attachments/844954262161457192/1568602828069412984/"
+				+ "caption.gif?ex=6b1554b9&is=6b140339&hm=0a256225e7e12fe0d557e6ec26830ad8e5c993e2aec0dc8270b1054728effaa7"
+				+ "&width=1005&height=1536";
+
+		assertEquals(proxyUrl, DiscordChatListener.attachmentMediaUrl(
+				proxyUrl, originalUrl, "caption.gif", "image/gif"));
+	}
+
+	@Test
+	@Tag("TestID:VCS-UT-DIS-007")
+	void fallsBackToOriginalUrlWhenGifProxyUrlIsUnavailable() {
+		String originalUrl = "https://cdn.discordapp.com/attachments/844954262161457192/1568602828069412984/caption.gif";
+
+		assertEquals(originalUrl, DiscordChatListener.attachmentMediaUrl(
+				null, originalUrl, "caption.gif", "image/gif"));
+	}
+
+	@Test
+	@Tag("TestID:VCS-UT-DIS-008")
+	void preservesOriginalUrlForNonGifAttachments() {
+		String originalUrl = "https://cdn.discordapp.com/attachments/844954262161457192/image.png";
+		String proxyUrl = "https://media.discordapp.net/attachments/844954262161457192/image.png?width=1005&height=1536";
+
+		assertEquals(originalUrl, DiscordChatListener.attachmentMediaUrl(
+				proxyUrl, originalUrl, "image.png", "image/png"));
+	}
+}

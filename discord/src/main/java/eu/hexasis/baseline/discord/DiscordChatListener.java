@@ -8,6 +8,7 @@ import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -22,10 +23,12 @@ final class DiscordChatListener extends ListenerAdapter {
 
 	private final DiscordContext context;
 	private final Consumer<String> inboundFrames;
+	private final DiscordAttachmentUrlRefresher attachmentUrlRefresher;
 
 	DiscordChatListener(DiscordContext context, Consumer<String> inboundFrames) {
 		this.context = context;
 		this.inboundFrames = inboundFrames;
+		this.attachmentUrlRefresher = new DiscordAttachmentUrlRefresher(context.configuration().token());
 	}
 
 	@Override
@@ -40,17 +43,17 @@ final class DiscordChatListener extends ListenerAdapter {
 				return;
 			}
 			var discordMessage = event.getMessage();
-			String message = discordMessage.getContentDisplay();
-			List<String> mediaUrls = new ArrayList<>();
+			DiscordAttachmentRefreshResult refreshedMessage =
+					attachmentUrlRefresher.refreshRawGifLinks(discordMessage.getContentDisplay());
+			String message = refreshedMessage.message();
+			List<String> mediaUrls = new ArrayList<>(refreshedMessage.mediaUrls());
 			discordMessage.getAttachments().stream()
 					.filter(DiscordChatListener::isPreviewAttachment)
-					.map(attachment -> attachment.getUrl())
+					.map(attachment -> attachmentMediaUrl(attachment.getProxyUrl(), attachment.getUrl(),
+							attachment.getFileName(), attachment.getContentType()))
 					.filter(DiscordChatListener::isPreviewMediaUrl)
 					.forEach(mediaUrls::add);
-			discordMessage.getEmbeds().stream()
-					.map(DiscordChatListener::gifMediaUrl)
-					.filter(DiscordChatListener::isPreviewMediaUrl)
-					.forEach(mediaUrls::add);
+			message = collectEmbedMediaAndRemoveSourceLinks(message, discordMessage.getEmbeds(), mediaUrls);
 			if (!mediaUrls.isEmpty()) {
 				List<String> embeds = new ArrayList<>(mediaUrls.size());
 				for (int index = 0; index < mediaUrls.size(); index++) {
@@ -92,21 +95,28 @@ final class DiscordChatListener extends ListenerAdapter {
 		}
 	}
 
-	private static String gifMediaUrl(MessageEmbed embed) {
-		boolean gifVideo = embed.getType() == EmbedType.GIFV
-				|| (embed.getType() == EmbedType.VIDEO && isTenorUrl(embed.getUrl()));
-		if (gifVideo && embed.getVideoInfo() != null) {
-			String videoUrl = firstAvailableUrl(
-					embed.getVideoInfo().getProxyUrl(), embed.getVideoInfo().getUrl());
-			if (isPreviewMediaUrl(videoUrl)) {
+	static String gifMediaUrl(MessageEmbed embed) {
+		boolean gifProviderEmbed = isGifProviderUrl(embed.getUrl());
+		if (embed.getVideoInfo() != null) {
+			String originalVideoUrl = embed.getVideoInfo().getUrl();
+			String proxyVideoUrl = embed.getVideoInfo().getProxyUrl();
+			boolean gifProviderVideo = gifProviderEmbed
+					|| isGifProviderUrl(originalVideoUrl)
+					|| isGifProviderUrl(proxyVideoUrl);
+			String videoUrl = gifProviderVideo
+					? proxyUrlOrOriginal(originalVideoUrl, proxyVideoUrl)
+					: proxyUrlOrOriginal(proxyVideoUrl, originalVideoUrl);
+			if ((embed.getType() == EmbedType.GIFV || gifProviderVideo) && isPreviewMediaUrl(videoUrl)) {
 				return videoUrl;
 			}
 		}
 		if (embed.getImage() != null
-				&& (embed.getType() == EmbedType.GIFV
+				&& (embed.getType() == EmbedType.GIFV || gifProviderEmbed
+						|| isGifProviderUrl(embed.getImage().getUrl())
+						|| isGifProviderUrl(embed.getImage().getProxyUrl())
 						|| isGifUrl(embed.getImage().getUrl()) || isGifUrl(embed.getImage().getProxyUrl()))) {
-			String imageUrl = firstAvailableUrl(
-					embed.getImage().getUrl(), embed.getImage().getProxyUrl());
+			String imageUrl = proxyUrlOrOriginal(
+					embed.getImage().getProxyUrl(), embed.getImage().getUrl());
 			if (isPreviewMediaUrl(imageUrl)) {
 				return imageUrl;
 			}
@@ -114,19 +124,76 @@ final class DiscordChatListener extends ListenerAdapter {
 		return null;
 	}
 
-	private static boolean isTenorUrl(String url) {
-		if (url == null) {
-			return false;
+	static String collectEmbedMediaAndRemoveSourceLinks(
+			String message, List<MessageEmbed> embeds, List<String> mediaUrls) {
+		List<String> resolvedSourceUrls = new ArrayList<>();
+		for (MessageEmbed embed : embeds) {
+			String mediaUrl = gifMediaUrl(embed);
+			if (!isPreviewMediaUrl(mediaUrl)) {
+				continue;
+			}
+			mediaUrls.add(mediaUrl);
+			if (isGifProviderUrl(embed.getUrl())) {
+				resolvedSourceUrls.add(embed.getUrl());
+			}
 		}
-		String normalizedUrl = url.toLowerCase(java.util.Locale.ROOT);
-		return normalizedUrl.startsWith("https://tenor.com/")
-				|| normalizedUrl.startsWith("http://tenor.com/")
-				|| normalizedUrl.startsWith("https://www.tenor.com/")
-				|| normalizedUrl.startsWith("http://www.tenor.com/");
+		return removeResolvedGifSourceLinks(message, resolvedSourceUrls);
 	}
 
-	private static String firstAvailableUrl(String preferredUrl, String fallbackUrl) {
-		return preferredUrl == null ? fallbackUrl : preferredUrl;
+	private static String removeResolvedGifSourceLinks(String message, List<String> sourceUrls) {
+		if (message == null || message.isBlank() || sourceUrls.isEmpty()) {
+			return message;
+		}
+		String cleanedMessage = message;
+		for (String sourceUrl : sourceUrls) {
+			cleanedMessage = cleanedMessage.replace("<" + sourceUrl + ">", "").replace(sourceUrl, "");
+		}
+		return cleanedMessage.replaceAll("[\\t ]{2,}", " ")
+				.replaceAll("[\\t ]+([.,;:!?])", "$1")
+				.strip();
+	}
+
+	private static boolean isTenorUrl(String url) {
+		return hasHostOrSubdomain(url, "tenor.com");
+	}
+
+	private static boolean isGiphyUrl(String url) {
+		return hasHostOrSubdomain(url, "giphy.com");
+	}
+
+	private static boolean isKlipyUrl(String url) {
+		return hasHostOrSubdomain(url, "klipy.com");
+	}
+
+	private static boolean isGifProviderUrl(String url) {
+		return isTenorUrl(url) || isGiphyUrl(url) || isKlipyUrl(url);
+	}
+
+	private static boolean hasHostOrSubdomain(String url, String domain) {
+		if (url == null || url.isBlank()) {
+			return false;
+		}
+		try {
+			URI uri = URI.create(url);
+			String host = uri.getHost();
+			return ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
+					&& host != null
+					&& (host.equalsIgnoreCase(domain)
+							|| host.toLowerCase(java.util.Locale.ROOT).endsWith("." + domain));
+		} catch (IllegalArgumentException e) {
+			return false;
+		}
+	}
+
+	static String attachmentMediaUrl(String proxyUrl, String originalUrl, String fileName, String contentType) {
+		boolean gifAttachment = isGifUrl(originalUrl)
+				|| (fileName != null && fileName.toLowerCase(java.util.Locale.ROOT).endsWith(".gif"))
+				|| (contentType != null && contentType.equalsIgnoreCase("image/gif"));
+		return gifAttachment ? proxyUrlOrOriginal(proxyUrl, originalUrl) : originalUrl;
+	}
+
+	private static String proxyUrlOrOriginal(String proxyUrl, String originalUrl) {
+		return proxyUrl == null || proxyUrl.isBlank() ? originalUrl : proxyUrl;
 	}
 
 	private static boolean isGifUrl(String url) {
