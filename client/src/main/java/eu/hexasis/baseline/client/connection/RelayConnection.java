@@ -444,7 +444,8 @@ public final class RelayConnection {
 					}
 					chatHandler.accept(new BaselineChatMessage(
 							received.sourceServerId(), received.sourceServerName(), received.channel(),
-							user, received.message(), received.sourcePlatform(), received.sourceUsername()));
+							user, received.message(), received.sourcePlatform(), received.sourceUsername(),
+							received.replyToNickname(), received.replyToMessage()));
 				} catch (IllegalArgumentException e) {
 					logger.warn("Ignoring malformed chat from Baseline.", e);
 				}

@@ -170,4 +170,19 @@ final class ChatListenerTest {
 		assertEquals("[Sticker: cool_dog]",
 				ChatListener.stickerMessage("Cool Dog", id, StickerFormat.LOTTIE));
 	}
+
+	@Test
+	@Tag("TestID:VCS-UT-DIS-021")
+	void prefersBaselineNicknameForReplyMetadata() {
+		assertEquals("Baseline Alex", ChatListener.replyNickname("Baseline Alex", "alex_discord"));
+	}
+
+	@Test
+	@Tag("TestID:VCS-UT-DIS-022")
+	void usesDiscordNameFallbackAndBoundsReplyPreview() {
+		String preview = "x".repeat(120);
+
+		assertEquals("alex_discord", ChatListener.replyNickname(" ", "alex_discord"));
+		assertEquals(preview + "...", ChatListener.replyPreview(preview + " more text"));
+	}
 }

@@ -106,6 +106,12 @@ public final class BaselineProtocol {
 		if (message.sourceUsername() != null) {
 			data.addProperty("source_username", message.sourceUsername());
 		}
+		if (message.replyToNickname() != null) {
+			data.addProperty("reply_to_nickname", message.replyToNickname());
+		}
+		if (message.replyToMessage() != null) {
+			data.addProperty("reply_to_message", message.replyToMessage());
+		}
 		return frame("CHAT", data);
 	}
 
@@ -127,7 +133,9 @@ public final class BaselineProtocol {
 				decodeUser(requireObject(data, "user")),
 				requireString(data, "message"),
 				sourcePlatform == null ? (sourceServerId.equals("discord") ? "Discord" : "Minecraft") : sourcePlatform,
-				optionalString(data, "source_username"));
+				optionalString(data, "source_username"),
+				optionalString(data, "reply_to_nickname"),
+				optionalString(data, "reply_to_message"));
 	}
 
 	public static String encodeServerStatus(BaselineServerStatus status) {

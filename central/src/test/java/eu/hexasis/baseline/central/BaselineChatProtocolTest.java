@@ -3,6 +3,7 @@ package eu.hexasis.baseline.central;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineUser;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -57,6 +58,33 @@ final class BaselineChatProtocolTest {
 				"Hello", "Discord", "jordy#1234");
 
 		assertEquals(chat, BaselineProtocol.decodeChat(BaselineProtocol.encodeChat(chat)));
+	}
+
+	@Test
+	@Tag("TestID:VCS-UT-PRO-001")
+	void chatRoundTripsReplyMetadataAsAdditionalFields() {
+		BaselineChatMessage chat = new BaselineChatMessage(
+				"discord", "Discord", "baseline/general",
+				new BaselineUser(UUID.randomUUID(), "Jordy", Map.of("discord", "123456789012345678")),
+				"Thanks!", "Discord", "jordy#1234", "Baseline Alex", "hello there");
+		BaselineProtocol.Frame frame = BaselineProtocol.parseFrame(BaselineProtocol.encodeChat(chat));
+
+		assertEquals("Baseline Alex", frame.data().get("reply_to_nickname").getAsString());
+		assertEquals("hello there", frame.data().get("reply_to_message").getAsString());
+		assertEquals(chat, BaselineProtocol.decodeChat(frame));
+	}
+
+	@Test
+	@Tag("TestID:VCS-UT-PRO-002")
+	void chatPayloadWithoutReplyMetadataRemainsCompatible() {
+		BaselineChatMessage chat = new BaselineChatMessage(
+				"discord", "Discord", "baseline/general",
+				new BaselineUser(UUID.randomUUID(), "Jordy", Map.of()), "Hello", "Discord", "jordy#1234");
+		BaselineChatMessage decoded = BaselineProtocol.decodeChat(BaselineProtocol.encodeChat(chat));
+
+		assertEquals(chat, decoded);
+		assertNull(decoded.replyToNickname());
+		assertNull(decoded.replyToMessage());
 	}
 
 	@Test

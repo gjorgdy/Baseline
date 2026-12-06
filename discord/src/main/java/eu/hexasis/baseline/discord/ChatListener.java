@@ -6,6 +6,8 @@ import eu.hexasis.baseline.protocol.BaselineUser;
 import eu.hexasis.baseline.protocol.DiscordEmoji;
 import eu.hexasis.baseline.protocol.DiscordSticker;
 import net.dv8tion.jda.api.entities.EmbedType;
+import net.dv8tion.jda.api.entities.Message;
+import net.dv8tion.jda.api.entities.MessageType;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.entities.sticker.Sticker;
 import net.dv8tion.jda.api.entities.sticker.StickerItem;
@@ -28,6 +30,7 @@ final class ChatListener extends ListenerAdapter {
 	private static final String SOURCE_NAME = "Discord";
 	private static final Pattern CUSTOM_EMOJI_MENTION =
 			Pattern.compile("<(a?):([A-Za-z0-9_]{2,32}):(\\d{17,20})>");
+	private static final int MAX_REPLY_PREVIEW_LENGTH = 120;
 
 	private final Context context;
 	private final Consumer<String> inboundFrames;
@@ -50,6 +53,33 @@ final class ChatListener extends ListenerAdapter {
 			if (baselineChannel == null) {
 				return;
 			}
+			var discordMessage = event.getMessage();
+			if (discordMessage.getType() != MessageType.INLINE_REPLY) {
+				relayMessage(event, baselineChannel, null);
+				return;
+			}
+			Message referencedMessage = discordMessage.getReferencedMessage();
+			if (referencedMessage != null) {
+				relayMessage(event, baselineChannel, referencedMessage);
+				return;
+			}
+			var messageReference = discordMessage.getMessageReference();
+			if (messageReference != null) {
+				messageReference.resolve().queue(
+						reply -> relayMessage(event, baselineChannel, reply),
+						failure -> relayMessage(event, baselineChannel, null));
+				return;
+			}
+			relayMessage(event, baselineChannel, null);
+		} catch (SQLException | IllegalArgumentException e) {
+			context.warnings().warn("Could not relay Discord message: " + e.getMessage());
+		} catch (RuntimeException e) {
+			context.warnings().warn("Could not deliver Discord message to Baseline: " + e.getMessage());
+		}
+	}
+
+	private void relayMessage(MessageReceivedEvent event, String baselineChannel, Message referencedMessage) {
+		try {
 			var discordMessage = event.getMessage();
 			AttachmentRefreshResult refreshedMessage =
 					attachmentUrlRefresher.refreshRawGifLinks(replaceCustomEmojiMentions(
@@ -80,6 +110,18 @@ final class ChatListener extends ListenerAdapter {
 						+ "for the bot in the Discord Developer Portal.");
 				return;
 			}
+			String replyToNickname = null;
+			String replyToMessage = null;
+			if (referencedMessage != null) {
+				var replyAuthor = referencedMessage.getAuthor();
+				var replyMember = referencedMessage.getMember();
+				String discordReplyName = replyMember == null
+						? replyAuthor.getEffectiveName() : replyMember.getEffectiveName();
+				AccountStore.LinkedAccount replyAccount = context.accounts().find("discord", replyAuthor.getId());
+				String baselineNickname = replyAccount == null ? null : replyAccount.nickname();
+				replyToNickname = replyNickname(baselineNickname, discordReplyName);
+				replyToMessage = replyPreview(referencedMessage.getContentDisplay());
+			}
 			if (message.length() > BaselineProtocol.MAX_MESSAGE_LENGTH) {
 				context.warnings().warn("Ignored message from " + event.getAuthor().getId()
 						+ ": mapped Discord messages must be at most 2000 characters");
@@ -96,12 +138,37 @@ final class ChatListener extends ListenerAdapter {
 			}
 			inboundFrames.accept(BaselineProtocol.encodeChat(new BaselineChatMessage(
 					SOURCE_ID, SOURCE_NAME, baselineChannel, resolvedUser, message,
-					"Discord", event.getAuthor().getName())));
+					"Discord", event.getAuthor().getName(), replyToNickname, replyToMessage)));
 		} catch (SQLException | IllegalArgumentException e) {
 			context.warnings().warn("Could not relay Discord message: " + e.getMessage());
 		} catch (RuntimeException e) {
 			context.warnings().warn("Could not deliver Discord message to Baseline: " + e.getMessage());
 		}
+	}
+
+	static String replyNickname(String baselineNickname, String discordName) {
+		String replyName = normalizeReplyText(baselineNickname);
+		if (replyName.isEmpty()) {
+			replyName = normalizeReplyText(discordName);
+		}
+		if (replyName.isEmpty()) {
+			replyName = "Discord user";
+		}
+		return replyName;
+	}
+
+	static String replyPreview(String referencedContent) {
+		String replyPreview = normalizeReplyText(referencedContent);
+		int previewCodePoints = replyPreview.codePointCount(0, replyPreview.length());
+		if (previewCodePoints > MAX_REPLY_PREVIEW_LENGTH) {
+			int previewEnd = replyPreview.offsetByCodePoints(0, MAX_REPLY_PREVIEW_LENGTH);
+			replyPreview = replyPreview.substring(0, previewEnd) + "...";
+		}
+		return replyPreview;
+	}
+
+	private static String normalizeReplyText(String text) {
+		return text == null ? "" : text.strip().replaceAll("\\s+", " ");
 	}
 
 	private static String appendStickers(String message, List<StickerItem> stickers) {

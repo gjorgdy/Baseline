@@ -107,9 +107,11 @@ Supported content types are `image/png`, `image/jpeg`, `image/gif`, and `image/w
 
 **Direction:** central server → connected Minecraft servers/clients in the channel audience
 
-**Data fields:** `source_server_id`, `source_server_name`, `channel`, `user` (object), and `message` (string)
+**Data fields:** `source_server_id`, `source_server_name`, `channel`, `user` (object), and `message` (string) are required. `source_platform`, `source_username`, `reply_to_nickname`, and `reply_to_message` are optional.
 
 `source_server_id` and `source_server_name` identify the origin. The `user` object describes a Baseline identity independently of any specific chat platform. Central relays network-scope messages to every connected server and local messages only to the server whose ID matches the local channel. A receiving Minecraft server displays messages from other server IDs and ignores its own echoed messages.
+
+For replies, `reply_to_nickname` identifies the author of the referenced message and `reply_to_message` contains a bounded text preview. Minecraft servers show `(replying to <nickname>)` in dark gray before the message and display the preview when the label is hovered. Older chat payloads without these optional fields remain valid.
 
 The `:core` module defines the shared `BaselineChatMessage` record and `BaselineProtocol.encodeChat` / `decodeChat` helpers for this frame.
 

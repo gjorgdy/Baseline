@@ -492,9 +492,16 @@ public final class Entrypoint implements ModInitializer {
 		Component label = Component.literal(labelText)
 				.withStyle(style -> style.withColor(color)
 						.withHoverEvent(new HoverEvent.ShowText(Component.literal(message.channel()))));
+		Component replyContext = Component.empty();
+		if (message.replyToNickname() != null) {
+			String replyText = message.replyToMessage() == null ? "" : message.replyToMessage();
+			replyContext = Component.literal(" (replying to " + message.replyToNickname() + ") ")
+					.withStyle(style -> style.withColor(ChatFormatting.DARK_GRAY)
+							.withHoverEvent(new HoverEvent.ShowText(Component.literal(replyText))));
+		}
 		return Component.literal("[").append(label).append(Component.literal("] <"))
 				.append(player).append(Component.literal("> "))
-				.append(formatChatText(message.message()));
+				.append(replyContext).append(formatChatText(message.message()));
 	}
 
 	private static Component playerHoverText(BaselineChatMessage message) {
