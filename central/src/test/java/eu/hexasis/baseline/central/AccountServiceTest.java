@@ -8,6 +8,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -20,6 +29,28 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class AccountServiceTest {
 	@TempDir
 	Path temporaryDirectory;
+
+	@Test
+	@Tag("TestID:VCS-UT-ROL-001")
+	void roleTablesUseCompositeRoleIdentity() throws Exception {
+		Path database = temporaryDirectory.resolve("composite-role-key.sqlite");
+		try (AccountService accounts = new AccountService(database)) {
+			accounts.registerServer("survival", "Survival");
+			accounts.registerRole(null, "member", "Global Member", null);
+			accounts.registerRole("survival", "member", "Server Member", null);
+		}
+
+		try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database)) {
+			assertFalse(tableColumns(connection, "roles").contains("role_key"));
+			assertFalse(tableColumns(connection, "user_roles").contains("role_key"));
+			assertFalse(tableColumns(connection, "discord_role_mappings").contains("role_key"));
+			assertEquals(Map.of("server_id", 1, "role_id", 2), primaryKeyColumns(connection, "roles"));
+			assertEquals(Map.of("user_id", 1, "server_id", 2, "role_id", 3),
+					primaryKeyColumns(connection, "user_roles"));
+			assertEquals(Map.of("server_id", 1, "role_id", 2),
+					primaryKeyColumns(connection, "discord_role_mappings"));
+		}
+	}
 
 	@Test
 	void registeredServerNamesAndDiscordStatusChannelMappingsAreAvailable() throws Exception {
@@ -400,5 +431,30 @@ final class AccountServiceTest {
 			assertEquals(java.util.Map.of("minecraft", minecraftId.toString()), resolved.links());
 			assertEquals("#FFFFFF", resolved.roleColor());
 		}
+	}
+
+	private Set<String> tableColumns(Connection connection, String table) throws SQLException {
+		Set<String> columns = new HashSet<>();
+		try (Statement statement = connection.createStatement();
+				ResultSet result = statement.executeQuery("PRAGMA table_info(" + table + ")")) {
+			while (result.next()) {
+				columns.add(result.getString("name"));
+			}
+		}
+		return columns;
+	}
+
+	private Map<String, Integer> primaryKeyColumns(Connection connection, String table) throws SQLException {
+		Map<String, Integer> columns = new HashMap<>();
+		try (Statement statement = connection.createStatement();
+				ResultSet result = statement.executeQuery("PRAGMA table_info(" + table + ")")) {
+			while (result.next()) {
+				int primaryKeyPosition = result.getInt("pk");
+				if (primaryKeyPosition != 0) {
+					columns.put(result.getString("name"), primaryKeyPosition);
+				}
+			}
+		}
+		return columns;
 	}
 }

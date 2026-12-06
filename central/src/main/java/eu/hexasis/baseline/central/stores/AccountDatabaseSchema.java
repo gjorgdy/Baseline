@@ -42,14 +42,13 @@ final class AccountDatabaseSchema {
 					""");
 			statement.execute("""
 					CREATE TABLE IF NOT EXISTS roles (
-						role_key INTEGER PRIMARY KEY AUTOINCREMENT,
 						server_id TEXT REFERENCES servers(server_id) ON DELETE CASCADE,
 						role_id TEXT NOT NULL,
 						display_name TEXT NOT NULL,
 						color TEXT,
 						priority INTEGER NOT NULL DEFAULT 0,
 						created_at INTEGER NOT NULL,
-						UNIQUE (server_id, role_id),
+						PRIMARY KEY (server_id, role_id),
 						CHECK (color IS NULL OR (
 							length(color) = 7 AND substr(color, 1, 1) = '#'
 							AND substr(color, 2) NOT GLOB '*[^0-9a-fA-F]*'
@@ -60,12 +59,19 @@ final class AccountDatabaseSchema {
 			statement.execute("""
 					CREATE TABLE IF NOT EXISTS user_roles (
 						user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-						role_key INTEGER NOT NULL REFERENCES roles(role_key) ON DELETE CASCADE,
+						server_id TEXT,
+						role_id TEXT NOT NULL,
 						granted_at INTEGER NOT NULL,
-						PRIMARY KEY (user_id, role_key)
+						PRIMARY KEY (user_id, server_id, role_id),
+						FOREIGN KEY (server_id, role_id)
+							REFERENCES roles(server_id, role_id) ON DELETE CASCADE
 					)
 					""");
-			statement.execute("CREATE INDEX IF NOT EXISTS user_roles_by_role ON user_roles(role_key)");
+			statement.execute("""
+					CREATE UNIQUE INDEX IF NOT EXISTS user_global_roles_by_user
+					ON user_roles(user_id, role_id) WHERE server_id IS NULL
+					""");
+			statement.execute("CREATE INDEX IF NOT EXISTS user_roles_by_role ON user_roles(server_id, role_id)");
 			statement.execute("""
 					CREATE TABLE IF NOT EXISTS discord_channel_mappings (
 						baseline_channel TEXT PRIMARY KEY NOT NULL,
@@ -76,9 +82,17 @@ final class AccountDatabaseSchema {
 					""");
 			statement.execute("""
 					CREATE TABLE IF NOT EXISTS discord_role_mappings (
-						role_key INTEGER PRIMARY KEY NOT NULL REFERENCES roles(role_key) ON DELETE CASCADE,
-						discord_role_id TEXT NOT NULL UNIQUE
+						server_id TEXT,
+						role_id TEXT NOT NULL,
+						discord_role_id TEXT NOT NULL UNIQUE,
+						PRIMARY KEY (server_id, role_id),
+						FOREIGN KEY (server_id, role_id)
+							REFERENCES roles(server_id, role_id) ON DELETE CASCADE
 					)
+					""");
+			statement.execute("""
+					CREATE UNIQUE INDEX IF NOT EXISTS discord_global_roles_by_id
+					ON discord_role_mappings(role_id) WHERE server_id IS NULL
 					""");
 			statement.execute("""
 					CREATE TABLE IF NOT EXISTS discord_status_channels (
