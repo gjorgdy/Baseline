@@ -52,6 +52,7 @@ public final class MediaViewerScreen extends Screen {
 				.bounds(panelLeft + panelWidth() - 12 - CLOSE_BUTTON_WIDTH - BUTTON_SPACING - OPEN_URL_BUTTON_WIDTH,
 						detailsY - 5, OPEN_URL_BUTTON_WIDTH, 20)
 				.build());
+		openUrlButton.active = !"baseline-local-image".equals(URI.create(preview.url()).getScheme());
 		closeButton = addRenderableWidget(Button.builder(Component.literal("Close"), button -> onClose())
 				.bounds(panelLeft + panelWidth() - 12 - CLOSE_BUTTON_WIDTH, detailsY - 5,
 						CLOSE_BUTTON_WIDTH, 20)

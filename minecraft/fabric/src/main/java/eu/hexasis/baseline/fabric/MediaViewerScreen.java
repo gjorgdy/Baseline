@@ -45,11 +45,12 @@ public final class MediaViewerScreen extends Screen {
 		loadTextures();
 		int detailsY = detailsY();
 		int panelLeft = (width - panelWidth()) / 2;
-		addRenderableWidget(Button.builder(Component.literal("Open URL"), button ->
+		Button openUrlButton = addRenderableWidget(Button.builder(Component.literal("Open URL"), button ->
 				ConfirmLinkScreen.confirmLinkNow(this, URI.create(preview.url()), false))
 				.bounds(panelLeft + panelWidth() - 12 - CLOSE_BUTTON_WIDTH - BUTTON_SPACING - OPEN_URL_BUTTON_WIDTH,
 						detailsY - 5, OPEN_URL_BUTTON_WIDTH, 20)
 				.build());
+		openUrlButton.active = !"baseline-local-image".equals(URI.create(preview.url()).getScheme());
 		addRenderableWidget(Button.builder(Component.literal("Close"), button -> onClose())
 				.bounds(panelLeft + panelWidth() - 12 - CLOSE_BUTTON_WIDTH, detailsY - 5,
 						CLOSE_BUTTON_WIDTH, 20)
