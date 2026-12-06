@@ -236,6 +236,7 @@ It creates `config/baseline-client.json` in the repository root with the localho
 - [Client](client/README.md) — shared relay connection, nickname registry, chat dispatch, and bounded image/video preview downloading.
 - [Central](central/README.md) — WebSocket relay, account persistence, console announcements, and a small console client.
 - [Discord](discord/README.md) — optional JDA bot module for Discord commands, mapped chat, and account role/nickname synchronization.
+- [Minecraft Shared](minecraft/shared/README.md) — platform-neutral Minecraft server lifecycle and relay runtime shared by both loaders.
 - [Minecraft Fabric](minecraft/fabric/README.md) — Fabric 26.3 server and client mod.
 - [Minecraft NeoForge](minecraft/neoforge/README.md) — NeoForge 1.21.1 server and client mod.
 

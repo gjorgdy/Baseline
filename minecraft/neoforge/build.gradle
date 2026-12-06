@@ -9,6 +9,7 @@ base {
 dependencies {
 	implementation project(':core')
 	implementation project(':client')
+	implementation project(':minecraft:shared')
 	compileOnly 'org.spongepowered:mixin:0.8.7'
 }
 
@@ -30,9 +31,10 @@ neoForge {
 
 	mods {
 		baseline {
-			sourceSet sourceSets.main
-			sourceSet project(':core').sourceSets.main
-			sourceSet project(':client').sourceSets.main
+				sourceSet sourceSets.main
+				sourceSet project(':core').sourceSets.main
+				sourceSet project(':client').sourceSets.main
+				sourceSet project(':minecraft:shared').sourceSets.main
 		}
 	}
 }
@@ -40,6 +42,7 @@ neoForge {
 jar {
 	from project(':core').sourceSets.main.output
 	from project(':client').sourceSets.main.output
+	from project(':minecraft:shared').sourceSets.main.output
 	from {
 		configurations.runtimeClasspath.findAll { it.name.startsWith('jcodec-') }
 				.collect { zipTree(it) }

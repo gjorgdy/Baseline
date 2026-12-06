@@ -15,6 +15,7 @@
             <option value="$PROJECT_DIR$/minecraft" />
             <option value="$PROJECT_DIR$/minecraft/fabric" />
             <option value="$PROJECT_DIR$/minecraft/neoforge" />
+            <option value="$PROJECT_DIR$/minecraft/shared" />
           </set>
         </option>
       </GradleProjectSettings>
