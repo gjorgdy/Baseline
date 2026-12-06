@@ -145,6 +145,14 @@ final class AccountStore implements AutoCloseable {
 		});
 	}
 
+	synchronized boolean unlinkDiscordChannel(String baselineChannel) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"DELETE FROM discord_channel_mappings WHERE baseline_channel = ?")) {
+			statement.setString(1, baselineChannel);
+			return statement.executeUpdate() != 0;
+		}
+	}
+
 	/** Inserts a linked external identity row. */
 	synchronized void link(UUID userId, String platform, String externalId) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("""
@@ -196,6 +204,92 @@ final class AccountStore implements AutoCloseable {
 			}
 			return new LinkResult(accountId, replacedAccountId);
 		});
+	}
+
+	synchronized boolean unlinkDiscordRole(String serverId, String roleId) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"DELETE FROM discord_role_mappings WHERE server_id IS ? AND role_id = ?")) {
+			statement.setString(1, serverId);
+			statement.setString(2, roleId);
+			return statement.executeUpdate() != 0;
+		}
+	}
+
+	synchronized boolean setRoleParent(
+			String childServerId, String childRoleId, String parentServerId, String parentRoleId)
+			throws SQLException {
+		return inTransaction(() -> {
+			if (!roleExists(childServerId, childRoleId) || !roleExists(parentServerId, parentRoleId)) {
+				throw new IllegalArgumentException("Both parent and child roles must be defined");
+			}
+			if (roleParentWouldCreateCycle(childServerId, childRoleId, parentServerId, parentRoleId)) {
+				throw new IllegalArgumentException("Parent roles cannot create a cycle");
+			}
+			try (PreparedStatement statement = connection.prepareStatement("""
+					SELECT 1 FROM role_parents
+					WHERE child_server_id IS ? AND child_role_id = ?
+						AND parent_server_id IS ? AND parent_role_id = ?
+					""")) {
+				statement.setString(1, childServerId);
+				statement.setString(2, childRoleId);
+				statement.setString(3, parentServerId);
+				statement.setString(4, parentRoleId);
+				try (ResultSet result = statement.executeQuery()) {
+					if (result.next()) {
+						return false;
+					}
+				}
+			}
+			try (PreparedStatement statement = connection.prepareStatement(
+					"DELETE FROM role_parents WHERE child_server_id IS ? AND child_role_id = ?")) {
+				statement.setString(1, childServerId);
+				statement.setString(2, childRoleId);
+				statement.executeUpdate();
+			}
+			try (PreparedStatement statement = connection.prepareStatement("""
+					INSERT INTO role_parents(child_server_id, child_role_id, parent_server_id, parent_role_id)
+					VALUES (?, ?, ?, ?)
+					""")) {
+				statement.setString(1, childServerId);
+				statement.setString(2, childRoleId);
+				statement.setString(3, parentServerId);
+				statement.setString(4, parentRoleId);
+				statement.executeUpdate();
+			}
+			return true;
+		});
+	}
+
+	private boolean roleParentWouldCreateCycle(
+			String childServerId, String childRoleId, String parentServerId, String parentRoleId)
+			throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement("""
+				WITH RECURSIVE ancestors(server_id, role_id) AS (
+					SELECT ?, ?
+					UNION
+					SELECT rp.parent_server_id, rp.parent_role_id
+					FROM role_parents rp
+					JOIN ancestors a ON rp.child_server_id IS a.server_id AND rp.child_role_id = a.role_id
+				)
+				SELECT 1 FROM ancestors WHERE server_id IS ? AND role_id = ?
+				""")) {
+			statement.setString(1, parentServerId);
+			statement.setString(2, parentRoleId);
+			statement.setString(3, childServerId);
+			statement.setString(4, childRoleId);
+			try (ResultSet result = statement.executeQuery()) {
+				return result.next();
+			}
+		}
+	}
+
+	synchronized boolean removeRoleParent(String childServerId, String childRoleId) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"DELETE FROM role_parents WHERE child_server_id IS ? AND child_role_id = ?")) {
+			statement.setString(1, childServerId);
+			statement.setString(2, childRoleId);
+			return statement.executeUpdate() != 0;
+		}
 	}
 
 	private UUID accountIdForLink(String platform, String externalId) throws SQLException {
@@ -530,23 +624,39 @@ final class AccountStore implements AutoCloseable {
 
 	/** Removes a role assignment and reports whether it existed. */
 	synchronized boolean revokeRole(UUID userId, String serverId, String roleSlug) throws SQLException {
-		try (PreparedStatement statement = connection.prepareStatement(
-				"DELETE FROM user_roles WHERE user_id = ? AND server_id IS ? AND role_id = ?")) {
-			statement.setString(1, userId.toString());
-			statement.setString(2, serverId);
-			statement.setString(3, roleSlug);
+		try (PreparedStatement statement = connection.prepareStatement("""
+				WITH RECURSIVE descendants(server_id, role_id) AS (
+					SELECT ?, ?
+					UNION
+					SELECT rp.child_server_id, rp.child_role_id
+					FROM role_parents rp
+					JOIN descendants d ON rp.parent_server_id IS d.server_id AND rp.parent_role_id = d.role_id
+				)
+				DELETE FROM user_roles
+				WHERE user_id = ? AND EXISTS (
+					SELECT 1 FROM descendants d
+					WHERE d.server_id IS user_roles.server_id AND d.role_id = user_roles.role_id
+				)
+				""")) {
+			statement.setString(1, serverId);
+			statement.setString(2, roleSlug);
+			statement.setString(3, userId.toString());
 			return statement.executeUpdate() != 0;
 		}
 	}
 
-	/** Checks whether a user has the specified server-scoped role assignment. */
+	/** Checks whether a user has the specified role directly or through a child role. */
 	synchronized boolean hasRole(UUID userId, String serverId, String roleSlug) throws SQLException {
-		try (PreparedStatement statement = connection.prepareStatement(
-				"""
-			SELECT 1 FROM user_roles ur
-			JOIN roles r ON r.server_id IS ur.server_id AND r.role_id = ur.role_id
-			WHERE ur.user_id = ? AND ur.server_id IS ? AND ur.role_id = ?
-			""")) {
+		try (PreparedStatement statement = connection.prepareStatement("""
+				WITH RECURSIVE effective_roles(server_id, role_id) AS (
+					SELECT server_id, role_id FROM user_roles WHERE user_id = ?
+					UNION
+					SELECT rp.parent_server_id, rp.parent_role_id
+					FROM effective_roles er
+					JOIN role_parents rp ON rp.child_server_id IS er.server_id AND rp.child_role_id = er.role_id
+				)
+				SELECT 1 FROM effective_roles WHERE server_id IS ? AND role_id = ?
+				""")) {
 			statement.setString(1, userId.toString());
 			statement.setString(2, serverId);
 			statement.setString(3, roleSlug);
@@ -560,12 +670,18 @@ final class AccountStore implements AutoCloseable {
 	synchronized List<UUID> whitelistedMinecraftPlayers(String serverId) throws SQLException {
 		List<UUID> players = new ArrayList<>();
 		try (PreparedStatement statement = connection.prepareStatement("""
+				WITH RECURSIVE effective_roles(user_id, server_id, role_id) AS (
+					SELECT user_id, server_id, role_id FROM user_roles
+					UNION
+					SELECT er.user_id, rp.parent_server_id, rp.parent_role_id
+					FROM effective_roles er
+					JOIN role_parents rp ON rp.child_server_id IS er.server_id AND rp.child_role_id = er.role_id
+				)
 				SELECT DISTINCT l.external_id
 				FROM user_links l
-				JOIN user_roles ur ON ur.user_id = l.user_id
-				JOIN roles r ON r.server_id IS ur.server_id AND r.role_id = ur.role_id
-				WHERE l.platform = 'minecraft' AND r.role_id = 'whitelist'
-				AND (r.server_id IS NULL OR r.server_id = ?)
+				JOIN effective_roles er ON er.user_id = l.user_id
+				WHERE l.platform = 'minecraft' AND er.role_id = 'whitelist'
+				AND (er.server_id IS NULL OR er.server_id = ?)
 				ORDER BY l.external_id
 				""")) {
 			statement.setString(1, serverId);
@@ -613,11 +729,18 @@ final class AccountStore implements AutoCloseable {
 	synchronized Map<UUID, String> minecraftRoleColors() throws SQLException {
 		Map<UUID, String> roleColors = new LinkedHashMap<>();
 		try (PreparedStatement statement = connection.prepareStatement("""
+				WITH RECURSIVE effective_roles(user_id, server_id, role_id) AS (
+					SELECT user_id, server_id, role_id FROM user_roles
+					UNION
+					SELECT er.user_id, rp.parent_server_id, rp.parent_role_id
+					FROM effective_roles er
+					JOIN role_parents rp ON rp.child_server_id IS er.server_id AND rp.child_role_id = er.role_id
+				)
 					SELECT l.external_id, (
 					SELECT r.color
-					FROM user_roles ur
-					JOIN roles r ON r.server_id IS ur.server_id AND r.role_id = ur.role_id
-					WHERE ur.user_id = l.user_id
+					FROM effective_roles er
+					JOIN roles r ON r.server_id IS er.server_id AND r.role_id = er.role_id
+					WHERE er.user_id = l.user_id
 					ORDER BY r.priority DESC, r.server_id, r.role_id
 					LIMIT 1
 				) AS role_color
@@ -654,12 +777,23 @@ final class AccountStore implements AutoCloseable {
 		}
 		List<UserRole> roles = new ArrayList<>();
 		try (PreparedStatement statement = connection.prepareStatement("""
-				SELECT r.server_id, r.role_id, r.display_name, r.color, r.priority, ur.granted_at
-				FROM user_roles ur
-				JOIN roles r ON r.server_id IS ur.server_id AND r.role_id = ur.role_id
-				WHERE ur.user_id = ? ORDER BY r.server_id, r.role_id
+				WITH RECURSIVE effective_roles(server_id, role_id) AS (
+					SELECT server_id, role_id FROM user_roles WHERE user_id = ?
+					UNION
+					SELECT rp.parent_server_id, rp.parent_role_id
+					FROM effective_roles er
+					JOIN role_parents rp ON rp.child_server_id IS er.server_id AND rp.child_role_id = er.role_id
+				)
+				SELECT r.server_id, r.role_id, r.display_name, r.color, r.priority,
+					COALESCE(ur.granted_at, 0) AS granted_at
+				FROM effective_roles er
+				JOIN roles r ON r.server_id IS er.server_id AND r.role_id = er.role_id
+				LEFT JOIN user_roles ur
+					ON ur.user_id = ? AND ur.server_id IS er.server_id AND ur.role_id = er.role_id
+				ORDER BY r.server_id, r.role_id
 				""")) {
 			statement.setString(1, id.toString());
+			statement.setString(2, id.toString());
 			try (ResultSet rows = statement.executeQuery()) {
 				while (rows.next()) {
 					roles.add(new UserRole(rows.getString("server_id"), rows.getString("role_id"),

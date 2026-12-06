@@ -17,9 +17,11 @@ import java.util.UUID;
 
 final class AdminCommands extends ListenerAdapter {
 	private final Context context;
+	private final AccountSynchronizer synchronizer;
 
-	AdminCommands(Context context) {
+	AdminCommands(Context context, AccountSynchronizer synchronizer) {
 		this.context = context;
+		this.synchronizer = synchronizer;
 	}
 
 	void register() {
@@ -39,9 +41,23 @@ final class AdminCommands extends ListenerAdapter {
 				.addOptions(
 						new OptionData(OptionType.USER, "discord-user", "Discord user", true),
 						new OptionData(OptionType.STRING, "minecraft-uuid", "Minecraft player UUID", true));
+		SubcommandData channelUnlink = new SubcommandData("channel-unlink", "Remove a Baseline-to-Discord channel link")
+				.addOption(OptionType.STRING, "baseline-channel", "Baseline channel identifier", true);
+		SubcommandData roleUnlink = new SubcommandData("role-unlink", "Remove a Baseline-to-Discord role link")
+				.addOption(OptionType.STRING, "baseline-role", "Baseline role, e.g. survival/moderator or */member", true);
+		SubcommandData accountUnlink = new SubcommandData("account-unlink", "Unlink a Discord user from Baseline")
+				.addOption(OptionType.USER, "discord-user", "Discord user", true);
+		SubcommandData roleParent = new SubcommandData("role-parent", "Make a Baseline role inherit another role")
+				.addOptions(
+						new OptionData(OptionType.STRING, "child-role", "Child role, e.g. survival/helper", true),
+						new OptionData(OptionType.STRING, "parent-role", "Parent role, e.g. survival/member", true));
+		SubcommandData roleParentUnlink = new SubcommandData(
+				"role-parent-unlink", "Remove a Baseline role's parent relation")
+				.addOption(OptionType.STRING, "child-role", "Child role, e.g. survival/helper", true);
 		context.guild().updateCommands()
 				.addCommands(Commands.slash("baseline", "Administer Baseline Discord integration")
-						.addSubcommands(channelLink, roleLink, accountLink))
+						.addSubcommands(channelLink, roleLink, accountLink, channelUnlink,
+								roleUnlink, accountUnlink, roleParent, roleParentUnlink))
 				.queue(ignored -> { },
 						failure -> context.warnings().warnDiscordFailure("register slash commands", failure));
 	}
@@ -64,6 +80,11 @@ final class AdminCommands extends ListenerAdapter {
 				case "channel-link" -> linkChannel(event);
 				case "role-link" -> linkRole(event);
 				case "account-link" -> linkAccount(event);
+				case "channel-unlink" -> unlinkChannel(event);
+				case "role-unlink" -> unlinkRole(event);
+				case "account-unlink" -> unlinkAccount(event);
+				case "role-parent" -> linkParentRole(event);
+				case "role-parent-unlink" -> unlinkParentRole(event);
 				default -> reply(event, "Unknown Baseline command.");
 			}
 		} catch (SQLException | IllegalArgumentException e) {
@@ -143,6 +164,7 @@ final class AdminCommands extends ListenerAdapter {
 				baselineRole.serverId(), baselineRole.roleId(), target.getName(), roleColor);
 		boolean replaced = context.accounts().linkDiscordRole(
 				baselineRole.serverId(), baselineRole.roleId(), target.getId());
+		synchronizer.synchronizeMappedRole(target.getId());
 		context.warnings().checkRole(target);
 		String roleReference = BaselineRoleReference.format(baselineRole.serverId(), baselineRole.roleId());
 		System.out.printf("Discord admin %s linked Baseline role %s to %s (%s)%n",
@@ -171,7 +193,15 @@ final class AdminCommands extends ListenerAdapter {
 		if (!minecraftId.toString().equalsIgnoreCase(uuidText)) {
 			throw new IllegalArgumentException("Minecraft UUID must be a canonical UUID");
 		}
-		var result = context.accounts().linkDiscordToMinecraft(discordUser.getId(), minecraftId);
+		synchronizer.beginSynchronizationBatch();
+		AccountStore.LinkResult result;
+		try {
+			result = context.accounts().linkDiscordToMinecraft(discordUser.getId(), minecraftId);
+		} catch (SQLException | RuntimeException e) {
+			synchronizer.endSynchronizationBatch();
+			throw e;
+		}
+		synchronizer.synchronizeLinkedAccount(discordUser.getId());
 		UUID accountId = result.accountId();
 		System.out.printf("Discord admin %s linked Discord user %s to Minecraft %s (Baseline %s)%n",
 				event.getUser().getId(), discordUser.getId(), minecraftId, accountId);
@@ -181,6 +211,62 @@ final class AdminCommands extends ListenerAdapter {
 		} else {
 			reply(event, "Linked " + discordUser.getAsMention() + " to Minecraft account `"
 					+ minecraftId + "` (Baseline account `" + accountId + "`).");
+		}
+	}
+
+	private void unlinkChannel(SlashCommandInteractionEvent event) throws SQLException {
+		String channel = event.getOption("baseline-channel").getAsString();
+		if (context.accounts().unlinkDiscordChannel(channel)) {
+			reply(event, "Removed the Discord channel link for Baseline `" + channel + "`.");
+		} else {
+			reply(event, "No Discord channel link exists for Baseline `" + channel + "`.");
+		}
+	}
+
+	private void unlinkRole(SlashCommandInteractionEvent event) throws SQLException {
+		BaselineRoleReference role = BaselineRoleReference.parse(
+				event.getOption("baseline-role").getAsString());
+		if (context.accounts().unlinkDiscordRole(role.serverId(), role.roleId())) {
+			reply(event, "Removed the Discord role link for Baseline `"
+					+ BaselineRoleReference.format(role.serverId(), role.roleId()) + "`.");
+		} else {
+			reply(event, "No Discord role link exists for Baseline `"
+					+ BaselineRoleReference.format(role.serverId(), role.roleId()) + "`.");
+		}
+	}
+
+	private void unlinkAccount(SlashCommandInteractionEvent event) throws SQLException {
+		String discordId = event.getOption("discord-user").getAsUser().getId();
+		AccountStore.LinkedAccount account = context.accounts().find("discord", discordId);
+		if (account == null) {
+			reply(event, "That Discord user is not linked to a Baseline account.");
+			return;
+		}
+		context.accounts().unlink(account.id(), "discord", discordId);
+		reply(event, "Unlinked " + event.getOption("discord-user").getAsUser().getAsMention()
+				+ " from Baseline; other account links and roles were preserved.");
+	}
+
+	private void linkParentRole(SlashCommandInteractionEvent event) throws SQLException {
+		BaselineRoleReference child = BaselineRoleReference.parse(
+				event.getOption("child-role").getAsString());
+		BaselineRoleReference parent = BaselineRoleReference.parse(
+				event.getOption("parent-role").getAsString());
+		context.accounts().setRoleParent(
+				child.serverId(), child.roleId(), parent.serverId(), parent.roleId());
+		reply(event, "Baseline role `" + BaselineRoleReference.format(child.serverId(), child.roleId())
+				+ "` now inherits `" + BaselineRoleReference.format(parent.serverId(), parent.roleId()) + "`.");
+	}
+
+	private void unlinkParentRole(SlashCommandInteractionEvent event) throws SQLException {
+		BaselineRoleReference child = BaselineRoleReference.parse(
+				event.getOption("child-role").getAsString());
+		if (context.accounts().removeRoleParent(child.serverId(), child.roleId())) {
+			reply(event, "Removed the parent role from Baseline `"
+					+ BaselineRoleReference.format(child.serverId(), child.roleId()) + "`.");
+		} else {
+			reply(event, "Baseline `" + BaselineRoleReference.format(child.serverId(), child.roleId())
+					+ "` has no parent role.");
 		}
 	}
 

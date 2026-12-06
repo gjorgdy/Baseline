@@ -54,6 +54,15 @@ public interface AccountStore {
 	 */
 	LinkResult linkDiscordToMinecraft(String discordId, UUID minecraftId) throws SQLException;
 
+	/** Removes a linked platform identity from an account.
+	 *
+	 * @param accountId Baseline account UUID
+	 * @param platform identity provider, such as {@code discord}
+	 * @param externalId provider-specific identity identifier
+	 * @throws SQLException if the identity cannot be unlinked
+	 */
+	void unlink(UUID accountId, String platform, String externalId) throws SQLException;
+
 	/** Maps a Baseline channel to a Discord channel and its outbound webhook.
 	 *
 	 * @param baselineChannel Baseline channel identifier
@@ -76,6 +85,44 @@ public interface AccountStore {
 	 * @throws SQLException if the mapping cannot be stored
 	 */
 	boolean linkDiscordRole(String serverId, String roleId, String discordRoleId) throws SQLException;
+
+	/** Removes the Discord mapping for a Baseline role.
+	 *
+	 * @param serverId server scope, or {@code null} for a global role
+	 * @param roleId Baseline role identifier
+	 * @return {@code true} if a mapping was removed
+	 * @throws SQLException if the mapping cannot be removed
+	 */
+	boolean unlinkDiscordRole(String serverId, String roleId) throws SQLException;
+
+	/** Removes the Discord mapping for a Baseline channel.
+	 *
+	 * @param baselineChannel Baseline channel identifier
+	 * @return {@code true} if a mapping was removed
+	 * @throws SQLException if the mapping cannot be removed
+	 */
+	boolean unlinkDiscordChannel(String baselineChannel) throws SQLException;
+
+	/** Assigns the parent role inherited by a child role.
+	 *
+	 * @param childServerId child role scope, or {@code null} for a global role
+	 * @param childRoleId child role identifier
+	 * @param parentServerId parent role scope, or {@code null} for a global role
+	 * @param parentRoleId parent role identifier
+	 * @return {@code true} if the parent relation changed
+	 * @throws SQLException if the relation cannot be stored
+	 */
+	boolean setRoleParent(String childServerId, String childRoleId, String parentServerId, String parentRoleId)
+			throws SQLException;
+
+	/** Removes a child role's parent relation.
+	 *
+	 * @param childServerId child role scope, or {@code null} for a global role
+	 * @param childRoleId child role identifier
+	 * @return {@code true} if a parent relation was removed
+	 * @throws SQLException if the relation cannot be removed
+	 */
+	boolean removeRoleParent(String childServerId, String childRoleId) throws SQLException;
 
 	/** Creates a role definition only when it does not already exist.
 	 *
@@ -109,6 +156,16 @@ public interface AccountStore {
 	 * @throws SQLException if the assignment cannot be read or stored
 	 */
 	boolean grantRoleIfAbsent(UUID accountId, String serverId, String roleId) throws SQLException;
+
+	/** Revokes a mapped role and its descendants from an account when assigned.
+	 *
+	 * @param accountId Baseline account UUID
+	 * @param serverId server scope, or {@code null} for a global role
+	 * @param roleId Baseline role identifier
+	 * @return {@code true} if the role or any descendant assignment was removed
+	 * @throws SQLException if the assignment cannot be removed
+	 */
+	boolean revokeRoleIfPresent(UUID accountId, String serverId, String roleId) throws SQLException;
 
 	/** Returns Discord channel mappings keyed by Baseline channel identifier.
 	 *

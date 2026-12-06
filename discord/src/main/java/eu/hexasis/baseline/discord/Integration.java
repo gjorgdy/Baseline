@@ -65,8 +65,8 @@ public final class Integration implements AutoCloseable {
 		chatListener = new ChatListener(context, inboundFrames);
 		NicknameListener nicknameListener = new NicknameListener(context);
 		webhookSender = new WebhookSender(context, jda);
-		AdminCommands adminCommands = new AdminCommands(context);
 		synchronizer = new AccountSynchronizer(context);
+		AdminCommands adminCommands = new AdminCommands(context, synchronizer);
 		jda.addEventListener(chatListener, nicknameListener, adminCommands, synchronizer);
 		adminCommands.register();
 		nicknameListener.synchronizeGuildMembers(nicknamesSynchronized -> {

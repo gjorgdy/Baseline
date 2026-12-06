@@ -234,8 +234,8 @@ public final class AccountService implements AutoCloseable {
 
 	/** Stores the current Discord display name as the nickname for a linked account. */
 	public synchronized boolean updateDiscordNickname(String discordId, String nickname) throws SQLException {
-		if (nickname == null) {
-			throw new IllegalArgumentException("Discord display name must not be null");
+		if (nickname == null || nickname.isBlank() || nickname.length() > 128) {
+			throw new IllegalArgumentException("Discord display name must be 1-128 non-blank characters");
 		}
 		Account account = find("discord", discordId);
 		if (account == null) {
@@ -244,7 +244,8 @@ public final class AccountService implements AutoCloseable {
 		if (Objects.equals(account.nickname(), nickname)) {
 			return true;
 		}
-		setNickname(account.id(), nickname);
+		store.setNickname(account.id(), nickname);
+		accountChanged(account.id());
 		return true;
 	}
 
@@ -515,12 +516,53 @@ public final class AccountService implements AutoCloseable {
 	 * @throws SQLException if the assignment cannot be removed
 	 */
 	public synchronized void revokeRole(UUID userId, String serverId, String roleId) throws SQLException {
+		if (!revokeRoleIfPresent(userId, serverId, roleId)) {
+			throw new IllegalArgumentException("That role is not assigned to this user");
+		}
+	}
+
+	/** Revokes a role and all descendant roles unless the account lacks the role. */
+	public synchronized boolean revokeRoleIfPresent(UUID userId, String serverId, String roleId) throws SQLException {
 		requireUser(userId);
 		validateRoleReference(serverId, roleId);
 		if (!store.revokeRole(userId, serverId, roleId)) {
-			throw new IllegalArgumentException("That role is not assigned to this user");
+			return false;
 		}
 		accountChanged(userId);
+		return true;
+	}
+
+	/** Sets the single parent role inherited by a child role. */
+	public synchronized boolean setRoleParent(
+			String childServerId, String childRoleId, String parentServerId, String parentRoleId)
+			throws SQLException {
+		validateRoleReference(childServerId, childRoleId);
+		validateRoleReference(parentServerId, parentRoleId);
+		requireDefinedRole(childServerId, childRoleId);
+		requireDefinedRole(parentServerId, parentRoleId);
+		if (parentServerId != null && !Objects.equals(childServerId, parentServerId)) {
+			throw new IllegalArgumentException("A server-scoped parent role must share the child's server scope");
+		}
+		boolean changed = store.setRoleParent(childServerId, childRoleId, parentServerId, parentRoleId);
+		if (changed) {
+			for (Account account : store.list()) {
+				accountChanged(account.id());
+			}
+		}
+		return changed;
+	}
+
+	/** Removes a child's parent role relation. */
+	public synchronized boolean removeRoleParent(String childServerId, String childRoleId) throws SQLException {
+		validateRoleReference(childServerId, childRoleId);
+		requireDefinedRole(childServerId, childRoleId);
+		boolean removed = store.removeRoleParent(childServerId, childRoleId);
+		if (removed) {
+			for (Account account : store.list()) {
+				accountChanged(account.id());
+			}
+		}
+		return removed;
 	}
 
 	/** Maps a Baseline channel identifier to a Discord text channel snowflake. */
@@ -545,10 +587,22 @@ public final class AccountService implements AutoCloseable {
 		validateDiscordSnowflake(discordRoleId, "Discord role ID");
 		requireDefinedRole(serverId, roleId);
 		boolean replaced = store.linkDiscordRole(serverId, roleId, discordRoleId);
-		for (Account account : store.list()) {
-			accountChanged(account.id());
-		}
 		return replaced;
+	}
+
+	/** Removes a Discord mapping for a defined Baseline role. */
+	public synchronized boolean unlinkDiscordRole(String serverId, String roleId) throws SQLException {
+		validateRoleReference(serverId, roleId);
+		requireDefinedRole(serverId, roleId);
+		return store.unlinkDiscordRole(serverId, roleId);
+	}
+
+	/** Removes a Discord mapping for a Baseline channel identifier. */
+	public synchronized boolean unlinkDiscordChannel(String baselineChannel) throws SQLException {
+		if (baselineChannel == null || baselineChannel.isBlank() || baselineChannel.length() > 257) {
+			throw new IllegalArgumentException("Baseline channel must be a non-blank channel identifier");
+		}
+		return store.unlinkDiscordChannel(baselineChannel);
 	}
 
 	public synchronized Map<String, ChannelMapping> discordChannelMappings() throws SQLException {

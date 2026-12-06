@@ -4,10 +4,13 @@ import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.events.guild.member.GuildMemberRoleAddEvent;
+import net.dv8tion.jda.api.events.guild.member.GuildMemberRemoveEvent;
+import net.dv8tion.jda.api.events.guild.member.GuildMemberRoleRemoveEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -19,6 +22,8 @@ import java.util.concurrent.TimeUnit;
 
 final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable {
 	private final Context context;
+	private final Set<UUID> deferredAccountSyncs = new HashSet<>();
+	private int synchronizationBatchDepth;
 	private ScheduledExecutorService reconciler;
 
 	AccountSynchronizer(Context context) {
@@ -87,6 +92,12 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 	}
 
 	void synchronize(UUID accountId) {
+		synchronized (this) {
+			if (synchronizationBatchDepth > 0) {
+				deferredAccountSyncs.add(accountId);
+				return;
+			}
+		}
 		try {
 			AccountStore.LinkedAccount account = context.accounts().find(accountId);
 			if (account != null) {
@@ -98,12 +109,138 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 		}
 	}
 
+	synchronized void beginSynchronizationBatch() {
+		synchronizationBatchDepth++;
+	}
+
+	void endSynchronizationBatch() {
+		Set<UUID> pending;
+		synchronized (this) {
+			if (synchronizationBatchDepth == 0) {
+				throw new IllegalStateException("No Discord synchronization batch is active");
+			}
+			synchronizationBatchDepth--;
+			if (synchronizationBatchDepth != 0) {
+				return;
+			}
+			pending = Set.copyOf(deferredAccountSyncs);
+			deferredAccountSyncs.clear();
+		}
+		pending.forEach(this::synchronize);
+	}
+
+	void synchronizeLinkedAccount(String discordId) {
+		try {
+			context.guild().retrieveMemberById(discordId).queue(
+					member -> {
+						try {
+							String nickname = member.getNickname() == null
+									? member.getUser().getEffectiveName() : member.getNickname();
+							context.accounts().updateDiscordNickname(discordId, nickname);
+							synchronizeNewDiscordRoles(discordId, member.getRoles());
+							AccountStore.LinkedAccount account = context.accounts().find("discord", discordId);
+							if (account != null) {
+								synchronizeMember(account, member);
+							}
+						} catch (SQLException | RuntimeException e) {
+							context.warnings().warn("Could not synchronize linked Discord member "
+									+ discordId + ": " + e.getMessage());
+						} finally {
+							endSynchronizationBatch();
+						}
+					},
+					failure -> {
+						context.warnings().warnDiscordFailure("find linked Discord member " + discordId, failure);
+						endSynchronizationBatch();
+					});
+		} catch (RuntimeException e) {
+			endSynchronizationBatch();
+			throw e;
+		}
+	}
+
+	void synchronizeMappedRole(String discordRoleId) {
+		try {
+			for (AccountStore.LinkedAccount account : context.accounts().list()) {
+				String discordId = account.identities().stream()
+						.filter(identity -> identity.platform().equals("discord"))
+						.map(AccountStore.Identity::externalId)
+						.findFirst().orElse(null);
+				if (discordId == null) {
+					continue;
+				}
+				context.guild().retrieveMemberById(discordId).queue(member -> {
+					if (member.getRoles().stream().anyMatch(role -> role.getId().equals(discordRoleId))) {
+						synchronizeNewDiscordRoles(discordId, List.of(context.guild().getRoleById(discordRoleId)));
+					}
+					try {
+						AccountStore.LinkedAccount refreshed = context.accounts().find(account.id());
+						if (refreshed != null) {
+							synchronizeMember(refreshed, member);
+						}
+					} catch (SQLException e) {
+						context.warnings().warn("Could not reload Baseline account "
+								+ account.id() + ": " + e.getMessage());
+					}
+				}, failure -> context.warnings().warnDiscordFailure(
+						"find linked Discord member " + discordId, failure));
+			}
+		} catch (SQLException e) {
+			context.warnings().warn("Could not list linked Baseline accounts: " + e.getMessage());
+		}
+	}
+
 	@Override
 	public void onGuildMemberRoleAdd(GuildMemberRoleAddEvent event) {
 		if (!event.getGuild().getId().equals(context.configuration().guildId()) || event.getUser().isBot()) {
 			return;
 		}
 		synchronizeNewDiscordRoles(event.getUser().getId(), event.getRoles());
+	}
+
+	@Override
+	public void onGuildMemberRoleRemove(GuildMemberRoleRemoveEvent event) {
+		if (!event.getGuild().getId().equals(context.configuration().guildId()) || event.getUser().isBot()) {
+			return;
+		}
+		try {
+			AccountStore.LinkedAccount account = context.accounts().find("discord", event.getUser().getId());
+			if (account == null) {
+				return;
+			}
+			Set<String> removedRoleIds = event.getRoles().stream()
+					.map(Role::getId).collect(java.util.stream.Collectors.toSet());
+			for (Map.Entry<String, String> mapping : context.accounts().discordRoleMappings().entrySet()) {
+				if (!removedRoleIds.contains(mapping.getValue())) {
+					continue;
+				}
+				BaselineRoleReference baselineRole = BaselineRoleReference.parse(mapping.getKey());
+				context.accounts().revokeRoleIfPresent(
+						account.id(), baselineRole.serverId(), baselineRole.roleId());
+			}
+			synchronize(account.id());
+		} catch (SQLException | IllegalArgumentException e) {
+			context.warnings().warn("Could not synchronize Discord role removals for user "
+					+ event.getUser().getId() + ": " + e.getMessage());
+		}
+	}
+
+	@Override
+	public void onGuildMemberRemove(GuildMemberRemoveEvent event) {
+		if (!event.getGuild().getId().equals(context.configuration().guildId()) || event.getUser().isBot()) {
+			return;
+		}
+		String discordId = event.getUser().getId();
+		try {
+			AccountStore.LinkedAccount account = context.accounts().find("discord", discordId);
+			if (account != null) {
+				context.accounts().unlink(account.id(), "discord", discordId);
+				System.out.printf("Unlinked Discord user %s from Baseline account %s after guild departure%n",
+						discordId, account.id());
+			}
+		} catch (SQLException | IllegalArgumentException e) {
+			context.warnings().warn("Could not unlink departing Discord user " + discordId + ": " + e.getMessage());
+		}
 	}
 
 	private void synchronizeNewDiscordRoles(String discordId, List<Role> addedRoles) {

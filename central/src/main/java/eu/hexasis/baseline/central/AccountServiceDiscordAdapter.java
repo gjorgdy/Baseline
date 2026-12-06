@@ -44,6 +44,11 @@ final class AccountServiceDiscordAdapter implements AccountStore {
 	}
 
 	@Override
+	public void unlink(UUID accountId, String platform, String externalId) throws SQLException {
+		accounts.unlink(accountId, platform, externalId);
+	}
+
+	@Override
 	public boolean linkDiscordChannel(
 			String baselineChannel, String discordChannelId, String webhookId, String webhookToken)
 			throws SQLException {
@@ -53,6 +58,27 @@ final class AccountServiceDiscordAdapter implements AccountStore {
 	@Override
 	public boolean linkDiscordRole(String serverId, String roleId, String discordRoleId) throws SQLException {
 		return accounts.linkDiscordRole(serverId, roleId, discordRoleId);
+	}
+
+	@Override
+	public boolean unlinkDiscordRole(String serverId, String roleId) throws SQLException {
+		return accounts.unlinkDiscordRole(serverId, roleId);
+	}
+
+	@Override
+	public boolean unlinkDiscordChannel(String baselineChannel) throws SQLException {
+		return accounts.unlinkDiscordChannel(baselineChannel);
+	}
+
+	@Override
+	public boolean setRoleParent(String childServerId, String childRoleId,
+			String parentServerId, String parentRoleId) throws SQLException {
+		return accounts.setRoleParent(childServerId, childRoleId, parentServerId, parentRoleId);
+	}
+
+	@Override
+	public boolean removeRoleParent(String childServerId, String childRoleId) throws SQLException {
+		return accounts.removeRoleParent(childServerId, childRoleId);
 	}
 
 	@Override
@@ -69,6 +95,11 @@ final class AccountServiceDiscordAdapter implements AccountStore {
 	@Override
 	public boolean grantRoleIfAbsent(UUID accountId, String serverId, String roleId) throws SQLException {
 		return accounts.grantRoleIfAbsent(accountId, serverId, roleId);
+	}
+
+	@Override
+	public boolean revokeRoleIfPresent(UUID accountId, String serverId, String roleId) throws SQLException {
+		return accounts.revokeRoleIfPresent(accountId, serverId, roleId);
 	}
 
 	@Override

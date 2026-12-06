@@ -2,6 +2,9 @@ package eu.hexasis.baseline.discord;
 
 import net.dv8tion.jda.api.events.guild.member.update.GuildMemberUpdateNicknameEvent;
 import net.dv8tion.jda.api.entities.Member;
+import net.dv8tion.jda.api.entities.User;
+import net.dv8tion.jda.api.events.user.update.UserUpdateGlobalNameEvent;
+import net.dv8tion.jda.api.events.user.update.UserUpdateNameEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 
 import java.sql.SQLException;
@@ -66,6 +69,32 @@ final class NicknameListener extends ListenerAdapter {
 		} catch (SQLException | IllegalArgumentException e) {
 			context.warnings().warn("Could not save Discord nickname for "
 					+ event.getUser().getId() + ": " + e.getMessage());
+		}
+	}
+
+	@Override
+	public void onUserUpdateName(UserUpdateNameEvent event) {
+		synchronizeEffectiveName(event.getUser());
+	}
+
+	@Override
+	public void onUserUpdateGlobalName(UserUpdateGlobalNameEvent event) {
+		synchronizeEffectiveName(event.getUser());
+	}
+
+	private void synchronizeEffectiveName(User user) {
+		if (user.isBot()) {
+			return;
+		}
+		try {
+			Member member = context.guild().getMemberById(user.getId());
+			String nickname = member != null && member.getNickname() != null
+					? member.getNickname() : user.getEffectiveName();
+			if (context.accounts().updateDiscordNickname(user.getId(), nickname)) {
+				System.out.printf("Updated Baseline nickname from Discord for user %s%n", user.getId());
+			}
+		} catch (SQLException | IllegalArgumentException e) {
+			context.warnings().warn("Could not save Discord display name for " + user.getId() + ": " + e.getMessage());
 		}
 	}
 }
