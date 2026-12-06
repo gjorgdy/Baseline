@@ -1,8 +1,10 @@
 package eu.hexasis.baseline.discord;
 
+import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -29,5 +31,14 @@ final class AdminCommandsTest {
 
 		assertEquals("vanilla/all", AdminCommands.localChannel("survival", serverScopes, "community/all"));
 		assertEquals("creative/all", AdminCommands.localChannel("creative", serverScopes, "community/all"));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-DCC-003")
+	void serverChannelGroupOffersLinkAndUnlink() {
+		List<String> subcommands = AdminCommands.serverCommand("survival").getSubcommandGroups().get(0)
+				.getSubcommands().stream().map(SubcommandData::getName).toList();
+
+		assertEquals(List.of("link", "unlink"), subcommands);
 	}
 }

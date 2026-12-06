@@ -73,9 +73,9 @@ final class AdminCommands extends ListenerAdapter {
 				.addSubcommandGroups(channelCommands(true), accountCommands(), roleCommands());
 	}
 
-	private static SlashCommandData serverCommand(String commandName) {
+	static SlashCommandData serverCommand(String commandName) {
 		return Commands.slash(commandName, "Manage this server's Baseline chat channel")
-				.addSubcommandGroups(channelCommands(false));
+				.addSubcommandGroups(channelCommands(true));
 	}
 
 	private static SubcommandGroupData channelCommands(boolean includeUnlink) {
