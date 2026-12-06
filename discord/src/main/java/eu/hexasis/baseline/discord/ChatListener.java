@@ -4,8 +4,11 @@ import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import eu.hexasis.baseline.protocol.DiscordEmoji;
+import eu.hexasis.baseline.protocol.DiscordSticker;
 import net.dv8tion.jda.api.entities.EmbedType;
 import net.dv8tion.jda.api.entities.MessageEmbed;
+import net.dv8tion.jda.api.entities.sticker.Sticker;
+import net.dv8tion.jda.api.entities.sticker.StickerItem;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 
@@ -51,7 +54,7 @@ final class ChatListener extends ListenerAdapter {
 			AttachmentRefreshResult refreshedMessage =
 					attachmentUrlRefresher.refreshRawGifLinks(replaceCustomEmojiMentions(
 							discordMessage.getContentDisplay(), discordMessage.getContentRaw()));
-			String message = refreshedMessage.message();
+			String message = appendStickers(refreshedMessage.message(), discordMessage.getStickers());
 			List<String> mediaUrls = new ArrayList<>(refreshedMessage.mediaUrls());
 			discordMessage.getAttachments().stream()
 					.filter(ChatListener::isPreviewAttachment)
@@ -99,6 +102,30 @@ final class ChatListener extends ListenerAdapter {
 		} catch (RuntimeException e) {
 			context.warnings().warn("Could not deliver Discord message to Baseline: " + e.getMessage());
 		}
+	}
+
+	private static String appendStickers(String message, List<StickerItem> stickers) {
+		if (stickers.isEmpty()) {
+			return message;
+		}
+		List<String> stickerMessages = stickers.stream()
+				.map(sticker -> stickerMessage(sticker.getName(), sticker.getId(), sticker.getFormatType()))
+				.toList();
+		String messageContent = message == null ? "" : message.stripTrailing();
+		return messageContent.isEmpty()
+				? String.join(" ", stickerMessages)
+				: messageContent + " " + String.join(" ", stickerMessages);
+	}
+
+	static String stickerMessage(String name, String id, Sticker.StickerFormat format) {
+		String normalizedName = DiscordSticker.normalizeName(name);
+		if (format == Sticker.StickerFormat.PNG || format == Sticker.StickerFormat.APNG) {
+			return DiscordSticker.link(normalizedName, id, false);
+		}
+		if (format == Sticker.StickerFormat.GIF) {
+			return DiscordSticker.link(normalizedName, id, true);
+		}
+		return "[Sticker: " + normalizedName + "]";
 	}
 
 	static String replaceCustomEmojiMentions(String displayContent, String rawContent) {

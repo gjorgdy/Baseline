@@ -2,6 +2,7 @@ package eu.hexasis.baseline.discord;
 
 import net.dv8tion.jda.api.entities.EmbedType;
 import net.dv8tion.jda.api.entities.MessageEmbed;
+import net.dv8tion.jda.api.entities.sticker.Sticker.StickerFormat;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -153,5 +154,20 @@ final class ChatListenerTest {
 				":wave: then :wave:", ":wave: then <:wave:" + id + ">");
 
 		assertEquals(":wave: then [:wave:](https://cdn.discordapp.com/emojis/" + id + ".png?size=64)", message);
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-DIS-020")
+	void convertsSupportedStickerFormatsAndKeepsReadableFallbackForLottie() {
+		String id = "123456789012345678";
+
+		assertEquals("[[sticker_cool_dog]](https://cdn.discordapp.com/stickers/" + id + ".png?size=256)",
+				ChatListener.stickerMessage("Cool Dog", id, StickerFormat.PNG));
+		assertEquals("[[sticker_cool_dog]](https://cdn.discordapp.com/stickers/" + id + ".png?size=256)",
+				ChatListener.stickerMessage("Cool Dog", id, StickerFormat.APNG));
+		assertEquals("[[sticker_cool_dog]](https://cdn.discordapp.com/stickers/" + id + ".gif?size=256)",
+				ChatListener.stickerMessage("Cool Dog", id, StickerFormat.GIF));
+		assertEquals("[Sticker: cool_dog]",
+				ChatListener.stickerMessage("Cool Dog", id, StickerFormat.LOTTIE));
 	}
 }

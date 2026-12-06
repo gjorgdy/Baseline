@@ -34,4 +34,15 @@ final class MarkdownParserTest {
 		assertEquals(":wave:", segments.getFirst().text());
 		assertEquals(imageUrl, segments.getFirst().link());
 	}
+
+	@Test
+	@Tag("TestID=VCS-UT-MD-003")
+	void parsesDiscordStickerMarkersAsReadableLinkedLabels() {
+		String imageUrl = "https://cdn.discordapp.com/stickers/123456789012345678.png?size=256";
+		List<MarkdownParser.Segment> segments = MarkdownParser.parse("[[sticker_cool_dog]](" + imageUrl + ")");
+
+		assertEquals(1, segments.size());
+		assertEquals("[sticker_cool_dog]", segments.getFirst().text());
+		assertEquals(imageUrl, segments.getFirst().link());
+	}
 }
