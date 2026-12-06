@@ -4,8 +4,6 @@ import eu.hexasis.baseline.protocol.BaselineProtocol;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.util.Map;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -14,36 +12,35 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class ChannelConfigurationTest {
 	@Test
 	void customChannelNamesAreValidatedAndApplied() {
-		ChatScopeConfiguration scopes = new ChatScopeConfiguration(
-				"community", "all", Map.of("survival", "vanilla"));
-		BaselineServer.validateChannelNames("community", "all", Map.of("survival", "vanilla"));
+		ChatScopeConfiguration scopes = new ChatScopeConfiguration("community", "all");
+		BaselineServer.validateChannelNames("community", "all");
 
 		assertTrue(BaselineProtocol.isGlobalChannel("community/all", "community", "all"));
 		assertFalse(BaselineProtocol.isGlobalChannel("baseline/general", "community", "all"));
 		assertEquals(BaselineProtocol.GLOBAL_COLOR_HEX,
 				BaselineProtocol.channelColorHex("community/all", "community", "all"));
 		assertEquals("community/all", scopes.globalChannel());
-		assertEquals("vanilla/all", scopes.serverChannel("survival"));
+		assertEquals("survival/all", scopes.serverChannel("survival"));
 	}
 
 	@Test
 	void invalidOrAmbiguousChannelNamesAreRejected() {
 		assertThrows(IllegalArgumentException.class,
-				() -> BaselineServer.validateChannelNames("Community", "all", Map.of()));
+				() -> BaselineServer.validateChannelNames("Community", "all"));
 		assertThrows(IllegalArgumentException.class,
-				() -> BaselineServer.validateChannelNames("community", "bad/name", Map.of()));
+				() -> BaselineServer.validateChannelNames("community", "bad/name"));
 		assertThrows(IllegalArgumentException.class,
-				() -> BaselineServer.validateChannelNames("a".repeat(129), "all", Map.of()));
-		BaselineServer.validateChannelNames("same", "same", Map.of());
+				() -> BaselineServer.validateChannelNames("a".repeat(129), "all"));
+		BaselineServer.validateChannelNames("same", "same");
 	}
 
 	@Test
 	@Tag("TestID=VCS-UT-SCP-005")
 	void scopedGeneralChannelsUseStableScopeColorsAndLabels() {
-		assertEquals("V", BaselineProtocol.channelLabel("vanilla/general", "baseline", "general"));
+		assertEquals("S", BaselineProtocol.channelLabel("survival/general", "baseline", "general"));
 		assertEquals("G", BaselineProtocol.channelLabel("baseline/general", "baseline", "general"));
-		assertEquals(BaselineProtocol.serverColorHex("vanilla"),
-				BaselineProtocol.channelColorHex("vanilla/general", "baseline", "general"));
+		assertEquals(BaselineProtocol.serverColorHex("survival"),
+				BaselineProtocol.channelColorHex("survival/general", "baseline", "general"));
 		assertEquals(BaselineProtocol.GLOBAL_COLOR_HEX,
 				BaselineProtocol.channelColorHex("baseline/general", "baseline", "general"));
 	}

@@ -6,8 +6,6 @@ import eu.hexasis.baseline.discord.Configuration;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.Arrays;
-import java.util.HashMap;
-import java.util.Map;
 
 public final class Main {
 	private Main() {
@@ -24,7 +22,6 @@ public final class Main {
 		Path databaseFile = Path.of("data", "baseline.sqlite");
 		String channelPrefix = "baseline";
 		String generalChannelName = "general";
-		Map<String, String> serverScopes = new HashMap<>();
 		Configuration discordConfiguration = Configuration.load();
 		boolean discordEnabled = discordConfiguration.enabled();
 
@@ -37,8 +34,6 @@ public final class Main {
 						requireValue(args, ++i, "--channel-prefix");
 				case "--general-channel-name" -> generalChannelName =
 						requireValue(args, ++i, "--general-channel-name");
-				case "--server-scope" -> addServerScope(
-						serverScopes, requireValue(args, ++i, "--server-scope"));
 				case "--discord-enabled" -> discordEnabled = true;
 				case "--no-discord" -> discordEnabled = false;
 				default -> throw new IllegalArgumentException("Unknown option: " + args[i]);
@@ -46,10 +41,10 @@ public final class Main {
 		}
 		discordConfiguration = discordConfiguration.withEnabled(discordEnabled);
 		discordConfiguration.validate();
-		BaselineServer.validateChannelNames(channelPrefix, generalChannelName, serverScopes);
+		BaselineServer.validateChannelNames(channelPrefix, generalChannelName);
 
 		try (AccountService accounts = new AccountService(databaseFile)) {
-			new BaselineServer(host, port, new ChatScopeConfiguration(channelPrefix, generalChannelName, serverScopes),
+			new BaselineServer(host, port, new ChatScopeConfiguration(channelPrefix, generalChannelName),
 					accounts, discordConfiguration).run();
 		} catch (SQLException e) {
 			throw new IllegalStateException("Could not open Baseline account database.", e);
@@ -63,16 +58,4 @@ public final class Main {
 		return args[index];
 	}
 
-	private static void addServerScope(Map<String, String> serverScopes, String assignment) {
-		int separator = assignment.indexOf('=');
-		if (separator <= 0 || separator == assignment.length() - 1
-				|| assignment.indexOf('=', separator + 1) >= 0) {
-			throw new IllegalArgumentException("Server scope must use <server-id>=<scope>");
-		}
-		String serverId = assignment.substring(0, separator);
-		String scope = assignment.substring(separator + 1);
-		if (serverScopes.putIfAbsent(serverId, scope) != null) {
-			throw new IllegalArgumentException("Server scope was configured more than once for " + serverId);
-		}
-	}
 }

@@ -105,7 +105,7 @@ final class AdminCommands extends ListenerAdapter {
 		SubcommandData link = new SubcommandData("link", "Link a Baseline channel to a Discord text channel");
 		if (includeBaselineChannel) {
 			link.addOptions(new OptionData(OptionType.STRING, "baseline-channel",
-					"Baseline channel, e.g. baseline/general or vanilla/general", true).setAutoComplete(true));
+					"Baseline channel, e.g. baseline/general or survival/general", true).setAutoComplete(true));
 		}
 		link.addOptions(new OptionData(OptionType.CHANNEL, "discord-channel",
 				"Discord text channel", true).setChannelTypes(ChannelType.TEXT));
@@ -183,22 +183,18 @@ final class AdminCommands extends ListenerAdapter {
 				.replaceAll("^-|-$", "");
 	}
 
-	static String localChannel(String serverId, Map<String, String> serverScopes, String globalChannel) {
-		String scope = serverScopes.getOrDefault(serverId, serverId);
+	static String localChannel(String serverId, String globalChannel) {
 		String generalName = globalChannel.substring(globalChannel.indexOf('/') + 1);
-		return scope + "/" + generalName;
+		return serverId + "/" + generalName;
 	}
 
-	static List<String> availableBaselineChannels(
-			Map<String, String> registeredServers, Map<String, String> serverScopes, String globalChannel) {
+	static List<String> availableBaselineChannels(Map<String, String> registeredServers, String globalChannel) {
 		String generalName = globalChannel.substring(globalChannel.indexOf('/') + 1);
-		Set<String> scopes = new HashSet<>(serverScopes.values());
-		registeredServers.keySet().stream()
-				.filter(serverId -> !serverScopes.containsKey(serverId))
-				.forEach(scopes::add);
 		List<String> channels = new ArrayList<>();
 		channels.add(globalChannel);
-		scopes.stream().map(scope -> scope + "/" + generalName).forEach(channels::add);
+		registeredServers.keySet().stream()
+				.map(serverId -> serverId + "/" + generalName)
+				.forEach(channels::add);
 		return channels.stream().distinct().sorted().toList();
 	}
 
@@ -252,7 +248,7 @@ final class AdminCommands extends ListenerAdapter {
 		try {
 			suggestions = switch (event.getFocusedOption().getName()) {
 				case "baseline-channel" -> matchingSuggestions(availableBaselineChannels(
-						context.accounts().serverDisplayNames(), context.serverScopes(), context.globalChannel()),
+						context.accounts().serverDisplayNames(), context.globalChannel()),
 						event.getFocusedOption().getValue());
 				case "baseline-role", "child-role", "parent-role" -> matchingSuggestions(
 						availableRoleReferences(context.accounts().baselineRoleReferences()),
@@ -319,7 +315,7 @@ final class AdminCommands extends ListenerAdapter {
 		}
 		String baselineChannel = serverId == null
 				? null
-				: localChannel(serverId, context.serverScopes(), context.globalChannel());
+				: localChannel(serverId, context.globalChannel());
 		switch (command) {
 			case "link" -> linkChannel(event, serverId == null
 					? event.getOption("baseline-channel").getAsString()
@@ -360,11 +356,7 @@ final class AdminCommands extends ListenerAdapter {
 			webhookName = "Baseline";
 		} else {
 			String scope = baselineChannel.substring(0, baselineChannel.indexOf('/'));
-			if (context.serverScopes().containsValue(scope)) {
-				webhookName = Character.toUpperCase(scope.charAt(0)) + scope.substring(1);
-			} else {
-				webhookName = context.accounts().serverDisplayName(scope);
-			}
+			webhookName = context.accounts().serverDisplayName(scope);
 		}
 		if (webhookName.length() > 100) {
 			webhookName = webhookName.substring(0, 100);
@@ -473,7 +465,7 @@ final class AdminCommands extends ListenerAdapter {
 	}
 
 	private void unlinkChannel(SlashCommandInteractionEvent event, String channel) throws SQLException {
-		validateBaselineChannel(channel);
+		validateBaselineChannelFormat(channel);
 		if (context.accounts().unlinkDiscordChannel(channel)) {
 			reply(event, "Removed the Discord channel link for Baseline `" + channel + "`.");
 		} else {
@@ -529,6 +521,17 @@ final class AdminCommands extends ListenerAdapter {
 	}
 
 	private void validateBaselineChannel(String channel) throws SQLException {
+		validateBaselineChannelFormat(channel);
+		if (channel.equals(context.globalChannel())) {
+			return;
+		}
+		String scope = channel.substring(0, channel.indexOf('/'));
+		if (!context.accounts().isRegisteredServer(scope)) {
+			throw new IllegalArgumentException("Baseline channel must belong to a registered server ID");
+		}
+	}
+
+	private void validateBaselineChannelFormat(String channel) {
 		if (channel == null || channel.indexOf('/') <= 0
 				|| channel.indexOf('/') != channel.lastIndexOf('/')) {
 			throw new IllegalArgumentException("Baseline channel must use prefix/channel-name format");
@@ -539,13 +542,10 @@ final class AdminCommands extends ListenerAdapter {
 		int separator = channel.indexOf('/');
 		String scope = channel.substring(0, separator);
 		String generalName = context.globalChannel().substring(context.globalChannel().indexOf('/') + 1);
-		boolean configuredScope = context.serverScopes().containsValue(scope);
-		boolean registeredDefaultScope = !context.serverScopes().containsKey(scope)
-				&& context.accounts().isRegisteredServer(scope);
-		if (!BaselineProtocol.isValidServerId(scope) || !channel.substring(separator + 1).equals(generalName)
-				|| (!configuredScope && !registeredDefaultScope)) {
-			throw new IllegalArgumentException("Baseline channel must use the configured general name and a "
-					+ "configured or registered local scope");
+		if (!BaselineProtocol.isValidServerId(scope)
+				|| !channel.substring(separator + 1).equals(generalName)) {
+			throw new IllegalArgumentException(
+					"Baseline channel must use the configured general name and a valid server ID");
 		}
 	}
 

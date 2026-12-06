@@ -3,10 +3,9 @@ package eu.hexasis.baseline.central;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.util.Map;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,7 +13,7 @@ final class ChatScopeConfigurationTest {
 	@Test
 	@Tag("TestID=VCS-UT-SCP-001")
 	void usesConfiguredGeneralNameForNetworkAndLocalChannels() {
-		ChatScopeConfiguration scopes = new ChatScopeConfiguration("baseline", "lobby", Map.of());
+		ChatScopeConfiguration scopes = new ChatScopeConfiguration("baseline", "lobby");
 
 		assertEquals("baseline/lobby", scopes.globalChannel());
 		assertEquals("survival/lobby", scopes.serverChannel("survival"));
@@ -22,9 +21,10 @@ final class ChatScopeConfigurationTest {
 
 	@Test
 	@Tag("TestID=VCS-UT-SCP-002")
-	void defaultsUnassignedServersToPrivateScopes() {
-		ChatScopeConfiguration scopes = new ChatScopeConfiguration("baseline", "general", Map.of());
+	void serverIdsArePrivateLocalScopesAndNetworkChatIsShared() {
+		ChatScopeConfiguration scopes = new ChatScopeConfiguration("baseline", "general");
 
+		assertEquals("survival/general", scopes.serverChannel("survival"));
 		assertTrue(scopes.canPublish("survival", "survival/general"));
 		assertTrue(scopes.canReceive("survival", "survival/general"));
 		assertFalse(scopes.canReceive("creative", "survival/general"));
@@ -33,31 +33,22 @@ final class ChatScopeConfigurationTest {
 
 	@Test
 	@Tag("TestID=VCS-UT-SCP-003")
-	void sharesLocalChannelsOnlyWithServersAssignedToTheSameScope() {
-		ChatScopeConfiguration scopes = new ChatScopeConfiguration(
-				"baseline", "general", Map.of("survival", "vanilla", "creative", "vanilla"));
+	void eachServerIdProducesASeparateLocalChannel() {
+		ChatScopeConfiguration scopes = new ChatScopeConfiguration("baseline", "general");
 
-		assertEquals("vanilla/general", scopes.serverChannel("survival"));
-		assertTrue(scopes.canPublish("survival", "vanilla/general"));
-		assertTrue(scopes.canReceive("creative", "vanilla/general"));
-		assertFalse(scopes.canPublish("aeronautics", "vanilla/general"));
-		assertFalse(scopes.canReceive("aeronautics", "vanilla/general"));
-		assertTrue(scopes.isKnownChannel("vanilla/general"));
-		assertFalse(scopes.isKnownChannel("aeronautics/general"));
+		assertEquals("survival/general", scopes.serverChannel("survival"));
+		assertEquals("creative/general", scopes.serverChannel("creative"));
+		assertNotEquals(scopes.serverChannel("survival"), scopes.serverChannel("creative"));
+		assertTrue(scopes.isNetworkChannel("baseline/general"));
+		assertFalse(scopes.isNetworkChannel("survival/general"));
 	}
 
 	@Test
 	@Tag("TestID=VCS-UT-SCP-004")
-	void rejectsInvalidNamesAndServerAssignments() {
+	void rejectsInvalidScopeAndChannelNames() {
 		assertThrows(IllegalArgumentException.class,
-				() -> new ChatScopeConfiguration("Baseline", "general", Map.of()));
+				() -> new ChatScopeConfiguration("Baseline", "general"));
 		assertThrows(IllegalArgumentException.class,
-				() -> new ChatScopeConfiguration("baseline", "general/chat", Map.of()));
-		assertThrows(IllegalArgumentException.class,
-				() -> new ChatScopeConfiguration("baseline", "general", Map.of("invalid/id", "vanilla")));
-		assertThrows(IllegalArgumentException.class,
-				() -> new ChatScopeConfiguration("baseline", "general", Map.of("survival", "Vanilla")));
-		assertThrows(IllegalArgumentException.class,
-				() -> new ChatScopeConfiguration("baseline", "general", Map.of("survival", "baseline")));
+				() -> new ChatScopeConfiguration("baseline", "general/chat"));
 	}
 }

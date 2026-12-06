@@ -65,11 +65,11 @@ final class AdminCommandsTest {
 
 	@Test
 	@Tag("TestID=VCS-UT-DCC-008")
-	void autocompleteProvidesDistinctConfiguredAndRegisteredChannels() {
-		assertEquals(List.of("baseline/general", "survival/general", "vanilla/general"),
+	void autocompleteProvidesNetworkAndRegisteredServerChannels() {
+		assertEquals(List.of("baseline/general", "modded-a/general", "modded-b/general", "survival/general"),
 				AdminCommands.availableBaselineChannels(
 						Map.of("survival", "Survival", "modded-a", "Modded A", "modded-b", "Modded B"),
-						Map.of("modded-a", "vanilla", "modded-b", "vanilla"), "baseline/general"));
+						"baseline/general"));
 	}
 
 	@Test
@@ -100,11 +100,9 @@ final class AdminCommandsTest {
 
 	@Test
 	@Tag("TestID=VCS-UT-DCC-002")
-	void serverChannelUsesItsConfiguredScopeAndGlobalGeneralName() {
-		Map<String, String> serverScopes = Map.of("survival", "vanilla");
-
-		assertEquals("vanilla/all", AdminCommands.localChannel("survival", serverScopes, "community/all"));
-		assertEquals("creative/all", AdminCommands.localChannel("creative", serverScopes, "community/all"));
+	void serverChannelUsesItsIdAndGlobalGeneralName() {
+		assertEquals("survival/all", AdminCommands.localChannel("survival", "community/all"));
+		assertEquals("creative/all", AdminCommands.localChannel("creative", "community/all"));
 	}
 
 	@Test
@@ -120,10 +118,10 @@ final class AdminCommandsTest {
 	@Tag("TestID=VCS-UT-DCC-004")
 	void channelMappingsAreListedInBaselineChannelOrder() {
 		Map<String, AccountStore.ChannelMapping> mappings = Map.of(
-				"vanilla/general", new AccountStore.ChannelMapping("222", null, null),
+				"survival/general", new AccountStore.ChannelMapping("222", null, null),
 				"baseline/general", new AccountStore.ChannelMapping("111", null, null));
 
-		assertEquals(List.of("Discord channel mappings:\n`baseline/general` → <#111>\n`vanilla/general` → <#222>"),
+		assertEquals(List.of("Discord channel mappings:\n`baseline/general` → <#111>\n`survival/general` → <#222>"),
 				AdminCommands.channelMappingPages(mappings, channelId -> "<#" + channelId + ">"));
 	}
 

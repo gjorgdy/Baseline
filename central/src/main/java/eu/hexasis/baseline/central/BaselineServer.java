@@ -65,8 +65,8 @@ final class BaselineServer {
 		this.discordConfiguration = discordConfiguration;
 	}
 
-	static void validateChannelNames(String prefix, String generalName, Map<String, String> serverScopes) {
-		new ChatScopeConfiguration(prefix, generalName, serverScopes);
+	static void validateChannelNames(String prefix, String generalName) {
+		new ChatScopeConfiguration(prefix, generalName);
 	}
 
 	private String serverChannel(String serverId) {
@@ -111,7 +111,7 @@ final class BaselineServer {
 			if (discordConfiguration.enabled()) {
 				discordModule = new Integration(
 						discordConfiguration, new AccountServiceDiscordAdapter(accountService),
-						globalChannel(), chatScopes.serverScopes(), relay::broadcastDiscordMessage);
+						globalChannel(), relay::broadcastDiscordMessage);
 				discordModule.start();
 				relay.publishConnectedStatuses();
 			} else {
@@ -268,27 +268,27 @@ final class BaselineServer {
 			if (relay.hasChatAudience(channelName)) {
 				return channelName;
 			}
-			throw new IllegalArgumentException("Target must be a configured scope or connected server ID");
+			throw new IllegalArgumentException("Target must be the network scope or a connected server ID");
 		}
 
 		if (BaselineProtocol.isValidServerId(channelName) && relay.clients.containsKey(channelName)) {
 			String serverId = channelName;
 			return serverChannel(serverId);
 		}
-		if (chatScopes.isKnownScope(channelName)) {
+		if (chatScopes.isNetworkScope(channelName)) {
 			return BaselineProtocol.channelForScope(channelName, chatScopes.generalChannelName());
 		}
-		throw new IllegalArgumentException("Target must be global, a configured scope, or a connected server ID");
+		throw new IllegalArgumentException("Target must be global, the network scope, or a connected server ID");
 	}
 
 	private static void printEventHelp() {
 		System.out.println("""
-				Usage: event <join|leave|death|advancement> <global|scope|server-id> <details>
+				Usage: event <join|leave|death|advancement> <global|server-id> <details>
 				  event join survival Alex
 				  event leave survival Alex
 				  event death survival Alex was slain by Zombie
 				  event advancement survival Alex Stone Age
-				Use global, a configured scope, or a connected server ID as the target. Event colors and titles match
+				Use global or a connected server ID as the target. Event colors and titles match
 				the Minecraft join, leave, death, and advancement announcements.
 				""");
 	}
@@ -301,8 +301,8 @@ final class BaselineServer {
 				  stats
 				    Show linked accounts, channels, roles, and parent roles.
 				  say <channel> <message>
-				    Send chat to global or a scope (unknown targets use global).
-				  event <join|leave|death|advancement> <global|scope|server-id> <details>
+				Send chat to global or a connected server (unknown targets use global).
+				  event <join|leave|death|advancement> <global|server-id> <details>
 				    Broadcast a test event; use event help for examples.
 				  account <command>
 				    Manage accounts, links, nicknames, servers, and roles; use account help for details.
@@ -339,7 +339,7 @@ final class BaselineServer {
 		if (client != null) {
 			return chatScopes.serverChannel(client.id);
 		}
-		if (chatScopes.isKnownScope(channelName)) {
+		if (chatScopes.isNetworkScope(channelName)) {
 			return BaselineProtocol.channelForScope(channelName, chatScopes.generalChannelName());
 		}
 		return globalChannel();
@@ -515,7 +515,7 @@ final class BaselineServer {
 		}
 
 		private boolean hasChatAudience(String channel) {
-			if (chatScopes.isKnownChannel(channel)) {
+			if (chatScopes.isNetworkChannel(channel)) {
 				return true;
 			}
 			return clients.values().stream().anyMatch(client -> chatScopes.canReceive(client.id, channel));
@@ -531,7 +531,7 @@ final class BaselineServer {
 				throw new IllegalArgumentException("Discord chat must use the discord source ID");
 			}
 			if (!hasChatAudience(message.channel())) {
-				throw new IllegalArgumentException("Discord chat channel has no configured scope");
+				throw new IllegalArgumentException("Discord chat channel has no network or connected server audience");
 			}
 			int recipientCount = (int) clients.values().stream()
 					.filter(client -> chatScopes.canReceive(client.id, message.channel())).count();
@@ -580,7 +580,7 @@ final class BaselineServer {
 				socket.close();
 				return;
 			}
-			if (chatScopes.serverScope(id).equals(chatScopes.networkScope())) {
+			if (id.equals(chatScopes.networkScope())) {
 				sendError("Server local scope cannot equal the network scope");
 				socket.close();
 				return;
@@ -619,7 +619,7 @@ final class BaselineServer {
 				}
 				send(BaselineProtocol.frame("WELCOME", Map.of(
 						"network_scope", chatScopes.networkScope(),
-						"server_scope", chatScopes.serverScope(id),
+						"server_scope", id,
 						"general_channel_name", chatScopes.generalChannelName())));
 				Map<UUID, String> nicknames;
 				Map<UUID, String> roleColors;
