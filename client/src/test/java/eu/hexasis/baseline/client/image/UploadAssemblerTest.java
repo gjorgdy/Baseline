@@ -20,7 +20,7 @@ final class UploadAssemblerTest {
 	private static final UUID PLAYER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 	private static final BaselineUser PLAYER = new BaselineUser(
 			PLAYER_ID, "Alex", Map.of("minecraft", PLAYER_ID.toString()));
-	private static final String CHANNEL = "baseline/survival";
+	private static final String CHANNEL = "survival/general";
 
 	@Test
 	@Tag("TestID=VCS-UT-IMG-010")

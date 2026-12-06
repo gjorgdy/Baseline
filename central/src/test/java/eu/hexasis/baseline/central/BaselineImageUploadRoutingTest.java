@@ -16,18 +16,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class BaselineImageUploadRoutingTest {
 	@Test
 	@Tag("TestID=VCS-UT-IMG-008")
-	void allowsOnlyTheConnectedServerChannelAndConfiguredGlobalChannel() {
+	void allowsOnlyTheConnectedServerScopeAndConfiguredNetworkChannel() {
 		assertTrue(BaselineServer.isAllowedImageUploadChannel(
-				"baseline/survival", "baseline", "global", "survival"));
+				"vanilla/general", scopes(), "survival"));
 		assertTrue(BaselineServer.isAllowedImageUploadChannel(
-				"baseline/global", "baseline", "global", "survival"));
+				"baseline/general", scopes(), "survival"));
 	}
 
 	@Test
 	@Tag("TestID=VCS-UT-IMG-009")
 	void rejectsAnotherServersChannel() {
 		assertFalse(BaselineServer.isAllowedImageUploadChannel(
-				"baseline/creative", "baseline", "global", "survival"));
+				"aeronautics/general", scopes(), "survival"));
 	}
 
 	@Test
@@ -39,7 +39,7 @@ final class BaselineImageUploadRoutingTest {
 
 		assertEquals("survival-image-share", message.sourceServerId());
 		assertEquals("Survival", message.sourceServerName());
-		assertEquals("baseline/survival", message.channel());
+		assertEquals("vanilla/general", message.channel());
 		assertEquals(metadata.user(), message.user());
 		assertEquals("The view from spawn [Shared image: screenshot.png]", message.message());
 		assertEquals("Minecraft", message.sourcePlatform());
@@ -57,6 +57,11 @@ final class BaselineImageUploadRoutingTest {
 		UUID playerId = UUID.fromString("00000000-0000-0000-0000-000000000001");
 		BaselineUser user = new BaselineUser(playerId, "Alex", Map.of("minecraft", playerId.toString()));
 		return new BaselineImageUploadMetadata(
-				"baseline/survival", user, "screenshot.png", "image/png", caption, 8);
+				"vanilla/general", user, "screenshot.png", "image/png", caption, 8);
+	}
+
+	private static ChatScopeConfiguration scopes() {
+		return new ChatScopeConfiguration("baseline", "general", Map.of(
+				"survival", "vanilla", "creative", "aeronautics"));
 	}
 }

@@ -34,19 +34,16 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Pattern;
 
 final class BaselineServer {
 	private static final String CONSOLE_SERVER_ID = "baseline-central";
 	private static final String CONSOLE_SERVER_NAME = "Baseline";
-	private static final Pattern CHANNEL_NAME_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
 	private static final UUID CONSOLE_PLAYER_UUID =
 			UUID.nameUUIDFromBytes("baseline-central-console".getBytes(StandardCharsets.UTF_8));
 
 	private final String host;
 	private final int port;
-	private final String channelPrefix;
-	private final String globalChannelName;
+	private final ChatScopeConfiguration chatScopes;
 	private final AccountService accountService;
 	private final Configuration discordConfiguration;
 	private final ThreadPoolExecutor imageUploadExecutor = new ThreadPoolExecutor(
@@ -59,40 +56,30 @@ final class BaselineServer {
 	private volatile Integration discordModule;
 
 	BaselineServer(
-			String host, int port, String channelPrefix, String globalChannelName, AccountService accountService,
+			String host, int port, ChatScopeConfiguration chatScopes, AccountService accountService,
 			Configuration discordConfiguration) {
 		this.host = host;
 		this.port = port;
-		this.channelPrefix = channelPrefix;
-		this.globalChannelName = globalChannelName;
+		this.chatScopes = chatScopes;
 		this.accountService = accountService;
 		this.discordConfiguration = discordConfiguration;
 	}
 
-	static void validateChannelNames(String prefix, String globalName) {
-		if (isInvalidChannelName(prefix)) {
-			throw new IllegalArgumentException("Channel prefix must be 1-128 characters of lowercase kebab case");
-		}
-		if (isInvalidChannelName(globalName)) {
-			throw new IllegalArgumentException("Global channel name must be 1-128 characters of lowercase kebab case");
-		}
-	}
-
-	private static boolean isInvalidChannelName(String name) {
-		return name == null || name.length() > 128 || !CHANNEL_NAME_PATTERN.matcher(name).matches();
+	static void validateChannelNames(String prefix, String generalName, Map<String, String> serverScopes) {
+		new ChatScopeConfiguration(prefix, generalName, serverScopes);
 	}
 
 	private String serverChannel(String serverId) {
-		return BaselineProtocol.channelForServer(channelPrefix, serverId);
+		return chatScopes.serverChannel(serverId);
 	}
 
 	private String globalChannel() {
-		return serverChannel(globalChannelName);
+		return chatScopes.globalChannel();
 	}
 
-	static boolean isAllowedImageUploadChannel(String channel, String prefix, String globalName, String serverId) {
-		return BaselineProtocol.channelForServer(prefix, globalName).equals(channel)
-				|| BaselineProtocol.channelForServer(prefix, serverId).equals(channel);
+	static boolean isAllowedImageUploadChannel(
+			String channel, ChatScopeConfiguration scopes, String serverId) {
+		return scopes.canPublish(serverId, channel);
 	}
 
 	static BaselineChatMessage imageShareMessage(
@@ -124,7 +111,7 @@ final class BaselineServer {
 			if (discordConfiguration.enabled()) {
 				discordModule = new Integration(
 						discordConfiguration, new AccountServiceDiscordAdapter(accountService),
-						globalChannel(), relay::broadcastDiscordMessage);
+						globalChannel(), chatScopes.serverScopes(), relay::broadcastDiscordMessage);
 				discordModule.start();
 				relay.publishConnectedStatuses();
 			} else {
@@ -273,28 +260,35 @@ final class BaselineServer {
 
 	private String resolveEventChannel(String channelName) {
 		if (channelName.equalsIgnoreCase("global")
-				|| channelName.equalsIgnoreCase(globalChannelName)
+				|| channelName.equalsIgnoreCase(chatScopes.generalChannelName())
 				|| channelName.equalsIgnoreCase(globalChannel())) {
 			return globalChannel();
 		}
+		if (channelName.contains("/")) {
+			if (relay.hasChatAudience(channelName)) {
+				return channelName;
+			}
+			throw new IllegalArgumentException("Target must be a configured scope or connected server ID");
+		}
 
-		String prefix = channelPrefix + "/";
-		String serverId = channelName.startsWith(prefix)
-				? channelName.substring(prefix.length()) : channelName;
-		if (BaselineProtocol.isValidServerId(serverId) && relay.clients.containsKey(serverId)) {
+		if (BaselineProtocol.isValidServerId(channelName) && relay.clients.containsKey(channelName)) {
+			String serverId = channelName;
 			return serverChannel(serverId);
 		}
-		throw new IllegalArgumentException("Target must be global or a connected server ID");
+		if (chatScopes.isKnownScope(channelName)) {
+			return BaselineProtocol.channelForScope(channelName, chatScopes.generalChannelName());
+		}
+		throw new IllegalArgumentException("Target must be global, a configured scope, or a connected server ID");
 	}
 
 	private static void printEventHelp() {
 		System.out.println("""
-				Usage: event <join|leave|death|advancement> <global|server-id> <details>
+				Usage: event <join|leave|death|advancement> <global|scope|server-id> <details>
 				  event join survival Alex
 				  event leave survival Alex
 				  event death survival Alex was slain by Zombie
 				  event advancement survival Alex Stone Age
-				Use the connected server ID or global as the target. Event colors and titles match
+				Use global, a configured scope, or a connected server ID as the target. Event colors and titles match
 				the Minecraft join, leave, death, and advancement announcements.
 				""");
 	}
@@ -305,8 +299,8 @@ final class BaselineServer {
 				  help
 				    Show this help.
 				  say <channel> <message>
-				    Send a chat message to global or a connected server (unknown targets use global).
-				  event <join|leave|death|advancement> <global|server-id> <details>
+				    Send chat to global or a scope (unknown targets use global).
+				  event <join|leave|death|advancement> <global|scope|server-id> <details>
 				    Broadcast a test event; use event help for examples.
 				  account <command>
 				    Manage accounts, links, nicknames, servers, and roles; use account help for details.
@@ -331,16 +325,20 @@ final class BaselineServer {
 
 	private String resolveConsoleChannel(String channelName) {
 		if (channelName.equalsIgnoreCase("global")
-				|| channelName.equalsIgnoreCase(globalChannelName)
+				|| channelName.equalsIgnoreCase(chatScopes.generalChannelName())
 				|| channelName.equalsIgnoreCase(globalChannel())) {
 			return globalChannel();
 		}
 
-		String prefix = channelPrefix + "/";
-		String serverId = channelName.startsWith(prefix)
-				? channelName.substring(prefix.length()) : channelName;
-		if (BaselineProtocol.isValidServerId(serverId) && relay.clients.containsKey(serverId)) {
-			return serverChannel(serverId);
+		if (channelName.contains("/")) {
+			return relay.hasChatAudience(channelName) ? channelName : globalChannel();
+		}
+		ClientConnection client = relay.clients.get(channelName);
+		if (client != null) {
+			return chatScopes.serverChannel(client.id);
+		}
+		if (chatScopes.isKnownScope(channelName)) {
+			return BaselineProtocol.channelForScope(channelName, chatScopes.generalChannelName());
 		}
 		return globalChannel();
 	}
@@ -448,6 +446,15 @@ final class BaselineServer {
 		}
 
 		private void broadcastFrame(String json) {
+			Frame frame = BaselineProtocol.parseFrame(json);
+			if (frame.type().equals("CHAT")) {
+				broadcastChat(BaselineProtocol.decodeChat(frame), true);
+				return;
+			}
+			if (frame.type().equals("EVENT")) {
+				broadcastEvent(BaselineProtocol.decodeEvent(frame));
+				return;
+			}
 			ArrayList<ClientConnection> recipients;
 			synchronized (clients) {
 				recipients = new ArrayList<>(clients.values());
@@ -459,19 +466,57 @@ final class BaselineServer {
 					client.socket.close();
 				}
 			}
-			Integration discord = discordModule;
-			if (discord != null) {
+		}
+
+		private void broadcastChat(BaselineChatMessage message, boolean publishToDiscord) {
+			String json = BaselineProtocol.encodeChat(message);
+			ArrayList<ClientConnection> recipients;
+			synchronized (clients) {
+				recipients = new ArrayList<>(clients.values());
+			}
+			for (ClientConnection client : recipients) {
+				if (!chatScopes.canReceive(client.id, message.channel())) {
+					continue;
+				}
 				try {
-					Frame frame = BaselineProtocol.parseFrame(json);
-					if (frame.type().equals("CHAT")) {
-						discord.publishChat(BaselineProtocol.decodeChat(frame));
-					} else if (frame.type().equals("EVENT")) {
-						discord.publishEvent(BaselineProtocol.decodeEvent(frame));
-					}
-				} catch (IllegalArgumentException e) {
-					System.err.println("Could not dispatch chat to Discord: " + e.getMessage());
+					client.send(json);
+				} catch (RuntimeException e) {
+					client.socket.close();
 				}
 			}
+			Integration discord = discordModule;
+			if (publishToDiscord && discord != null) {
+				discord.publishChat(message);
+			}
+		}
+
+		private void broadcastEvent(BaselineEvent event) {
+			String json = BaselineProtocol.encodeEvent(event);
+			ArrayList<ClientConnection> recipients;
+			synchronized (clients) {
+				recipients = new ArrayList<>(clients.values());
+			}
+			for (ClientConnection client : recipients) {
+				if (!chatScopes.canReceive(client.id, event.channel())) {
+					continue;
+				}
+				try {
+					client.send(json);
+				} catch (RuntimeException e) {
+					client.socket.close();
+				}
+			}
+			Integration discord = discordModule;
+			if (discord != null) {
+				discord.publishEvent(event);
+			}
+		}
+
+		private boolean hasChatAudience(String channel) {
+			if (chatScopes.isKnownChannel(channel)) {
+				return true;
+			}
+			return clients.values().stream().anyMatch(client -> chatScopes.canReceive(client.id, channel));
 		}
 
 		private void broadcastDiscordMessage(String json) {
@@ -483,10 +528,11 @@ final class BaselineServer {
 			if (!message.sourceServerId().equals("discord")) {
 				throw new IllegalArgumentException("Discord chat must use the discord source ID");
 			}
-			int recipientCount;
-			synchronized (clients) {
-				recipientCount = clients.size();
+			if (!hasChatAudience(message.channel())) {
+				throw new IllegalArgumentException("Discord chat channel has no configured scope");
 			}
+			int recipientCount = (int) clients.values().stream()
+					.filter(client -> chatScopes.canReceive(client.id, message.channel())).count();
 			System.out.printf("[%s] %s: %s (Discord; forwarded to %d connected client%s)%n",
 					message.channel(), message.user().displayName(), consoleText(message.message()),
 					recipientCount, recipientCount == 1 ? "" : "s");
@@ -532,8 +578,8 @@ final class BaselineServer {
 				socket.close();
 				return;
 			}
-			if (id.equals(globalChannelName)) {
-				sendError("Server ID conflicts with the configured global channel name");
+			if (chatScopes.serverScope(id).equals(chatScopes.networkScope())) {
+				sendError("Server local scope cannot equal the network scope");
 				socket.close();
 				return;
 			}
@@ -571,8 +617,9 @@ final class BaselineServer {
 					return;
 				}
 				send(BaselineProtocol.frame("WELCOME", Map.of(
-						"channel_prefix", channelPrefix,
-						"global_channel_name", globalChannelName)));
+						"network_scope", chatScopes.networkScope(),
+						"server_scope", chatScopes.serverScope(id),
+						"general_channel_name", chatScopes.generalChannelName())));
 				Map<UUID, String> nicknames;
 				Map<UUID, String> roleColors;
 				try {
@@ -664,7 +711,7 @@ final class BaselineServer {
 			try {
 				BaselineImageUpload upload = BaselineImageUploadCodec.decode(binaryMessage);
 				BaselineImageUploadMetadata metadata = upload.metadata();
-				if (!isAllowedImageUploadChannel(metadata.channel(), channelPrefix, globalChannelName, id)) {
+				if (!isAllowedImageUploadChannel(metadata.channel(), chatScopes, id)) {
 					sendError("Channel is not available to this server");
 					return;
 				}
@@ -697,7 +744,7 @@ final class BaselineServer {
 					}
 					BaselineChatMessage shareMessage = imageShareMessage(
 							sourceServerId, sourceServerName, resolvedMetadata);
-					send(BaselineProtocol.encodeChat(shareMessage));
+					relay.broadcastChat(shareMessage, false);
 					System.out.printf("[%s] %s shared an image%n",
 							metadata.channel(), resolvedUser.displayName());
 				});
@@ -746,7 +793,7 @@ final class BaselineServer {
 					sendError("Event source server ID does not match this connection");
 					return;
 				}
-				if (!event.channel().equals(globalChannel()) && !event.channel().equals(serverChannel(id))) {
+				if (!chatScopes.canPublish(id, event.channel())) {
 					sendError("Channel is not available to this server");
 					return;
 				}
@@ -777,7 +824,7 @@ final class BaselineServer {
 						requireObject(frame.data(), "user"));
 				String message = BaselineProtocol.requireString(frame.data(), "message");
 				String sourceUsername = BaselineProtocol.optionalString(frame.data(), "source_username");
-				if (!channel.equals(globalChannel()) && !channel.equals(serverChannel(id))) {
+				if (!chatScopes.canPublish(id, channel)) {
 					sendError("Channel is not available to this server");
 					return;
 				}

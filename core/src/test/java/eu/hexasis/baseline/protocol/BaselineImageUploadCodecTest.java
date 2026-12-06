@@ -20,7 +20,7 @@ final class BaselineImageUploadCodecTest {
 	@Test
 	@Tag("TestID=VCS-UT-IMG-001")
 	void roundTripsMetadataAndImageBytes() {
-		BaselineImageUploadMetadata metadata = metadata("baseline/survival", "screenshot.png", "image/png", "Hi", PNG_BYTES.length);
+		BaselineImageUploadMetadata metadata = metadata("survival/general", "screenshot.png", "image/png", "Hi", PNG_BYTES.length);
 		BaselineImageUpload upload = new BaselineImageUpload(metadata, PNG_BYTES);
 
 		BaselineImageUpload decoded = BaselineImageUploadCodec.decode(BaselineImageUploadCodec.encode(upload));
@@ -33,21 +33,21 @@ final class BaselineImageUploadCodecTest {
 	@Tag("TestID=VCS-UT-IMG-002")
 	void rejectsPathLikeFileNames() {
 		assertThrows(IllegalArgumentException.class,
-				() -> metadata("baseline/survival", "../screenshot.png", "image/png", null, PNG_BYTES.length));
+				() -> metadata("survival/general", "../screenshot.png", "image/png", null, PNG_BYTES.length));
 	}
 
 	@Test
 	@Tag("TestID=VCS-UT-IMG-003")
 	void rejectsUnsupportedContentTypes() {
 		assertThrows(IllegalArgumentException.class,
-				() -> metadata("baseline/survival", "screenshot.svg", "image/svg+xml", null, PNG_BYTES.length));
+				() -> metadata("survival/general", "screenshot.svg", "image/svg+xml", null, PNG_BYTES.length));
 	}
 
 	@Test
 	@Tag("TestID=VCS-UT-IMG-004")
 	void rejectsImagesLargerThanTheConfiguredLimit() {
 		assertThrows(IllegalArgumentException.class,
-				() -> metadata("baseline/survival", "screenshot.png", "image/png",
+				() -> metadata("survival/general", "screenshot.png", "image/png",
 						null, BaselineProtocol.MAX_IMAGE_UPLOAD_BYTES + 1));
 	}
 
@@ -55,7 +55,7 @@ final class BaselineImageUploadCodecTest {
 	@Tag("TestID=VCS-UT-IMG-005")
 	void rejectsImageBytesWhoseSignatureDoesNotMatchTheDeclaredType() {
 		BaselineImageUploadMetadata metadata = metadata(
-				"baseline/survival", "screenshot.png", "image/png", null, PNG_BYTES.length);
+				"survival/general", "screenshot.png", "image/png", null, PNG_BYTES.length);
 		assertThrows(IllegalArgumentException.class,
 				() -> new BaselineImageUpload(metadata, new byte[PNG_BYTES.length]));
 	}
@@ -73,7 +73,7 @@ final class BaselineImageUploadCodecTest {
 		BaselineUser userWithoutMinecraftLink = new BaselineUser(PLAYER_ID, "Alex", Map.of());
 		assertThrows(IllegalArgumentException.class,
 				() -> new BaselineImageUploadMetadata(
-						"baseline/survival", userWithoutMinecraftLink, "screenshot.png", "image/png", null, PNG_BYTES.length));
+						"survival/general", userWithoutMinecraftLink, "screenshot.png", "image/png", null, PNG_BYTES.length));
 	}
 
 	private static BaselineImageUploadMetadata metadata(

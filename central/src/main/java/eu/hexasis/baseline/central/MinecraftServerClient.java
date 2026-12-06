@@ -64,7 +64,7 @@ public final class MinecraftServerClient {
 							return;
 						}
 						case "say" -> sendMessage(socket, config, playerUuid,
-								listener.channelForServer(config.serverId()), argument);
+								listener.localChatChannel(), argument);
 						case "global" -> sendMessage(socket, config, playerUuid,
 								listener.globalChannel(), argument);
 						default -> {
@@ -75,7 +75,7 @@ public final class MinecraftServerClient {
 										input.substring(1).stripLeading());
 							} else {
 								sendMessage(socket, config, playerUuid,
-										listener.channelForServer(config.serverId()), input);
+										listener.localChatChannel(), input);
 							}
 						}
 					}
@@ -104,11 +104,11 @@ public final class MinecraftServerClient {
 		System.out.println("""
 				Commands:
 				  /help              Show this help
-				  /say <message>     Send to this server's channel
-				  /global <message>  Send to the global channel
+				  /say <message>     Send to this server's scope
+				  /global <message>  Send to the network scope
 				  /quit              Disconnect and exit
 
-				You can also type a message directly; prefix it with ! for global chat.
+				You can also type a message directly; prefix it with ! for network chat.
 				""");
 	}
 
@@ -119,21 +119,23 @@ public final class MinecraftServerClient {
 		private final CompletableFuture<Void> registered = new CompletableFuture<>();
 		private final StringBuilder text = new StringBuilder();
 		private boolean welcomed;
-		private String channelPrefix = "baseline";
-		private String globalChannelName = "global";
+		private String networkScope = "baseline";
+		private String serverScope;
+		private String generalChannelName = "general";
 
 		private ClientListener(String id, String name, String profilePictureUrl) {
 			this.id = id;
 			this.name = name;
 			this.profilePictureUrl = profilePictureUrl;
+			this.serverScope = id;
 		}
 
-		private String channelForServer(String serverId) {
-			return BaselineProtocol.channelForServer(channelPrefix, serverId);
+		private String localChatChannel() {
+			return BaselineProtocol.channelForScope(serverScope, generalChannelName);
 		}
 
 		private String globalChannel() {
-			return channelForServer(globalChannelName);
+			return BaselineProtocol.channelForScope(networkScope, generalChannelName);
 		}
 
 		@Override
@@ -159,8 +161,9 @@ public final class MinecraftServerClient {
 					Frame frame = BaselineProtocol.parseFrame(text.toString());
 					text.setLength(0);
 					if (!welcomed && frame.type().equals("WELCOME")) {
-						channelPrefix = channelName(frame.data(), "channel_prefix", "baseline");
-						globalChannelName = channelName(frame.data(), "global_channel_name", "global");
+						networkScope = channelName(frame.data(), "network_scope");
+						serverScope = channelName(frame.data(), "server_scope");
+						generalChannelName = channelName(frame.data(), "general_channel_name");
 						welcomed = true;
 					} else if (frame.type().equals("NICK_SYNC")) {
 						registered.complete(null);
@@ -205,15 +208,8 @@ public final class MinecraftServerClient {
 			registered.completeExceptionally(error);
 		}
 
-		private String channelName(com.google.gson.JsonObject data, String key, String fallback) {
-			var value = data.get(key);
-			if (value == null || value.isJsonNull()) {
-				return fallback;
-			}
-			if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
-				throw new IllegalArgumentException("Frame field '" + key + "' must be a string");
-			}
-			String name = value.getAsString();
+		private String channelName(com.google.gson.JsonObject data, String key) {
+			String name = BaselineProtocol.requireString(data, key);
 			if (name.length() > 128 || !name.matches("[a-z0-9]+(?:-[a-z0-9]+)*")) {
 				throw new IllegalArgumentException(
 						"Frame field '" + key + "' must be 1-128 characters of lowercase kebab case");

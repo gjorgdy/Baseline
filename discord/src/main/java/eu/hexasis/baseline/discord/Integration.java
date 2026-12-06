@@ -10,6 +10,7 @@ import net.dv8tion.jda.api.entities.channel.concrete.Category;
 import net.dv8tion.jda.api.requests.GatewayIntent;
 import net.dv8tion.jda.api.utils.MemberCachePolicy;
 
+import java.util.Map;
 import java.util.function.Consumer;
 
 /** Owns the JDA lifecycle and composes Discord's focused listeners and synchronizer. */
@@ -17,6 +18,7 @@ public final class Integration implements AutoCloseable {
 	private final Configuration configuration;
 	private final AccountStore accounts;
 	private final String globalChannel;
+	private final Map<String, String> serverScopes;
 	private final Consumer<String> inboundFrames;
 	private final Warnings warnings;
 	private JDA jda;
@@ -26,10 +28,11 @@ public final class Integration implements AutoCloseable {
 	private StatusManager statusManager;
 
 	public Integration(Configuration configuration, AccountStore accounts,
-			String globalChannel, Consumer<String> inboundFrames) {
+			String globalChannel, Map<String, String> serverScopes, Consumer<String> inboundFrames) {
 		this.configuration = configuration;
 		this.accounts = accounts;
 		this.globalChannel = globalChannel;
+		this.serverScopes = Map.copyOf(serverScopes);
 		this.inboundFrames = inboundFrames;
 		this.warnings = new Warnings(configuration);
 	}
@@ -58,7 +61,7 @@ public final class Integration implements AutoCloseable {
 			statusManager = new StatusManager(accounts, warnings, guild, category);
 			statusManager.start();
 		}
-		Context context = new Context(configuration, accounts, globalChannel, guild, warnings);
+		Context context = new Context(configuration, accounts, globalChannel, serverScopes, guild, warnings);
 		chatListener = new ChatListener(context, inboundFrames);
 		NicknameListener nicknameListener = new NicknameListener(context);
 		webhookSender = new WebhookSender(context, jda);

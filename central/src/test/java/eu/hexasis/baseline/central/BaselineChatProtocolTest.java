@@ -20,7 +20,7 @@ final class BaselineChatProtocolTest {
 				Map.of("minecraft", "00000000-0000-0000-0000-000000000001",
 						"discord", "123456789012345678"));
 		BaselineChatMessage chat = new BaselineChatMessage(
-				"survival", "Survival", "baseline/survival", user, "Hello");
+				"survival", "Survival", "survival/general", user, "Hello");
 
 		assertEquals(chat, BaselineProtocol.decodeChat(BaselineProtocol.encodeChat(chat)));
 	}
@@ -29,7 +29,7 @@ final class BaselineChatProtocolTest {
 	void chatSupportsNullNicknameAndEmptyLinks() {
 		BaselineUser user = new BaselineUser(UUID.randomUUID(), null, Map.of());
 		BaselineChatMessage chat = new BaselineChatMessage(
-				"survival", "Survival", "baseline/survival", user, "Hello");
+				"survival", "Survival", "survival/general", user, "Hello");
 
 		BaselineChatMessage decoded = BaselineProtocol.decodeChat(BaselineProtocol.encodeChat(chat));
 		assertNull(decoded.user().nickname());
@@ -44,7 +44,7 @@ final class BaselineChatProtocolTest {
 				Map.of("minecraft", "00000000-0000-0000-0000-000000000001"),
 				"#55AAFF");
 		BaselineChatMessage chat = new BaselineChatMessage(
-				"survival", "Survival", "baseline/survival", user, "Hello");
+				"survival", "Survival", "survival/general", user, "Hello");
 
 		assertEquals(chat, BaselineProtocol.decodeChat(BaselineProtocol.encodeChat(chat)));
 	}
@@ -52,7 +52,7 @@ final class BaselineChatProtocolTest {
 	@Test
 	void chatRoundTripsOriginPlatformAndUsername() {
 		BaselineChatMessage chat = new BaselineChatMessage(
-				"discord", "Discord", "baseline/global",
+				"discord", "Discord", "baseline/general",
 				new BaselineUser(UUID.randomUUID(), "Jordy", Map.of("discord", "123456789012345678")),
 				"Hello", "Discord", "jordy#1234");
 

@@ -23,10 +23,10 @@ final class MessageHistoryTest {
 		for (int index = 0; index < MessageHistory.MAX_MESSAGES + 1; index++) {
 			if (index % 2 == 0) {
 				history.add(new BaselineChatMessage(
-						"minecraft", "Minecraft", "baseline/global", user, "chat-" + index));
+						"minecraft", "Minecraft", "baseline/general", user, "chat-" + index));
 			} else {
 				history.add(new BaselineEvent(
-						"minecraft", "Minecraft", "baseline/global", 0x55AA55,
+						"minecraft", "Minecraft", "baseline/general", 0x55AA55,
 						"event-" + index, null, null, "event content", null));
 			}
 		}

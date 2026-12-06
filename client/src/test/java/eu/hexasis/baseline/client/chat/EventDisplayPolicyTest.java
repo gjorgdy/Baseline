@@ -28,7 +28,7 @@ final class EventDisplayPolicyTest {
 	}
 
 	private static BaselineEvent event(String sourceServerId, String title) {
-		return new BaselineEvent(sourceServerId, sourceServerId, "baseline/global", 0xFFFFFF,
+		return new BaselineEvent(sourceServerId, sourceServerId, "baseline/general", 0xFFFFFF,
 				title, null, null, "Player event", "Player");
 	}
 }

@@ -311,15 +311,15 @@ final class AccountServiceTest {
 			accounts.registerRole("survival", "moderator", "Moderator", null);
 			assertEquals("Survival", accounts.serverDisplayName("survival"));
 			assertFalse(accounts.linkDiscordChannel(
-					"baseline/global", "123456789012345681", "123456789012345684", "global-webhook-token"));
+					"baseline/general", "123456789012345681", "123456789012345684", "global-webhook-token"));
 			assertFalse(accounts.linkDiscordChannel(
-					"baseline/survival", "123456789012345682", "123456789012345685", "survival-webhook-token"));
+					"survival/general", "123456789012345682", "123456789012345685", "survival-webhook-token"));
 			assertFalse(accounts.linkDiscordRole("survival", "moderator", "123456789012345683"));
 
 			assertTrue(accounts.linkDiscordChannel(
-					"baseline/global", "123456789012345686", "123456789012345687", "replacement-token"));
+					"baseline/general", "123456789012345686", "123456789012345687", "replacement-token"));
 			assertTrue(accounts.linkDiscordChannel(
-					"baseline/new", "123456789012345682", "123456789012345688", "transferred-token"));
+					"new/general", "123456789012345682", "123456789012345688", "transferred-token"));
 
 			accounts.registerRole("survival", "member", "Member", null);
 			assertTrue(accounts.linkDiscordRole("survival", "moderator", "123456789012345689"));
@@ -328,12 +328,12 @@ final class AccountServiceTest {
 		}
 		try (AccountService accounts = new AccountService(database)) {
 			var channelMappings = accounts.discordChannelMappings();
-			assertEquals("123456789012345686", channelMappings.get("baseline/global").channelId());
-			assertEquals("123456789012345687", channelMappings.get("baseline/global").webhookId());
-			assertEquals("replacement-token", channelMappings.get("baseline/global").webhookToken());
-			assertEquals("123456789012345682", channelMappings.get("baseline/new").channelId());
-			assertEquals("123456789012345688", channelMappings.get("baseline/new").webhookId());
-			assertEquals("transferred-token", channelMappings.get("baseline/new").webhookToken());
+			assertEquals("123456789012345686", channelMappings.get("baseline/general").channelId());
+			assertEquals("123456789012345687", channelMappings.get("baseline/general").webhookId());
+			assertEquals("replacement-token", channelMappings.get("baseline/general").webhookToken());
+			assertEquals("123456789012345682", channelMappings.get("new/general").channelId());
+			assertEquals("123456789012345688", channelMappings.get("new/general").webhookId());
+			assertEquals("transferred-token", channelMappings.get("new/general").webhookToken());
 			assertEquals(java.util.Map.of(
 					"survival/member", "123456789012345689"), accounts.discordRoleMappings());
 		}

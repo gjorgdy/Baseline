@@ -37,8 +37,8 @@ final class ImageUploadTest {
 		BaselineImageUpload globalUpload = upload(true);
 		BaselineImageUpload serverUpload = upload(false);
 
-		assertEquals("baseline/global", globalUpload.metadata().channel());
-		assertEquals("baseline/survival", serverUpload.metadata().channel());
+		assertEquals("baseline/general", globalUpload.metadata().channel());
+		assertEquals("survival/general", serverUpload.metadata().channel());
 	}
 
 	private static BaselineImageUpload upload(boolean globalChannel) {

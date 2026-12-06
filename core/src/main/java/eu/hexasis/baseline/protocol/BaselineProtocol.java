@@ -18,8 +18,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 public final class BaselineProtocol {
-	public static final int VERSION = 1;
-	public static final String GLOBAL_CHANNEL = "baseline/global";
+	public static final int VERSION = 2;
+	public static final String GLOBAL_CHANNEL = "baseline/general";
 	public static final String GLOBAL_COLOR_HEX = "#55FFFF";
 	public static final String OFFLINE_COLOR_HEX = "#FF5555";
 	public static final int MAX_FRAME_LENGTH = 16_384;
@@ -458,20 +458,16 @@ public final class BaselineProtocol {
 		return serverId.length() <= 128 && SERVER_ID_PATTERN.matcher(serverId).matches();
 	}
 
-	public static String channelForServer(String serverId) {
-		return channelForServer("baseline", serverId);
-	}
-
-	public static String channelForServer(String prefix, String serverId) {
-		return prefix + "/" + serverId;
+	public static String channelForScope(String scope, String channelName) {
+		return scope + "/" + channelName;
 	}
 
 	public static boolean isGlobalChannel(String channel) {
-		return isGlobalChannel(channel, "baseline", "global");
+		return isGlobalChannel(channel, "baseline", "general");
 	}
 
 	public static boolean isGlobalChannel(String channel, String prefix, String globalName) {
-		return channelForServer(prefix, globalName).equals(channel);
+		return channelForScope(prefix, globalName).equals(channel);
 	}
 
 	public static boolean isOfflineChannel(String channel) {
@@ -492,7 +488,7 @@ public final class BaselineProtocol {
 	}
 
 	public static String channelColorHex(String channel) {
-		return channelColorHex(channel, "baseline", "global");
+		return channelColorHex(channel, "baseline", "general");
 	}
 
 	public static String channelColorHex(String channel, String prefix, String globalName) {
@@ -502,7 +498,27 @@ public final class BaselineProtocol {
 		if (isGlobalChannel(channel, prefix, globalName)) {
 			return GLOBAL_COLOR_HEX;
 		}
+		if (isGeneralChannel(channel, globalName)) {
+			return serverColorHex(channel.substring(0, channel.indexOf('/')));
+		}
 		return serverColorHex(channel.substring(channel.lastIndexOf('/') + 1));
+	}
+
+	public static String channelLabel(String channel, String networkScope, String generalName) {
+		if (isOfflineChannel(channel)) {
+			return "/";
+		}
+		String channelName = channel.substring(channel.lastIndexOf('/') + 1);
+		String labelSource = isGeneralChannel(channel, generalName)
+				&& !isGlobalChannel(channel, networkScope, generalName)
+				? channel.substring(0, channel.indexOf('/')) : channelName;
+		return labelSource.substring(0, 1).toUpperCase(Locale.ROOT);
+	}
+
+	private static boolean isGeneralChannel(String channel, String generalName) {
+		int separator = channel.indexOf('/');
+		return separator > 0 && separator == channel.lastIndexOf('/')
+				&& channel.substring(separator + 1).equals(generalName);
 	}
 
 	public static String serverColorHex(String serverId) {

@@ -6,20 +6,20 @@
 
 Baseline is a lightweight chat relay for Minecraft communities running more than one server. Connect your Fabric and NeoForge servers to one central service, and players can talk across server boundaries without leaving the game.
 
-Run a modded survival world, a creative build server, and a minigame hub? Give each one its own channel, keep local conversation focused, and let players reach everyone with a quick global message.
+Run a modded survival world, a creative build server, and a minigame hub? Group related servers into shared local scopes, keep conversation focused, and let players reach everyone with a network-wide message.
 
-**Fabric 26.3 · NeoForge 1.21.1 · UUID-based nicknames · Per-server and global chat/events**
+**Fabric 26.3 · NeoForge 1.21.1 · UUID-based nicknames · Scoped chat and events**
 
 ## What you can do
 
-- **Chat across servers.** Each connected server gets a dedicated channel, with a shared global channel for community-wide conversation.
+- **Scoped chat across servers.** Network chat is shared by every connected server; local chat is delivered only to servers assigned to the same scope.
 - **Keep server identities clear.** Messages show a short, color-coded channel label; hover it to see the full channel name.
-- **Use global chat when it matters.** Prefix a message with `!` to send it to the global channel. The exclamation mark is removed from the message.
+- **Choose the right audience.** Prefix a message with `!` to send it to the network-wide general channel. The exclamation mark is removed from the message.
 - **Give players recognizable names.** Configure nicknames by UUID, so a player's identity stays consistent even if their Minecraft username changes. Nicknames flow through server chat and identity-sensitive features.
 - **Keep signed books in sync.** Baseline-tagged books can refresh their author display when seen in an inventory or container, picked up, or when their author's nickname changes. Existing untagged books are left alone.
 - **Stay informed when the relay is down.** Players can still talk locally; those messages get a red offline label and a one-time notice that they weren't relayed.
-- **Send announcements from the console.** Use `say <channel> <message>` to post as Baseline. Unknown channels safely fall back to global.
-- **Test event announcements from the console.** Use `event help` for sample join, leave, death, and advancement events. Target `global` or a connected server ID, for example `event advancement survival Alex Stone Age`.
+- **Send announcements from the console.** Use `say <channel> <message>` to post as Baseline. Unknown chat targets safely fall back to the network scope.
+- **Test event announcements from the console.** Use `event help` for sample join, leave, death, and advancement events. Target `global`, a configured scope, or a connected server ID, for example `event advancement survival Alex Stone Age`.
 - **Relay server events.** Player joins, leaves, deaths, and earned advancements are sent with an RGB color, player avatar, and structured advancement details for Discord embeds.
 - **Preview chat media.** Client installs render compact previews beneath chat messages for PNG, JPEG, GIF, BMP, and H.264 MP4 links; MP4 previews animate sampled frames. A message containing only a media URL displays its preview in place of the URL.
 
@@ -100,7 +100,7 @@ Invite the bot with the `bot` and `applications.commands` scopes. Enable the **M
 
 The allowlisted admins can run these guild slash commands:
 
-- `/baseline channel-link baseline-channel discord-channel` maps a Baseline channel such as `baseline/global` or `baseline/survival` to a Discord text channel and creates a dedicated webhook for outbound messages. Server channels must belong to a registered Baseline server. The webhook token is stored with the mapping in SQLite; protect access to the database.
+- `/baseline channel-link baseline-channel discord-channel` maps a Baseline channel such as `baseline/general` or `vanilla/general` to a Discord text channel and creates a dedicated webhook for outbound messages. Local scope channels must belong to a configured or connected scope. The webhook token is stored with the mapping in SQLite; protect access to the database.
 - `/baseline role-link baseline-role discord-role` maps a Baseline role such as `survival/moderator` to a Discord role; use `*/member` for a global role. If the Baseline role does not exist, it is created using the Discord role's name and color. Mapped Baseline role names and colors are refreshed from Discord at bot startup; Baseline role assignments are synchronized to Discord when an account or mapping changes and when the bot starts. When a linked Discord user receives a mapped role, the corresponding Baseline role is granted; removing the Discord role does not revoke the Baseline assignment. Discord roles are guild-wide, so a mapped role must not be used to distinguish server-only access in Discord.
 - `/baseline account-link discord-user minecraft-uuid` links the Discord user and Minecraft UUID to one Baseline account, creating the account if neither identity is linked yet. Conflicting links to different Baseline accounts are rejected.
 
@@ -110,14 +110,14 @@ Discord Markdown in relayed Minecraft chat supports bold, italic, underline, str
 
 Nicknames are managed through account records and apply to linked Minecraft identities. Use `--database <path>` to select the SQLite database.
 
-The central relay's channel names can be customized with `--channel-prefix <name>` and `--global-channel-name <name>`. Both values must be lowercase kebab case; the defaults are `baseline` and `global`. Connected clients receive the selected values during registration.
+The central relay uses `<scope>/<general-name>` channel IDs. Configure the network-wide scope with `--channel-prefix <name>` (default `baseline`) and the general channel suffix with `--general-channel-name <name>` (default `general`); both use lowercase kebab case. Repeat `--server-scope <server-id>=<scope>` to assign servers to shared local scopes. A server without an assignment gets a private scope named after its `server_id`; servers assigned the same scope share its chat, events, and image-share messages. For example, assign `survival=vanilla` and `creative=vanilla` to create the shared `vanilla/general` room, while all servers can use `baseline/general`.
 
 ### Start the central relay
 
 In one terminal:
 
 ```powershell
-.\gradlew.bat :central:run --args="--host 127.0.0.1 --port 25579 --channel-prefix community --global-channel-name all"
+.\gradlew.bat :central:run --args="--host 127.0.0.1 --port 25579 --channel-prefix community --general-channel-name all --server-scope survival=vanilla --server-scope creative=vanilla --server-scope aeronautics=aeronautics"
 ```
 
 The first launch creates the SQLite database if it is missing. The relay listens for WebSocket connections on `127.0.0.1:25579` by default. When Caddy is on the same machine, keep it bound to loopback and proxy the WebSocket path:
@@ -209,15 +209,16 @@ Run the optional console client with:
 .\gradlew.bat :central:cli
 ```
 
-It creates `config/baseline-client.json` in the repository root with the localhost URL and default identity if the file is missing. Available commands are `/help`, `/say <message>`, `/global <message>`, and `/quit`. Plain text sends to the client's server channel; prefix it with `!` to send globally. Give the CLI a unique `server_id` in its config if it is running alongside another client using the default ID.
+It creates `config/baseline-client.json` in the repository root with the localhost URL and default identity if the file is missing. Available commands are `/help`, `/say <message>`, `/global <message>`, and `/quit`. Plain text sends to the client's assigned local scope; prefix it with `!` to send to the network scope. Give the CLI a unique `server_id` in its config if it is running alongside another client using the default ID.
 
 ## How chat works
 
-- Normal messages go to the server's `<channel-prefix>/<server-id>` channel (default: `baseline/<server-id>`).
-- Messages beginning with `!` go to `<channel-prefix>/<global-channel-name>` (default: `baseline/global`).
-- The central console can send `say <channel> <message>` (or `/say ...`) as **Baseline**. Use `global`, the configured global-channel name, a connected server ID, or a full channel name. An unknown channel name goes to global.
-- The relay broadcasts channel messages to all connected Minecraft servers. Each server displays chat locally with a short label: for example, `[S] <Player> Hello`. Hover the label to see its full channel; each server channel has a stable, ID-derived color, while global is cyan.
-- Player join/leave/death/advancement events are sent on the source server's channel and shown to players on other connected servers. The source server keeps Minecraft's native local announcements without displaying a duplicate.
+- Normal messages go to `<server-scope>/<general-name>`; without an explicit assignment, the scope is that server's ID (for example, `survival/general`).
+- Messages beginning with `!` go to the network-wide `<channel-prefix>/<general-name>` channel (default: `baseline/general`).
+- Central validates that a server can publish only to its assigned local scope or the network scope, and sends chat, event, and image-share messages only to connected servers in that channel's audience.
+- The central console can send `say <channel> <message>` (or `/say ...`) as **Baseline**. Use `global`, the configured general-channel name, a scope name, a connected server ID, or a full channel name. An unknown chat target goes to network chat.
+- Each server displays a short scope label; hover it to see the full channel. Its own scope uses the configured local label/color, while other scopes derive their label/color from the scope ID and network chat is cyan.
+- Player join/leave/death/advancement events use the source server's assigned local scope and are shown only to members of that scope. The source server keeps Minecraft's native local announcements without displaying a duplicate.
 - If the relay connection is unavailable, the server continues with local chat under a red `[/]` label. Local messages are not delivered to other servers.
 
 ## Project layout

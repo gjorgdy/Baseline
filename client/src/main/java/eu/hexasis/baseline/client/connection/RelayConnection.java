@@ -71,8 +71,9 @@ public final class RelayConnection {
 	private volatile boolean gracefulStop;
 	private boolean connected;
 	private volatile WebSocket activeSocket;
-	private volatile String channelPrefix = "baseline";
-	private volatile String globalChannelName = "global";
+	private volatile String networkScope = "baseline";
+	private volatile String serverScope;
+	private volatile String generalChannelName = "general";
 
 	public RelayConnection(
 			Config config,
@@ -111,6 +112,7 @@ public final class RelayConnection {
 		this.nicknameUpdateHandler = nicknameUpdateHandler;
 		this.eventHandler = eventHandler;
 		this.whitelistCache = whitelistCache;
+		this.serverScope = config.serverId();
 	}
 
 	public void start() {
@@ -128,8 +130,7 @@ public final class RelayConnection {
 			return SendResult.ACCEPTED;
 		}
 
-		String channel = global ? globalChannel()
-				: channelForServer(config.serverId());
+		String channel = global ? globalChannel() : localChatChannel();
 		BaselineUser user = minecraftUser(playerUuid, displayName);
 		synchronized (connectionLock) {
 			if (!connected) {
@@ -169,7 +170,7 @@ public final class RelayConnection {
 			UUID playerUuid, String playerName, BaselineImageUploadChunk chunk, boolean globalChannel) {
 		BaselineUser user = minecraftUser(playerUuid,
 				Registry.displayNameFor(playerUuid, playerName));
-		String channel = globalChannel ? globalChannel() : channelForServer(config.serverId());
+		String channel = globalChannel ? globalChannel() : localChatChannel();
 		return inboundImageAssembler.accept(playerUuid, user, channel, chunk);
 	}
 
@@ -204,7 +205,7 @@ public final class RelayConnection {
 			int color, String title, String icon, String image, String content, String author, Integer authorColor) {
 		BaselineEvent event = new BaselineEvent(
 				config.serverId(), config.serverName(),
-				channelForServer(config.serverId()),
+				localChatChannel(),
 				color, title, icon, image, content, author, authorColor);
 		BaselineProtocol.validateEvent(event);
 		synchronized (connectionLock) {
@@ -238,20 +239,20 @@ public final class RelayConnection {
 		}
 	}
 
-	public String channelForServer(String serverId) {
-		return BaselineProtocol.channelForServer(channelPrefix, serverId);
+	public String localChatChannel() {
+		return BaselineProtocol.channelForScope(serverScope, generalChannelName);
 	}
 
 	public String globalChannel() {
-		return channelForServer(globalChannelName);
+		return BaselineProtocol.channelForScope(networkScope, generalChannelName);
 	}
 
-	public String channelPrefix() {
-		return channelPrefix;
+	public String networkScope() {
+		return networkScope;
 	}
 
-	public String globalChannelName() {
-		return globalChannelName;
+	public String generalChannelName() {
+		return generalChannelName;
 	}
 
 	public static BaselineChatMessage offlineChatMessage(
@@ -602,9 +603,9 @@ public final class RelayConnection {
 					Frame frame = BaselineProtocol.parseFrame(json);
 					if (!welcomed) {
 						if (frame.type().equals("WELCOME")) {
-							channelPrefix = optionalChannelName(frame.data(), "channel_prefix", "baseline");
-							globalChannelName = optionalChannelName(
-									frame.data(), "global_channel_name", "global");
+							networkScope = requiredChannelName(frame.data(), "network_scope");
+							serverScope = requiredChannelName(frame.data(), "server_scope");
+							generalChannelName = requiredChannelName(frame.data(), "general_channel_name");
 							welcomed = true;
 						} else if (frame.type().equals("ERROR")) {
 							throw new IOException(BaselineProtocol.requireString(frame.data(), "message"));
@@ -697,15 +698,8 @@ public final class RelayConnection {
 			changedPlayers.forEach(nicknameUpdateHandler);
 		}
 
-		private String optionalChannelName(JsonObject data, String key, String fallback) {
-			var value = data.get(key);
-			if (value == null || value.isJsonNull()) {
-				return fallback;
-			}
-			if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
-				throw new IllegalArgumentException("Frame field '" + key + "' must be a string");
-			}
-			String name = value.getAsString();
+		private String requiredChannelName(JsonObject data, String key) {
+			String name = BaselineProtocol.requireString(data, key);
 			if (name.length() > 128 || !CHANNEL_NAME_PATTERN.matcher(name).matches()) {
 				throw new IllegalArgumentException(
 						"Frame field '" + key + "' must be 1-128 characters of lowercase kebab case");

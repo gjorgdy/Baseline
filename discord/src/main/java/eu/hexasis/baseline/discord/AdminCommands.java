@@ -26,7 +26,7 @@ final class AdminCommands extends ListenerAdapter {
 		SubcommandData channelLink = new SubcommandData("channel-link", "Map a Baseline chat channel to Discord")
 				.addOptions(
 						new OptionData(OptionType.STRING, "baseline-channel",
-								"Baseline channel, e.g. baseline/global or baseline/survival", true),
+								"Baseline channel, e.g. baseline/general or vanilla/general", true),
 						new OptionData(OptionType.CHANNEL, "discord-channel",
 								"Discord text channel", true).setChannelTypes(ChannelType.TEXT));
 		SubcommandData roleLink = new SubcommandData("role-link", "Map a Baseline role to a Discord role")
@@ -80,8 +80,12 @@ final class AdminCommands extends ListenerAdapter {
 		if (baselineChannel.equals(context.globalChannel())) {
 			webhookName = "Baseline";
 		} else {
-			String serverId = baselineChannel.substring(baselineChannel.indexOf('/') + 1);
-			webhookName = context.accounts().serverDisplayName(serverId);
+			String scope = baselineChannel.substring(0, baselineChannel.indexOf('/'));
+			if (context.serverScopes().containsValue(scope)) {
+				webhookName = Character.toUpperCase(scope.charAt(0)) + scope.substring(1);
+			} else {
+				webhookName = context.accounts().serverDisplayName(scope);
+			}
 		}
 		if (webhookName.length() > 100) {
 			webhookName = webhookName.substring(0, 100);
@@ -185,16 +189,19 @@ final class AdminCommands extends ListenerAdapter {
 				|| channel.indexOf('/') != channel.lastIndexOf('/')) {
 			throw new IllegalArgumentException("Baseline channel must use prefix/channel-name format");
 		}
-		String prefix = channel.substring(0, channel.indexOf('/'));
-		String suffix = channel.substring(channel.indexOf('/') + 1);
 		if (channel.equals(context.globalChannel())) {
 			return;
 		}
-		String expectedPrefix = context.globalChannel().substring(0, context.globalChannel().indexOf('/'));
-		if (!prefix.equals(expectedPrefix) || !BaselineProtocol.isValidServerId(suffix)
-				|| !context.accounts().isRegisteredServer(suffix)) {
-			throw new IllegalArgumentException("Baseline channel must be the configured global channel or "
-					+ "a registered server channel such as " + expectedPrefix + "/survival");
+		int separator = channel.indexOf('/');
+		String scope = channel.substring(0, separator);
+		String generalName = context.globalChannel().substring(context.globalChannel().indexOf('/') + 1);
+		boolean configuredScope = context.serverScopes().containsValue(scope);
+		boolean registeredDefaultScope = !context.serverScopes().containsKey(scope)
+				&& context.accounts().isRegisteredServer(scope);
+		if (!BaselineProtocol.isValidServerId(scope) || !channel.substring(separator + 1).equals(generalName)
+				|| (!configuredScope && !registeredDefaultScope)) {
+			throw new IllegalArgumentException("Baseline channel must use the configured general name and a "
+					+ "configured or registered local scope");
 		}
 	}
 

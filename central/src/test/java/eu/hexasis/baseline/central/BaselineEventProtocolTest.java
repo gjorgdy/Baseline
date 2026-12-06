@@ -15,7 +15,7 @@ final class BaselineEventProtocolTest {
 	@Test
 	void eventRoundTripsEmbedFields() {
 		BaselineEvent event = new BaselineEvent(
-				"survival", "Survival", "baseline/survival",
+				"survival", "Survival", "survival/general",
 				0x55AAFF, "Player joined", "https://example.com/icon.png",
 				"https://example.com/image.png", "Alex joined the server", "Alex joined the game");
 
@@ -27,7 +27,7 @@ final class BaselineEventProtocolTest {
 		String frame = BaselineProtocol.frame("EVENT", Map.of(
 				"source_server_id", "survival",
 				"source_server_name", "Survival",
-				"channel", "baseline/survival",
+				"channel", "survival/general",
 				"color", 0x55AAFF,
 				"title", "Player joined"));
 
@@ -43,7 +43,7 @@ final class BaselineEventProtocolTest {
 	@Tag("TestID=VCS-UT-EVT-001")
 	void eventRoundTripsOptionalAuthorColor() {
 		BaselineEvent event = new BaselineEvent(
-				"survival", "Survival", "baseline/survival", 0x55AAFF,
+				"survival", "Survival", "survival/general", 0x55AAFF,
 				"Player died", null, null, "Alex fell from a high place", "Alex", 0x33CC77);
 
 		assertEquals(event, BaselineProtocol.decodeEvent(BaselineProtocol.encodeEvent(event)));
@@ -52,13 +52,13 @@ final class BaselineEventProtocolTest {
 	@Test
 	void eventRejectsInvalidEmbedFields() {
 		BaselineEvent invalidColor = new BaselineEvent(
-				"survival", "Survival", "baseline/survival", 0x1000000,
+				"survival", "Survival", "survival/general", 0x1000000,
 				"Player joined", null, null, null);
 		BaselineEvent invalidUrl = new BaselineEvent(
-				"survival", "Survival", "baseline/survival", 0x55AAFF,
+				"survival", "Survival", "survival/general", 0x55AAFF,
 				"Player joined", "javascript:alert(1)", null, null);
 		BaselineEvent invalidAuthor = new BaselineEvent(
-				"survival", "Survival", "baseline/survival", 0x55AAFF,
+				"survival", "Survival", "survival/general", 0x55AAFF,
 				"Player joined", null, null, null, " ");
 
 		assertThrows(IllegalArgumentException.class, () -> BaselineProtocol.validateEvent(invalidColor));
@@ -68,12 +68,12 @@ final class BaselineEventProtocolTest {
 
 	@Test
 	void centralConsoleExamplesMatchMinecraftEvents() {
-		BaselineEvent joined = BaselineServer.consoleEvent("join", "baseline/survival", "Alex");
-		BaselineEvent left = BaselineServer.consoleEvent("leave", "baseline/survival", "Alex");
+		BaselineEvent joined = BaselineServer.consoleEvent("join", "survival/general", "Alex");
+		BaselineEvent left = BaselineServer.consoleEvent("leave", "survival/general", "Alex");
 		BaselineEvent died = BaselineServer.consoleEvent(
-				"death", "baseline/survival", "Alex was slain by Zombie");
+				"death", "survival/general", "Alex was slain by Zombie");
 		BaselineEvent advancement = BaselineServer.consoleEvent(
-				"advancement", "baseline/survival", "Alex Stone Age");
+				"advancement", "survival/general", "Alex Stone Age");
 
 		assertEquals("Player joined", joined.title());
 		assertEquals(0x55FF55, joined.color());
@@ -88,6 +88,6 @@ final class BaselineEventProtocolTest {
 		assertEquals(0xAA55FF, advancement.color());
 		assertEquals("Alex earned Stone Age", advancement.content());
 		assertThrows(IllegalArgumentException.class,
-				() -> BaselineServer.consoleEvent("advancement", "baseline/survival", "Alex"));
+				() -> BaselineServer.consoleEvent("advancement", "survival/general", "Alex"));
 	}
 }

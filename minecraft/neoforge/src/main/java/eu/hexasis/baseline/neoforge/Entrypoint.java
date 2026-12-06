@@ -422,8 +422,8 @@ public final class Entrypoint {
 		int color = colorHex == null ? 0xFFFF55 : Integer.parseInt(colorHex.substring(1), 16);
 		RelayConnection currentConnection = connection;
 		String channel = currentConnection == null
-				? BaselineProtocol.channelForServer(currentConfig.serverId())
-				: currentConnection.channelForServer(currentConfig.serverId());
+				? BaselineProtocol.channelForScope(currentConfig.serverId(), "general")
+				: currentConnection.localChatChannel();
 		String icon = "https://render.crafty.gg/3d/head/" + player.getUUID();
 		BaselineEvent event = new BaselineEvent(currentConfig.serverId(), currentConfig.serverName(), channel,
 				color, "Player joined", icon, null, content, content);
@@ -487,16 +487,16 @@ public final class Entrypoint {
 		player = player.withStyle(style -> style.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
 				playerHoverText(message))));
 		boolean offline = BaselineProtocol.isOfflineChannel(message.channel());
+		String networkScope = connection == null ? "baseline" : connection.networkScope();
+		String generalChannelName = connection == null ? "general" : connection.generalChannelName();
 		String ownChannelName = connection == null
-				? BaselineProtocol.channelForServer(config.serverId())
-				: connection.channelForServer(config.serverId());
+				? BaselineProtocol.channelForScope(config.serverId(), generalChannelName)
+				: connection.localChatChannel();
 		boolean ownChannel = message.channel().equals(ownChannelName);
 		String labelText = offline ? "/" : ownChannel ? config.channelLabel()
-				: BaselineProtocol.channelLabel(message.channel());
+				: BaselineProtocol.channelLabel(message.channel(), networkScope, generalChannelName);
 		String colorHex = offline ? BaselineProtocol.OFFLINE_COLOR_HEX : ownChannel ? config.channelColorHex()
-				: BaselineProtocol.channelColorHex(message.channel(),
-						connection == null ? "baseline" : connection.channelPrefix(),
-						connection == null ? "global" : connection.globalChannelName());
+				: BaselineProtocol.channelColorHex(message.channel(), networkScope, generalChannelName);
 		int color = Integer.parseInt(colorHex.substring(1), 16);
 		Component label = Component.literal(labelText)
 				.withStyle(style -> style.withColor(color)
@@ -562,14 +562,15 @@ public final class Entrypoint {
 		if (event.title().equals("Player died") && event.content() != null && !event.content().isBlank()) {
 			return formatDeathMessage(event);
 		}
-		String labelText = BaselineProtocol.channelLabel(event.channel());
+		String networkScope = connection == null ? "baseline" : connection.networkScope();
+		String generalChannelName = connection == null ? "general" : connection.generalChannelName();
+		String labelText = BaselineProtocol.channelLabel(event.channel(), networkScope, generalChannelName);
 		String ownChannelName = connection == null
-				? BaselineProtocol.channelForServer(config.serverId())
-				: connection.channelForServer(config.serverId());
+				? BaselineProtocol.channelForScope(config.serverId(), generalChannelName)
+				: connection.localChatChannel();
 		String channelColorHex = event.channel().equals(ownChannelName)
-				? config.channelColorHex() : BaselineProtocol.channelColorHex(event.channel(),
-						connection == null ? "baseline" : connection.channelPrefix(),
-						connection == null ? "global" : connection.globalChannelName());
+				? config.channelColorHex()
+				: BaselineProtocol.channelColorHex(event.channel(), networkScope, generalChannelName);
 		int channelColor = Integer.parseInt(channelColorHex.substring(1), 16);
 		var label = Component.literal("[" + labelText + "] ")
 				.withStyle(style -> style.withColor(channelColor));
