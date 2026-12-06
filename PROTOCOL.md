@@ -20,14 +20,14 @@ Every frame uses this envelope:
 
 All JSON property names use lower snake case.
 
-Minecraft server authentication is optional and is configured per registered server with a random token. When a token has been issued for a server ID, the central server rejects registrations that do not present its matching token; a server without a configured token may still connect without authentication, but cannot request or receive whitelist snapshots. Tokens are sent in `HELLO`, so use `wss://` across untrusted networks and keep the TLS-terminating proxy-to-central-server connection on a trusted network. This does not authenticate administrative console commands.
+Minecraft server authentication is required for every connection. Register each server through the central console to generate its random token; central stores only a hash and rejects unregistered server IDs, missing tokens, and mismatched tokens. Tokens are sent in `HELLO`, so use `wss://` across untrusted networks and keep the TLS-terminating proxy-to-central-server connection on a trusted network. This does not authenticate administrative console commands.
 
 ## Connection and registration
 
 ### `HELLO`
 
 **Direction:** Minecraft server/client → central server  
-**Data fields:** `server_id` (string), `server_name` (string), optional `profile_picture_url` (HTTP(S) image URL), optional `server_token` (string)
+**Data fields:** `server_id` (string), `server_name` (string), `server_token` (string), optional `profile_picture_url` (HTTP(S) image URL)
 
 ```json
 {
@@ -43,7 +43,7 @@ Minecraft server authentication is optional and is configured per registered ser
 }
 ```
 
-The server ID must be 1–128 characters and match `[a-z0-9]+(?:-[a-z0-9]+)*`. The server name must be 1–128 non-blank characters. When present, `profile_picture_url` must be a valid HTTP(S) URL. The central server stores it in the registered server record for future Discord webhook use. A server ID must not already be connected. When an operator has configured a token for the registered server ID, `server_token` must match it; central marks only that connection as authenticated.
+The server ID must be 1–128 characters and match `[a-z0-9]+(?:-[a-z0-9]+)*`. The server name must be 1–128 non-blank characters. `server_token` must match the token generated when the server ID was registered; an unregistered server ID cannot connect. When present, `profile_picture_url` must be a valid HTTP(S) URL. The central server stores it in the registered server record for future Discord webhook use. A server ID must not already be connected. A successful token check marks only that connection as authenticated.
 
 ### `WELCOME`
 

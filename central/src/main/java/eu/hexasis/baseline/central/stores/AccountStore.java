@@ -463,17 +463,19 @@ final class AccountStore implements AutoCloseable {
 		}
 	}
 
-	/** Inserts a registered server row. */
-	synchronized void registerServer(String serverId, String displayName, String profilePictureUrl)
+	/** Inserts a registered server row with its authentication-token hash. */
+	synchronized void registerServer(
+			String serverId, String displayName, String profilePictureUrl, String authTokenHash)
 			throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("""
-				INSERT INTO servers(server_id, display_name, profile_picture_url, created_at)
-				VALUES (?, ?, ?, ?)
+				INSERT INTO servers(server_id, display_name, profile_picture_url, auth_token_hash, created_at)
+				VALUES (?, ?, ?, ?, ?)
 				""")) {
 			statement.setString(1, serverId);
 			statement.setString(2, displayName);
 			statement.setString(3, profilePictureUrl);
-			statement.setLong(4, System.currentTimeMillis());
+			statement.setString(4, authTokenHash);
+			statement.setLong(5, System.currentTimeMillis());
 			statement.executeUpdate();
 		}
 	}

@@ -111,7 +111,7 @@ public final class AccountManagementCli {
 			}
 			case "server" -> {
 				if (args.length == 3 && args[1].equals("token")) {
-					System.out.println("Server token (save this in the Minecraft server config): "
+					System.out.println("Rotated server token (save this in the Minecraft server config): "
 							+ accounts.createServerToken(args[2]));
 					break;
 				}
@@ -123,8 +123,9 @@ public final class AccountManagementCli {
 						? lastArgument : null;
 				int displayNameEnd = profilePictureUrl == null ? args.length : args.length - 1;
 				String displayName = String.join(" ", Arrays.copyOfRange(args, 3, displayNameEnd));
-				accounts.registerServer(args[2], displayName, profilePictureUrl);
+				String token = accounts.registerServer(args[2], displayName, profilePictureUrl);
 				System.out.printf("Registered server %s (%s)%n", args[2], displayName);
+				System.out.println("Server token (save this in the Minecraft server config): " + token);
 			}
 			case "role" -> {
 				if (args.length < 2) {
@@ -243,7 +244,7 @@ public final class AccountManagementCli {
 				  nickname <account_id> <nickname>
 				  clear-nickname <account_id>
 				  server register <server_id> <display_name> [profile_picture_url]
-				  server token <server_id>
+				  server token <server_id> (rotate/reissue credential)
 				  role define <server_id|*> <role_id> <display_name> [#RRGGBB] [priority]
 				  role <grant|revoke> <account_id> <server_id|*> <role_id>
 

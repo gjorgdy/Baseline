@@ -67,15 +67,14 @@ Run `stats` in the central console to display the number of distinct Discord-lin
 
 ```powershell
 account create
-account server register fabric-server "Fabric Server" "https://example.com/fabric-server.png"
-account server token fabric-server
-account role define fabric-server whitelist Whitelist "#22CC88" 10
+account server register fabric-server Fabric Server https://example.com/fabric-server.png
+account role define fabric-server whitelist Whitelist #22CC88 10
 account link <account-id> minecraft <minecraft-uuid>
 account role grant <account-id> fabric-server whitelist
 account show <account-id>
 ```
 
-Use `account role define * whitelist Whitelist` and `account role grant <account-id> * whitelist` instead when the role should allow joining every Baseline server. The `*` scope is reserved for global roles and cannot be confused with a valid server ID. A server-specific `whitelist` role only allows joining that server. In the Minecraft server's `config/baseline.json`, set `server_token` to the one-time value printed by `account server token <server_id>` and set `whitelist_enabled` to `true`. Treat the token as a secret; running the token command again rotates it and invalidates the previous value.
+Server registration prints a one-time token; copy it to `server_token` in the Minecraft server's `config/baseline.json` before starting that server. Every Minecraft server must be registered and present its matching token before it can connect. After upgrading an existing installation, run `account server token <server_id>` for each previously registered server and update its config before reconnecting; older records have no token. Treat the token as a secret; `account server token <server_id>` rotates it and invalidates the previous value. Use `account role define * whitelist Whitelist` and `account role grant <account-id> * whitelist` instead when the role should allow joining every Baseline server. The `*` scope is reserved for global roles and cannot be confused with a valid server ID. A server-specific `whitelist` role only allows joining that server; set `whitelist_enabled` to `true` to enforce it.
 
 Both Minecraft mods check the player's Minecraft UUID before login. The authenticated relay refreshes the allowlist every 30 seconds; the mod keeps a server-bound, HMAC-signed snapshot in `config/baseline-whitelist.json` and may use it for up to one hour while the relay is unreachable. A missing, tampered, wrong-server, or expired cache denies new joins. A disconnected server therefore honors last-known access during the bounded cache lifetime, then fails closed. Whitelisting is opt-in and does not affect servers unless `whitelist_enabled` is enabled.
 
@@ -158,12 +157,12 @@ Example for a Fabric server:
   "leave_event_color": "#FFAA00",
   "death_event_color": "#FF5555",
   "advancement_event_color": "#AA55FF",
-  "server_token": "paste-the-token-from-account-server-token-here",
+  "server_token": "paste-the-token-printed-by-server-register-here",
   "whitelist_enabled": true
 }
 ```
 
-Keep the default `ws://127.0.0.1:25579/baseline` URL for local development when the central relay is on the same machine. For a Caddy deployment, change `url` to `wss://chat.example.com/baseline`. `profile_picture_url` is an optional HTTP(S) image URL that the server sends during registration; the central service saves it in the server record for future Discord webhook use. Set the four event colors independently using `#RRGGBB`; they control join, leave, death, and advancement event titles. Missing event-color keys in existing configs use the defaults shown above. NeoForge creates the same client config with NeoForge-specific default ID, name, and label. `server_token` is optional unless a server token is configured centrally; it is required to receive authenticated whitelist snapshots. `whitelist_enabled` defaults to `false` for existing and new configs.
+Keep the default `ws://127.0.0.1:25579/baseline` URL for local development when the central relay is on the same machine. For a Caddy deployment, change `url` to `wss://chat.example.com/baseline`. Register the server in the central console with `account server register <server_id> <display_name> [profile_picture_url]` and paste its printed token into `server_token`; the token is mandatory for every connection. `profile_picture_url` is an optional HTTP(S) image URL saved in the registered server record for future Discord webhook use. Set the four event colors independently using `#RRGGBB`; they control join, leave, death, and advancement event titles. Missing event-color keys in existing configs use the defaults shown above. NeoForge creates the same client config with NeoForge-specific default ID, name, and label. `whitelist_enabled` defaults to `false` for existing and new configs.
 
 **Fabric 26.3:**
 
@@ -246,4 +245,4 @@ The Fabric and NeoForge modules adapt their respective server APIs to the shared
 
 See [PROTOCOL.md](PROTOCOL.md) for wire-message formats, directions, fields, and validation rules.
 
-Minecraft server tokens authenticate connections only for server IDs where a token has been issued. WSS encrypts traffic between clients and Caddy, but the Caddy-to-relay connection is plain WebSocket; keep the relay bound to loopback or use a trusted network. Account-management console commands still have no remote authentication.
+Every Minecraft server must be registered with a token to authenticate its connection. WSS encrypts traffic between clients and Caddy, but the Caddy-to-relay connection is plain WebSocket; keep the relay bound to loopback or use a trusted network. Account-management console commands still have no remote authentication.

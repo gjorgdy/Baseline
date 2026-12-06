@@ -252,27 +252,29 @@ public final class AccountService implements AutoCloseable {
 	}
 
 	/**
-	 * Registers a server that can own role definitions.
+	 * Registers a server and issues the credential it must present when connecting to the relay.
 	 *
 	 * @param serverId lowercase kebab-case server identifier
 	 * @param displayName non-blank server display name of at most 128 characters
+	 * @return the one-time server authentication token
 	 * @throws IllegalArgumentException if either value is invalid or the ID is already registered
 	 * @throws SQLException if the server cannot be stored
 	 */
-	public synchronized void registerServer(String serverId, String displayName) throws SQLException {
-		registerServer(serverId, displayName, null);
+	public synchronized String registerServer(String serverId, String displayName) throws SQLException {
+		return registerServer(serverId, displayName, null);
 	}
 
 	/**
-	 * Registers a server and its optional Discord webhook profile picture URL.
+	 * Registers a server and its optional Discord webhook profile picture URL, then issues its connection token.
 	 *
 	 * @param serverId lowercase kebab-case server identifier
 	 * @param displayName non-blank server display name of at most 128 characters
 	 * @param profilePictureUrl optional HTTP(S) image URL
+	 * @return the one-time server authentication token
 	 * @throws IllegalArgumentException if any value is invalid or the ID is already registered
 	 * @throws SQLException if the server cannot be stored
 	 */
-	public synchronized void registerServer(
+	public synchronized String registerServer(
 			String serverId, String displayName, String profilePictureUrl) throws SQLException {
 		validateServer(serverId, displayName);
 		if (profilePictureUrl != null) {
@@ -281,14 +283,16 @@ public final class AccountService implements AutoCloseable {
 		if (store.serverExists(serverId)) {
 			throw new IllegalArgumentException("Server is already registered: " + serverId);
 		}
+		String token = generateServerToken();
 		try {
-			store.registerServer(serverId, displayName, profilePictureUrl);
+			store.registerServer(serverId, displayName, profilePictureUrl, hashToken(token));
 		} catch (SQLException e) {
 			if (isConstraintViolation(e)) {
 				throw new IllegalArgumentException("Server is already registered: " + serverId, e);
 			}
 			throw e;
 		}
+		return token;
 	}
 
 	/** Returns the optional profile picture URL for a registered server. */
@@ -336,7 +340,7 @@ public final class AccountService implements AutoCloseable {
 	}
 
 	/**
-	 * Stores a server profile received during relay registration, adding the server record if needed.
+	 * Updates the optional profile picture URL received from an already authenticated, registered server.
 	 */
 	public synchronized void registerConnectedServer(
 			String serverId, String displayName, String profilePictureUrl) throws SQLException {
@@ -345,10 +349,9 @@ public final class AccountService implements AutoCloseable {
 			BaselineProtocol.validateImageUrl(profilePictureUrl, "server profile picture");
 		}
 		if (!store.serverExists(serverId)) {
-			store.registerServer(serverId, displayName, profilePictureUrl);
-		} else {
-			store.setServerProfilePictureUrl(serverId, profilePictureUrl);
+			throw new IllegalArgumentException("Server is not registered: " + serverId);
 		}
+		store.setServerProfilePictureUrl(serverId, profilePictureUrl);
 	}
 
 	/** Creates or rotates the credential used by a registered Minecraft server. */
@@ -357,17 +360,15 @@ public final class AccountService implements AutoCloseable {
 		if (!store.serverExists(serverId)) {
 			throw new IllegalArgumentException("Server is not registered: " + serverId);
 		}
-		byte[] tokenBytes = new byte[32];
-		SECURE_RANDOM.nextBytes(tokenBytes);
-		String token = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
+		String token = generateServerToken();
 		store.setServerAuthTokenHash(serverId, hashToken(token));
 		return token;
 	}
 
-	/** Reports whether a registered server has an authentication credential configured. */
-	public synchronized boolean serverRequiresAuthentication(String serverId) throws SQLException {
-		validateServerId(serverId);
-		return store.serverAuthTokenHash(serverId) != null;
+	private String generateServerToken() {
+		byte[] tokenBytes = new byte[32];
+		SECURE_RANDOM.nextBytes(tokenBytes);
+		return Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
 	}
 
 	/** Checks a configured Minecraft-server credential without exposing its stored hash. */

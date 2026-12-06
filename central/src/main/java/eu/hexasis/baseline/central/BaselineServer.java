@@ -591,9 +591,8 @@ final class BaselineServer {
 				return;
 			}
 			try {
-				boolean authenticationRequired = accountService.serverRequiresAuthentication(id);
 				authenticated = accountService.authenticateServer(id, serverToken);
-				if (authenticationRequired && !authenticated) {
+				if (!authenticated) {
 					id = null;
 					sendError("Server authentication failed");
 					socket.close();

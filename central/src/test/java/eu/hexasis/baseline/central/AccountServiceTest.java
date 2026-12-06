@@ -405,17 +405,15 @@ final class AccountServiceTest {
 	}
 
 	@Test
-	@Tag("TestID=VCS-UT-WLS-006")
+	@Tag("TestID=VCS-UT-AUT-002")
 	void registeredServerTokensAuthenticateAndCanBeRotated() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("server-tokens.sqlite"))) {
-			accounts.registerServer("survival", "Survival");
-			assertFalse(accounts.serverRequiresAuthentication("survival"));
-			String token = accounts.createServerToken("survival");
+			String token = accounts.registerServer("survival", "Survival");
 
-			assertTrue(accounts.serverRequiresAuthentication("survival"));
 			assertTrue(accounts.authenticateServer("survival", token));
 			assertFalse(accounts.authenticateServer("survival", "incorrect-token"));
 			assertFalse(accounts.authenticateServer("survival", null));
+			assertFalse(accounts.authenticateServer("unregistered", token));
 			String rotatedToken = accounts.createServerToken("survival");
 			assertFalse(accounts.authenticateServer("survival", token));
 			assertTrue(accounts.authenticateServer("survival", rotatedToken));
@@ -437,9 +435,14 @@ final class AccountServiceTest {
 	}
 
 	@Test
-	void connectedServerProfilePictureIsStoredAndUpdated() throws Exception {
+	@Tag("TestID=VCS-UT-AUT-003")
+	void connectedServerProfilePictureRequiresPriorRegistration() throws Exception {
 		Path database = temporaryDirectory.resolve("server-profile.sqlite");
 		try (AccountService accounts = new AccountService(database)) {
+			assertThrows(IllegalArgumentException.class,
+					() -> accounts.registerConnectedServer(
+							"fabric-server", "Fabric Server", "https://example.com/fabric.png"));
+			accounts.registerServer("fabric-server", "Fabric Server");
 			accounts.registerConnectedServer(
 					"fabric-server", "Fabric Server", "https://example.com/fabric.png");
 			assertEquals("https://example.com/fabric.png",
