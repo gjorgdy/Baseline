@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.gui.screens.Screen;
@@ -29,6 +30,7 @@ public final class ScreenshotShareScreen extends Screen {
 	private int screenshotWidth;
 	private int screenshotHeight;
 	private boolean textureFailed;
+	private boolean globalChannelSelected;
 
 	public ScreenshotShareScreen(Screen parent, Path screenshot, String caption, Runnable onShared) {
 		super(Component.literal("Share screenshot"));
@@ -52,14 +54,21 @@ public final class ScreenshotShareScreen extends Screen {
 	protected void init() {
 		loadScreenshotTexture();
 		int panelLeft = (width - panelWidth()) / 2;
-		int buttonY = detailsY() - 5;
+		int buttonY = actionButtonsY();
 		int buttonRight = panelLeft + panelWidth() - 12;
+		int cancelButtonX = buttonRight - CANCEL_BUTTON_WIDTH;
+		int shareButtonX = cancelButtonX - BUTTON_SPACING - SHARE_BUTTON_WIDTH;
+		int checkboxX = shareButtonX - BUTTON_SPACING - globalCheckboxWidth();
 		addRenderableWidget(Button.builder(Component.literal("Share"), button -> share())
-				.bounds(buttonRight - CANCEL_BUTTON_WIDTH - BUTTON_SPACING - SHARE_BUTTON_WIDTH,
-						buttonY, SHARE_BUTTON_WIDTH, 20)
+				.bounds(shareButtonX, buttonY, SHARE_BUTTON_WIDTH, 20)
 				.build());
 		addRenderableWidget(Button.builder(Component.literal("Cancel"), button -> onClose())
-				.bounds(buttonRight - CANCEL_BUTTON_WIDTH, buttonY, CANCEL_BUTTON_WIDTH, 20)
+				.bounds(cancelButtonX, buttonY, CANCEL_BUTTON_WIDTH, 20)
+				.build());
+		addRenderableWidget(Checkbox.builder(Component.literal("Global"), font)
+				.pos(checkboxX, buttonY + 1)
+				.selected(globalChannelSelected)
+				.onValueChange((checkbox, selected) -> globalChannelSelected = selected)
 				.build());
 	}
 
@@ -106,8 +115,8 @@ public final class ScreenshotShareScreen extends Screen {
 
 	private void share() {
 		boolean queued = clipboardImage == null
-				? BaselineFabricImageSharing.shareScreenshot(screenshot, caption)
-				: BaselineFabricImageSharing.shareClipboardImage(clipboardImage, caption);
+				? BaselineFabricImageSharing.shareScreenshot(screenshot, caption, globalChannelSelected)
+				: BaselineFabricImageSharing.shareClipboardImage(clipboardImage, caption, globalChannelSelected);
 		if (queued) {
 			onShared.run();
 			Minecraft.getInstance().gui.setScreen(parent);
@@ -136,7 +145,7 @@ public final class ScreenshotShareScreen extends Screen {
 
 	private float imageScale() {
 		int maxWidth = Math.max(1, width - 48);
-		int maxHeight = Math.max(1, height - 112);
+		int maxHeight = Math.max(1, height - 164);
 		return Math.min(1.0F, Math.min((float) maxWidth / screenshotWidth,
 				(float) maxHeight / screenshotHeight));
 	}
@@ -154,14 +163,16 @@ public final class ScreenshotShareScreen extends Screen {
 	}
 
 	private int panelWidth() {
-		int detailsWidth = font.width(screenshotDetails()) + 12 + SHARE_BUTTON_WIDTH
+		int detailsWidth = font.width(screenshotDetails());
+		int buttonsWidth = globalCheckboxWidth() + BUTTON_SPACING + SHARE_BUTTON_WIDTH
 				+ BUTTON_SPACING + CANCEL_BUTTON_WIDTH;
-		int contentWidth = Math.max(screenshotTexture == null ? 0 : displayImageWidth(), detailsWidth);
+		int contentWidth = Math.max(screenshotTexture == null ? 0 : displayImageWidth(),
+				Math.max(detailsWidth, buttonsWidth));
 		return Math.min(Math.max(1, width - 24), contentWidth + 24);
 	}
 
 	private int panelHeight() {
-		return 12 + mediaSlotHeight() + 8 + Math.max(font.lineHeight, 20) + 12;
+		return 12 + mediaSlotHeight() + 8 + 20 + 12;
 	}
 
 	private int panelTop() {
@@ -170,6 +181,14 @@ public final class ScreenshotShareScreen extends Screen {
 
 	private int detailsY() {
 		return panelTop() + 12 + mediaSlotHeight() + 8;
+	}
+
+	private int actionButtonsY() {
+		return detailsY() - (20 - font.lineHeight) / 2;
+	}
+
+	private int globalCheckboxWidth() {
+		return font.width("Global") + 24;
 	}
 
 	private String screenshotDetails() {

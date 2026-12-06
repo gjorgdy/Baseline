@@ -59,7 +59,8 @@ public final class BaselineFabricMod implements ModInitializer {
 		PayloadTypeRegistry.serverboundPlay().register(
 				ImageUploadChunkPayload.TYPE, ImageUploadChunkPayload.STREAM_CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(ImageUploadChunkPayload.TYPE,
-				(payload, context) -> receiveImageUploadChunk(context.player(), payload.chunk()));
+				(payload, context) -> receiveImageUploadChunk(
+						context.player(), payload.chunk(), payload.globalChannel()));
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			if (!isBaselineEnabled(server)) {
 				return;
@@ -201,14 +202,15 @@ public final class BaselineFabricMod implements ModInitializer {
 		connection.start();
 	}
 
-	private static void receiveImageUploadChunk(ServerPlayer player, BaselineImageUploadChunk chunk) {
+	private static void receiveImageUploadChunk(
+			ServerPlayer player, BaselineImageUploadChunk chunk, boolean globalChannel) {
 		ImageUploadReceiver receiver = imageUploadReceiver;
 		if (receiver == null) {
 			player.sendSystemMessage(sendImageWarning("Baseline is not ready."));
 			return;
 		}
 		MinecraftServer server = player.level().getServer();
-		receiver.receive(player.getUUID(), player.getGameProfile().name(), chunk,
+		receiver.receive(player.getUUID(), player.getGameProfile().name(), chunk, globalChannel,
 				reason -> server.execute(() -> player.sendSystemMessage(sendImageWarning(reason))));
 	}
 

@@ -45,8 +45,17 @@ public final class ImageUploadReceiver implements AutoCloseable {
 			String playerName,
 			BaselineImageUploadChunk chunk,
 			Consumer<String> failureHandler) {
+		receive(playerUuid, playerName, chunk, false, failureHandler);
+	}
+
+	public void receive(
+			UUID playerUuid,
+			String playerName,
+			BaselineImageUploadChunk chunk,
+			boolean globalChannel,
+			Consumer<String> failureHandler) {
 		try {
-			executor.execute(() -> process(playerUuid, playerName, chunk, failureHandler));
+			executor.execute(() -> process(playerUuid, playerName, chunk, globalChannel, failureHandler));
 		} catch (RejectedExecutionException exception) {
 			reportFailure(chunk.uploadId(), "Image upload queue is full; try again shortly.", failureHandler);
 		}
@@ -67,13 +76,14 @@ public final class ImageUploadReceiver implements AutoCloseable {
 			UUID playerUuid,
 			String playerName,
 			BaselineImageUploadChunk chunk,
+			boolean globalChannel,
 			Consumer<String> failureHandler) {
 		if (!connection.isConnected()) {
 			reportFailure(chunk.uploadId(), "Baseline is not connected.", failureHandler);
 			return;
 		}
 		try {
-			var completed = connection.acceptImageUploadChunk(playerUuid, playerName, chunk);
+			var completed = connection.acceptImageUploadChunk(playerUuid, playerName, chunk, globalChannel);
 			if (completed.isEmpty()) {
 				return;
 			}

@@ -9,7 +9,8 @@ import net.minecraft.resources.ResourceLocation;
 
 import java.util.UUID;
 
-public record ImageUploadChunkPayload(BaselineImageUploadChunk chunk) implements CustomPacketPayload {
+public record ImageUploadChunkPayload(BaselineImageUploadChunk chunk, boolean globalChannel)
+		implements CustomPacketPayload {
 	public static final Type<ImageUploadChunkPayload> TYPE = new Type<>(
 			ResourceLocation.fromNamespaceAndPath("baseline", "image_upload_chunk"));
 	public static final StreamCodec<RegistryFriendlyByteBuf, ImageUploadChunkPayload> STREAM_CODEC =
@@ -22,6 +23,7 @@ public record ImageUploadChunkPayload(BaselineImageUploadChunk chunk) implements
 
 	private static void write(RegistryFriendlyByteBuf buffer, ImageUploadChunkPayload payload) {
 		BaselineImageUploadChunk chunk = payload.chunk();
+		buffer.writeBoolean(payload.globalChannel());
 		buffer.writeUUID(chunk.uploadId());
 		buffer.writeVarInt(chunk.chunkIndex());
 		buffer.writeVarInt(chunk.chunkCount());
@@ -38,6 +40,7 @@ public record ImageUploadChunkPayload(BaselineImageUploadChunk chunk) implements
 	}
 
 	private static ImageUploadChunkPayload read(RegistryFriendlyByteBuf buffer) {
+		boolean globalChannel = buffer.readBoolean();
 		UUID uploadId = buffer.readUUID();
 		int chunkIndex = buffer.readVarInt();
 		int chunkCount = buffer.readVarInt();
@@ -53,6 +56,6 @@ public record ImageUploadChunkPayload(BaselineImageUploadChunk chunk) implements
 		byte[] data = new byte[dataLength];
 		buffer.readBytes(data);
 		return new ImageUploadChunkPayload(new BaselineImageUploadChunk(
-				uploadId, chunkIndex, chunkCount, totalByteLength, fileName, contentType, caption, data));
+				uploadId, chunkIndex, chunkCount, totalByteLength, fileName, contentType, caption, data), globalChannel);
 	}
 }

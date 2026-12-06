@@ -13,14 +13,15 @@ public final class BaselineFabricImageSharing {
 	private BaselineFabricImageSharing() {
 	}
 
-	public static boolean shareScreenshot(Path screenshot, String caption) {
+	public static boolean shareScreenshot(Path screenshot, String caption, boolean globalChannel) {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (!canSendImage(minecraft)) {
 			showMessage("Your screenshot could not be shared: the connected server does not support image uploads.");
 			return false;
 		}
 		boolean queued = ImageUploadProcessor.submitScreenshot(
-				screenshot, caption, chunk -> ClientPlayNetworking.send(new ImageUploadChunkPayload(chunk)),
+				screenshot, caption,
+				chunk -> ClientPlayNetworking.send(new ImageUploadChunkPayload(chunk, globalChannel)),
 				failure -> showMessage("Your screenshot could not be shared: " + failure.getMessage()));
 		if (!queued) {
 			showMessage("Your screenshot could not be shared: the image upload queue is full.");
@@ -39,14 +40,15 @@ public final class BaselineFabricImageSharing {
 		Minecraft.getInstance().gui.setScreen(new ScreenshotShareScreen(parent, imageBytes, caption, onShared));
 	}
 
-	public static boolean shareClipboardImage(byte[] imageBytes, String caption) {
+	public static boolean shareClipboardImage(byte[] imageBytes, String caption, boolean globalChannel) {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (!canSendImage(minecraft)) {
 			showMessage("Your clipboard image could not be shared: the connected server does not support image uploads.");
 			return false;
 		}
 		boolean queued = ImageUploadProcessor.submitClipboardImage(
-				imageBytes, caption, chunk -> ClientPlayNetworking.send(new ImageUploadChunkPayload(chunk)),
+				imageBytes, caption,
+				chunk -> ClientPlayNetworking.send(new ImageUploadChunkPayload(chunk, globalChannel)),
 				failure -> showMessage("Your clipboard image could not be shared: " + failure.getMessage()));
 		if (!queued) {
 			showMessage("Your clipboard image could not be shared: the image upload queue is full.");

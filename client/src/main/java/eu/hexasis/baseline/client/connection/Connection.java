@@ -145,9 +145,15 @@ public final class Connection {
 
 	public Optional<BaselineImageUpload> acceptImageUploadChunk(
 			UUID playerUuid, String playerName, BaselineImageUploadChunk chunk) {
+		return acceptImageUploadChunk(playerUuid, playerName, chunk, false);
+	}
+
+	public Optional<BaselineImageUpload> acceptImageUploadChunk(
+			UUID playerUuid, String playerName, BaselineImageUploadChunk chunk, boolean globalChannel) {
 		BaselineUser user = minecraftUser(playerUuid,
 				NicknameRegistry.displayNameFor(playerUuid, playerName));
-		return inboundImageAssembler.accept(playerUuid, user, channelForServer(config.serverId()), chunk);
+		String channel = globalChannel ? globalChannel() : channelForServer(config.serverId());
+		return inboundImageAssembler.accept(playerUuid, user, channel, chunk);
 	}
 
 	public void removeIncompleteImageUpload(UUID playerUuid) {

@@ -72,7 +72,7 @@ public final class BaselineNeoForgeMod {
 		event.registrar("1").playToServer(ImageUploadChunkPayload.TYPE, ImageUploadChunkPayload.STREAM_CODEC,
 				(payload, context) -> context.enqueueWork(() -> {
 					if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) {
-						receiveImageUploadChunk(player, payload.chunk());
+						receiveImageUploadChunk(player, payload.chunk(), payload.globalChannel());
 					}
 				}));
 	}
@@ -149,14 +149,14 @@ public final class BaselineNeoForgeMod {
 	}
 
 	private void receiveImageUploadChunk(
-			net.minecraft.server.level.ServerPlayer player, BaselineImageUploadChunk chunk) {
+			net.minecraft.server.level.ServerPlayer player, BaselineImageUploadChunk chunk, boolean globalChannel) {
 		ImageUploadReceiver receiver = imageUploadReceiver;
 		if (receiver == null) {
 			player.sendSystemMessage(sendImageWarning("Baseline is not ready."));
 			return;
 		}
 		MinecraftServer server = player.level().getServer();
-		receiver.receive(player.getUUID(), player.getGameProfile().getName(), chunk,
+		receiver.receive(player.getUUID(), player.getGameProfile().getName(), chunk, globalChannel,
 				reason -> server.execute(() -> player.sendSystemMessage(sendImageWarning(reason))));
 	}
 
