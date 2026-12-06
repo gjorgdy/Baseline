@@ -8,6 +8,18 @@ Try to use descriptive names for methods and variables.
 
 Ask the user in case you are unable to access IntellIJ MCP.
 
+**MODULE HANDLING**
+Make use of dependency handling where possible.
+If an interface is used to communicate between modules, make sure every method has clear Javadocs.
+Make sure every module has its own README.md file which is pointed to from the primary README.md.
+
+**STRUCTURING**
+Use a consistent naming convention for files, classes, and methods.
+Organize code into logical modules and folders.
+Do not reuse terms, (like putting ``ChatImageData`` in the ``chat`` folder, just call it ``ImageData``)
+
+Ask the user if a naming convention is not made clear.
+
 **TESTING**
 Every new unit test should have a trait, namely:
 [Trait ('TestID', 'VCS-UT-GLB-001')]
