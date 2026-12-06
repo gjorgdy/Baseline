@@ -24,7 +24,9 @@
 
 ## Commits
 **commit message scrum** `{ticket tag} {operation}: {description}`
-**commit message mods** `{game version}-{opt. feature name} {operation}: {description}`
+
+**commit message non-scrum** `{opt. feature name} {operation}: {description}`
+
 ### Operations
 *restricting commits to single operations helps to prevent too big commits*
 
@@ -38,7 +40,7 @@
 	removing a feature, either because it was temporary or is not used anymore
 **UPD**
 	on changing the version number of the project
-	- the description should always be the version number e.g `1.21.10 UPD: 0.4.4+1.21.10`
+	- the description should always be the version number e.g `UPD: 0.4.4+1.21.10`
 	- this commit operation may also include changing the readme and/or updating the changelog
 ### Description
 **short**
@@ -53,9 +55,9 @@
 	a commit already contains files, no need to name them
 	- you can say `added textures` for example, just not `added oak_planks.png`
 #### *examples*
-> `1.21.10 FIX: first point of areas not being saved` ❌
+> `FIX: first point of areas not being saved` ❌
 	it describes the issues, not the fix
-> `1.21.10 ALT: split up fabric and core logic to prepare for multiloader support` ❌
+> `ALT: split up fabric and core logic to prepare for multiloader support` ❌
 	it uses multiple verbs: `split` and `prepare`
 > `SCRUM-63 FIX: 💫 spinner 💫 ` ❌
 	it's not clear. what is a spinner?
