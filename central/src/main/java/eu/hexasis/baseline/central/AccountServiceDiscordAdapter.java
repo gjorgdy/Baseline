@@ -24,6 +24,11 @@ final class AccountServiceDiscordAdapter implements DiscordAccountStore {
 	}
 
 	@Override
+	public DiscordAccount find(String platform, String externalId) throws SQLException {
+		return adapt(accounts.find(platform, externalId));
+	}
+
+	@Override
 	public List<DiscordAccount> list() throws SQLException {
 		return accounts.list().stream().map(AccountServiceDiscordAdapter::adapt).toList();
 	}
@@ -59,6 +64,11 @@ final class AccountServiceDiscordAdapter implements DiscordAccountStore {
 	public boolean synchronizeRoleDefinition(String serverId, String roleId, String displayName, String color)
 			throws SQLException {
 		return accounts.synchronizeRoleDefinition(serverId, roleId, displayName, color);
+	}
+
+	@Override
+	public boolean grantRoleIfAbsent(UUID accountId, String serverId, String roleId) throws SQLException {
+		return accounts.grantRoleIfAbsent(accountId, serverId, roleId);
 	}
 
 	@Override

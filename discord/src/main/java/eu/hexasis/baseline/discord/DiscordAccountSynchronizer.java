@@ -3,9 +3,12 @@ package eu.hexasis.baseline.discord;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Role;
+import net.dv8tion.jda.api.events.guild.member.GuildMemberRoleAddEvent;
+import net.dv8tion.jda.api.hooks.ListenerAdapter;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -14,7 +17,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-final class DiscordAccountSynchronizer implements AutoCloseable {
+final class DiscordAccountSynchronizer extends ListenerAdapter implements AutoCloseable {
 	private final DiscordContext context;
 	private ScheduledExecutorService reconciler;
 
@@ -50,13 +53,13 @@ final class DiscordAccountSynchronizer implements AutoCloseable {
 		}
 		int updated = 0;
 		for (Map.Entry<String, String> mapping : mappings.entrySet()) {
-			int separator = mapping.getKey().indexOf(':');
-			if (separator <= 0 || separator == mapping.getKey().length() - 1) {
+			BaselineRoleReference baselineRole;
+			try {
+				baselineRole = BaselineRoleReference.parse(mapping.getKey());
+			} catch (IllegalArgumentException e) {
 				context.warnings().warn("Ignoring invalid Baseline role mapping key: " + mapping.getKey());
 				continue;
 			}
-			String serverId = mapping.getKey().substring(0, separator);
-			String roleId = mapping.getKey().substring(separator + 1);
 			Role discordRole = context.guild().getRoleById(mapping.getValue());
 			if (discordRole == null) {
 				context.warnings().warn("Mapped Discord role " + mapping.getValue() + " no longer exists.");
@@ -67,16 +70,16 @@ final class DiscordAccountSynchronizer implements AutoCloseable {
 					: String.format(java.util.Locale.ROOT, "#%06X", discordColor.getRGB() & 0xFFFFFF);
 			try {
 				if (context.accounts().synchronizeRoleDefinition(
-						serverId, roleId, discordRole.getName(), color)) {
+						baselineRole.serverId(), baselineRole.roleId(), discordRole.getName(), color)) {
 					updated++;
 				}
 			} catch (SQLException e) {
 				context.warnings().warn("Could not synchronize Baseline role "
-						+ serverId + ":" + roleId + ": " + e.getMessage());
+						+ mapping.getKey() + ": " + e.getMessage());
 				return;
 			} catch (IllegalArgumentException e) {
 				context.warnings().warn("Could not synchronize Baseline role "
-						+ serverId + ":" + roleId + ": " + e.getMessage());
+						+ mapping.getKey() + ": " + e.getMessage());
 			}
 		}
 		System.out.printf("Checked %d mapped Discord roles; synchronized %d Baseline role definitions%n",
@@ -92,6 +95,46 @@ final class DiscordAccountSynchronizer implements AutoCloseable {
 		} catch (SQLException e) {
 			context.warnings().warn("Could not load Baseline account " + accountId
 					+ " for Discord sync: " + e.getMessage());
+		}
+	}
+
+	@Override
+	public void onGuildMemberRoleAdd(GuildMemberRoleAddEvent event) {
+		if (!event.getGuild().getId().equals(context.configuration().guildId()) || event.getUser().isBot()) {
+			return;
+		}
+		synchronizeNewDiscordRoles(event.getUser().getId(), event.getRoles());
+	}
+
+	private void synchronizeNewDiscordRoles(String discordId, List<Role> addedRoles) {
+		try {
+			DiscordAccountStore.DiscordAccount account = context.accounts().find("discord", discordId);
+			if (account == null) {
+				return;
+			}
+			Set<String> addedRoleIds = addedRoles.stream()
+					.map(Role::getId)
+					.collect(java.util.stream.Collectors.toSet());
+			for (Map.Entry<String, String> mapping : context.accounts().discordRoleMappings().entrySet()) {
+				if (!addedRoleIds.contains(mapping.getValue())) {
+					continue;
+				}
+				BaselineRoleReference baselineRole;
+				try {
+					baselineRole = BaselineRoleReference.parse(mapping.getKey());
+				} catch (IllegalArgumentException e) {
+					context.warnings().warn("Ignoring invalid Baseline role mapping key: " + mapping.getKey());
+					continue;
+				}
+				if (context.accounts().grantRoleIfAbsent(
+						account.id(), baselineRole.serverId(), baselineRole.roleId())) {
+					System.out.printf("Granted Baseline role %s to account %s from Discord role %s%n",
+							mapping.getKey(), account.id(), mapping.getValue());
+				}
+			}
+		} catch (SQLException | IllegalArgumentException e) {
+			context.warnings().warn("Could not synchronize Discord role grants for user "
+					+ discordId + ": " + e.getMessage());
 		}
 	}
 
@@ -127,7 +170,7 @@ final class DiscordAccountSynchronizer implements AutoCloseable {
 			return;
 		}
 		Set<String> desiredRoleIds = account.roles().stream()
-				.map(role -> mappings.get(role.serverId() + ":" + role.roleId()))
+				.map(role -> mappings.get(BaselineRoleReference.format(role.serverId(), role.roleId())))
 				.filter(Objects::nonNull)
 				.collect(java.util.stream.Collectors.toSet());
 		Set<String> managedRoleIds = Set.copyOf(mappings.values());

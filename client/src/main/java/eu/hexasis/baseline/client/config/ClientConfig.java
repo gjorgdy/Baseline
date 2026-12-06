@@ -23,7 +23,9 @@ public record ClientConfig(
 		String joinEventColorHex,
 		String leaveEventColorHex,
 		String deathEventColorHex,
-		String advancementEventColorHex) {
+		String advancementEventColorHex,
+		String serverToken,
+		boolean whitelistEnabled) {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
 	public ClientConfig {
@@ -36,6 +38,9 @@ public record ClientConfig(
 		}
 		if (serverName == null || serverName.isBlank() || serverName.length() > 128) {
 			throw new IllegalArgumentException("Baseline server_name must be 1-128 non-blank characters");
+		}
+		if (serverToken != null && (serverToken.isBlank() || serverToken.length() > 256)) {
+			throw new IllegalArgumentException("Baseline server_token must be 1-256 non-blank characters");
 		}
 		if (profilePictureUrl != null) {
 			BaselineProtocol.validateImageUrl(profilePictureUrl, "server profile picture");
@@ -108,7 +113,9 @@ public record ClientConfig(
 				optionalColor(config, "join_event_color", "#55FF55"),
 				optionalColor(config, "leave_event_color", "#FFAA00"),
 				optionalColor(config, "death_event_color", "#FF5555"),
-				optionalColor(config, "advancement_event_color", "#AA55FF"));
+				optionalColor(config, "advancement_event_color", "#AA55FF"),
+				optionalString(config, "server_token"),
+				optionalBoolean(config, "whitelist_enabled", false));
 	}
 
 	private static JsonObject defaultConfig(
@@ -124,7 +131,20 @@ public record ClientConfig(
 		config.addProperty("leave_event_color", "#FFAA00");
 		config.addProperty("death_event_color", "#FF5555");
 		config.addProperty("advancement_event_color", "#AA55FF");
+		config.add("server_token", null);
+		config.addProperty("whitelist_enabled", false);
 		return config;
+	}
+
+	private static boolean optionalBoolean(JsonObject config, String key, boolean defaultValue) {
+		JsonElement value = config.get(key);
+		if (value == null) {
+			return defaultValue;
+		}
+		if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()) {
+			throw new IllegalArgumentException("Invalid '" + key + "'");
+		}
+		return value.getAsBoolean();
 	}
 
 	private static void validateColor(String color, String key) {

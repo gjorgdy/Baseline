@@ -32,7 +32,7 @@ final class DiscordAdminCommands extends ListenerAdapter {
 		SubcommandData roleLink = new SubcommandData("role-link", "Map a Baseline role to a Discord role")
 				.addOptions(
 						new OptionData(OptionType.STRING, "baseline-role",
-								"Server-scoped role, e.g. survival:moderator", true),
+								"Role, e.g. survival/moderator or */member for a global role", true),
 						new OptionData(OptionType.ROLE, "discord-role", "Discord role", true));
 		SubcommandData accountLink = new SubcommandData("account-link",
 				"Link a Discord user and Minecraft UUID; creates the Baseline account if needed")
@@ -129,22 +129,25 @@ final class DiscordAdminCommands extends ListenerAdapter {
 	}
 
 	private void linkRole(SlashCommandInteractionEvent event) throws SQLException {
-		String[] baselineRole = parseBaselineRole(event.getOption("baseline-role").getAsString());
+		BaselineRoleReference baselineRole = BaselineRoleReference.parse(
+				event.getOption("baseline-role").getAsString());
 		Role target = event.getOption("discord-role").getAsRole();
 		java.awt.Color discordColor = target.getColor();
 		String roleColor = discordColor == null ? null
 				: String.format(java.util.Locale.ROOT, "#%06X", discordColor.getRGB() & 0xFFFFFF);
 		boolean created = context.accounts().ensureRole(
-				baselineRole[0], baselineRole[1], target.getName(), roleColor);
-		boolean replaced = context.accounts().linkDiscordRole(baselineRole[0], baselineRole[1], target.getId());
+				baselineRole.serverId(), baselineRole.roleId(), target.getName(), roleColor);
+		boolean replaced = context.accounts().linkDiscordRole(
+				baselineRole.serverId(), baselineRole.roleId(), target.getId());
 		context.warnings().checkRole(target);
-		System.out.printf("Discord admin %s linked Baseline role %s:%s to %s (%s)%n",
-				event.getUser().getId(), baselineRole[0], baselineRole[1], target.getName(), target.getId());
+		String roleReference = BaselineRoleReference.format(baselineRole.serverId(), baselineRole.roleId());
+		System.out.printf("Discord admin %s linked Baseline role %s to %s (%s)%n",
+				event.getUser().getId(), roleReference, target.getName(), target.getId());
 		String reply = created
-				? "Created Baseline role `" + baselineRole[0] + ":" + baselineRole[1]
+				? "Created Baseline role `" + roleReference
 						+ "` from **" + target.getName() + "** and linked it."
 				: (replaced ? "Replaced the existing Discord role mapping for Baseline role `"
-						: "Linked Baseline role `") + baselineRole[0] + ":" + baselineRole[1]
+						: "Linked Baseline role `") + roleReference
 						+ "` to **" + target.getName() + "**.";
 		reply(event, reply);
 	}
@@ -193,14 +196,6 @@ final class DiscordAdminCommands extends ListenerAdapter {
 			throw new IllegalArgumentException("Baseline channel must be the configured global channel or "
 					+ "a registered server channel such as " + expectedPrefix + "/survival");
 		}
-	}
-
-	private static String[] parseBaselineRole(String value) {
-		int separator = value == null ? -1 : value.indexOf(':');
-		if (separator <= 0 || separator == value.length() - 1) {
-			throw new IllegalArgumentException("Baseline role must use server_id:role_id format");
-		}
-		return new String[] {value.substring(0, separator), value.substring(separator + 1)};
 	}
 
 	private static void reply(SlashCommandInteractionEvent event, String message) {

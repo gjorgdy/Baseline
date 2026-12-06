@@ -9,6 +9,7 @@ import eu.hexasis.baseline.client.config.ClientConfig;
 import eu.hexasis.baseline.client.connection.Connection;
 import eu.hexasis.baseline.client.image.ImageUploadReceiver;
 import eu.hexasis.baseline.client.nickname.NicknameRegistry;
+import eu.hexasis.baseline.client.whitelist.WhitelistCache;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
@@ -50,6 +51,7 @@ public final class BaselineFabricMod implements ModInitializer {
 	private static Connection connection;
 	private static ImageUploadReceiver imageUploadReceiver;
 	private static ClientConfig config;
+	private static WhitelistCache whitelistCache;
 	private static boolean startupEventPending;
 	private static long lastStatusTick = -200;
 	private static long serverStartedAtNanos;
@@ -131,12 +133,18 @@ public final class BaselineFabricMod implements ModInitializer {
 		});
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			MESSAGE_HISTORY.clear();
-			config = null;
 			connection = null;
 			imageUploadReceiver = null;
 			startupEventPending = false;
 			if (isBaselineEnabled(server)) {
 				startBaseline(server);
+			}
+		});
+		ServerLifecycleEvents.SERVER_STARTING.register(server -> {
+			config = null;
+			whitelistCache = null;
+			if (isBaselineEnabled(server)) {
+				prepareWhitelist(server);
 			}
 		});
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
@@ -155,6 +163,7 @@ public final class BaselineFabricMod implements ModInitializer {
 			}
 			startupEventPending = false;
 			config = null;
+			whitelistCache = null;
 		});
 		ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, sender, parameters) -> {
 			MinecraftServer server = sender.level().getServer();
@@ -193,13 +202,26 @@ public final class BaselineFabricMod implements ModInitializer {
 	}
 
 	private static void startBaseline(MinecraftServer server) {
-		config = createConfig(server);
-		connection = createConnection(server, config);
+		prepareWhitelist(server);
+		connection = createConnection(server, config, whitelistCache);
 		imageUploadReceiver = new ImageUploadReceiver(connection);
 		startupEventPending = true;
 		lastStatusTick = -200;
 		serverStartedAtNanos = System.nanoTime();
 		connection.start();
+	}
+
+	private static void prepareWhitelist(MinecraftServer server) {
+		if (config == null) {
+			config = createConfig(server);
+		}
+		if (whitelistCache == null) {
+			whitelistCache = new WhitelistCache(FabricLoader.getInstance().getConfigDir()
+					.resolve("baseline-whitelist.json"), config.serverId(), config.serverToken());
+			if (config.whitelistEnabled() && !whitelistCache.hasFreshSnapshot()) {
+				LOGGER.warn("Baseline whitelist is enabled but no valid cached allowlist is available yet.");
+			}
+		}
 	}
 
 	private static void receiveImageUploadChunk(
@@ -241,7 +263,8 @@ public final class BaselineFabricMod implements ModInitializer {
 		return Component.literal("Your image could not be shared: " + reason).withStyle(ChatFormatting.RED);
 	}
 
-	private static Connection createConnection(MinecraftServer server, ClientConfig config) {
+	private static Connection createConnection(
+			MinecraftServer server, ClientConfig config, WhitelistCache whitelistCache) {
 		eu.hexasis.baseline.client.logging.Logger logger =
 				new eu.hexasis.baseline.client.logging.Logger() {
 			@Override
@@ -277,7 +300,35 @@ public final class BaselineFabricMod implements ModInitializer {
 					if (EventDisplayPolicy.shouldDisplayLive(event, config.serverId())) {
 						displayEvent(server, config, event);
 					}
-				}));
+				}), whitelistCache);
+	}
+
+	public static boolean isBaselineWhitelistEnabled() {
+		return config != null && config.whitelistEnabled();
+	}
+
+	public static Component whitelistDenial(String playerName, UUID playerId) {
+		if (config == null) {
+			LOGGER.warn("Whitelist verification skipped because Baseline config is unavailable; allowing player '{}'.",
+					playerName);
+			return null;
+		}
+		if (!config.whitelistEnabled()) {
+			LOGGER.info("Whitelist enforcement is disabled; allowing player '{}'.", playerName);
+			return null;
+		}
+		if (whitelistCache == null || !whitelistCache.hasFreshSnapshot()) {
+			LOGGER.warn("No valid cached whitelist snapshot is available; denying player '{}'.", playerName);
+			return Component.literal("This server is not set-up yet.")
+					.withStyle(ChatFormatting.RED);
+		} else if (whitelistCache.allows(playerId)) {
+			LOGGER.info("Player '{}' is present in the cached allowlist; allowing login.", playerName);
+			return null;
+		} else {
+			LOGGER.warn("Player '{}' is not present in the cached allowlist; denying login.", playerName);
+			return Component.literal("You are not on this server's Baseline whitelist.")
+					.withStyle(ChatFormatting.RED);
+		}
 	}
 
 	private static void publishServerStatus(MinecraftServer server) {

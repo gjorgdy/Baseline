@@ -8,6 +8,7 @@ import net.dv8tion.jda.api.JDABuilder;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.channel.concrete.Category;
 import net.dv8tion.jda.api.requests.GatewayIntent;
+import net.dv8tion.jda.api.utils.MemberCachePolicy;
 
 import java.util.function.Consumer;
 
@@ -37,6 +38,7 @@ public final class DiscordModule implements AutoCloseable {
 		configuration.validate();
 		jda = JDABuilder.createDefault(configuration.token(),
 						GatewayIntent.GUILD_MESSAGES, GatewayIntent.MESSAGE_CONTENT, GatewayIntent.GUILD_MEMBERS)
+				.setMemberCachePolicy(MemberCachePolicy.ALL)
 				.build()
 				.awaitReady();
 		Guild guild = jda.getGuildById(configuration.guildId());
@@ -62,7 +64,7 @@ public final class DiscordModule implements AutoCloseable {
 		webhookSender = new DiscordWebhookSender(context, jda);
 		DiscordAdminCommands adminCommands = new DiscordAdminCommands(context);
 		synchronizer = new DiscordAccountSynchronizer(context);
-		jda.addEventListener(chatListener, nicknameListener, adminCommands);
+		jda.addEventListener(chatListener, nicknameListener, adminCommands, synchronizer);
 		adminCommands.register();
 		nicknameListener.synchronizeGuildMembers(nicknamesSynchronized -> {
 			if (!nicknamesSynchronized) {

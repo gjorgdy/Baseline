@@ -3,6 +3,7 @@ package eu.hexasis.baseline.central;
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.UserRole;
 import eu.hexasis.baseline.central.stores.AccountService;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -83,6 +84,36 @@ final class AccountServiceTest {
 	}
 
 	@Test
+	@Tag("TestID:VCS-UT-DRS-001")
+	void grantRoleIfAbsentAssignsAccountRoleOnlyOnce() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("discord-role-grants.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+			accounts.registerRole("survival", "member", "Member", null);
+			UUID accountId = accounts.create(null);
+			accounts.link(accountId, "discord", "123456789012345678");
+
+			assertTrue(accounts.grantRoleIfAbsent(accountId, "survival", "member"));
+			assertFalse(accounts.grantRoleIfAbsent(accountId, "survival", "member"));
+			assertTrue(accounts.find("discord", "123456789012345678").hasRole("survival", "member"));
+		}
+	}
+
+	@Test
+	@Tag("TestID:VCS-UT-DRL-001")
+	void discordRoleMappingsSupportGlobalRoles() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("global-discord-role.sqlite"))) {
+			accounts.registerRole(null, "member", "Member", null);
+			UUID accountId = accounts.create(null);
+			accounts.link(accountId, "discord", "123456789012345679");
+			accounts.grantRole(accountId, null, "member");
+
+			assertFalse(accounts.linkDiscordRole(null, "member", "123456789012345680"));
+			assertEquals(java.util.Map.of("*/member", "123456789012345680"), accounts.discordRoleMappings());
+			assertTrue(accounts.find(accountId).hasRole("survival", "member"));
+		}
+	}
+
+	@Test
 	void rolesRequireRegisteredServerAndHaveUniqueScopedIds() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("roles.sqlite"))) {
 			assertThrows(IllegalArgumentException.class,
@@ -96,6 +127,9 @@ final class AccountServiceTest {
 					() -> accounts.grantRole(user, "fabric-server", "chat"));
 			assertThrows(IllegalArgumentException.class,
 					() -> accounts.registerRole("fabric-server", "whitelist", "Duplicate", null));
+			accounts.registerRole(null, "global-whitelist", "Global Whitelist", null);
+			assertThrows(IllegalArgumentException.class,
+					() -> accounts.registerRole(null, "global-whitelist", "Duplicate Global", null));
 			assertThrows(IllegalArgumentException.class,
 					() -> accounts.registerRole("fabric-server", "bad_role", "Invalid", null));
 			assertThrows(IllegalArgumentException.class,
@@ -270,7 +304,53 @@ final class AccountServiceTest {
 			assertEquals("123456789012345688", channelMappings.get("baseline/new").webhookId());
 			assertEquals("transferred-token", channelMappings.get("baseline/new").webhookToken());
 			assertEquals(java.util.Map.of(
-					"survival:member", "123456789012345689"), accounts.discordRoleMappings());
+					"survival/member", "123456789012345689"), accounts.discordRoleMappings());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WLS-005")
+	void globalAndServerWhitelistRolesProduceServerSpecificAllowLists() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("whitelist-roles.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+			accounts.registerServer("creative", "Creative");
+			accounts.registerRole(null, "whitelist", "Global Whitelist", null);
+			accounts.registerRole("survival", "whitelist", "Survival Whitelist", null);
+			UUID globallyAllowed = UUID.fromString("00000000-0000-0000-0000-000000000921");
+			UUID survivalOnly = UUID.fromString("00000000-0000-0000-0000-000000000922");
+			UUID globalAccount = accounts.create("Global Player");
+			UUID survivalAccount = accounts.create("Survival Player");
+			accounts.link(globalAccount, "minecraft", globallyAllowed.toString());
+			accounts.link(survivalAccount, "minecraft", survivalOnly.toString());
+			accounts.grantRole(globalAccount, null, "whitelist");
+			accounts.grantRole(survivalAccount, "survival", "whitelist");
+
+			assertTrue(accounts.find(globalAccount).hasRole("survival", "whitelist"));
+			assertTrue(accounts.find(globalAccount).hasRole("creative", "whitelist"));
+			assertTrue(accounts.find(survivalAccount).hasRole("survival", "whitelist"));
+			assertFalse(accounts.find(survivalAccount).hasRole("creative", "whitelist"));
+			assertEquals(java.util.Set.of(globallyAllowed, survivalOnly),
+					java.util.Set.copyOf(accounts.whitelistedMinecraftPlayers("survival")));
+			assertEquals(java.util.List.of(globallyAllowed), accounts.whitelistedMinecraftPlayers("creative"));
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WLS-006")
+	void registeredServerTokensAuthenticateAndCanBeRotated() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("server-tokens.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+			assertFalse(accounts.serverRequiresAuthentication("survival"));
+			String token = accounts.createServerToken("survival");
+
+			assertTrue(accounts.serverRequiresAuthentication("survival"));
+			assertTrue(accounts.authenticateServer("survival", token));
+			assertFalse(accounts.authenticateServer("survival", "incorrect-token"));
+			assertFalse(accounts.authenticateServer("survival", null));
+			String rotatedToken = accounts.createServerToken("survival");
+			assertFalse(accounts.authenticateServer("survival", token));
+			assertTrue(accounts.authenticateServer("survival", rotatedToken));
+			assertThrows(IllegalArgumentException.class, () -> accounts.createServerToken("unregistered"));
 		}
 	}
 

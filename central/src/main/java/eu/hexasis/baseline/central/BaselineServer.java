@@ -1,6 +1,7 @@
 package eu.hexasis.baseline.central;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonArray;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.discord.DiscordConfiguration;
 import eu.hexasis.baseline.discord.DiscordModule;
@@ -514,6 +515,7 @@ final class BaselineServer {
 		private final WebSocket socket;
 		private String id;
 		private String name;
+		private boolean authenticated;
 		private volatile BaselineServerStatus latestStatus;
 
 		private ClientConnection(WebSocket socket) {
@@ -524,6 +526,7 @@ final class BaselineServer {
 			id = BaselineProtocol.requireString(frame.data(), "server_id");
 			name = BaselineProtocol.requireString(frame.data(), "server_name");
 			String profilePictureUrl = optionalString(frame.data(), "profile_picture_url");
+			String serverToken = optionalString(frame.data(), "server_token");
 			if (!BaselineProtocol.isValidServerId(id)) {
 				sendError("Server ID must be kebab case (lowercase letters, numbers, and single hyphens)");
 				socket.close();
@@ -540,6 +543,14 @@ final class BaselineServer {
 				return;
 			}
 			try {
+				boolean authenticationRequired = accountService.serverRequiresAuthentication(id);
+				authenticated = accountService.authenticateServer(id, serverToken);
+				if (authenticationRequired && !authenticated) {
+					id = null;
+					sendError("Server authentication failed");
+					socket.close();
+					return;
+				}
 				if (profilePictureUrl != null) {
 					BaselineProtocol.validateImageUrl(profilePictureUrl, "server profile picture");
 				}
@@ -578,6 +589,9 @@ final class BaselineServer {
 						"nicknames", nicknameDictionary,
 						"role_colors", roleColorDictionary)));
 			}
+			if (authenticated) {
+				sendWhitelistSnapshot();
+			}
 			System.out.printf("Connected: %s (%s)%n", name, id);
 			DiscordModule discord = discordModule;
 			if (discord != null) {
@@ -599,12 +613,47 @@ final class BaselineServer {
 		private void handleFrame(Frame frame) throws IOException {
 			switch (frame.type()) {
 				case "QUIT" -> socket.close();
+				case "WHITELIST_REQUEST" -> sendWhitelistSnapshot();
 				case "NICK_REQUEST" -> handleNicknameRequest(
 						BaselineProtocol.requireString(frame.data(), "player_uuid"));
 				case "MESSAGE" -> handleMessage(frame);
 				case "EVENT" -> handleEvent(frame);
 				case "STATUS" -> handleStatus(frame);
-				default -> sendError("Expected MESSAGE, EVENT, STATUS, NICK_REQUEST, or QUIT");
+				default -> sendError("Expected MESSAGE, EVENT, STATUS, NICK_REQUEST, WHITELIST_REQUEST, or QUIT");
+			}
+		}
+
+		private void sendWhitelistSnapshot() throws IOException {
+			if (!authenticated) {
+				sendError("Whitelist sync requires an authenticated Minecraft server");
+				return;
+			}
+			List<UUID> allowedPlayers;
+			try {
+				allowedPlayers = accountService.whitelistedMinecraftPlayers(id);
+			} catch (SQLException e) {
+				throw new IOException("Could not load whitelist roles for " + id, e);
+			}
+			int chunkSize = 200;
+			int chunkCount = Math.max(1, (allowedPlayers.size() + chunkSize - 1) / chunkSize);
+			if (chunkCount > 1_000) {
+				throw new IOException("Whitelist for " + id + " exceeds the supported snapshot size");
+			}
+			String snapshotId = UUID.randomUUID().toString();
+			for (int chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++) {
+				int fromIndex = chunkIndex * chunkSize;
+				int toIndex = Math.min(fromIndex + chunkSize, allowedPlayers.size());
+				List<String> playerUuids = allowedPlayers.subList(fromIndex, toIndex).stream()
+						.map(UUID::toString).toList();
+				JsonArray playerArray = new JsonArray();
+				playerUuids.forEach(playerArray::add);
+				JsonObject data = new JsonObject();
+				data.addProperty("server_id", id);
+				data.addProperty("snapshot_id", snapshotId);
+				data.addProperty("chunk_index", chunkIndex);
+				data.addProperty("chunk_count", chunkCount);
+				data.add("player_uuids", playerArray);
+				send(BaselineProtocol.frame("WHITELIST_SYNC", data));
 			}
 		}
 

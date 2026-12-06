@@ -123,8 +123,8 @@ final class AccountStore implements AutoCloseable {
 			try (PreparedStatement moveLinks = connection.prepareStatement(
 					"UPDATE user_links SET user_id = ? WHERE user_id = ?");
 					PreparedStatement moveRoles = connection.prepareStatement("""
-							INSERT OR IGNORE INTO user_roles(user_id, server_id, role_id, granted_at)
-							SELECT ?, server_id, role_id, granted_at FROM user_roles WHERE user_id = ?
+							INSERT OR IGNORE INTO user_roles(user_id, role_key, granted_at)
+							SELECT ?, role_key, granted_at FROM user_roles WHERE user_id = ?
 							""");
 					PreparedStatement deleteRoles = connection.prepareStatement(
 							"DELETE FROM user_roles WHERE user_id = ?");
@@ -262,34 +262,36 @@ final class AccountStore implements AutoCloseable {
 
 	synchronized boolean linkDiscordRole(String serverId, String roleId, String discordRoleId) throws SQLException {
 		return inTransaction(() -> {
+			Long roleKey = roleKey(serverId, roleId);
+			if (roleKey == null) {
+				throw new IllegalArgumentException("Role is not registered: "
+						+ (serverId == null ? "global" : serverId) + "/" + roleId);
+			}
 			boolean replaced;
 			try (PreparedStatement statement = connection.prepareStatement("""
 					SELECT 1 FROM discord_role_mappings
-					WHERE (server_id = ? AND role_id = ?) OR discord_role_id = ?
+					WHERE role_key = ? OR discord_role_id = ?
 					LIMIT 1
 					""")) {
-				statement.setString(1, serverId);
-				statement.setString(2, roleId);
-				statement.setString(3, discordRoleId);
+				statement.setLong(1, roleKey);
+				statement.setString(2, discordRoleId);
 				try (ResultSet result = statement.executeQuery()) {
 					replaced = result.next();
 				}
 			}
 			try (PreparedStatement statement = connection.prepareStatement("""
 					DELETE FROM discord_role_mappings
-					WHERE (server_id = ? AND role_id = ?) OR discord_role_id = ?
+					WHERE role_key = ? OR discord_role_id = ?
 					""")) {
-				statement.setString(1, serverId);
-				statement.setString(2, roleId);
-				statement.setString(3, discordRoleId);
+				statement.setLong(1, roleKey);
+				statement.setString(2, discordRoleId);
 				statement.executeUpdate();
 			}
 			try (PreparedStatement statement = connection.prepareStatement("""
-					INSERT INTO discord_role_mappings(server_id, role_id, discord_role_id) VALUES (?, ?, ?)
+					INSERT INTO discord_role_mappings(role_key, discord_role_id) VALUES (?, ?)
 					""")) {
-				statement.setString(1, serverId);
-				statement.setString(2, roleId);
-				statement.setString(3, discordRoleId);
+				statement.setLong(1, roleKey);
+				statement.setString(2, discordRoleId);
 				statement.executeUpdate();
 			}
 			return replaced;
@@ -317,13 +319,28 @@ final class AccountStore implements AutoCloseable {
 	synchronized Map<String, String> discordRoleMappings() throws SQLException {
 		Map<String, String> mappings = new LinkedHashMap<>();
 		try (PreparedStatement statement = connection.prepareStatement(
-				"SELECT server_id || ':' || role_id, discord_role_id FROM discord_role_mappings");
+				"""
+				SELECT CASE WHEN r.server_id IS NULL THEN '*'
+					ELSE r.server_id END || '/' || r.role_id, m.discord_role_id
+				FROM discord_role_mappings m JOIN roles r ON r.role_key = m.role_key
+				""");
 			 ResultSet result = statement.executeQuery()) {
 			while (result.next()) {
 				mappings.put(result.getString(1), result.getString(2));
 			}
 		}
 		return Map.copyOf(mappings);
+	}
+
+	private Long roleKey(String serverId, String roleId) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"SELECT role_key FROM roles WHERE server_id IS ? AND role_id = ?")) {
+			statement.setString(1, serverId);
+			statement.setString(2, roleId);
+			try (ResultSet result = statement.executeQuery()) {
+				return result.next() ? result.getLong("role_key") : null;
+			}
+		}
 	}
 
 	/** Deletes one linked identity and reports whether a row was removed. */
@@ -448,15 +465,36 @@ final class AccountStore implements AutoCloseable {
 		}
 	}
 
+	synchronized String serverAuthTokenHash(String serverId) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"SELECT auth_token_hash FROM servers WHERE server_id = ?")) {
+			statement.setString(1, serverId);
+			try (ResultSet result = statement.executeQuery()) {
+				return result.next() ? result.getString(1) : null;
+			}
+		}
+	}
+
+	synchronized void setServerAuthTokenHash(String serverId, String tokenHash) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"UPDATE servers SET auth_token_hash = ? WHERE server_id = ?")) {
+			statement.setString(1, tokenHash);
+			statement.setString(2, serverId);
+			if (statement.executeUpdate() != 1) {
+				throw new SQLException("Server disappeared while updating its authentication token");
+			}
+		}
+	}
+
 	/** Inserts a role definition for a server. */
 	synchronized void registerRole(
 			String serverId, String roleSlug, String displayName, String color, int priority) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("""
-				INSERT INTO roles(role_id, server_id, display_name, color, priority, created_at)
+				INSERT INTO roles(server_id, role_id, display_name, color, priority, created_at)
 				VALUES (?, ?, ?, ?, ?, ?)
 				""")) {
-			statement.setString(1, roleSlug);
-			statement.setString(2, serverId);
+			statement.setString(1, serverId);
+			statement.setString(2, roleSlug);
 			statement.setString(3, displayName);
 			statement.setString(4, color);
 			statement.setInt(5, priority);
@@ -469,7 +507,7 @@ final class AccountStore implements AutoCloseable {
 			String serverId, String roleId, String displayName, String color) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("""
 				UPDATE roles SET display_name = ?, color = ?
-				WHERE server_id = ? AND role_id = ?
+				WHERE server_id IS ? AND role_id = ?
 					AND (display_name != ? OR color IS NOT ?)
 				""")) {
 			statement.setString(1, displayName);
@@ -485,20 +523,24 @@ final class AccountStore implements AutoCloseable {
 	/** Inserts a role assignment. */
 	synchronized void grantRole(UUID userId, String serverId, String roleSlug) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("""
-				INSERT INTO user_roles(user_id, server_id, role_id, granted_at) VALUES (?, ?, ?, ?)
+				INSERT INTO user_roles(user_id, role_key, granted_at)
+				SELECT ?, role_key, ? FROM roles WHERE server_id IS ? AND role_id = ?
 				""")) {
 			statement.setString(1, userId.toString());
-			statement.setString(2, serverId);
-			statement.setString(3, roleSlug);
-			statement.setLong(4, System.currentTimeMillis());
-			statement.executeUpdate();
+			statement.setLong(2, System.currentTimeMillis());
+			statement.setString(3, serverId);
+			statement.setString(4, roleSlug);
+			if (statement.executeUpdate() != 1) {
+				throw new SQLException("The role definition disappeared while assigning it");
+			}
 		}
 	}
 
 	/** Removes a role assignment and reports whether it existed. */
 	synchronized boolean revokeRole(UUID userId, String serverId, String roleSlug) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement(
-				"DELETE FROM user_roles WHERE user_id = ? AND server_id = ? AND role_id = ?")) {
+				"DELETE FROM user_roles WHERE user_id = ? AND role_key = "
+						+ "(SELECT role_key FROM roles WHERE server_id IS ? AND role_id = ?)")) {
 			statement.setString(1, userId.toString());
 			statement.setString(2, serverId);
 			statement.setString(3, roleSlug);
@@ -509,7 +551,11 @@ final class AccountStore implements AutoCloseable {
 	/** Checks whether a user has the specified server-scoped role assignment. */
 	synchronized boolean hasRole(UUID userId, String serverId, String roleSlug) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement(
-				"SELECT 1 FROM user_roles WHERE user_id = ? AND server_id = ? AND role_id = ?")) {
+				"""
+				SELECT 1 FROM user_roles ur
+				JOIN roles r ON r.role_key = ur.role_key
+				WHERE ur.user_id = ? AND r.server_id IS ? AND r.role_id = ?
+				""")) {
 			statement.setString(1, userId.toString());
 			statement.setString(2, serverId);
 			statement.setString(3, roleSlug);
@@ -517,6 +563,28 @@ final class AccountStore implements AutoCloseable {
 				return result.next();
 			}
 		}
+	}
+
+	/** Returns linked Minecraft identities with a global or server-specific whitelist assignment. */
+	synchronized List<UUID> whitelistedMinecraftPlayers(String serverId) throws SQLException {
+		List<UUID> players = new ArrayList<>();
+		try (PreparedStatement statement = connection.prepareStatement("""
+				SELECT DISTINCT l.external_id
+				FROM user_links l
+			JOIN user_roles ur ON ur.user_id = l.user_id
+			JOIN roles r ON r.role_key = ur.role_key
+			WHERE l.platform = 'minecraft' AND r.role_id = 'whitelist'
+				AND (r.server_id IS NULL OR r.server_id = ?)
+			ORDER BY l.external_id
+				""")) {
+			statement.setString(1, serverId);
+			try (ResultSet result = statement.executeQuery()) {
+				while (result.next()) {
+					players.add(UUID.fromString(result.getString(1)));
+				}
+			}
+		}
+		return List.copyOf(players);
 	}
 
 	/** Returns a linked Minecraft user's nickname or the provided fallback. */
@@ -554,10 +622,10 @@ final class AccountStore implements AutoCloseable {
 	synchronized Map<UUID, String> minecraftRoleColors() throws SQLException {
 		Map<UUID, String> roleColors = new LinkedHashMap<>();
 		try (PreparedStatement statement = connection.prepareStatement("""
-				SELECT l.external_id, (
+					SELECT l.external_id, (
 					SELECT r.color
 					FROM user_roles ur
-					JOIN roles r ON r.server_id = ur.server_id AND r.role_id = ur.role_id
+					JOIN roles r ON r.role_key = ur.role_key
 					WHERE ur.user_id = l.user_id
 					ORDER BY r.priority DESC, r.server_id, r.role_id
 					LIMIT 1
@@ -597,7 +665,7 @@ final class AccountStore implements AutoCloseable {
 		try (PreparedStatement statement = connection.prepareStatement("""
 				SELECT r.server_id, r.role_id, r.display_name, r.color, r.priority, ur.granted_at
 				FROM user_roles ur
-				JOIN roles r ON r.server_id = ur.server_id AND r.role_id = ur.role_id
+				JOIN roles r ON r.role_key = ur.role_key
 				WHERE ur.user_id = ? ORDER BY r.server_id, r.role_id
 				""")) {
 			statement.setString(1, id.toString());
@@ -645,7 +713,7 @@ final class AccountStore implements AutoCloseable {
 	/** Reports whether a role definition exists for the server and role IDs. */
 	synchronized boolean roleExists(String serverId, String roleId) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement(
-				"SELECT 1 FROM roles WHERE server_id = ? AND role_id = ?")) {
+				"SELECT 1 FROM roles WHERE server_id IS ? AND role_id = ?")) {
 			statement.setString(1, serverId);
 			statement.setString(2, roleId);
 			try (ResultSet result = statement.executeQuery()) {

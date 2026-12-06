@@ -66,13 +66,13 @@ public final class AccountManagementCli {
 				for (Link link : account.links()) {
 					System.out.printf("  %s %s%n", link.platform(), link.externalId());
 				}
-				System.out.println("Server roles:");
+				System.out.println("Roles:");
 				if (account.roles().isEmpty()) {
 					System.out.println("  (none)");
 				}
 				for (UserRole role : account.roles()) {
 					System.out.printf("  %s/%s (%s) color=%s priority=%d%n",
-							role.serverId(), role.roleId(), role.displayName(),
+							roleScopeName(role.serverId()), role.roleId(), role.displayName(),
 							role.color() == null ? "#FFFFFF" : role.color(), role.priority());
 				}
 			}
@@ -105,8 +105,13 @@ public final class AccountManagementCli {
 				System.out.println("Cleared nickname for " + accountId);
 			}
 			case "server" -> {
+				if (args.length == 3 && args[1].equals("token")) {
+					System.out.println("Server token (save this in the Minecraft server config): "
+							+ accounts.createServerToken(args[2]));
+					break;
+				}
 				if (args.length < 4 || !args[1].equals("register")) {
-					throw usage("server register <server_id> <display_name> [profile_picture_url]");
+					throw usage("server register <server_id> <display_name> [profile_picture_url] | server token <server_id>");
 				}
 				String lastArgument = args[args.length - 1];
 				String profilePictureUrl = args.length >= 5 && lastArgument.contains("://")
@@ -123,7 +128,7 @@ public final class AccountManagementCli {
 				switch (args[1]) {
 					case "define" -> {
 						if (args.length < 5) {
-							throw usage("role define <server_id> <role_id> <display_name> [#RRGGBB] [priority]");
+							throw usage("role define <server_id|*> <role_id> <display_name> [#RRGGBB] [priority]");
 						}
 						int priority = 0;
 						int optionsEnd = args.length;
@@ -139,20 +144,23 @@ public final class AccountManagementCli {
 								? args[optionsEnd - 1] : null;
 						int displayNameEnd = color == null ? optionsEnd : optionsEnd - 1;
 						String displayName = String.join(" ", Arrays.copyOfRange(args, 4, displayNameEnd));
-						accounts.registerRole(args[2], args[3], displayName, color, priority);
-						System.out.printf("Registered role %s/%s (%s)%n", args[2], args[3], displayName);
+						String serverId = roleScope(args[2]);
+						accounts.registerRole(serverId, args[3], displayName, color, priority);
+						System.out.printf("Registered role %s/%s (%s)%n",
+								roleScopeName(serverId), args[3], displayName);
 					}
 					case "grant", "revoke" -> {
 						if (args.length != 5) {
-							throw usage("role <grant|revoke> <account_id> <server_id> <role_id>");
+							throw usage("role <grant|revoke> <account_id> <server_id|*> <role_id>");
 						}
 						UUID accountId = parseId(args[2]);
+						String serverId = roleScope(args[3]);
 						if (args[1].equals("grant")) {
-							accounts.grantRole(accountId, args[3], args[4]);
-							System.out.printf("Granted %s/%s to %s%n", args[3], args[4], accountId);
+							accounts.grantRole(accountId, serverId, args[4]);
+							System.out.printf("Granted %s/%s to %s%n", roleScopeName(serverId), args[4], accountId);
 						} else {
-							accounts.revokeRole(accountId, args[3], args[4]);
-							System.out.printf("Revoked %s/%s from %s%n", args[3], args[4], accountId);
+							accounts.revokeRole(accountId, serverId, args[4]);
+							System.out.printf("Revoked %s/%s from %s%n", roleScopeName(serverId), args[4], accountId);
 						}
 					}
 					default -> throw usage("role <define|grant|revoke> ...");
@@ -186,6 +194,14 @@ public final class AccountManagementCli {
 		return String.join(" ", Arrays.copyOfRange(args, start, args.length));
 	}
 
+	private static String roleScopeName(String serverId) {
+		return serverId == null ? "global" : serverId;
+	}
+
+	private static String roleScope(String scope) {
+		return scope.equals("*") ? null : scope;
+	}
+
 	private static void requireLength(String[] args, int expected, String usage) {
 		if (args.length != expected) {
 			throw usage(usage);
@@ -212,12 +228,13 @@ public final class AccountManagementCli {
 				  nickname <account_id> <nickname>
 				  clear-nickname <account_id>
 				  server register <server_id> <display_name> [profile_picture_url]
-				  role define <server_id> <role_id> <display_name> [#RRGGBB] [priority]
-				  role <grant|revoke> <account_id> <server_id> <role_id>
+				  server token <server_id>
+				  role define <server_id|*> <role_id> <display_name> [#RRGGBB] [priority]
+				  role <grant|revoke> <account_id> <server_id|*> <role_id>
 
-				Register a server and define its roles before assigning them. Role IDs are scoped to a server,
-				e.g. fabric-server/whitelist. Higher role priorities take precedence; the default priority is 0
-				and omitted colors display as white.
+				Register a server and define roles before assigning them. Use * as the global scope for roles that apply
+				to every server; server-specific roles override no global membership. Higher role priorities take
+				precedence; the default priority is 0 and omitted colors display as white.
 				""");
 	}
 }

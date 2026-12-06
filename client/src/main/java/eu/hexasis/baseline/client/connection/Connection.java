@@ -1,10 +1,13 @@
 package eu.hexasis.baseline.client.connection;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import eu.hexasis.baseline.client.config.ClientConfig;
 import eu.hexasis.baseline.client.image.ImageUploadAssembler;
 import eu.hexasis.baseline.client.logging.Logger;
 import eu.hexasis.baseline.client.nickname.NicknameRegistry;
+import eu.hexasis.baseline.client.whitelist.WhitelistCache;
+import eu.hexasis.baseline.client.whitelist.WhitelistSnapshotAssembler;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
@@ -19,10 +22,11 @@ import java.io.IOException;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.time.Duration;
-import java.util.Set;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -54,6 +58,8 @@ public final class Connection {
 	private final Consumer<BaselineChatMessage> chatHandler;
 	private final Consumer<BaselineEvent> eventHandler;
 	private final Consumer<UUID> nicknameUpdateHandler;
+	private final WhitelistCache whitelistCache;
+	private final WhitelistSnapshotAssembler whitelistSnapshotAssembler = new WhitelistSnapshotAssembler();
 	private final LinkedBlockingQueue<String> outbound = new LinkedBlockingQueue<>(OUTBOUND_QUEUE_CAPACITY);
 	private final LinkedBlockingQueue<BaselineImageUpload> outboundImages =
 			new LinkedBlockingQueue<>(OUTBOUND_IMAGE_QUEUE_CAPACITY);
@@ -89,11 +95,22 @@ public final class Connection {
 			Consumer<BaselineChatMessage> chatHandler,
 			Consumer<UUID> nicknameUpdateHandler,
 			Consumer<BaselineEvent> eventHandler) {
+		this(config, logger, chatHandler, nicknameUpdateHandler, eventHandler, null);
+	}
+
+	public Connection(
+			ClientConfig config,
+			Logger logger,
+			Consumer<BaselineChatMessage> chatHandler,
+			Consumer<UUID> nicknameUpdateHandler,
+			Consumer<BaselineEvent> eventHandler,
+			WhitelistCache whitelistCache) {
 		this.config = config;
 		this.logger = logger;
 		this.chatHandler = chatHandler;
 		this.nicknameUpdateHandler = nicknameUpdateHandler;
 		this.eventHandler = eventHandler;
+		this.whitelistCache = whitelistCache;
 	}
 
 	public void start() {
@@ -352,7 +369,12 @@ public final class Connection {
 		Thread thread = new Thread(() -> {
 			try {
 				boolean preferImage = false;
+				long nextWhitelistRefresh = System.nanoTime() + Duration.ofSeconds(30).toNanos();
 				while ((running || gracefulStop) && !socket.isOutputClosed()) {
+					if (config.serverToken() != null && System.nanoTime() >= nextWhitelistRefresh) {
+						socket.sendText(BaselineProtocol.frame("WHITELIST_REQUEST", Map.of()), true).join();
+						nextWhitelistRefresh = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+					}
 					BaselineImageUpload upload = preferImage ? outboundImages.poll() : null;
 					if (upload != null) {
 						socket.sendBinary(BaselineImageUploadCodec.encode(upload), true).join();
@@ -437,6 +459,7 @@ public final class Connection {
 				}
 			}
 			case "ERROR" -> logger.warn("Baseline: " + BaselineProtocol.requireString(data, "message"));
+			case "WHITELIST_SYNC" -> handleWhitelistSnapshot(data);
 			case "NICK" -> {
 				try {
 					UUID playerId = UUID.fromString(BaselineProtocol.requireString(data, "player_uuid"));
@@ -471,6 +494,69 @@ public final class Connection {
 		}
 	}
 
+	private void handleWhitelistSnapshot(JsonObject data) {
+		if (whitelistCache == null) {
+			return;
+		}
+		if (config.serverToken() == null
+				|| !config.serverId().equals(BaselineProtocol.requireString(data, "server_id"))) {
+			throw new IllegalArgumentException("Whitelist snapshot is not for this authenticated server");
+		}
+		String snapshotId = BaselineProtocol.requireString(data, "snapshot_id");
+		try {
+			UUID parsedSnapshotId = UUID.fromString(snapshotId);
+			if (!parsedSnapshotId.toString().equalsIgnoreCase(snapshotId)) {
+				throw new IllegalArgumentException("Whitelist snapshot ID must be canonical");
+			}
+		} catch (IllegalArgumentException e) {
+			throw new IllegalArgumentException("Whitelist snapshot ID must be a UUID", e);
+		}
+		int chunkIndex = requireInteger(data, "chunk_index");
+		int chunkCount = requireInteger(data, "chunk_count");
+		JsonElement playersElement = data.get("player_uuids");
+		if (playersElement == null || !playersElement.isJsonArray()) {
+			throw new IllegalArgumentException("Whitelist snapshot player_uuids must be an array");
+		}
+		List<UUID> playerIds = new ArrayList<>();
+		for (JsonElement element : playersElement.getAsJsonArray()) {
+			if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
+				throw new IllegalArgumentException("Whitelist snapshot UUIDs must be strings");
+			}
+			String value = element.getAsString();
+			UUID playerId;
+			try {
+				playerId = UUID.fromString(value);
+			} catch (IllegalArgumentException e) {
+				throw new IllegalArgumentException("Whitelist snapshot contains an invalid player UUID", e);
+			}
+			if (!playerId.toString().equalsIgnoreCase(value)) {
+				throw new IllegalArgumentException("Whitelist snapshot contains a non-canonical player UUID");
+			}
+			playerIds.add(playerId);
+		}
+		Set<UUID> completeSnapshot = whitelistSnapshotAssembler.accept(
+				snapshotId, chunkIndex, chunkCount, playerIds);
+		if (completeSnapshot != null) {
+			try {
+				whitelistCache.replaceAllowlist(completeSnapshot);
+			} catch (IOException e) {
+				logger.warn("Could not persist the latest Baseline whitelist snapshot: " + e.getMessage());
+			}
+		}
+	}
+
+	private static int requireInteger(JsonObject data, String key) {
+		JsonElement value = data.get(key);
+		if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
+			throw new IllegalArgumentException("Whitelist snapshot field '" + key + "' must be an integer");
+		}
+		try {
+			return value.getAsInt();
+		} catch (NumberFormatException e) {
+			throw new IllegalArgumentException("Whitelist snapshot field '" + key + "' must be an integer", e);
+		}
+	}
+
 	private final class SocketListener implements WebSocket.Listener {
 		private final CompletableFuture<Void> registration = new CompletableFuture<>();
 		private final CompletableFuture<Void> closed = new CompletableFuture<>();
@@ -491,6 +577,7 @@ public final class Connection {
 			registration.addProperty("server_id", config.serverId());
 			registration.addProperty("server_name", config.serverName());
 			registration.addProperty("profile_picture_url", config.profilePictureUrl());
+			registration.addProperty("server_token", config.serverToken());
 			String hello = BaselineProtocol.frame("HELLO", registration);
 			webSocket.sendText(hello, true).whenComplete((ignored, error) -> {
 				if (error != null) {

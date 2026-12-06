@@ -7,7 +7,8 @@
     "EntityArgumentNicknameSuggestionsMixin",
     "BookNicknameMixin",
     "ServerPlayerBookNicknameMixin",
-    "PlayerAdvancementEventMixin"
+    "PlayerAdvancementEventMixin",
+    "PlayerWhitelistMixin"
   ],
   "client": [
     "client.ChatComponentAccessor",

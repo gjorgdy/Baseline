@@ -15,6 +15,8 @@ import java.util.function.Consumer;
 public interface DiscordAccountStore {
 	DiscordAccount find(UUID accountId) throws SQLException;
 
+	DiscordAccount find(String platform, String externalId) throws SQLException;
+
 	List<DiscordAccount> list() throws SQLException;
 
 	BaselineUser resolveChatUser(BaselineUser suppliedUser) throws SQLException;
@@ -31,6 +33,8 @@ public interface DiscordAccountStore {
 
 	boolean synchronizeRoleDefinition(String serverId, String roleId, String displayName, String color)
 			throws SQLException;
+
+	boolean grantRoleIfAbsent(UUID accountId, String serverId, String roleId) throws SQLException;
 
 	Map<String, DiscordChannelMapping> discordChannelMappings() throws SQLException;
 

@@ -9,6 +9,7 @@ import eu.hexasis.baseline.client.config.ClientConfig;
 import eu.hexasis.baseline.client.connection.Connection;
 import eu.hexasis.baseline.client.image.ImageUploadReceiver;
 import eu.hexasis.baseline.client.nickname.NicknameRegistry;
+import eu.hexasis.baseline.client.whitelist.WhitelistCache;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
@@ -19,6 +20,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -47,6 +49,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class BaselineNeoForgeMod {
 	static final String MOD_ID = "baseline";
 	private static final Logger LOGGER = LogUtils.getLogger();
+	private static volatile ClientConfig loginConfig;
+	private static volatile WhitelistCache whitelistCache;
 	private final MessageHistory messageHistory = new MessageHistory();
 	private static final Set<UUID> OFFLINE_WARNED_PLAYERS = ConcurrentHashMap.newKeySet();
 	private Connection connection;
@@ -58,6 +62,7 @@ public final class BaselineNeoForgeMod {
 
 	public BaselineNeoForgeMod(IEventBus modEventBus) {
 		modEventBus.addListener(this::registerPayloadHandlers);
+		NeoForge.EVENT_BUS.addListener(this::onServerStarting);
 		NeoForge.EVENT_BUS.addListener(this::onServerStarted);
 		NeoForge.EVENT_BUS.addListener(this::onServerStopping);
 		NeoForge.EVENT_BUS.addListener(this::onServerTick);
@@ -79,12 +84,20 @@ public final class BaselineNeoForgeMod {
 
 	private void onServerStarted(ServerStartedEvent event) {
 		messageHistory.clear();
-		config = null;
 		connection = null;
 		imageUploadReceiver = null;
 		startupEventPending = false;
 		if (isBaselineEnabled(event.getServer())) {
 			startBaseline(event.getServer());
+		}
+	}
+
+	private void onServerStarting(ServerStartingEvent event) {
+		config = null;
+		loginConfig = null;
+		whitelistCache = null;
+		if (isBaselineEnabled(event.getServer())) {
+			prepareWhitelist(event.getServer());
 		}
 	}
 
@@ -119,6 +132,8 @@ public final class BaselineNeoForgeMod {
 		}
 		startupEventPending = false;
 		config = null;
+		loginConfig = null;
+		whitelistCache = null;
 	}
 
 	private void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
@@ -223,13 +238,27 @@ public final class BaselineNeoForgeMod {
 	}
 
 	private void startBaseline(MinecraftServer server) {
-		config = createConfig(server);
-		connection = createConnection(server, config);
+		prepareWhitelist(server);
+		connection = createConnection(server, config, whitelistCache);
 		imageUploadReceiver = new ImageUploadReceiver(connection);
 		startupEventPending = true;
 		lastStatusTick = -200;
 		serverStartedAtNanos = System.nanoTime();
 		connection.start();
+	}
+
+	private void prepareWhitelist(MinecraftServer server) {
+		if (config == null) {
+			config = createConfig(server);
+		}
+		loginConfig = config;
+		if (whitelistCache == null) {
+			whitelistCache = new WhitelistCache(FMLPaths.CONFIGDIR.get()
+					.resolve("baseline-whitelist.json"), config.serverId(), config.serverToken());
+			if (config.whitelistEnabled() && !whitelistCache.hasFreshSnapshot()) {
+				LOGGER.warn("Baseline whitelist is enabled but no valid cached allowlist is available yet.");
+			}
+		}
 	}
 
 	private static ClientConfig createConfig(MinecraftServer server) {
@@ -259,7 +288,8 @@ public final class BaselineNeoForgeMod {
 		return Component.literal("Your image could not be shared: " + reason).withStyle(ChatFormatting.RED);
 	}
 
-	private Connection createConnection(MinecraftServer server, ClientConfig config) {
+	private Connection createConnection(
+			MinecraftServer server, ClientConfig config, WhitelistCache whitelistCache) {
 		eu.hexasis.baseline.client.logging.Logger logger =
 				new eu.hexasis.baseline.client.logging.Logger() {
 			@Override
@@ -295,7 +325,37 @@ public final class BaselineNeoForgeMod {
 					if (EventDisplayPolicy.shouldDisplayLive(event, config.serverId())) {
 						displayEvent(server, config, event);
 					}
-				}));
+				}), whitelistCache);
+	}
+
+	public static Component whitelistDenial(String playerName, UUID playerId) {
+		ClientConfig config = loginConfig;
+		String serverId = config == null ? "unknown" : config.serverId();
+		LOGGER.info("Checking Baseline whitelist for player '{}' ({}) on server '{}'.",
+				playerName, playerId, serverId);
+		if (config == null) {
+			LOGGER.warn("Whitelist verification skipped because Baseline config is unavailable; allowing player '{}'.",
+					playerName);
+			return null;
+		}
+		if (!config.whitelistEnabled()) {
+			LOGGER.info("Whitelist enforcement is disabled; allowing player '{}'.", playerName);
+			return null;
+		}
+		WhitelistCache cache = whitelistCache;
+		LOGGER.info("Whitelist enforcement is enabled; checking the local cached allowlist.");
+		if (cache == null) {
+			LOGGER.warn("No whitelist cache is available; denying player '{}'.", playerName);
+		} else if (!cache.hasFreshSnapshot()) {
+			LOGGER.warn("No valid cached whitelist snapshot is available; denying player '{}'.", playerName);
+		} else if (cache.allows(playerId)) {
+			LOGGER.info("Player '{}' is present in the cached allowlist; allowing login.", playerName);
+			return null;
+		} else {
+			LOGGER.warn("Player '{}' is not present in the cached allowlist; denying login.", playerName);
+		}
+		return Component.literal("You are not on this server's Baseline whitelist.")
+				.withStyle(ChatFormatting.RED);
 	}
 
 	private void publishServerStatus(MinecraftServer server) {

@@ -57,18 +57,25 @@ The Fabric 26.3 Loom plugin requires Gradle to run on Java 25 or newer. In Intel
 
 ### Baseline accounts
 
-The central service stores Baseline accounts in `data/baseline.sqlite` (relative to its working directory). The SQLite schema uses `users`, `user_links`, `user_roles`, `roles`, and `servers`. Every user has a unique UUID; Minecraft and Discord identities can each link to one user and cannot be shared between users. Servers and their roles must be registered before roles can be assigned. Role definitions include a display name of up to 100 characters, an optional `#RRGGBB` color (white by default), and an integer priority. The highest-priority assigned role controls the linked player's Minecraft name color.
+The central service stores Baseline accounts in `data/baseline.sqlite` (relative to its working directory). The SQLite schema uses `users`, `user_links`, `user_roles`, `roles`, and `servers`. Every user has a unique UUID; Minecraft and Discord identities can each link to one user and cannot be shared between users. Register a server before defining its server-scoped roles; global roles use a nullable server scope (`*` in the CLI) and apply on every server. Role definitions include a display name of up to 100 characters, an optional `#RRGGBB` color (white by default), and an integer priority. The highest-priority assigned role controls the linked player's Minecraft name color.
+
+This version changes the SQLite role schema and does not migrate existing databases. Before upgrading, stop the relay and remove `data/baseline.sqlite` (and its `-wal`/`-shm` sidecars) or the configured database file; the next launch creates a clean database. Existing account and role data in that database will be lost.
 
 Manage accounts from the central service console with `account <command>`, or from a separate local terminal while the relay is running:
 
 ```powershell
 account create
 account server register fabric-server "Fabric Server" "https://example.com/fabric-server.png"
+account server token fabric-server
 account role define fabric-server whitelist Whitelist "#22CC88" 10
 account link <account-id> minecraft <minecraft-uuid>
 account role grant <account-id> fabric-server whitelist
 account show <account-id>
 ```
+
+Use `account role define * whitelist Whitelist` and `account role grant <account-id> * whitelist` instead when the role should allow joining every Baseline server. The `*` scope is reserved for global roles and cannot be confused with a valid server ID. A server-specific `whitelist` role only allows joining that server. In the Minecraft server's `config/baseline.json`, set `server_token` to the one-time value printed by `account server token <server_id>` and set `whitelist_enabled` to `true`. Treat the token as a secret; running the token command again rotates it and invalidates the previous value.
+
+Both Minecraft mods check the player's Minecraft UUID before login. The authenticated relay refreshes the allowlist every 30 seconds; the mod keeps a server-bound, HMAC-signed snapshot in `config/baseline-whitelist.json` and may use it for up to one hour while the relay is unreachable. A missing, tampered, wrong-server, or expired cache denies new joins. A disconnected server therefore honors last-known access during the bounded cache lifetime, then fails closed. Whitelisting is opt-in and does not affect servers unless `whitelist_enabled` is enabled.
 
 Or run account commands through the central program's main entry point:
 
@@ -83,7 +90,7 @@ Or run account commands through the central program's main entry point:
 .\gradlew.bat :central:run --args="account show <account-id>"
 ```
 
-Use `account help` in the central console or `.\gradlew.bat :central:run --args="account help"` for all commands. Role definitions accept an optional color and priority; higher priority numbers take precedence, and omitted priorities default to `0`. Merge two accounts with `merge <account-id> <account-id>`; the oldest account ID is retained, links and roles are combined, and its nickname takes precedence (the other nickname is used if the oldest has none). Account changes are stored transactionally. Assignments do not yet enforce Minecraft whitelist/chat permissions. Account management is intended for trusted local operators; it has no remote admin authentication.
+Use `account help` in the central console or `.\gradlew.bat :central:run --args="account help"` for all commands. Role definitions accept an optional color and priority; higher priority numbers take precedence, and omitted priorities default to `0`. Merge two accounts with `merge <account-id> <account-id>`; the oldest account ID is retained, links and roles are combined, and its nickname takes precedence (the other nickname is used if the oldest has none). Account changes are stored transactionally. Account management is intended for trusted local operators; it has no remote admin authentication.
 
 ### Discord integration
 
@@ -94,7 +101,7 @@ Invite the bot with the `bot` and `applications.commands` scopes. Enable the **M
 The allowlisted admins can run these guild slash commands:
 
 - `/baseline channel-link baseline-channel discord-channel` maps a Baseline channel such as `baseline/global` or `baseline/survival` to a Discord text channel and creates a dedicated webhook for outbound messages. Server channels must belong to a registered Baseline server. The webhook token is stored with the mapping in SQLite; protect access to the database.
-- `/baseline role-link baseline-role discord-role` maps a server-scoped Baseline role such as `survival:moderator` to a Discord role. If the Baseline role does not exist, it is created using the Discord role's name and color. Mapped Baseline role names and colors are refreshed from Discord at bot startup; role assignments are reconciled when an account or mapping changes and when the bot starts. Discord roles are guild-wide, so a mapped role must not be used to distinguish server-only access in Discord.
+- `/baseline role-link baseline-role discord-role` maps a Baseline role such as `survival/moderator` to a Discord role; use `*/member` for a global role. If the Baseline role does not exist, it is created using the Discord role's name and color. Mapped Baseline role names and colors are refreshed from Discord at bot startup; Baseline role assignments are synchronized to Discord when an account or mapping changes and when the bot starts. When a linked Discord user receives a mapped role, the corresponding Baseline role is granted; removing the Discord role does not revoke the Baseline assignment. Discord roles are guild-wide, so a mapped role must not be used to distinguish server-only access in Discord.
 - `/baseline account-link discord-user minecraft-uuid` links the Discord user and Minecraft UUID to one Baseline account, creating the account if neither identity is linked yet. Conflicting links to different Baseline accounts are rejected.
 
 Mapped chat is relayed in both directions. Baseline chat is sent through the channel's webhook using the Baseline sender's display name. Image and MP4 attachments, along with direct GIF/MP4 media URLs from Discord-generated GIF embeds, are relayed as `[[embed_0]](URL)` links, numbered from `embed_0` when several media items are included; only URLs with a supported file extension before any query string are treated as media, and original attachment URLs retain Discord's signed query parameters. Client mods keep other links clickable and fetch their Open Graph title, site name, description, and image for a chat preview, displayed in a bordered card with a cropped banner image when available. Preview requests and image downloads are bounded and asynchronous. Client mods also hide media markers and render attachment previews, including animated GIF and sampled H.264 MP4 previews. Join, leave, and death events use a compact colored embed with the player's avatar; advancement embeds include the player avatar, advancement title and description, and the advancement item's thumbnail when it is a vanilla item. Server start and close events include Discord-relative timestamps. Linked Discord users are resolved to their Baseline account; messages from unlinked Discord users still relay under their Discord identity without creating an account. Baseline account nickname changes synchronize to the linked Discord member. These commands are only available to IDs in `DISCORD_ADMIN_USER_IDS`.
@@ -140,11 +147,13 @@ Example for a Fabric server:
   "join_event_color": "#55FF55",
   "leave_event_color": "#FFAA00",
   "death_event_color": "#FF5555",
-  "advancement_event_color": "#AA55FF"
+  "advancement_event_color": "#AA55FF",
+  "server_token": "paste-the-token-from-account-server-token-here",
+  "whitelist_enabled": true
 }
 ```
 
-Keep the default `ws://127.0.0.1:25579/baseline` URL for local development when the central relay is on the same machine. For a Caddy deployment, change `url` to `wss://chat.example.com/baseline`. `profile_picture_url` is an optional HTTP(S) image URL that the server sends during registration; the central service saves it in the server record for future Discord webhook use. Set the four event colors independently using `#RRGGBB`; they control join, leave, death, and advancement event titles. Missing event-color keys in existing configs use the defaults shown above. NeoForge creates the same client config with NeoForge-specific default ID, name, and label.
+Keep the default `ws://127.0.0.1:25579/baseline` URL for local development when the central relay is on the same machine. For a Caddy deployment, change `url` to `wss://chat.example.com/baseline`. `profile_picture_url` is an optional HTTP(S) image URL that the server sends during registration; the central service saves it in the server record for future Discord webhook use. Set the four event colors independently using `#RRGGBB`; they control join, leave, death, and advancement event titles. Missing event-color keys in existing configs use the defaults shown above. NeoForge creates the same client config with NeoForge-specific default ID, name, and label. `server_token` is optional unless a server token is configured centrally; it is required to receive authenticated whitelist snapshots. `whitelist_enabled` defaults to `false` for existing and new configs.
 
 **Fabric 26.3:**
 
@@ -226,4 +235,4 @@ The Fabric and NeoForge modules adapt their respective server APIs to the shared
 
 See [PROTOCOL.md](PROTOCOL.md) for wire-message formats, directions, fields, and validation rules.
 
-The relay has **no application-level authentication**. WSS encrypts traffic between clients and Caddy, but the Caddy-to-relay connection is plain WebSocket; keep the relay bound to loopback or use a trusted network. Registered servers currently have no production credentials.
+Minecraft server tokens authenticate connections only for server IDs where a token has been issued. WSS encrypts traffic between clients and Caddy, but the Caddy-to-relay connection is plain WebSocket; keep the relay bound to loopback or use a trusted network. Account-management console commands still have no remote authentication.

@@ -20,14 +20,14 @@ Every frame uses this envelope:
 
 All JSON property names use lower snake case.
 
-There is no application-level authentication. With `wss://`, traffic between the client and the TLS-terminating proxy is encrypted; configure the proxy-to-central-server connection on a trusted local network.
+Minecraft server authentication is optional and is configured per registered server with a random token. When a token has been issued for a server ID, the central server rejects registrations that do not present its matching token; a server without a configured token may still connect without authentication, but cannot request or receive whitelist snapshots. Tokens are sent in `HELLO`, so use `wss://` across untrusted networks and keep the TLS-terminating proxy-to-central-server connection on a trusted network. This does not authenticate administrative console commands.
 
 ## Connection and registration
 
 ### `HELLO`
 
 **Direction:** Minecraft server/client → central server  
-**Data fields:** `server_id` (string), `server_name` (string), optional `profile_picture_url` (HTTP(S) image URL)
+**Data fields:** `server_id` (string), `server_name` (string), optional `profile_picture_url` (HTTP(S) image URL), optional `server_token` (string)
 
 ```json
 {
@@ -36,13 +36,14 @@ There is no application-level authentication. With `wss://`, traffic between the
   "data": {
     "server_id": "survival",
     "server_name": "Survival",
-    "profile_picture_url": "https://example.com/survival.png"
+    "profile_picture_url": "https://example.com/survival.png",
+    "server_token": "generated-server-credential"
   },
   "timestamp": 1732990000000
 }
 ```
 
-The server ID must be 1–128 characters and match `[a-z0-9]+(?:-[a-z0-9]+)*`. The server name must be 1–128 non-blank characters. When present, `profile_picture_url` must be a valid HTTP(S) URL. The central server stores it in the registered server record for future Discord webhook use. A server ID must not already be connected.
+The server ID must be 1–128 characters and match `[a-z0-9]+(?:-[a-z0-9]+)*`. The server name must be 1–128 non-blank characters. When present, `profile_picture_url` must be a valid HTTP(S) URL. The central server stores it in the registered server record for future Discord webhook use. A server ID must not already be connected. When an operator has configured a token for the registered server ID, `server_token` must match it; central marks only that connection as authenticated.
 
 ### `WELCOME`
 
@@ -56,7 +57,7 @@ The server ID must be 1–128 characters and match `[a-z0-9]+(?:-[a-z0-9]+)*`. T
 }
 ```
 
-The central server sends `WELCOME` after registration, followed by one `NICK_SYNC` frame containing the nickname and highest-priority role-color dictionaries. The configured prefix and global channel name determine the relay channels `<channel_prefix>/<server-id>` and `<channel_prefix>/<global_channel_name>`.
+The central server sends `WELCOME` after registration, followed by one `NICK_SYNC` frame containing the nickname and highest-priority role-color dictionaries. Authenticated Minecraft servers also receive the initial `WHITELIST_SYNC` snapshot. The configured prefix and global channel name determine the relay channels `<channel_prefix>/<server-id>` and `<channel_prefix>/<global_channel_name>`.
 
 ### `QUIT`
 
@@ -158,6 +159,24 @@ Sent as the response to `NICK_REQUEST`. An empty nickname removes any current ma
 **Data fields:** `nicknames` and `role_colors`, objects mapping canonical player UUID strings to nickname and `#RRGGBB` strings
 
 Replaces the client's display-name snapshot and marks initial registration complete. An empty object means no corresponding overrides are configured.
+
+## Whitelist snapshots
+
+### `WHITELIST_REQUEST`
+
+- **Direction:** authenticated Minecraft server → central server
+- **Data fields:** none (`{}`)
+
+Requests a complete allowlist snapshot for the server identity established by its authenticated `HELLO`. Requests from unauthenticated connections are rejected. Minecraft mods send a request every 30 seconds while connected.
+
+### `WHITELIST_SYNC`
+
+- **Direction:** central server → authenticated Minecraft server
+- **Data fields:** `server_id`, `snapshot_id`, `chunk_index`, `chunk_count`, and `player_uuids`
+
+Each frame carries up to 200 canonical Minecraft UUID strings. A snapshot uses one UUID `snapshot_id`, zero-based chunk indices, and a `chunk_count` from 1 to 1,000. Empty allowlists are sent as one empty chunk. The mod applies a snapshot only after receiving every chunk, and verifies that `server_id` matches its configured server ID. The list includes linked Minecraft UUIDs whose account has the exact `whitelist` role scoped to that server or globally; other roles do not grant access.
+
+The Minecraft mod persists the last complete snapshot with an HMAC keyed by the server token and bound to the server ID. It accepts a cached snapshot for at most one hour. Missing, invalid, tampered, wrong-server, or expired data denies new joins while whitelist enforcement is enabled.
 
 ## Errors
 

@@ -6,8 +6,14 @@ import eu.hexasis.baseline.discord.DiscordAccountStore.DiscordLinkResult;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineUser;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.sql.SQLException;
+import java.util.Base64;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -24,6 +30,7 @@ public final class AccountService implements AutoCloseable {
 			Pattern.compile("[A-Za-z0-9_](?:[A-Za-z0-9_ ]{0,30}[A-Za-z0-9_])?");
 	private static final Pattern ROLE_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
 	private static final Pattern COLOR_PATTERN = Pattern.compile("#[0-9a-fA-F]{6}");
+	private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
 	private final AccountStore store;
 	private Consumer<UUID> accountChangeListener = ignored -> { };
@@ -341,10 +348,41 @@ public final class AccountService implements AutoCloseable {
 		}
 	}
 
+	/** Creates or rotates the credential used by a registered Minecraft server. */
+	public synchronized String createServerToken(String serverId) throws SQLException {
+		validateServerId(serverId);
+		if (!store.serverExists(serverId)) {
+			throw new IllegalArgumentException("Server is not registered: " + serverId);
+		}
+		byte[] tokenBytes = new byte[32];
+		SECURE_RANDOM.nextBytes(tokenBytes);
+		String token = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
+		store.setServerAuthTokenHash(serverId, hashToken(token));
+		return token;
+	}
+
+	/** Reports whether a registered server has an authentication credential configured. */
+	public synchronized boolean serverRequiresAuthentication(String serverId) throws SQLException {
+		validateServerId(serverId);
+		return store.serverAuthTokenHash(serverId) != null;
+	}
+
+	/** Checks a configured Minecraft-server credential without exposing its stored hash. */
+	public synchronized boolean authenticateServer(String serverId, String token) throws SQLException {
+		validateServerId(serverId);
+		if (token == null || token.isBlank() || token.length() > 256) {
+			return false;
+		}
+		String storedHash = store.serverAuthTokenHash(serverId);
+		return storedHash != null && MessageDigest.isEqual(
+				storedHash.getBytes(StandardCharsets.US_ASCII),
+				hashToken(token).getBytes(StandardCharsets.US_ASCII));
+	}
+
 	/**
-	 * Defines a role for a registered server.
+	 * Defines a role for a registered server, or a global role when {@code serverId} is null.
 	 *
-	 * @param serverId lowercase kebab-case registered server identifier
+	 * @param serverId lowercase kebab-case registered server identifier, or null for global scope
 	 * @param roleId lowercase kebab-case role identifier
 	 * @param displayName non-blank role display name of at most 100 characters
 	 * @param color optional six-digit hexadecimal color, such as {@code #55AAFF}
@@ -357,9 +395,9 @@ public final class AccountService implements AutoCloseable {
 	}
 
 	/**
-	 * Defines a role for a registered server.
+	 * Defines a role for a registered server, or a global role when {@code serverId} is null.
 	 *
-	 * @param serverId lowercase kebab-case registered server identifier
+	 * @param serverId lowercase kebab-case registered server identifier, or null for global scope
 	 * @param roleId lowercase kebab-case role identifier
 	 * @param displayName non-blank role display name of at most 100 characters
 	 * @param color optional six-digit hexadecimal color, such as {@code #55AAFF}
@@ -369,34 +407,34 @@ public final class AccountService implements AutoCloseable {
 	 */
 	public synchronized void registerRole(
 			String serverId, String roleId, String displayName, String color, int priority) throws SQLException {
-		validateServerId(serverId);
+		validateRoleScope(serverId);
 		validateRoleId(roleId);
 		validateDisplayName(displayName, "Role", 100);
 		if (color != null && !COLOR_PATTERN.matcher(color).matches()) {
 			throw new IllegalArgumentException("Role color must use #RRGGBB format");
 		}
-		if (!store.serverExists(serverId)) {
+		if (serverId != null && !store.serverExists(serverId)) {
 			throw new IllegalArgumentException("Server is not registered: " + serverId);
 		}
 		if (store.roleExists(serverId, roleId)) {
-			throw new IllegalArgumentException("Role is already registered: " + serverId + "/" + roleId);
+			throw new IllegalArgumentException("Role is already registered: " + roleScopeName(serverId, roleId));
 		}
 		try {
 			store.registerRole(serverId, roleId, displayName, color, priority);
 		} catch (SQLException e) {
 			if (isConstraintViolation(e)) {
 				throw new IllegalArgumentException(
-						"Server is not registered or role is already defined: " + serverId + "/" + roleId, e);
+						"Server is not registered or role is already defined: " + roleScopeName(serverId, roleId), e);
 			}
 			throw e;
 		}
 	}
 
-	/** Creates a missing role definition and leaves existing definitions unchanged. */
+	/** Creates a missing role definition in the requested scope and leaves existing definitions unchanged. */
 	public synchronized boolean ensureRole(String serverId, String roleId, String displayName, String color)
 			throws SQLException {
 		validateRoleReference(serverId, roleId);
-		if (!store.serverExists(serverId)) {
+		if (serverId != null && !store.serverExists(serverId)) {
 			throw new IllegalArgumentException("Server is not registered: " + serverId);
 		}
 		if (store.roleExists(serverId, roleId)) {
@@ -414,11 +452,11 @@ public final class AccountService implements AutoCloseable {
 		if (color != null && !COLOR_PATTERN.matcher(color).matches()) {
 			throw new IllegalArgumentException("Role color must use #RRGGBB format");
 		}
-		if (!store.serverExists(serverId)) {
+		if (serverId != null && !store.serverExists(serverId)) {
 			throw new IllegalArgumentException("Server is not registered: " + serverId);
 		}
 		if (!store.roleExists(serverId, roleId)) {
-			throw new IllegalArgumentException("Role is not registered: " + serverId + "/" + roleId);
+			throw new IllegalArgumentException("Role is not registered: " + roleScopeName(serverId, roleId));
 		}
 		if (!store.synchronizeRoleDefinition(serverId, roleId, displayName, color)) {
 			return false;
@@ -430,26 +468,37 @@ public final class AccountService implements AutoCloseable {
 	}
 
 	/**
-	 * Assigns a defined server role to an account.
+	 * Assigns a defined role to an account.
 	 *
 	 * @param userId account UUID
-	 * @param serverId lowercase kebab-case server identifier
+	 * @param serverId lowercase kebab-case server identifier, or null for a global role
 	 * @param roleId lowercase kebab-case role identifier
 	 * @throws IllegalArgumentException if the account, server, or role is missing or the role is already assigned
 	 * @throws SQLException if the assignment cannot be stored
 	 */
 	public synchronized void grantRole(UUID userId, String serverId, String roleId) throws SQLException {
+		if (!grantRoleIfAbsent(userId, serverId, roleId)) {
+			throw new IllegalArgumentException("Role is already assigned to this user");
+		}
+	}
+
+	/** Assigns a role unless the account already has it. */
+	public synchronized boolean grantRoleIfAbsent(UUID userId, String serverId, String roleId) throws SQLException {
 		requireUser(userId);
 		validateRoleReference(serverId, roleId);
 		requireDefinedRole(serverId, roleId);
 		if (store.hasRole(userId, serverId, roleId)) {
-			throw new IllegalArgumentException("Role is already assigned to this user");
+			return false;
 		}
 		try {
 			store.grantRole(userId, serverId, roleId);
 			accountChanged(userId);
+			return true;
 		} catch (SQLException e) {
 			if (isConstraintViolation(e)) {
+				if (store.hasRole(userId, serverId, roleId)) {
+					return false;
+				}
 				throw new IllegalArgumentException("Account, role, or assignment changed while granting the role", e);
 			}
 			throw e;
@@ -457,10 +506,10 @@ public final class AccountService implements AutoCloseable {
 	}
 
 	/**
-	 * Revokes a server role from an account.
+	 * Revokes a role from an account.
 	 *
 	 * @param userId account UUID
-	 * @param serverId lowercase kebab-case server identifier
+	 * @param serverId lowercase kebab-case server identifier, or null for a global role
 	 * @param roleId lowercase kebab-case role identifier
 	 * @throws IllegalArgumentException if the account does not exist or the role is not assigned
 	 * @throws SQLException if the assignment cannot be removed
@@ -489,7 +538,7 @@ public final class AccountService implements AutoCloseable {
 		return store.linkDiscordChannel(baselineChannel, discordChannelId, webhookId, webhookToken);
 	}
 
-	/** Maps a defined, server-scoped Baseline role to a Discord role snowflake. */
+	/** Maps a defined Baseline role to a Discord role snowflake. */
 	public synchronized boolean linkDiscordRole(String serverId, String roleId, String discordRoleId)
 			throws SQLException {
 		validateRoleReference(serverId, roleId);
@@ -573,6 +622,15 @@ public final class AccountService implements AutoCloseable {
 		return store.minecraftRoleColors();
 	}
 
+	/** Returns linked Minecraft UUIDs with the global or requested server's whitelist role. */
+	public synchronized List<UUID> whitelistedMinecraftPlayers(String serverId) throws SQLException {
+		validateServerId(serverId);
+		if (serverId == null || !store.serverExists(serverId)) {
+			throw new IllegalArgumentException("Server is not registered: " + serverId);
+		}
+		return store.whitelistedMinecraftPlayers(serverId);
+	}
+
 	/**
 	 * Returns the highest-priority assigned role color for a linked Minecraft identity.
 	 *
@@ -612,10 +670,10 @@ public final class AccountService implements AutoCloseable {
 		}
 	}
 
-	/** Ensures that a server-scoped role has a registered definition. */
+	/** Ensures that a role in the requested scope has a registered definition. */
 	private void requireDefinedRole(String serverId, String roleId) throws SQLException {
 		if (!store.roleExists(serverId, roleId)) {
-			throw new IllegalArgumentException("Role is not registered: " + serverId + "/" + roleId);
+			throw new IllegalArgumentException("Role is not registered: " + roleScopeName(serverId, roleId));
 		}
 	}
 
@@ -631,10 +689,29 @@ public final class AccountService implements AutoCloseable {
 		return color;
 	}
 
-	/** Validates the server and role components of a role reference. */
+	/** Validates the scope and role components of a role reference. */
 	private static void validateRoleReference(String serverId, String roleId) {
-		validateServerId(serverId);
+		validateRoleScope(serverId);
 		validateRoleId(roleId);
+	}
+
+	private static void validateRoleScope(String serverId) {
+		if (serverId != null) {
+			validateServerId(serverId);
+		}
+	}
+
+	private static String roleScopeName(String serverId, String roleId) {
+		return (serverId == null ? "global" : serverId) + "/" + roleId;
+	}
+
+	private static String hashToken(String token) {
+		try {
+			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+					.digest(token.getBytes(StandardCharsets.UTF_8)));
+		} catch (NoSuchAlgorithmException e) {
+			throw new IllegalStateException("SHA-256 is not available", e);
+		}
 	}
 
 	/** Validates a server identifier and its display name. */

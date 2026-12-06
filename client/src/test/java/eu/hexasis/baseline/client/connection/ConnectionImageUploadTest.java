@@ -16,7 +16,7 @@ final class ConnectionImageUploadTest {
 	private static final UUID PLAYER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 	private static final ClientConfig CONFIG = new ClientConfig(
 			URI.create("ws://127.0.0.1:25579/baseline"), "survival", "Survival", null,
-			"S", "#123456", "#55FF55", "#FFAA00", "#FF5555", "#AA55FF");
+			"S", "#123456", "#55FF55", "#FFAA00", "#FF5555", "#AA55FF", null, false);
 	private static final Logger LOGGER = new Logger() {
 		@Override
 		public void info(String message) {

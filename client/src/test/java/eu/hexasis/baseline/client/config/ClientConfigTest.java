@@ -11,6 +11,7 @@ import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class ClientConfigTest {
@@ -27,6 +28,8 @@ final class ClientConfigTest {
 
 		assertEquals(URI.create("ws://127.0.0.1:25579/baseline"), config.endpoint());
 		assertEquals("client-server", config.serverId());
+		assertNull(config.serverToken());
+		assertFalse(config.whitelistEnabled());
 		assertFalse(Files.exists(configFile));
 	}
 
