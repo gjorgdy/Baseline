@@ -34,6 +34,7 @@ the number / id of the test within this functionality.
 
 **COMITTING**
 
-When working on a lot of code, make sure to commit often and frequently.
-Follow the rules outlined in [GIT.md](GIT.md) for commit messages and branch naming.
+For significant rewrites, create and work on a dedicated branch before making changes; do not make the rewrite directly on the stable/main branch. Follow [GIT.md](GIT.md) for branch naming.
+
+Commit often: as soon as a coherent change is complete and verified, commit it rather than waiting until the entire task is finished. Keep each commit atomic, focused on one logical operation, and independently understandable; avoid combining unrelated changes. Follow [GIT.md](GIT.md) for commit-message format.
 
