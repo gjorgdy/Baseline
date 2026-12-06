@@ -1,7 +1,7 @@
 package eu.hexasis.baseline.central;
 
 import eu.hexasis.baseline.central.stores.AccountService;
-import eu.hexasis.baseline.discord.DiscordConfiguration;
+import eu.hexasis.baseline.discord.Configuration;
 
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -22,7 +22,7 @@ public final class Main {
 		Path databaseFile = Path.of("data", "baseline.sqlite");
 		String channelPrefix = "baseline";
 		String globalChannelName = "global";
-		DiscordConfiguration discordConfiguration = DiscordConfiguration.load();
+		Configuration discordConfiguration = Configuration.load();
 		boolean discordEnabled = discordConfiguration.enabled();
 
 		for (int i = 0; i < args.length; i++) {

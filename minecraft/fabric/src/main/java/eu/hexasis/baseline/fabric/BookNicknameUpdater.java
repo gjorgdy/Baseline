@@ -1,6 +1,6 @@
 package eu.hexasis.baseline.fabric;
 
-import eu.hexasis.baseline.client.nickname.NicknameRegistry;
+import eu.hexasis.baseline.client.nickname.Registry;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
@@ -100,7 +100,7 @@ public final class BookNicknameUpdater {
 			return false;
 		}
 		String fallbackName = tag.getString(AUTHOR_NAME_KEY).orElse(content.author());
-		String authorName = NicknameRegistry.displayNameFor(authorId, fallbackName);
+		String authorName = Registry.displayNameFor(authorId, fallbackName);
 		if (content.author().equals(authorName)) {
 			return false;
 		}

@@ -2,7 +2,7 @@ package eu.hexasis.baseline.central;
 
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.stores.AccountService;
-import eu.hexasis.baseline.discord.DiscordAccountStore;
+import eu.hexasis.baseline.discord.AccountStore;
 import eu.hexasis.baseline.protocol.BaselineUser;
 
 import java.sql.SQLException;
@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-final class AccountServiceDiscordAdapter implements DiscordAccountStore {
+final class AccountServiceDiscordAdapter implements AccountStore {
 	private final AccountService accounts;
 
 	AccountServiceDiscordAdapter(AccountService accounts) {
@@ -19,17 +19,17 @@ final class AccountServiceDiscordAdapter implements DiscordAccountStore {
 	}
 
 	@Override
-	public DiscordAccount find(UUID accountId) throws SQLException {
+	public LinkedAccount find(UUID accountId) throws SQLException {
 		return adapt(accounts.find(accountId));
 	}
 
 	@Override
-	public DiscordAccount find(String platform, String externalId) throws SQLException {
+	public LinkedAccount find(String platform, String externalId) throws SQLException {
 		return adapt(accounts.find(platform, externalId));
 	}
 
 	@Override
-	public List<DiscordAccount> list() throws SQLException {
+	public List<LinkedAccount> list() throws SQLException {
 		return accounts.list().stream().map(AccountServiceDiscordAdapter::adapt).toList();
 	}
 
@@ -39,7 +39,7 @@ final class AccountServiceDiscordAdapter implements DiscordAccountStore {
 	}
 
 	@Override
-	public DiscordLinkResult linkDiscordToMinecraft(String discordId, UUID minecraftId) throws SQLException {
+	public LinkResult linkDiscordToMinecraft(String discordId, UUID minecraftId) throws SQLException {
 		return accounts.linkDiscordToMinecraftWithResult(discordId, minecraftId);
 	}
 
@@ -72,7 +72,7 @@ final class AccountServiceDiscordAdapter implements DiscordAccountStore {
 	}
 
 	@Override
-	public Map<String, DiscordChannelMapping> discordChannelMappings() throws SQLException {
+	public Map<String, ChannelMapping> discordChannelMappings() throws SQLException {
 		return accounts.discordChannelMappings();
 	}
 
@@ -121,18 +121,18 @@ final class AccountServiceDiscordAdapter implements DiscordAccountStore {
 		accounts.setAccountChangeListener(listener);
 	}
 
-	private static DiscordAccount adapt(Account account) {
+	private static LinkedAccount adapt(Account account) {
 		if (account == null) {
 			return null;
 		}
-		return new DiscordAccount(
+		return new LinkedAccount(
 				account.id(),
 				account.nickname(),
 				account.links().stream()
-						.map(link -> new Identity(link.platform(), link.externalId()))
+						.map(link -> new AccountStore.Identity(link.platform(), link.externalId()))
 						.toList(),
 				account.roles().stream()
-						.map(role -> new RoleAssignment(role.serverId(), role.roleId()))
+						.map(role -> new AccountStore.RoleAssignment(role.serverId(), role.roleId()))
 						.toList());
 	}
 }

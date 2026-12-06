@@ -1,0 +1,601 @@
+package eu.hexasis.baseline.fabric;
+
+import com.mojang.logging.LogUtils;
+import eu.hexasis.baseline.client.chat.ChannelPolicy;
+import eu.hexasis.baseline.client.chat.EventDisplayPolicy;
+import eu.hexasis.baseline.client.chat.MessageHistory;
+import eu.hexasis.baseline.client.chat.MarkdownParser;
+import eu.hexasis.baseline.client.config.Config;
+import eu.hexasis.baseline.client.connection.RelayConnection;
+import eu.hexasis.baseline.client.image.UploadReceiver;
+import eu.hexasis.baseline.client.nickname.Registry;
+import eu.hexasis.baseline.client.whitelist.Cache;
+import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.BaselineChatMessage;
+import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselineImageUploadChunk;
+import eu.hexasis.baseline.protocol.BaselineServerStatus;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.minecraft.advancements.AdvancementHolder;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import net.minecraft.ChatFormatting;
+import org.slf4j.Logger;
+
+import java.util.Set;
+import java.io.IOException;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+public final class Entrypoint implements ModInitializer {
+	private static final Logger LOGGER = LogUtils.getLogger();
+	private static final MessageHistory MESSAGE_HISTORY = new MessageHistory();
+	private static final Set<UUID> OFFLINE_WARNED_PLAYERS = ConcurrentHashMap.newKeySet();
+	private static final ConcurrentHashMap<UUID, PendingDeathMessage> PENDING_DEATH_MESSAGES =
+			new ConcurrentHashMap<>();
+	private static RelayConnection connection;
+	private static UploadReceiver imageUploadReceiver;
+	private static Config config;
+	private static Cache whitelistCache;
+	private static boolean startupEventPending;
+	private static long lastStatusTick = -200;
+	private static long serverStartedAtNanos;
+
+	@Override
+	public void onInitialize() {
+		PayloadTypeRegistry.serverboundPlay().register(
+				ImageUploadChunkPayload.TYPE, ImageUploadChunkPayload.STREAM_CODEC);
+		ServerPlayNetworking.registerGlobalReceiver(ImageUploadChunkPayload.TYPE,
+				(payload, context) -> receiveImageUploadChunk(
+						context.player(), payload.chunk(), payload.globalChannel()));
+		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+			if (!isBaselineEnabled(server)) {
+				return;
+			}
+			BookNicknameUpdater.refreshInventory(handler.player);
+			if (connection != null) {
+				connection.requestNickname(handler.player.getUUID());
+			}
+			ServerPlayer player = handler.player;
+			publishServerStatus(server);
+			replayRecentMessages(player, config);
+			publishJoinEvent(player);
+		});
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+			if (imageUploadReceiver != null) {
+				imageUploadReceiver.removePlayer(handler.player.getUUID());
+			}
+			PENDING_DEATH_MESSAGES.remove(handler.player.getUUID());
+			if (!isBaselineEnabled(server)) {
+				return;
+			}
+			publishServerStatus(server);
+			publishPlayerEvent("Player left",
+					handler.player.getGameProfile().name() + " left the game",
+					config == null ? null : config.leaveEventColorHex(),
+					handler.player.getGameProfile().name() + " left the game",
+					handler.player.getUUID(), null);
+		});
+		ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> {
+			if (entity instanceof ServerPlayer player) {
+				PENDING_DEATH_MESSAGES.put(player.getUUID(), new PendingDeathMessage(
+						player.getCombatTracker().getDeathMessage(),
+						player.level().getServer().getTickCount() + 1));
+			}
+			return true;
+		});
+		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+			if (entity instanceof ServerPlayer player) {
+				PendingDeathMessage pending = PENDING_DEATH_MESSAGES.remove(player.getUUID());
+				Component deathMessage = pending == null
+						? player.getCombatTracker().getDeathMessage()
+						: pending.message();
+				Component displayName = player.getDisplayName();
+				var nameColor = displayName.getStyle().getColor();
+				publishPlayerEvent("Player died", deathMessage,
+						config == null ? null : config.deathEventColorHex(),
+						displayName.getString(), player.getUUID(), null,
+						nameColor == null ? null : nameColor.getValue());
+			}
+		});
+		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			if (connection == null && isBaselineEnabled(server)) {
+				startBaseline(server);
+			}
+			PENDING_DEATH_MESSAGES.entrySet().removeIf(
+					entry -> entry.getValue().expiresAtTick() <= server.getTickCount());
+			if (startupEventPending && connection != null) {
+				RelayConnection.SendResult result =
+						connection.sendEvent(0x55AA55, "server_started", null, null, null);
+				if (result == RelayConnection.SendResult.ACCEPTED) {
+					startupEventPending = false;
+				}
+			}
+			if (server.getTickCount() - lastStatusTick >= 200) {
+				lastStatusTick = server.getTickCount();
+				publishServerStatus(server);
+			}
+		});
+		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+			MESSAGE_HISTORY.clear();
+			connection = null;
+			imageUploadReceiver = null;
+			startupEventPending = false;
+			if (isBaselineEnabled(server)) {
+				startBaseline(server);
+			}
+		});
+		ServerLifecycleEvents.SERVER_STARTING.register(server -> {
+			config = null;
+			whitelistCache = null;
+			if (isBaselineEnabled(server)) {
+				prepareWhitelist(server);
+			}
+		});
+		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+			if (imageUploadReceiver != null) {
+				imageUploadReceiver.close();
+				imageUploadReceiver = null;
+			}
+			if (connection != null) {
+				if (connection.sendEvent(0xFF5555, "server_closed", null, null, null)
+						== RelayConnection.SendResult.ACCEPTED) {
+					connection.stopAfterQueuedEvents();
+				} else {
+					connection.stop();
+				}
+				connection = null;
+			}
+			startupEventPending = false;
+			config = null;
+			whitelistCache = null;
+		});
+		ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, sender, parameters) -> {
+			MinecraftServer server = sender.level().getServer();
+			if (!isBaselineEnabled(server)) {
+				if (server.isSingleplayer()) {
+					String text = message.signedContent();
+					if (!RelayConnection.normalizeMessage(text).isBlank()) {
+						sender.sendSystemMessage(Component.translatable(
+								"chat.type.text", sender.getDisplayName(), formatChatText(text)));
+					}
+					return false;
+				}
+				return true;
+			}
+			if (connection == null) {
+				Config currentConfig = config == null
+						? createConfig(sender.level().getServer()) : config;
+				if (!RelayConnection.normalizeMessage(message.signedContent()).isBlank()) {
+					displayOfflineMessage(sender.level().getServer(), currentConfig,
+							RelayConnection.offlineChatMessage(currentConfig, sender.getUUID(),
+									sender.getGameProfile().name(), message.signedContent()));
+				}
+				return false;
+			}
+			RelayConnection.SendResult result =
+					connection.sendChat(sender.getUUID(), sender.getGameProfile().name(), message.signedContent());
+			if (result == RelayConnection.SendResult.QUEUE_FULL) {
+				sender.sendSystemMessage(sendWarning("Baseline is busy."));
+			}
+			return false;
+		});
+	}
+
+	private static boolean isBaselineEnabled(MinecraftServer server) {
+		return ChannelPolicy.isEnabled(server.isSingleplayer(), server.getPort() > 0);
+	}
+
+	private static void startBaseline(MinecraftServer server) {
+		prepareWhitelist(server);
+		connection = createConnection(server, config, whitelistCache);
+		imageUploadReceiver = new UploadReceiver(connection);
+		startupEventPending = true;
+		lastStatusTick = -200;
+		serverStartedAtNanos = System.nanoTime();
+		connection.start();
+	}
+
+	private static void prepareWhitelist(MinecraftServer server) {
+		if (config == null) {
+			config = createConfig(server);
+		}
+		if (whitelistCache == null) {
+			whitelistCache = new Cache(FabricLoader.getInstance().getConfigDir()
+					.resolve("baseline-whitelist.json"), config.serverId(), config.serverToken());
+			if (config.whitelistEnabled() && !whitelistCache.hasFreshSnapshot()) {
+				LOGGER.warn("Baseline whitelist is enabled but no valid cached allowlist is available yet.");
+			}
+		}
+	}
+
+	private static void receiveImageUploadChunk(
+			ServerPlayer player, BaselineImageUploadChunk chunk, boolean globalChannel) {
+		UploadReceiver receiver = imageUploadReceiver;
+		if (receiver == null) {
+			player.sendSystemMessage(sendImageWarning("Baseline is not ready."));
+			return;
+		}
+		MinecraftServer server = player.level().getServer();
+		receiver.receive(player.getUUID(), player.getGameProfile().name(), chunk, globalChannel,
+				reason -> server.execute(() -> player.sendSystemMessage(sendImageWarning(reason))));
+	}
+
+	private static Config createConfig(MinecraftServer server) {
+		var configFile = FabricLoader.getInstance().getConfigDir().resolve("baseline.json");
+		String serverId = "fabric-server";
+		String serverName = "Fabric Server";
+		String channelLabel = "F";
+		String channelColor = BaselineProtocol.serverColorHex(serverId);
+		try {
+			if (server.isSingleplayer()) {
+				return Config.loadOrDefault(
+						configFile, serverId, serverName, channelLabel, channelColor);
+			}
+			return Config.loadOrCreate(
+					configFile, serverId, serverName, channelLabel, channelColor);
+		} catch (IOException e) {
+			throw new IllegalStateException("Could not load Baseline config.", e);
+		}
+	}
+
+	private static Component sendWarning(String reason) {
+		return Component.literal("Your message could not be sent to other servers: " + reason)
+				.withStyle(ChatFormatting.RED);
+	}
+
+	private static Component sendImageWarning(String reason) {
+		return Component.literal("Your image could not be shared: " + reason).withStyle(ChatFormatting.RED);
+	}
+
+	private static RelayConnection createConnection(
+			MinecraftServer server, Config config, Cache whitelistCache) {
+		eu.hexasis.baseline.client.logging.Logger logger =
+				new eu.hexasis.baseline.client.logging.Logger() {
+			@Override
+			public void info(String message) {
+				LOGGER.info("{}", message);
+			}
+
+			@Override
+			public void warn(String message) {
+				LOGGER.warn("{}", message);
+			}
+
+			@Override
+			public void warn(String message, Throwable error) {
+				LOGGER.warn(message, error);
+			}
+		};
+		return new RelayConnection(config, logger,
+				message -> server.execute(() -> {
+					MESSAGE_HISTORY.add(message);
+					displayMessage(server, config, message);
+				}),
+				playerId -> server.execute(() -> {
+					refreshPlayerList(server, playerId);
+					server.getPlayerList().getPlayers().forEach(
+							viewer -> BookNicknameUpdater.refreshBooksForAuthor(viewer, playerId));
+				}),
+				event -> server.execute(() -> {
+					if (EventDisplayPolicy.isLocallyPublishedJoin(event, config.serverId())) {
+						return;
+					}
+					MESSAGE_HISTORY.add(event);
+					if (EventDisplayPolicy.shouldDisplayLive(event, config.serverId())) {
+						displayEvent(server, config, event);
+					}
+				}), whitelistCache);
+	}
+
+	public static boolean isBaselineWhitelistEnabled() {
+		return config != null && config.whitelistEnabled();
+	}
+
+	public static Component whitelistDenial(String playerName, UUID playerId) {
+		if (config == null) {
+			LOGGER.warn("Whitelist verification skipped because Baseline config is unavailable; allowing player '{}'.",
+					playerName);
+			return null;
+		}
+		if (!config.whitelistEnabled()) {
+			LOGGER.info("Whitelist enforcement is disabled; allowing player '{}'.", playerName);
+			return null;
+		}
+		if (whitelistCache == null || !whitelistCache.hasFreshSnapshot()) {
+			LOGGER.warn("No valid cached whitelist snapshot is available; denying player '{}'.", playerName);
+			return Component.literal("This server is not set-up yet.")
+					.withStyle(ChatFormatting.RED);
+		} else if (whitelistCache.allows(playerId)) {
+			LOGGER.info("Player '{}' is present in the cached allowlist; allowing login.", playerName);
+			return null;
+		} else {
+			LOGGER.warn("Player '{}' is not present in the cached allowlist; denying login.", playerName);
+			return Component.literal("You are not on this server's Baseline whitelist.")
+					.withStyle(ChatFormatting.RED);
+		}
+	}
+
+	private static void publishServerStatus(MinecraftServer server) {
+		RelayConnection currentConnection = connection;
+		if (currentConnection == null) {
+			return;
+		}
+		var players = server.getPlayerList().getPlayers().stream()
+				.map(player -> new BaselineServerStatus.Player(player.getUUID(), player.getGameProfile().name()))
+				.toList();
+		RelayConnection.SendResult result = currentConnection.sendStatus(
+				(System.nanoTime() - serverStartedAtNanos) / 1_000_000_000L,
+				server.getPlayerList().getMaxPlayers(), players);
+		if (result == RelayConnection.SendResult.QUEUE_FULL) {
+			LOGGER.warn("Could not send Baseline server status because the outbound queue is full.");
+		}
+	}
+
+	public static void onAdvancementGranted(ServerPlayer player, AdvancementHolder advancement) {
+		var display = advancement.value().display().orElse(null);
+		if (display != null) {
+			Config currentConfig = config;
+			String advancementTitle = display.title().getString();
+			String content = "## " + advancementTitle + "\n" + display.description().getString();
+			publishPlayerEvent("Advancement earned", content,
+					currentConfig == null ? null : currentConfig.advancementEventColorHex(),
+					player.getGameProfile().name() + " has made the advancement",
+					player.getUUID(), advancementIconUrl(display.icon().item().value()));
+		}
+	}
+
+	private static String advancementIconUrl(net.minecraft.world.item.Item item) {
+		Identifier itemId = BuiltInRegistries.ITEM.getKey(item);
+		if (!"minecraft".equals(itemId.getNamespace())) {
+			return null;
+		}
+		return "https://assets.mcasset.cloud/26.3/assets/minecraft/textures/item/"
+				+ itemId.getPath() + ".png";
+	}
+
+	private static void publishPlayerEvent(
+			String title, String content, String colorHex, String author, UUID playerId, String image) {
+		publishPlayerEvent(title, content, colorHex, author, playerId, image, null);
+	}
+
+	private static void publishPlayerEvent(
+			String title, Component content, String colorHex, String author, UUID playerId, String image,
+			Integer authorColor) {
+		publishPlayerEvent(title, content.getString(), colorHex, author, playerId, image, authorColor);
+	}
+
+	private static void publishPlayerEvent(
+			String title, String content, String colorHex, String author, UUID playerId, String image,
+			Integer authorColor) {
+		RelayConnection currentConnection = connection;
+		if (currentConnection == null || colorHex == null) {
+			return;
+		}
+		int color = Integer.parseInt(colorHex.substring(1), 16);
+		String icon = "https://render.crafty.gg/3d/head/" + playerId;
+		RelayConnection.SendResult result =
+				currentConnection.sendEvent(color, title, icon, image, content, author, authorColor);
+		if (result == RelayConnection.SendResult.QUEUE_FULL) {
+			LOGGER.warn("Could not send Baseline event because the outbound queue is full: {}", title);
+		}
+	}
+
+	private static void publishJoinEvent(ServerPlayer player) {
+		String playerName = player.getGameProfile().name();
+		String content = playerName + " joined the game";
+		Config currentConfig = config;
+		if (currentConfig == null) {
+			player.sendSystemMessage(Component.literal(content).withStyle(ChatFormatting.YELLOW));
+			return;
+		}
+
+		String colorHex = currentConfig.joinEventColorHex();
+		int color = colorHex == null ? 0xFFFF55 : Integer.parseInt(colorHex.substring(1), 16);
+		RelayConnection currentConnection = connection;
+		String channel = currentConnection == null
+				? BaselineProtocol.channelForServer(currentConfig.serverId())
+				: currentConnection.channelForServer(currentConfig.serverId());
+		String icon = "https://render.crafty.gg/3d/head/" + player.getUUID();
+		BaselineEvent event = new BaselineEvent(currentConfig.serverId(), currentConfig.serverName(), channel,
+				color, "Player joined", icon, null, content, content);
+		MESSAGE_HISTORY.add(event);
+		player.sendSystemMessage(formatEvent(currentConfig, event));
+		if (currentConnection != null && colorHex != null) {
+			RelayConnection.SendResult result = currentConnection.sendEvent(
+					color, "Player joined", icon, null, content, content);
+			if (result == RelayConnection.SendResult.ACCEPTED) {
+				return;
+			}
+			if (result == RelayConnection.SendResult.QUEUE_FULL) {
+				LOGGER.warn("Could not send Baseline event because the outbound queue is full: Player joined");
+			}
+		}
+	}
+
+	private static void refreshPlayerList(MinecraftServer server, UUID playerId) {
+		ServerPlayer player = server.getPlayerList().getPlayer(playerId);
+		if (player == null) {
+			return;
+		}
+		server.getPlayerList().broadcastAll(new ClientboundPlayerInfoRemovePacket(java.util.List.of(playerId)));
+		server.getPlayerList().broadcastAll(
+				ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(java.util.List.of(player)));
+	}
+
+	private static void displayMessage(
+			MinecraftServer server, Config config, BaselineChatMessage message) {
+		UUID playerId = message.user().minecraftUuid();
+		if (BaselineProtocol.isOfflineChannel(message.channel())
+				&& playerId != null && OFFLINE_WARNED_PLAYERS.add(playerId)) {
+			var player = server.getPlayerList().getPlayer(playerId);
+			if (player != null) {
+				player.sendSystemMessage(sendWarning("Baseline is not connected."));
+			}
+		}
+		server.getPlayerList().broadcastSystemMessage(formatMessage(config, message), false);
+	}
+
+	private static void replayRecentMessages(ServerPlayer player, Config config) {
+		if (config == null) {
+			return;
+		}
+		for (BaselineProtocol.Frame frame : MESSAGE_HISTORY.snapshot()) {
+			switch (frame.type()) {
+				case "CHAT" -> player.sendSystemMessage(formatMessage(config, BaselineProtocol.decodeChat(frame)));
+				case "EVENT" -> player.sendSystemMessage(formatEvent(config, BaselineProtocol.decodeEvent(frame)));
+				default -> LOGGER.warn("Ignoring unexpected frame in Baseline message history: {}", frame.type());
+			}
+		}
+	}
+
+	private static void displayOfflineMessage(
+			MinecraftServer server, Config config, BaselineChatMessage message) {
+		displayMessage(server, config, message);
+	}
+
+	private static Component formatMessage(Config config, BaselineChatMessage message) {
+		String displayName = message.user().displayName();
+		UUID playerId = message.user().minecraftUuid();
+		int roleColor = playerId == null ? 0xFFFFFF : Registry.roleColorValueFor(playerId);
+		var player = Component.literal(displayName)
+				.withStyle(style -> style.withColor(roleColor));
+		player = player.withStyle(style -> style.withHoverEvent(
+				new HoverEvent.ShowText(playerHoverText(message))));
+		boolean offline = BaselineProtocol.isOfflineChannel(message.channel());
+		String ownChannelName = connection == null
+				? BaselineProtocol.channelForServer(config.serverId())
+				: connection.channelForServer(config.serverId());
+		boolean ownChannel = message.channel().equals(ownChannelName);
+		String labelText = offline ? "/" : ownChannel ? config.channelLabel()
+				: BaselineProtocol.channelLabel(message.channel());
+		String colorHex = offline ? BaselineProtocol.OFFLINE_COLOR_HEX : ownChannel ? config.channelColorHex()
+				: BaselineProtocol.channelColorHex(message.channel(),
+						connection == null ? "baseline" : connection.channelPrefix(),
+						connection == null ? "global" : connection.globalChannelName());
+		int color = Integer.parseInt(colorHex.substring(1), 16);
+		Component label = Component.literal(labelText)
+				.withStyle(style -> style.withColor(color)
+						.withHoverEvent(new HoverEvent.ShowText(Component.literal(message.channel()))));
+		return Component.literal("[").append(label).append(Component.literal("] <"))
+				.append(player).append(Component.literal("> "))
+				.append(formatChatText(message.message()));
+	}
+
+	private static Component playerHoverText(BaselineChatMessage message) {
+		String originalUsername = message.sourceUsername() == null
+				? "Unknown" : message.sourceUsername();
+		String origin = message.sourcePlatform().equals("Minecraft")
+				? "Minecraft · " + message.sourceServerName() : message.sourcePlatform();
+		return Component.literal("Nickname: " + message.user().displayName()
+				+ "\nSent from: " + origin
+				+ "\n" + message.sourcePlatform() + " username: " + originalUsername);
+	}
+
+	private static MutableComponent formatChatText(String text) {
+		MutableComponent formatted = Component.empty();
+		for (MarkdownParser.Segment segment : MarkdownParser.parse(text)) {
+			Component component = Component.literal(segment.text()).withStyle(style -> {
+				var updated = style.withColor(segment.color() == null ? 0xCCCCCC : segment.color())
+						.withBold(segment.bold())
+						.withItalic(segment.italic())
+						.withUnderlined(segment.underlined())
+						.withStrikethrough(segment.strikethrough())
+						.withObfuscated(segment.spoiler());
+				if (segment.link() != null) {
+					updated = updated.withClickEvent(new net.minecraft.network.chat.ClickEvent.OpenUrl(
+							java.net.URI.create(segment.link())));
+				}
+				if (segment.spoiler()) {
+					updated = updated.withHoverEvent(new HoverEvent.ShowText(Component.literal(segment.text())));
+				} else if (segment.link() != null) {
+					updated = updated.withHoverEvent(new HoverEvent.ShowText(Component.literal(segment.link())));
+				}
+				return updated;
+			});
+			formatted = formatted.append(component);
+		}
+		return formatted;
+	}
+
+	private static void displayEvent(MinecraftServer server, Config config, BaselineEvent event) {
+		server.getPlayerList().broadcastSystemMessage(formatEvent(config, event), false);
+	}
+
+	private static Component formatEvent(Config config, BaselineEvent event) {
+		if (event.title().equals("server_started")) {
+			return Component.literal("Server started").withStyle(ChatFormatting.AQUA);
+		}
+		if (event.title().equals("Player joined") && event.content() != null) {
+			return Component.literal(event.content()).withStyle(ChatFormatting.YELLOW);
+		}
+		if (event.title().equals("Player left") && event.content() != null) {
+			return Component.literal(event.content()).withStyle(ChatFormatting.YELLOW);
+		}
+		if (event.title().equals("Player died") && event.content() != null && !event.content().isBlank()) {
+			return formatDeathMessage(event);
+		}
+		String labelText = BaselineProtocol.channelLabel(event.channel());
+		String ownChannelName = connection == null
+				? BaselineProtocol.channelForServer(config.serverId())
+				: connection.channelForServer(config.serverId());
+		String channelColorHex = event.channel().equals(ownChannelName)
+				? config.channelColorHex() : BaselineProtocol.channelColorHex(event.channel(),
+						connection == null ? "baseline" : connection.channelPrefix(),
+						connection == null ? "global" : connection.globalChannelName());
+		int channelColor = Integer.parseInt(channelColorHex.substring(1), 16);
+		var label = Component.literal("[" + labelText + "] ")
+				.withStyle(style -> style.withColor(channelColor));
+		var title = Component.literal(event.title())
+				.withStyle(style -> style.withColor(event.color()));
+		boolean deathEvent = event.title().equals("Player died");
+		var message = deathEvent && event.content() != null && !event.content().isBlank()
+				? label.append(Component.literal(event.content()).withStyle(style -> style.withColor(event.color())))
+				: label.append(title);
+		if (event.author() != null
+				&& !event.title().equals("Player joined")
+				&& !event.title().equals("Player left")
+				&& !deathEvent) {
+			String localContent = event.content() == null ? "" : event.content().replaceFirst("^## ", "");
+			message = label.append(Component.literal(event.author() + ": " + localContent));
+		}
+		if (!deathEvent && event.author() == null
+				&& event.content() != null && !event.content().isBlank()) {
+			message = message.append(Component.literal(": " + event.content()));
+		}
+		return message;
+	}
+
+	private static Component formatDeathMessage(BaselineEvent event) {
+		String content = event.content();
+		String playerName = event.author();
+		int nameStart = playerName == null ? -1 : content.indexOf(playerName);
+		if (nameStart < 0) {
+			return Component.literal(content).withStyle(ChatFormatting.GRAY);
+		}
+
+		return Component.literal(content.substring(0, nameStart)).withStyle(ChatFormatting.GRAY)
+				.append(Component.literal(playerName).withStyle(style ->
+						style.withColor(event.authorColor() == null ? 0xFFFFFF : event.authorColor())))
+				.append(Component.literal(content.substring(nameStart + playerName.length()))
+						.withStyle(ChatFormatting.GRAY));
+	}
+
+	private record PendingDeathMessage(Component message, int expiresAtTick) {
+	}
+}

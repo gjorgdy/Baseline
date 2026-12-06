@@ -1,11 +1,11 @@
 package eu.hexasis.baseline.neoforge.mixin.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import eu.hexasis.baseline.client.chat.ChatImagePreview;
-import eu.hexasis.baseline.client.chat.ChatMediaPreviewHitboxes;
-import eu.hexasis.baseline.client.image.ImageUploadProcessor;
+import eu.hexasis.baseline.client.chat.ImagePreview;
+import eu.hexasis.baseline.client.chat.MediaPreviewHitboxes;
+import eu.hexasis.baseline.client.image.UploadProcessor;
 import eu.hexasis.baseline.client.image.ScreenshotShareState;
-import eu.hexasis.baseline.neoforge.BaselineNeoForgeImageSharing;
+import eu.hexasis.baseline.neoforge.ImageSharing;
 import eu.hexasis.baseline.neoforge.LegacyCursor;
 import eu.hexasis.baseline.neoforge.MediaViewerScreen;
 import eu.hexasis.baseline.neoforge.ScreenshotShareScreen;
@@ -38,11 +38,11 @@ abstract class ChatScreenMixin {
 			CallbackInfoReturnable<Boolean> callback) {
 		if (keyCode != InputConstants.KEY_V
 				|| (modifiers & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER)) == 0
-				|| !ImageUploadProcessor.clipboardContainsImage()) {
+				|| !UploadProcessor.clipboardContainsImage()) {
 			return;
 		}
 		String caption = input.getValue().isBlank() ? null : input.getValue();
-		BaselineNeoForgeImageSharing.openClipboardImageShare(
+		ImageSharing.openClipboardImageShare(
 				(ChatScreen) (Object) this, caption, () -> input.setValue(""));
 		callback.setReturnValue(true);
 	}
@@ -62,13 +62,13 @@ abstract class ChatScreenMixin {
 			callback.setReturnValue(true);
 			return;
 		}
-		String url = ChatMediaPreviewHitboxes.findUrl(mouseX, mouseY);
+		String url = MediaPreviewHitboxes.findUrl(mouseX, mouseY);
 		if (url != null) {
 			ConfirmLinkScreen.confirmLinkNow((ChatScreen) (Object) this, URI.create(url), false);
 			callback.setReturnValue(true);
 			return;
 		}
-		ChatImagePreview preview = ChatMediaPreviewHitboxes.find(mouseX, mouseY);
+		ImagePreview preview = MediaPreviewHitboxes.find(mouseX, mouseY);
 		if (preview != null) {
 			Minecraft.getInstance().setScreen(new MediaViewerScreen((ChatScreen) (Object) this, preview));
 			callback.setReturnValue(true);

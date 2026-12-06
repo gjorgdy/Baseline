@@ -3,8 +3,8 @@ package eu.hexasis.baseline.central.stores;
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.Link;
 import eu.hexasis.baseline.central.objects.UserRole;
-import eu.hexasis.baseline.discord.DiscordAccountStore.DiscordChannelMapping;
-import eu.hexasis.baseline.discord.DiscordAccountStore.DiscordLinkResult;
+import eu.hexasis.baseline.discord.AccountStore.ChannelMapping;
+import eu.hexasis.baseline.discord.AccountStore.LinkResult;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -160,7 +160,7 @@ final class AccountStore implements AutoCloseable {
 	}
 
 	/** Links both identities in one transaction, creating an account when neither is linked yet. */
-	synchronized DiscordLinkResult linkDiscordToMinecraft(String discordId, String minecraftId) throws SQLException {
+	synchronized LinkResult linkDiscordToMinecraft(String discordId, String minecraftId) throws SQLException {
 		return inTransaction(() -> {
 			UUID discordAccount = accountIdForLink("discord", discordId);
 			UUID minecraftAccount = accountIdForLink("minecraft", minecraftId);
@@ -194,7 +194,7 @@ final class AccountStore implements AutoCloseable {
 				}
 				replacedAccountId = minecraftAccount;
 			}
-			return new DiscordLinkResult(accountId, replacedAccountId);
+			return new LinkResult(accountId, replacedAccountId);
 		});
 	}
 
@@ -298,8 +298,8 @@ final class AccountStore implements AutoCloseable {
 		});
 	}
 
-	synchronized Map<String, DiscordChannelMapping> discordChannelMappings() throws SQLException {
-		Map<String, DiscordChannelMapping> mappings = new LinkedHashMap<>();
+	synchronized Map<String, ChannelMapping> discordChannelMappings() throws SQLException {
+		Map<String, ChannelMapping> mappings = new LinkedHashMap<>();
 		try (PreparedStatement statement = connection.prepareStatement(
 				"""
 				SELECT discord_channel_id, webhook_id, webhook_token, baseline_channel
@@ -307,7 +307,7 @@ final class AccountStore implements AutoCloseable {
 				""");
 			 ResultSet result = statement.executeQuery()) {
 			while (result.next()) {
-				mappings.put(result.getString("baseline_channel"), new DiscordChannelMapping(
+				mappings.put(result.getString("baseline_channel"), new ChannelMapping(
 						result.getString("discord_channel_id"),
 						result.getString("webhook_id"),
 						result.getString("webhook_token")));

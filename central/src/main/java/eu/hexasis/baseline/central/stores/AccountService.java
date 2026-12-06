@@ -1,8 +1,8 @@
 package eu.hexasis.baseline.central.stores;
 
 import eu.hexasis.baseline.central.objects.Account;
-import eu.hexasis.baseline.discord.DiscordAccountStore.DiscordChannelMapping;
-import eu.hexasis.baseline.discord.DiscordAccountStore.DiscordLinkResult;
+import eu.hexasis.baseline.discord.AccountStore.ChannelMapping;
+import eu.hexasis.baseline.discord.AccountStore.LinkResult;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineUser;
 
@@ -185,11 +185,11 @@ public final class AccountService implements AutoCloseable {
 	}
 
 	/** Links a Discord identity and Minecraft UUID, reporting an existing Minecraft link that was replaced. */
-	public synchronized DiscordLinkResult linkDiscordToMinecraftWithResult(String discordId, UUID minecraftId)
+	public synchronized LinkResult linkDiscordToMinecraftWithResult(String discordId, UUID minecraftId)
 			throws SQLException {
 		String normalizedDiscordId = normalizeExternalId("discord", discordId);
 		requireUserId(minecraftId);
-		DiscordLinkResult result = store.linkDiscordToMinecraft(normalizedDiscordId, minecraftId.toString());
+		LinkResult result = store.linkDiscordToMinecraft(normalizedDiscordId, minecraftId.toString());
 		if (result.replacedAccountId() != null) {
 			accountChanged(result.replacedAccountId());
 		}
@@ -551,7 +551,7 @@ public final class AccountService implements AutoCloseable {
 		return replaced;
 	}
 
-	public synchronized Map<String, DiscordChannelMapping> discordChannelMappings() throws SQLException {
+	public synchronized Map<String, ChannelMapping> discordChannelMappings() throws SQLException {
 		return store.discordChannelMappings();
 	}
 

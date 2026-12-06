@@ -98,9 +98,9 @@ public final class ScreenshotShareScreen extends Screen {
 	@Override
 	public void onClose() {
 		if (clipboardImage == null) {
-			BaselineFabricImageSharing.reportScreenshotCanceled();
+			ImageSharing.reportScreenshotCanceled();
 		} else {
-			BaselineFabricImageSharing.reportImageCanceled();
+			ImageSharing.reportImageCanceled();
 		}
 		Minecraft.getInstance().gui.setScreen(parent);
 	}
@@ -115,8 +115,8 @@ public final class ScreenshotShareScreen extends Screen {
 
 	private void share() {
 		boolean queued = clipboardImage == null
-				? BaselineFabricImageSharing.shareScreenshot(screenshot, caption, globalChannelSelected)
-				: BaselineFabricImageSharing.shareClipboardImage(clipboardImage, caption, globalChannelSelected);
+				? ImageSharing.shareScreenshot(screenshot, caption, globalChannelSelected)
+				: ImageSharing.shareClipboardImage(clipboardImage, caption, globalChannelSelected);
 		if (queued) {
 			onShared.run();
 			Minecraft.getInstance().gui.setScreen(parent);

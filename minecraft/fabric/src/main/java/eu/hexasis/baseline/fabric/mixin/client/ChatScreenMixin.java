@@ -1,11 +1,11 @@
 package eu.hexasis.baseline.fabric.mixin.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import eu.hexasis.baseline.client.chat.ChatImagePreview;
-import eu.hexasis.baseline.client.chat.ChatMediaPreviewHitboxes;
-import eu.hexasis.baseline.client.image.ImageUploadProcessor;
+import eu.hexasis.baseline.client.chat.ImagePreview;
+import eu.hexasis.baseline.client.chat.MediaPreviewHitboxes;
+import eu.hexasis.baseline.client.image.UploadProcessor;
 import eu.hexasis.baseline.client.image.ScreenshotShareState;
-import eu.hexasis.baseline.fabric.BaselineFabricImageSharing;
+import eu.hexasis.baseline.fabric.ImageSharing;
 import eu.hexasis.baseline.fabric.MediaViewerScreen;
 import eu.hexasis.baseline.fabric.ScreenshotShareScreen;
 import net.minecraft.client.Minecraft;
@@ -33,11 +33,11 @@ abstract class ChatScreenMixin {
 			cancellable = true, remap = false)
 	private void baseline$pasteClipboardImage(KeyEvent event, CallbackInfoReturnable<Boolean> callback) {
 		if (!event.isPaste()
-				|| !ImageUploadProcessor.clipboardContainsImage()) {
+				|| !UploadProcessor.clipboardContainsImage()) {
 			return;
 		}
 		String caption = input.getValue().isBlank() ? null : input.getValue();
-		BaselineFabricImageSharing.openClipboardImageShare(
+		ImageSharing.openClipboardImageShare(
 				(ChatScreen) (Object) this, caption, () -> input.setValue(""));
 		callback.setReturnValue(true);
 	}
@@ -49,13 +49,13 @@ abstract class ChatScreenMixin {
 		if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) {
 			return;
 		}
-		String url = ChatMediaPreviewHitboxes.findUrl(event.x(), event.y());
+		String url = MediaPreviewHitboxes.findUrl(event.x(), event.y());
 		if (url != null) {
 			ConfirmLinkScreen.confirmLinkNow((ChatScreen) (Object) this, URI.create(url), false);
 			callback.setReturnValue(true);
 			return;
 		}
-		ChatImagePreview preview = ChatMediaPreviewHitboxes.find(event.x(), event.y());
+		ImagePreview preview = MediaPreviewHitboxes.find(event.x(), event.y());
 		if (preview != null) {
 			Minecraft.getInstance().gui.setScreen(new MediaViewerScreen((ChatScreen) (Object) this, preview));
 			callback.setReturnValue(true);

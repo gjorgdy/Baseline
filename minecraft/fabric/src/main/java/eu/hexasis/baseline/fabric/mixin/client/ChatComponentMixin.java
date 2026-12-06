@@ -3,18 +3,18 @@ package eu.hexasis.baseline.fabric.mixin.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import eu.hexasis.baseline.client.chat.ChannelPolicy;
-import eu.hexasis.baseline.client.chat.ChatImagePreview;
-import eu.hexasis.baseline.client.chat.ChatImagePreviews;
-import eu.hexasis.baseline.client.chat.ChatMediaPreviewHitbox;
-import eu.hexasis.baseline.client.chat.ChatMediaPreviewHitboxes;
-import eu.hexasis.baseline.client.chat.ChatMediaPreviewSlot;
-import eu.hexasis.baseline.client.chat.ChatPreviewRowBounds;
-import eu.hexasis.baseline.client.chat.ChatLinkCardLayout;
-import eu.hexasis.baseline.client.chat.ChatLinkCardTextLine;
-import eu.hexasis.baseline.client.chat.ChatLinkParser;
-import eu.hexasis.baseline.client.chat.ChatLinkPreview;
-import eu.hexasis.baseline.client.chat.ChatLinkPreviews;
-import eu.hexasis.baseline.client.chat.ChatPreviewScrollAnchor;
+import eu.hexasis.baseline.client.chat.ImagePreview;
+import eu.hexasis.baseline.client.chat.ImagePreviews;
+import eu.hexasis.baseline.client.chat.MediaPreviewHitbox;
+import eu.hexasis.baseline.client.chat.MediaPreviewHitboxes;
+import eu.hexasis.baseline.client.chat.MediaPreviewSlot;
+import eu.hexasis.baseline.client.chat.PreviewRowBounds;
+import eu.hexasis.baseline.client.chat.LinkCardLayout;
+import eu.hexasis.baseline.client.chat.LinkCardTextLine;
+import eu.hexasis.baseline.client.chat.LinkParser;
+import eu.hexasis.baseline.client.chat.LinkPreview;
+import eu.hexasis.baseline.client.chat.LinkPreviews;
+import eu.hexasis.baseline.client.chat.PreviewScrollAnchor;
 import eu.hexasis.baseline.client.image.ScreenshotShareState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -37,6 +37,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.gen.Accessor;
+import org.spongepowered.asm.mixin.gen.Invoker;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -74,6 +76,21 @@ abstract class ChatComponentMixin {
 	private static final System.Logger LOGGER = System.getLogger(ChatComponentMixin.class.getName());
 	private static int textureCount;
 
+	@Accessor(value = "allMessages", remap = false)
+	abstract List<GuiMessage> baseline$getAllMessages();
+
+	@Accessor(value = "trimmedMessages", remap = false)
+	abstract List<Line> baseline$getTrimmedMessages();
+
+	@Accessor(value = "chatScrollbarPos", remap = false)
+	abstract int baseline$getChatScrollbarPos();
+
+	@Accessor(value = "chatScrollbarPos", remap = false)
+	abstract void baseline$setChatScrollbarPos(int position);
+
+	@Invoker(value = "refreshTrimmedMessages", remap = false)
+	abstract void baseline$refreshTrimmedMessages();
+
 	@ModifyVariable(method = "addClientSystemMessage(Lnet/minecraft/network/chat/Component;)V",
 			at = @At("HEAD"), argsOnly = true, ordinal = 0, remap = false)
 	private Component baseline$addScreenshotShareAction(Component message) {
@@ -105,19 +122,18 @@ abstract class ChatComponentMixin {
 	private void baseline$prepareChatImages(
 			GuiGraphicsExtractor graphics, Font font, int ticks, int mouseX, int mouseY,
 			ChatComponent.DisplayMode displayMode, boolean changeCursorOnInsertions, CallbackInfo callback) {
-		ChatComponentAccessor accessor = (ChatComponentAccessor) this;
 		boolean refresh = false;
-		List<GuiMessage> messages = accessor.baseline$getAllMessages();
-		List<Line> previousLines = accessor.baseline$getTrimmedMessages();
-		ChatPreviewScrollAnchor<GuiMessage> scrollAnchor = ChatPreviewScrollAnchor.capture(
-				previousLines.stream().map(Line::parent).toList(), accessor.baseline$getChatScrollbarPos());
+		List<GuiMessage> messages = baseline$getAllMessages();
+		List<Line> previousLines = baseline$getTrimmedMessages();
+		PreviewScrollAnchor<GuiMessage> scrollAnchor = PreviewScrollAnchor.capture(
+				previousLines.stream().map(Line::parent).toList(), baseline$getChatScrollbarPos());
 		Set<GuiMessage> currentMessages = Collections.newSetFromMap(new IdentityHashMap<>());
 		currentMessages.addAll(messages);
 		HIDDEN_MESSAGES.retainAll(currentMessages);
 		MEDIA_SLOT_COUNTS.keySet().retainAll(currentMessages);
 		LOADED_LINK_PREVIEWS.keySet().retainAll(currentMessages);
 		for (GuiMessage message : messages) {
-			List<ChatLinkPreview> linkPreviews = baseline$linkPreviews(message.content());
+			List<LinkPreview> linkPreviews = baseline$linkPreviews(message.content());
 			String previousLinkPreviewFingerprint = LOADED_LINK_PREVIEWS.get(message);
 			if (!linkPreviews.isEmpty() || previousLinkPreviewFingerprint != null) {
 				String fingerprint = baseline$linkPreviewFingerprint(linkPreviews);
@@ -139,19 +155,19 @@ abstract class ChatComponentMixin {
 				continue;
 			}
 			String url = baseline$standaloneUrl(message);
-			if (url != null && (ChatImagePreviews.isCached(url) || ChatImagePreviews.hasFailed(url))
+			if (url != null && (ImagePreviews.isCached(url) || ImagePreviews.hasFailed(url))
 					&& HIDDEN_MESSAGES.add(message)) {
 				refresh = true;
 			}
 		}
 		if (refresh) {
-			accessor.baseline$refreshTrimmedMessages();
-			List<GuiMessage> refreshedLineMessages = accessor.baseline$getTrimmedMessages()
+			baseline$refreshTrimmedMessages();
+			List<GuiMessage> refreshedLineMessages = baseline$getTrimmedMessages()
 					.stream().map(Line::parent).toList();
 			if (scrollAnchor != null) {
 				int maximumScrollPosition = Math.max(0,
 						refreshedLineMessages.size() - ((ChatComponent) (Object) this).getLinesPerPage());
-				accessor.baseline$setChatScrollbarPos(
+				baseline$setChatScrollbarPos(
 						scrollAnchor.findPosition(refreshedLineMessages, maximumScrollPosition));
 			}
 		}
@@ -171,13 +187,13 @@ abstract class ChatComponentMixin {
 			return lines;
 		}
 		String standaloneUrl = baseline$standaloneUrl(message);
-		if (standaloneUrl != null && ChatImagePreviews.hasFailed(standaloneUrl)) {
+		if (standaloneUrl != null && ImagePreviews.hasFailed(standaloneUrl)) {
 			String prefix = baseline$standalonePrefix(message);
 			return font.split(baseline$failedImageComponent(message.content(), prefix, standaloneUrl), width);
 		}
 		Component visibleMessage = baseline$hideEmbedLinks(message.content());
 		int mediaSlotCount = baseline$mediaSlotCount(message.content());
-		List<ChatLinkPreview> linkPreviews = baseline$linkPreviews(message.content());
+		List<LinkPreview> linkPreviews = baseline$linkPreviews(message.content());
 		if (mediaSlotCount == 0 && linkPreviews.isEmpty()) {
 			return font.split(visibleMessage, width);
 		}
@@ -206,13 +222,12 @@ abstract class ChatComponentMixin {
 	private void baseline$renderChatImages(
 			GuiGraphicsExtractor graphics, Font font, int ticks, int mouseX, int mouseY,
 			ChatComponent.DisplayMode displayMode, boolean changeCursorOnInsertions, CallbackInfo callback) {
-		ChatMediaPreviewHitboxes.clear();
+		MediaPreviewHitboxes.clear();
 		Minecraft minecraft = Minecraft.getInstance();
 		ChatComponent chat = (ChatComponent) (Object) this;
 		boolean chatFocused = displayMode.foreground || chat.isChatFocused();
-		ChatComponentAccessor accessor = (ChatComponentAccessor) this;
-		List<Line> lines = accessor.baseline$getTrimmedMessages();
-		int scroll = accessor.baseline$getChatScrollbarPos();
+		List<Line> lines = baseline$getTrimmedMessages();
+		int scroll = baseline$getChatScrollbarPos();
 		int linesPerPage = chat.getLinesPerPage();
 		double scale = minecraft.options.chatScale().get();
 		int lineHeight = (int) (9.0 * (minecraft.options.chatLineSpacing().get() + 1.0));
@@ -220,7 +235,7 @@ abstract class ChatComponentMixin {
 		int bottom = (int) ((screenHeight - 40) / scale);
 		Set<GuiMessage> rendered = Collections.newSetFromMap(new IdentityHashMap<>());
 		Map<GuiMessage, List<Integer>> messageLines = new IdentityHashMap<>();
-		List<ChatMediaPreviewHitbox> hitboxes = new ArrayList<>();
+		List<MediaPreviewHitbox> hitboxes = new ArrayList<>();
 		for (int index = 0; index < lines.size(); index++) {
 			Line line = lines.get(index);
 			messageLines.computeIfAbsent(line.parent(), ignored -> new ArrayList<>()).add(index);
@@ -233,14 +248,14 @@ abstract class ChatComponentMixin {
 			}
 			float alpha = chatFocused
 					? 1.0F
-					: ChatLinkCardLayout.messageFadeAlpha(ticks, message.addedTime());
+					: LinkCardLayout.messageFadeAlpha(ticks, message.addedTime());
 			if (alpha < 0.02F) {
 				continue;
 			}
 			int reservedLineCount = baseline$reservedChatLines(message.content(), font);
 			List<Integer> allMessageLines = messageLines.get(message);
 			if (allMessageLines == null
-					|| !ChatPreviewRowBounds.hasReservedRows(allMessageLines.size(), reservedLineCount)) {
+				|| !PreviewRowBounds.hasReservedRows(allMessageLines.size(), reservedLineCount)) {
 				continue;
 			}
 			List<Integer> messageRows = allMessageLines.subList(0, reservedLineCount);
@@ -249,8 +264,8 @@ abstract class ChatComponentMixin {
 			if (highestRow < scroll || lowestRow >= scroll + linesPerPage) {
 				continue;
 			}
-			List<ChatMediaPreviewSlot> mediaSlots = baseline$mediaSlots(message.content());
-			List<ChatLinkPreview> linkPreviews = baseline$linkPreviews(message.content());
+			List<MediaPreviewSlot> mediaSlots = baseline$mediaSlots(message.content());
+			List<LinkPreview> linkPreviews = baseline$linkPreviews(message.content());
 			if (mediaSlots.isEmpty() && linkPreviews.isEmpty()) {
 				continue;
 			}
@@ -264,17 +279,17 @@ abstract class ChatComponentMixin {
 			if (clipTop >= screenBottom || clipLeft >= clipRight) {
 				continue;
 			}
-			int imageTint = ChatLinkCardLayout.applyAlpha(0xFFFFFFFF, alpha);
+			int imageTint = LinkCardLayout.applyAlpha(0xFFFFFFFF, alpha);
 			graphics.enableScissor(clipLeft, clipTop, clipRight, screenBottom);
 			try {
 				for (int index = 0; index < mediaSlots.size(); index++) {
-					ChatMediaPreviewSlot mediaSlot = mediaSlots.get(index);
+					MediaPreviewSlot mediaSlot = mediaSlots.get(index);
 					if (mediaSlot.loading()) {
-						ChatLinkPreview loadingMedia = ChatLinkPreview.loadingMedia(mediaSlot.url());
-						ChatLinkCardLayout layout = baseline$linkCardLayout(
+						LinkPreview loadingMedia = LinkPreview.loadingMedia(mediaSlot.url());
+						LinkCardLayout layout = baseline$linkCardLayout(
 								loadingMedia, null, font, chatWidth, scale, lineHeight);
 						int rowTopLine = highestRow - index * EMBED_CHAT_LINES;
-						int cardTop = ChatLinkCardLayout.centeredSlotTop(bottom, rowTopLine,
+						int cardTop = LinkCardLayout.centeredSlotTop(bottom, rowTopLine,
 								EMBED_CHAT_LINES, scroll, lineHeight, scale, layout.height());
 						baseline$renderLinkCard(
 								graphics, font, minecraft, null, layout, x, cardTop, alpha);
@@ -283,12 +298,12 @@ abstract class ChatComponentMixin {
 						int hitboxRight = Math.min(x + layout.width(), clipRight);
 						int hitboxBottom = Math.min(cardTop + layout.height(), screenBottom);
 						if (hitboxRight > hitboxLeft && hitboxBottom > hitboxTop) {
-							hitboxes.add(new ChatMediaPreviewHitbox(hitboxLeft, hitboxTop,
+							hitboxes.add(new MediaPreviewHitbox(hitboxLeft, hitboxTop,
 									hitboxRight - hitboxLeft, hitboxBottom - hitboxTop, mediaSlot.url()));
 						}
 						continue;
 					}
-					ChatImagePreview preview = mediaSlot.preview();
+					ImagePreview preview = mediaSlot.preview();
 					Identifier texture = baseline$texture(minecraft, preview);
 					if (texture == null) {
 						continue;
@@ -302,7 +317,7 @@ abstract class ChatComponentMixin {
 					int scaledWidth = (int) Math.round(width * scale);
 					int scaledHeight = (int) Math.round(height * scale);
 					int imageX = x;
-					int top = ChatLinkCardLayout.centeredSlotTop(
+					int top = LinkCardLayout.centeredSlotTop(
 							bottom, rowTopLine, EMBED_CHAT_LINES, scroll, lineHeight, scale, scaledHeight);
 					graphics.blit(RenderPipelines.GUI_TEXTURED, texture, imageX, top, 0.0F, 0.0F,
 							scaledWidth, scaledHeight, preview.width(), preview.height(),
@@ -312,19 +327,19 @@ abstract class ChatComponentMixin {
 					int hitboxRight = Math.min(imageX + scaledWidth, clipRight);
 					int hitboxBottom = Math.min(top + scaledHeight, screenBottom);
 					if (hitboxRight > hitboxLeft && hitboxBottom > hitboxTop) {
-						hitboxes.add(new ChatMediaPreviewHitbox(hitboxLeft, hitboxTop,
+						hitboxes.add(new MediaPreviewHitbox(hitboxLeft, hitboxTop,
 								hitboxRight - hitboxLeft, hitboxBottom - hitboxTop, preview));
 					}
 				}
 				int mediaSlotCount = Math.max(baseline$embedCount(message.content()), mediaSlots.size());
 				int cardRowOffset = mediaSlotCount * EMBED_CHAT_LINES;
 				for (int index = 0; index < linkPreviews.size(); index++) {
-					ChatLinkPreview linkPreview = linkPreviews.get(index);
+					LinkPreview linkPreview = linkPreviews.get(index);
 					int rowTopLine = highestRow - cardRowOffset;
-					ChatImagePreview thumbnail = baseline$openGraphThumbnail(linkPreview);
-					ChatLinkCardLayout layout = baseline$linkCardLayout(
+					ImagePreview thumbnail = baseline$openGraphThumbnail(linkPreview);
+					LinkCardLayout layout = baseline$linkCardLayout(
 							linkPreview, thumbnail, font, chatWidth, scale, lineHeight);
-					int cardTop = ChatLinkCardLayout.centeredSlotTop(bottom, rowTopLine,
+					int cardTop = LinkCardLayout.centeredSlotTop(bottom, rowTopLine,
 							layout.reservedChatLines(), scroll, lineHeight, scale, layout.height());
 					baseline$renderLinkCard(
 							graphics, font, minecraft, thumbnail, layout, x, cardTop, alpha);
@@ -334,7 +349,7 @@ abstract class ChatComponentMixin {
 						int hitboxRight = Math.min(x + layout.width(), clipRight);
 						int hitboxBottom = Math.min(cardTop + layout.height(), screenBottom);
 						if (hitboxRight > hitboxLeft && hitboxBottom > hitboxTop) {
-							hitboxes.add(new ChatMediaPreviewHitbox(hitboxLeft, hitboxTop,
+							hitboxes.add(new MediaPreviewHitbox(hitboxLeft, hitboxTop,
 									hitboxRight - hitboxLeft, hitboxBottom - hitboxTop, linkPreview.sourceUrl()));
 						}
 					}
@@ -344,43 +359,43 @@ abstract class ChatComponentMixin {
 				graphics.disableScissor();
 			}
 		}
-		ChatMediaPreviewHitboxes.replace(hitboxes);
+		MediaPreviewHitboxes.replace(hitboxes);
 		if (chat.isChatFocused()
-				&& ChatMediaPreviewHitboxes.findHitbox(mouseX, mouseY) != null) {
+				&& MediaPreviewHitboxes.findHitbox(mouseX, mouseY) != null) {
 			graphics.requestCursor(CursorTypes.POINTING_HAND);
 		} else if (!chat.isChatFocused()) {
-			ChatMediaPreviewHitboxes.clear();
+			MediaPreviewHitboxes.clear();
 		}
 	}
 
-	private static List<ChatMediaPreviewSlot> baseline$mediaSlots(Component component) {
-		return ChatImagePreviews.findSlots(List.of(component.getString()), baseline$additionalMediaUrls(component));
+	private static List<MediaPreviewSlot> baseline$mediaSlots(Component component) {
+		return ImagePreviews.findSlots(List.of(component.getString()), baseline$additionalMediaUrls(component));
 	}
 
 	private static int baseline$mediaSlotCount(Component component) {
-		return ChatImagePreviews.countSlots(List.of(component.getString()), baseline$additionalMediaUrls(component));
+		return ImagePreviews.countSlots(List.of(component.getString()), baseline$additionalMediaUrls(component));
 	}
 
 	private static List<String> baseline$additionalMediaUrls(Component component) {
 		return baseline$clickableLinks(component).stream().map(ClickableLink::url).toList();
 	}
 
-	private static List<ChatLinkPreview> baseline$linkPreviews(Component component) {
+	private static List<LinkPreview> baseline$linkPreviews(Component component) {
 		LinkedHashSet<String> urls = new LinkedHashSet<>();
-		for (ChatLinkParser.Link link : ChatLinkParser.findLinks(component.getString())) {
+		for (LinkParser.Link link : LinkParser.findLinks(component.getString())) {
 			urls.add(link.target());
 		}
 		for (ClickableLink link : baseline$clickableLinks(component)) {
 			urls.add(link.url());
 		}
-		List<ChatLinkPreview> previews = new ArrayList<>();
+		List<LinkPreview> previews = new ArrayList<>();
 		for (String url : urls) {
-			if (!ChatImagePreviews.isPreviewMediaUrl(url)) {
-				ChatLinkPreview preview = ChatLinkPreviews.get(url);
+			if (!ImagePreviews.isPreviewMediaUrl(url)) {
+				LinkPreview preview = LinkPreviews.get(url);
 				if (preview != null) {
 					previews.add(preview);
-				} else if (ChatLinkPreviews.isLoading(url)) {
-					previews.add(ChatLinkPreview.loading(url));
+				} else if (LinkPreviews.isLoading(url)) {
+					previews.add(LinkPreview.loading(url));
 				}
 			}
 		}
@@ -410,14 +425,14 @@ abstract class ChatComponentMixin {
 		int embedCount = baseline$embedCount(component);
 		int mediaSlots = Math.max(embedCount, baseline$mediaSlotCount(component));
 		int reservedLines = mediaSlots * EMBED_CHAT_LINES;
-		List<ChatLinkPreview> linkPreviews = baseline$linkPreviews(component);
+		List<LinkPreview> linkPreviews = baseline$linkPreviews(component);
 		if (!linkPreviews.isEmpty()) {
 			Minecraft minecraft = Minecraft.getInstance();
 			double scale = minecraft.options.chatScale().get();
 			int chatWidth = ChatComponent.getWidth(minecraft.options.chatWidth().get());
 			int lineHeight = (int) (9.0 * (minecraft.options.chatLineSpacing().get() + 1.0));
-			for (ChatLinkPreview preview : linkPreviews) {
-				ChatImagePreview thumbnail = baseline$openGraphThumbnail(preview);
+			for (LinkPreview preview : linkPreviews) {
+				ImagePreview thumbnail = baseline$openGraphThumbnail(preview);
 				reservedLines += baseline$linkCardLayout(
 						preview, thumbnail, font, chatWidth, scale, lineHeight).reservedChatLines();
 			}
@@ -429,43 +444,43 @@ abstract class ChatComponentMixin {
 		return EMBED_CHAT_LINES * Math.max(1, embedCount);
 	}
 
-	private static String baseline$linkPreviewFingerprint(List<ChatLinkPreview> previews) {
+	private static String baseline$linkPreviewFingerprint(List<LinkPreview> previews) {
 		List<String> fingerprints = new ArrayList<>(previews.size());
-		for (ChatLinkPreview preview : previews) {
+		for (LinkPreview preview : previews) {
 			boolean imageLoaded = baseline$openGraphThumbnail(preview) != null;
 			fingerprints.add(preview + ":" + imageLoaded);
 		}
 		return fingerprints.toString();
 	}
 
-	private static ChatImagePreview baseline$openGraphThumbnail(ChatLinkPreview preview) {
+	private static ImagePreview baseline$openGraphThumbnail(LinkPreview preview) {
 		if (preview.imageUrl() == null) {
 			return null;
 		}
-		ChatImagePreview image = ChatImagePreviews.findOpenGraphImage(preview.imageUrl());
+		ImagePreview image = ImagePreviews.findOpenGraphImage(preview.imageUrl());
 		return image != null && !FAILED_TEXTURES.contains(image.url()) ? image : null;
 	}
 
-	private static ChatLinkCardLayout baseline$linkCardLayout(
-			ChatLinkPreview preview, ChatImagePreview thumbnail, Font font,
+	private static LinkCardLayout baseline$linkCardLayout(
+			LinkPreview preview, ImagePreview thumbnail, Font font,
 			int chatWidth, double scale, int lineHeight) {
 		int maxCardWidth = Math.max(1, (int) Math.round((chatWidth - 8) * scale));
 		int sourceWidth = thumbnail == null ? 0 : thumbnail.width();
 		int sourceHeight = thumbnail == null ? 0 : thumbnail.height();
-		return ChatLinkCardLayout.compute(
+		return LinkCardLayout.compute(
 				preview, sourceWidth, sourceHeight, maxCardWidth, scale, lineHeight, font.lineHeight,
 				font::width, (text, maxWidth) -> baseline$fitText(font, text, maxWidth));
 	}
 
 	private static void baseline$renderLinkCard(
 			GuiGraphicsExtractor graphics, Font font, Minecraft minecraft,
-			ChatImagePreview thumbnail, ChatLinkCardLayout layout, int x, int y, float alpha) {
+			ImagePreview thumbnail, LinkCardLayout layout, int x, int y, float alpha) {
 		int cardWidth = layout.width();
 		int cardHeight = layout.height();
 		graphics.fill(x, y, x + cardWidth, y + cardHeight,
-				ChatLinkCardLayout.applyAlpha(0xE6101218, alpha));
+				LinkCardLayout.applyAlpha(0xE6101218, alpha));
 		graphics.outline(x, y, cardWidth, cardHeight,
-				ChatLinkCardLayout.applyAlpha(0xFF3C424B, alpha));
+				LinkCardLayout.applyAlpha(0xFF3C424B, alpha));
 
 		int padding = layout.padding();
 		if (thumbnail != null && layout.thumbnailWidth() > 0 && layout.thumbnailHeight() > 0) {
@@ -476,13 +491,13 @@ abstract class ChatComponentMixin {
 						layout.thumbnailWidth(), layout.thumbnailHeight(),
 						thumbnail.width(), thumbnail.height(),
 						thumbnail.width(), thumbnail.height(),
-						ChatLinkCardLayout.applyAlpha(0xFFFFFFFF, alpha));
+						LinkCardLayout.applyAlpha(0xFFFFFFFF, alpha));
 			}
 		}
 		int textX = x + padding;
-		for (ChatLinkCardTextLine line : layout.textLines()) {
+		for (LinkCardTextLine line : layout.textLines()) {
 			graphics.text(font, line.text(), textX, y + line.yOffset(),
-					ChatLinkCardLayout.applyAlpha(line.color(), alpha));
+					LinkCardLayout.applyAlpha(line.color(), alpha));
 		}
 	}
 
@@ -496,12 +511,12 @@ abstract class ChatComponentMixin {
 
 	private static String baseline$standaloneUrl(GuiMessage message) {
 		String text = message.content().getString();
-		String directUrl = ChatImagePreviews.standaloneUrl(text);
+		String directUrl = ImagePreviews.standaloneUrl(text);
 		if (directUrl != null) {
 			return directUrl;
 		}
 		for (ClickableLink link : baseline$clickableLinks(message.content())) {
-			if (ChatImagePreviews.standalonePrefix(text, link.text()) != null) {
+			if (ImagePreviews.standalonePrefix(text, link.text()) != null) {
 				return link.url();
 			}
 		}
@@ -510,12 +525,12 @@ abstract class ChatComponentMixin {
 
 	private static String baseline$standalonePrefix(GuiMessage message) {
 		String text = message.content().getString();
-		String directPrefix = ChatImagePreviews.standalonePrefix(text);
-		if (!directPrefix.isEmpty() || ChatImagePreviews.standaloneUrl(text) != null) {
+		String directPrefix = ImagePreviews.standalonePrefix(text);
+		if (!directPrefix.isEmpty() || ImagePreviews.standaloneUrl(text) != null) {
 			return directPrefix;
 		}
 		for (ClickableLink link : baseline$clickableLinks(message.content())) {
-			String prefix = ChatImagePreviews.standalonePrefix(text, link.text());
+			String prefix = ImagePreviews.standalonePrefix(text, link.text());
 			if (prefix != null) {
 				return prefix;
 			}
@@ -628,7 +643,7 @@ abstract class ChatComponentMixin {
 	private record ClickableLink(String text, String url, int start, int end) {
 	}
 
-	private static Identifier baseline$texture(Minecraft minecraft, ChatImagePreview preview) {
+	private static Identifier baseline$texture(Minecraft minecraft, ImagePreview preview) {
 		if (FAILED_TEXTURES.contains(preview.url())) {
 			return null;
 		}

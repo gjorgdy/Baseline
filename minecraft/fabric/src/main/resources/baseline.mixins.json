@@ -2,16 +2,14 @@
   "required": true,
   "package": "eu.hexasis.baseline.fabric.mixin",
   "server": [
-    "PlayerNicknameMixin",
-    "ServerPlayerTabListMixin",
-    "EntityArgumentNicknameSuggestionsMixin",
-    "BookNicknameMixin",
-    "ServerPlayerBookNicknameMixin",
-    "PlayerAdvancementEventMixin",
-    "PlayerWhitelistMixin"
+    "PlayerMixin",
+    "ServerPlayerMixin",
+    "EntitySelectorParserMixin",
+    "ServerGamePacketListenerImplMixin",
+    "PlayerAdvancementsMixin",
+    "PlayerListMixin"
   ],
   "client": [
-    "client.ChatComponentAccessor",
     "client.ChatComponentMixin",
     "client.ChatScreenMixin",
     "client.ScreenshotMixin"

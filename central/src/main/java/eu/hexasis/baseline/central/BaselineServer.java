@@ -3,8 +3,8 @@ package eu.hexasis.baseline.central;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonArray;
 import eu.hexasis.baseline.central.stores.AccountService;
-import eu.hexasis.baseline.discord.DiscordConfiguration;
-import eu.hexasis.baseline.discord.DiscordModule;
+import eu.hexasis.baseline.discord.Configuration;
+import eu.hexasis.baseline.discord.Integration;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineImageUpload;
@@ -48,7 +48,7 @@ final class BaselineServer {
 	private final String channelPrefix;
 	private final String globalChannelName;
 	private final AccountService accountService;
-	private final DiscordConfiguration discordConfiguration;
+	private final Configuration discordConfiguration;
 	private final ThreadPoolExecutor imageUploadExecutor = new ThreadPoolExecutor(
 			1, 1, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(2), runnable -> {
 				Thread thread = new Thread(runnable, "baseline-image-upload");
@@ -56,11 +56,11 @@ final class BaselineServer {
 				return thread;
 			}, new ThreadPoolExecutor.AbortPolicy());
 	private RelaySocketServer relay;
-	private volatile DiscordModule discordModule;
+	private volatile Integration discordModule;
 
 	BaselineServer(
 			String host, int port, String channelPrefix, String globalChannelName, AccountService accountService,
-			DiscordConfiguration discordConfiguration) {
+			Configuration discordConfiguration) {
 		this.host = host;
 		this.port = port;
 		this.channelPrefix = channelPrefix;
@@ -122,7 +122,7 @@ final class BaselineServer {
 		try {
 			System.out.printf("Baseline WebSocket server listening on %s:%d%n", host, port);
 			if (discordConfiguration.enabled()) {
-				discordModule = new DiscordModule(
+				discordModule = new Integration(
 						discordConfiguration, new AccountServiceDiscordAdapter(accountService),
 						globalChannel(), relay::broadcastDiscordMessage);
 				discordModule.start();
@@ -364,7 +364,7 @@ final class BaselineServer {
 			ClientConnection client = connections.remove(socket);
 			if (client != null && client.id != null) {
 				if (clients.remove(client.id, client)) {
-					DiscordModule discord = discordModule;
+					Integration discord = discordModule;
 					if (discord != null) {
 						discord.markServerOffline(client.id, client.name);
 					}
@@ -459,7 +459,7 @@ final class BaselineServer {
 					client.socket.close();
 				}
 			}
-			DiscordModule discord = discordModule;
+			Integration discord = discordModule;
 			if (discord != null) {
 				try {
 					Frame frame = BaselineProtocol.parseFrame(json);
@@ -500,7 +500,7 @@ final class BaselineServer {
 			}
 			for (ClientConnection client : connectedClients) {
 				if (client.latestStatus == null) {
-					DiscordModule discord = discordModule;
+					Integration discord = discordModule;
 					if (discord != null) {
 						discord.markServerOnline(client.id, client.name);
 					}
@@ -593,7 +593,7 @@ final class BaselineServer {
 				sendWhitelistSnapshot();
 			}
 			System.out.printf("Connected: %s (%s)%n", name, id);
-			DiscordModule discord = discordModule;
+			Integration discord = discordModule;
 			if (discord != null) {
 				discord.markServerOnline(id, name);
 			}
@@ -684,7 +684,7 @@ final class BaselineServer {
 						metadata.channel(), resolvedUser, metadata.fileName(), metadata.contentType(),
 						metadata.caption(), metadata.byteLength());
 				BaselineImageUpload resolvedUpload = new BaselineImageUpload(resolvedMetadata, upload.imageBytes());
-				DiscordModule discord = discordModule;
+				Integration discord = discordModule;
 				if (discord == null) {
 					sendError("Discord integration is disabled");
 					return;
@@ -731,7 +731,7 @@ final class BaselineServer {
 		}
 
 		private void publishStatus(BaselineServerStatus status) throws IOException {
-			DiscordModule discord = discordModule;
+			Integration discord = discordModule;
 			if (discord == null) {
 				return;
 			}
@@ -753,7 +753,7 @@ final class BaselineServer {
 				BaselineEvent broadcastEvent = new BaselineEvent(
 						id, name, event.channel(), event.color(), event.title(),
 						event.icon(), event.image(), event.content(), event.author(), event.authorColor());
-				DiscordModule discord = discordModule;
+				Integration discord = discordModule;
 				if (discord != null) {
 					if (event.title().equals("server_started")) {
 						discord.markServerOnline(id, name);

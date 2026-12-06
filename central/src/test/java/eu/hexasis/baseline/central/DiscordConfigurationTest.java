@@ -1,6 +1,6 @@
 package eu.hexasis.baseline.central;
 
-import eu.hexasis.baseline.discord.DiscordConfiguration;
+import eu.hexasis.baseline.discord.Configuration;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 final class DiscordConfigurationTest {
 	@Test
 	void statusCategoryIdIsPreservedAndValidated() {
-		DiscordConfiguration configuration = new DiscordConfiguration(
+		Configuration configuration = new Configuration(
 				true, "token", "123456789012345678", Set.of("123456789012345678"),
 				null, "234567890123456789");
 
@@ -21,7 +21,7 @@ final class DiscordConfigurationTest {
 
 	@Test
 	void statusCategoryIdMustBeNumericWhenConfigured() {
-		DiscordConfiguration configuration = new DiscordConfiguration(
+		Configuration configuration = new Configuration(
 				true, "token", "123456789012345678", Set.of("123456789012345678"), null, "not-a-category");
 
 		assertThrows(IllegalArgumentException.class, configuration::validate);

@@ -1,0 +1,217 @@
+package eu.hexasis.baseline.discord;
+
+import eu.hexasis.baseline.protocol.BaselineUser;
+
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+/**
+ * Central-service operations required by the Discord adapter.
+ * The Discord project depends on this contract, not on central persistence classes.
+ */
+public interface AccountStore {
+	/** Finds an account by its Baseline UUID.
+	 *
+	 * @param accountId Baseline account UUID
+	 * @return the matching account, or {@code null} if none exists
+	 * @throws SQLException if the account cannot be read
+	 */
+	LinkedAccount find(UUID accountId) throws SQLException;
+
+	/** Finds an account by one of its linked platform identities.
+	 *
+	 * @param platform identity provider, such as {@code discord} or {@code minecraft}
+	 * @param externalId provider-specific identity identifier
+	 * @return the matching account, or {@code null} if none exists
+	 * @throws SQLException if the account cannot be read
+	 */
+	LinkedAccount find(String platform, String externalId) throws SQLException;
+
+	/** Lists all Baseline accounts.
+	 *
+	 * @return all accounts
+	 * @throws SQLException if the accounts cannot be read
+	 */
+	List<LinkedAccount> list() throws SQLException;
+
+	/** Resolves linked identities in a chat user to their Baseline account details.
+	 *
+	 * @param suppliedUser user identity received with the chat message
+	 * @return the linked account user, or the supplied identity when it is not linked
+	 * @throws SQLException if account data cannot be read
+	 */
+	BaselineUser resolveChatUser(BaselineUser suppliedUser) throws SQLException;
+
+	/** Links a Discord identity and Minecraft identity to one Baseline account.
+	 *
+	 * @param discordId Discord user ID
+	 * @param minecraftId Minecraft player UUID
+	 * @return the account used for the link and any account replaced by the operation
+	 * @throws SQLException if the identities cannot be linked
+	 */
+	LinkResult linkDiscordToMinecraft(String discordId, UUID minecraftId) throws SQLException;
+
+	/** Maps a Baseline channel to a Discord channel and its outbound webhook.
+	 *
+	 * @param baselineChannel Baseline channel identifier
+	 * @param discordChannelId Discord text-channel ID
+	 * @param webhookId webhook ID for outbound messages
+	 * @param webhookToken webhook token for outbound messages
+	 * @return {@code true} if an existing mapping was replaced
+	 * @throws SQLException if the mapping cannot be stored
+	 */
+	boolean linkDiscordChannel(
+			String baselineChannel, String discordChannelId, String webhookId, String webhookToken)
+			throws SQLException;
+
+	/** Maps a defined Baseline role to a Discord role.
+	 *
+	 * @param serverId server scope, or {@code null} for a global role
+	 * @param roleId Baseline role identifier
+	 * @param discordRoleId Discord role ID
+	 * @return {@code true} if an existing mapping was replaced
+	 * @throws SQLException if the mapping cannot be stored
+	 */
+	boolean linkDiscordRole(String serverId, String roleId, String discordRoleId) throws SQLException;
+
+	/** Creates a role definition only when it does not already exist.
+	 *
+	 * @param serverId server scope, or {@code null} for a global role
+	 * @param roleId Baseline role identifier
+	 * @param displayName role display name
+	 * @param color optional hexadecimal role color
+	 * @return {@code true} if a role definition was created
+	 * @throws SQLException if the role cannot be read or created
+	 */
+	boolean ensureRole(String serverId, String roleId, String displayName, String color) throws SQLException;
+
+	/** Updates an existing Baseline role's display name and color from Discord.
+	 *
+	 * @param serverId server scope, or {@code null} for a global role
+	 * @param roleId Baseline role identifier
+	 * @param displayName current Discord role name
+	 * @param color current Discord role color
+	 * @return {@code true} if the definition changed
+	 * @throws SQLException if the role cannot be read or updated
+	 */
+	boolean synchronizeRoleDefinition(String serverId, String roleId, String displayName, String color)
+			throws SQLException;
+
+	/** Assigns a role to an account unless the assignment already exists.
+	 *
+	 * @param accountId Baseline account UUID
+	 * @param serverId server scope, or {@code null} for a global role
+	 * @param roleId Baseline role identifier
+	 * @return {@code true} if the role was assigned
+	 * @throws SQLException if the assignment cannot be read or stored
+	 */
+	boolean grantRoleIfAbsent(UUID accountId, String serverId, String roleId) throws SQLException;
+
+	/** Returns Discord channel mappings keyed by Baseline channel identifier.
+	 *
+	 * @return an immutable map of Baseline channel IDs to Discord channel and webhook details
+	 * @throws SQLException if the mappings cannot be read
+	 */
+	Map<String, ChannelMapping> discordChannelMappings() throws SQLException;
+
+	/** Returns Discord role mappings keyed by Baseline role reference.
+	 *
+	 * @return an immutable map of Baseline role references to Discord role IDs
+	 * @throws SQLException if the mappings cannot be read
+	 */
+	Map<String, String> discordRoleMappings() throws SQLException;
+
+	/** Checks whether a server has been registered with Baseline.
+	 *
+	 * @param serverId Baseline server identifier
+	 * @return {@code true} if the server is registered
+	 * @throws SQLException if the server cannot be checked
+	 */
+	boolean isRegisteredServer(String serverId) throws SQLException;
+
+	/** Finds the display name for a registered server.
+	 *
+	 * @param serverId Baseline server identifier
+	 * @return the registered display name
+	 * @throws SQLException if the name cannot be read
+	 */
+	String serverDisplayName(String serverId) throws SQLException;
+
+	/** Returns the display names for all registered servers.
+	 *
+	 * @return an immutable map of server IDs to display names
+	 * @throws SQLException if the names cannot be read
+	 */
+	Map<String, String> serverDisplayNames() throws SQLException;
+
+	/** Returns configured Discord status channels keyed by Baseline server ID.
+	 *
+	 * @return an immutable map of server IDs to Discord channel IDs
+	 * @throws SQLException if the mappings cannot be read
+	 */
+	Map<String, String> discordStatusChannels() throws SQLException;
+
+	/** Sets the Discord channel used to display a server's status.
+	 *
+	 * @param serverId registered Baseline server identifier
+	 * @param channelId Discord channel ID
+	 * @throws SQLException if the mapping cannot be stored
+	 */
+	void setDiscordStatusChannel(String serverId, String channelId) throws SQLException;
+
+	/** Removes a server's Discord status-channel mapping.
+	 *
+	 * @param serverId Baseline server identifier
+	 * @throws SQLException if the mapping cannot be removed
+	 */
+	void removeDiscordStatusChannel(String serverId) throws SQLException;
+
+	/** Stores the current Discord display name as the nickname of its linked account.
+	 *
+	 * @param discordId Discord user ID
+	 * @param nickname current Discord display name
+	 * @return {@code true} if a linked account was found and synchronized
+	 * @throws SQLException if the account cannot be read or updated
+	 */
+	boolean updateDiscordNickname(String discordId, String nickname) throws SQLException;
+
+	/** Installs a callback invoked with the UUID of an account that changes.
+	 *
+	 * @param listener callback to install, or {@code null} to clear the callback
+	 */
+	void setAccountChangeListener(Consumer<UUID> listener);
+
+	record LinkResult(UUID accountId, UUID replacedAccountId) {
+	}
+
+	record ChannelMapping(String channelId, String webhookId, String webhookToken) {
+		public ChannelMapping {
+			if (channelId == null) {
+				throw new IllegalArgumentException("Discord channel mapping is missing its channel ID");
+			}
+		}
+
+		/**
+		 * @return {@code true} when both the webhook ID and token are present
+		 */
+		public boolean hasWebhook() {
+			return webhookId != null && webhookToken != null;
+		}
+	}
+
+	record LinkedAccount(UUID id, String nickname, List<Identity> identities, List<RoleAssignment> roles) {
+		public LinkedAccount {
+			identities = List.copyOf(identities);
+			roles = List.copyOf(roles);
+		}
+	}
+
+	record Identity(String platform, String externalId) {
+	}
+
+	record RoleAssignment(String serverId, String roleId) {
+	}
+}

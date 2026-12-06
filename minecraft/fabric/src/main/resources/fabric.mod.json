@@ -10,7 +10,7 @@
   "environment": "*",
   "entrypoints": {
     "main": [
-      "eu.hexasis.baseline.fabric.BaselineFabricMod"
+      "eu.hexasis.baseline.fabric.Entrypoint"
     ]
   },
   "mixins": [

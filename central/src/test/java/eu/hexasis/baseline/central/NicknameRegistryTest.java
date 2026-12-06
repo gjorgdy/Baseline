@@ -1,6 +1,6 @@
 package eu.hexasis.baseline.central;
 
-import eu.hexasis.baseline.client.nickname.NicknameRegistry;
+import eu.hexasis.baseline.client.nickname.Registry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -13,15 +13,15 @@ final class NicknameRegistryTest {
 
 	@AfterEach
 	void clearRegistry() {
-		NicknameRegistry.clear();
+		Registry.clear();
 	}
 
 	@Test
 	void keepsOriginalUsernameDistinctFromNickname() {
-		NicknameRegistry.setOriginalUsername(playerId, "OriginalPlayer");
-		NicknameRegistry.setNickname(playerId, "Preferred Name");
+		Registry.setOriginalUsername(playerId, "OriginalPlayer");
+		Registry.setNickname(playerId, "Preferred Name");
 
-		assertEquals("OriginalPlayer", NicknameRegistry.originalUsernameFor(playerId, "Preferred Name"));
-		assertEquals("Preferred Name", NicknameRegistry.displayNameFor(playerId, "OriginalPlayer"));
+		assertEquals("OriginalPlayer", Registry.originalUsernameFor(playerId, "Preferred Name"));
+		assertEquals("Preferred Name", Registry.displayNameFor(playerId, "OriginalPlayer"));
 	}
 }

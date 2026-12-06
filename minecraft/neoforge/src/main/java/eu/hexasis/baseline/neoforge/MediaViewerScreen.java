@@ -1,7 +1,7 @@
 package eu.hexasis.baseline.neoforge;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import eu.hexasis.baseline.client.chat.ChatImagePreview;
+import eu.hexasis.baseline.client.chat.ImagePreview;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -25,7 +25,7 @@ public final class MediaViewerScreen extends Screen {
 	private static final int OPEN_URL_BUTTON_WIDTH = 68;
 	private static final int BUTTON_SPACING = 4;
 	private final Screen parent;
-	private final ChatImagePreview preview;
+	private final ImagePreview preview;
 	private final List<ResourceLocation> frameTextures = new ArrayList<>();
 	private Button openUrlButton;
 	private Button closeButton;
@@ -35,7 +35,7 @@ public final class MediaViewerScreen extends Screen {
 	private boolean paused;
 	private boolean textureFailed;
 
-	public MediaViewerScreen(Screen parent, ChatImagePreview preview) {
+	public MediaViewerScreen(Screen parent, ImagePreview preview) {
 		super(Component.empty());
 		this.parent = parent;
 		this.preview = preview;

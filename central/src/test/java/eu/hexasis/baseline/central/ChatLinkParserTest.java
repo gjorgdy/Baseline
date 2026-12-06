@@ -1,6 +1,6 @@
 package eu.hexasis.baseline.central;
 
-import eu.hexasis.baseline.client.chat.ChatLinkParser;
+import eu.hexasis.baseline.client.chat.LinkParser;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -10,16 +10,16 @@ final class ChatLinkParserTest {
 	void findsHttpLinksAndTrimsSentencePunctuation() {
 		assertEquals(
 				java.util.List.of(
-						new ChatLinkParser.Link(4, 23, "https://example.com"),
-						new ChatLinkParser.Link(30, 45, "https://www.example.org")),
-				ChatLinkParser.findLinks("See https://example.com, then www.example.org!"));
+						new LinkParser.Link(4, 23, "https://example.com"),
+						new LinkParser.Link(30, 45, "https://www.example.org")),
+				LinkParser.findLinks("See https://example.com, then www.example.org!"));
 	}
 
 	@Test
 	void keepsBalancedPathParenthesesAndRejectsNonHttpSchemes() {
 		assertEquals(
-				java.util.List.of(new ChatLinkParser.Link(0, 24, "https://example.com/a(b)")),
-				ChatLinkParser.findLinks("https://example.com/a(b)"));
-		assertEquals(java.util.List.of(), ChatLinkParser.findLinks("javascript:alert(1) ftp://example.com"));
+				java.util.List.of(new LinkParser.Link(0, 24, "https://example.com/a(b)")),
+				LinkParser.findLinks("https://example.com/a(b)"));
+		assertEquals(java.util.List.of(), LinkParser.findLinks("javascript:alert(1) ftp://example.com"));
 	}
 }

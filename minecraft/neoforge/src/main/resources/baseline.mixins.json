@@ -2,15 +2,13 @@
   "required": true,
   "package": "eu.hexasis.baseline.neoforge.mixin",
   "server": [
-    "PlayerNicknameMixin",
-    "ServerPlayerTabListMixin",
-    "EntityArgumentNicknameSuggestionsMixin",
-    "BookNicknameMixin",
-    "ServerPlayerBookNicknameMixin",
-    "PlayerWhitelistMixin"
+    "PlayerMixin",
+    "ServerPlayerMixin",
+    "EntitySelectorParserMixin",
+    "ServerGamePacketListenerImplMixin",
+    "PlayerListMixin"
   ],
   "client": [
-    "client.ChatComponentAccessor",
     "client.ChatComponentMixin",
     "client.ChatScreenMixin",
     "client.ScreenshotMixin"

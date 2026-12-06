@@ -222,12 +222,12 @@ It creates `config/baseline-client.json` in the repository root with the localho
 
 ## Project layout
 
-- `core` — shared protocol, channel utilities, and chat/event message models.
-- `client` — shared relay connection, nickname registry, chat dispatch, and bounded image/video preview downloading.
-- `central` — WebSocket relay, account persistence, console announcements, and a small console client.
-- `discord` — Optional JDA bot module for Discord commands, mapped chat, and account role/nickname synchronization.
-- `minecraft/fabric` — Fabric 26.3 server and client mod.
-- `minecraft/neoforge` — NeoForge 1.21.1 server and client mod.
+- [Core](core/README.md) — shared protocol, channel utilities, and chat/event message models.
+- [Client](client/README.md) — shared relay connection, nickname registry, chat dispatch, and bounded image/video preview downloading.
+- [Central](central/README.md) — WebSocket relay, account persistence, console announcements, and a small console client.
+- [Discord](discord/README.md) — optional JDA bot module for Discord commands, mapped chat, and account role/nickname synchronization.
+- [Minecraft Fabric](minecraft/fabric/README.md) — Fabric 26.3 server and client mod.
+- [Minecraft NeoForge](minecraft/neoforge/README.md) — NeoForge 1.21.1 server and client mod.
 
 The Fabric and NeoForge modules adapt their respective server APIs to the shared relay. Their client-side chat integration uses the shared media-link handling to display previews.
 
