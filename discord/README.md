@@ -6,6 +6,8 @@ The module depends on `core` and JDA. `AccountStore` defines the persistence-fac
 
 Allowlisted guild admins can use `/stats` to view Discord-linked account, channel-link, role-link, and parent-role totals in an embed.
 
+Allowlisted guild admins can use `/baseline account link-username discord-user minecraft-username` to link a Discord user by Minecraft username. The bot resolves the username through Mojang; `/baseline account link discord-user minecraft-uuid` remains available for direct UUID linking.
+
 Run its unit tests from the repository root:
 
 ```powershell

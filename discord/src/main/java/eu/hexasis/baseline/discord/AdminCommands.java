@@ -5,6 +5,7 @@ import eu.hexasis.baseline.stats.BaselineStatistics;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.entities.Role;
+import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.entities.Webhook;
 import net.dv8tion.jda.api.entities.channel.ChannelType;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
@@ -28,18 +29,27 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 import java.util.UUID;
 import java.util.function.Function;
 
 final class AdminCommands extends ListenerAdapter {
 	private final Context context;
 	private final AccountSynchronizer synchronizer;
+	private final MinecraftUsernameResolver minecraftUsernameResolver;
 	private volatile Map<String, String> serverIdsByCommandName = Map.of();
 	private Map<String, String> registeredServerCommandNames;
 
 	AdminCommands(Context context, AccountSynchronizer synchronizer) {
+		this(context, synchronizer, new MojangProfileResolver());
+	}
+
+	AdminCommands(Context context, AccountSynchronizer synchronizer,
+			MinecraftUsernameResolver minecraftUsernameResolver) {
 		this.context = context;
 		this.synchronizer = synchronizer;
+		this.minecraftUsernameResolver = minecraftUsernameResolver;
 	}
 
 	synchronized void register() {
@@ -125,9 +135,16 @@ final class AdminCommands extends ListenerAdapter {
 				.addOptions(
 						new OptionData(OptionType.USER, "discord-user", "Discord user", true),
 						new OptionData(OptionType.STRING, "minecraft-uuid", "Minecraft player UUID", true));
+		SubcommandData linkUsername = new SubcommandData("link-username",
+				"Link a Discord user and Minecraft username; creates the Baseline account if needed")
+				.addOptions(
+						new OptionData(OptionType.USER, "discord-user", "Discord user", true),
+						new OptionData(OptionType.STRING, "minecraft-username", "Minecraft player username", true)
+								.setMinLength(3).setMaxLength(16));
 		SubcommandData unlink = new SubcommandData("unlink", "Unlink a Discord user from Baseline")
 				.addOption(OptionType.USER, "discord-user", "Discord user", true);
-		return new SubcommandGroupData("account", "Manage linked Baseline accounts").addSubcommands(link, unlink);
+		return new SubcommandGroupData("account", "Manage linked Baseline accounts")
+				.addSubcommands(link, linkUsername, unlink);
 	}
 
 	private static SubcommandGroupData roleCommands() {
@@ -288,6 +305,7 @@ final class AdminCommands extends ListenerAdapter {
 			} else if (event.getName().equals("baseline") && "account".equals(group)) {
 				switch (command) {
 					case "link" -> linkAccount(event);
+					case "link-username" -> linkAccountByUsername(event);
 					case "unlink" -> unlinkAccount(event);
 					default -> reply(event, "Unknown Baseline account command.");
 				}
@@ -429,7 +447,7 @@ final class AdminCommands extends ListenerAdapter {
 	}
 
 	private void linkAccount(SlashCommandInteractionEvent event) throws SQLException {
-		var discordUser = event.getOption("discord-user").getAsUser();
+		User discordUser = event.getOption("discord-user").getAsUser();
 		if (discordUser.isBot()) {
 			throw new IllegalArgumentException("A Discord bot user cannot be linked to a player account");
 		}
@@ -443,25 +461,76 @@ final class AdminCommands extends ListenerAdapter {
 		if (!minecraftId.toString().equalsIgnoreCase(uuidText)) {
 			throw new IllegalArgumentException("Minecraft UUID must be a canonical UUID");
 		}
+		AccountStore.LinkResult result = linkDiscordUser(discordUser.getId(), minecraftId);
+		System.out.printf("Discord admin %s linked Discord user %s to Minecraft %s (Baseline %s)%n",
+				event.getUser().getId(), discordUser.getId(), minecraftId, result.accountId());
+		reply(event, accountLinkMessage(discordUser, "Minecraft account `" + minecraftId + "`", result));
+	}
+
+	private void linkAccountByUsername(SlashCommandInteractionEvent event) {
+		User discordUser = event.getOption("discord-user").getAsUser();
+		if (discordUser.isBot()) {
+			throw new IllegalArgumentException("A Discord bot user cannot be linked to a player account");
+		}
+		String minecraftUsername = event.getOption("minecraft-username").getAsString();
+		var profileLookup = minecraftUsernameResolver.resolve(minecraftUsername);
+		event.deferReply(true).queue(hook -> profileLookup.whenComplete((minecraftId, failure) -> {
+			if (failure != null) {
+				Throwable cause = rootCause(failure);
+				String detail = cause.getMessage() == null || cause.getMessage().isBlank()
+						? "Minecraft profile lookup failed" : cause.getMessage();
+				context.warnings().warn("Could not resolve Minecraft username " + minecraftUsername + ": " + detail);
+				hook.editOriginal("Could not resolve Minecraft username `" + minecraftUsername + "`: "
+						+ detail).queue();
+				return;
+			}
+			if (minecraftId.isEmpty()) {
+				hook.editOriginal("Minecraft username `" + minecraftUsername + "` was not found.").queue();
+				return;
+			}
+			UUID resolvedMinecraftId = minecraftId.get();
+			try {
+				AccountStore.LinkResult result = linkDiscordUser(discordUser.getId(), resolvedMinecraftId);
+				System.out.printf("Discord admin %s linked Discord user %s to Minecraft username %s (%s; Baseline %s)%n",
+						event.getUser().getId(), discordUser.getId(), minecraftUsername,
+						resolvedMinecraftId, result.accountId());
+				String minecraftIdentity = "Minecraft username `" + minecraftUsername
+						+ "` (UUID `" + resolvedMinecraftId + "`)";
+				hook.editOriginal(accountLinkMessage(discordUser, minecraftIdentity, result)).queue();
+			} catch (SQLException | RuntimeException e) {
+				hook.editOriginal("Command failed: " + e.getMessage()).queue();
+			}
+		}));
+	}
+
+	private AccountStore.LinkResult linkDiscordUser(String discordId, UUID minecraftId) throws SQLException {
 		synchronizer.beginSynchronizationBatch();
 		AccountStore.LinkResult result;
 		try {
-			result = context.accounts().linkDiscordToMinecraft(discordUser.getId(), minecraftId);
+			result = context.accounts().linkDiscordToMinecraft(discordId, minecraftId);
 		} catch (SQLException | RuntimeException e) {
 			synchronizer.endSynchronizationBatch();
 			throw e;
 		}
-		synchronizer.synchronizeLinkedAccount(discordUser.getId());
-		UUID accountId = result.accountId();
-		System.out.printf("Discord admin %s linked Discord user %s to Minecraft %s (Baseline %s)%n",
-				event.getUser().getId(), discordUser.getId(), minecraftId, accountId);
-		if (result.replacedAccountId() != null) {
-			reply(event, "Replaced the existing Minecraft link for " + discordUser.getAsMention()
-					+ " with Minecraft account `" + minecraftId + "` (Baseline account `" + accountId + "`).");
-		} else {
-			reply(event, "Linked " + discordUser.getAsMention() + " to Minecraft account `"
-					+ minecraftId + "` (Baseline account `" + accountId + "`).");
+		synchronizer.synchronizeLinkedAccount(discordId);
+		return result;
+	}
+
+	private static String accountLinkMessage(
+			User discordUser, String minecraftIdentity, AccountStore.LinkResult result) {
+		String message = result.replacedAccountId() != null
+				? "Replaced the existing Minecraft link for " + discordUser.getAsMention() + " with "
+				: "Linked " + discordUser.getAsMention() + " to ";
+		return message + minecraftIdentity + " (Baseline account `" + result.accountId() + "`).";
+	}
+
+	private static Throwable rootCause(Throwable failure) {
+		Throwable cause = failure;
+		while ((cause instanceof CompletionException || cause instanceof ExecutionException)
+				&& cause.getCause() != null) {
+			cause = cause.getCause();
 		}
+		return cause;
 	}
 
 	private void unlinkChannel(SlashCommandInteractionEvent event, String channel) throws SQLException {

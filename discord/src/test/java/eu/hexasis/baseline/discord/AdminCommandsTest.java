@@ -48,6 +48,18 @@ final class AdminCommandsTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-DCC-011")
+	void accountCommandsSupportUuidAndUsernameLinking() {
+		List<SubcommandData> accountCommands = AdminCommands.baselineCommand().getSubcommandGroups().get(1)
+				.getSubcommands();
+
+		assertEquals(List.of("link", "link-username", "unlink"),
+				accountCommands.stream().map(SubcommandData::getName).toList());
+		assertEquals(List.of("discord-user", "minecraft-username"),
+				accountCommands.get(1).getOptions().stream().map(option -> option.getName()).toList());
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-DCC-007")
 	void baselineChannelAndRoleOptionsEnableAutocomplete() {
 		List<SubcommandData> channelCommands = AdminCommands.baselineCommand().getSubcommandGroups().get(0)
