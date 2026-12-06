@@ -23,4 +23,15 @@ final class MarkdownParserTest {
 		assertEquals("bold and site https://example.org",
 				segments.stream().map(MarkdownParser.Segment::text).reduce("", String::concat));
 	}
+
+	@Test
+	@Tag("TestID=VCS-UT-MD-002")
+	void parsesDiscordEmojiMarkersAsReadableLinkedLabels() {
+		String imageUrl = "https://cdn.discordapp.com/emojis/123456789012345678.png?size=64";
+		List<MarkdownParser.Segment> segments = MarkdownParser.parse("[:wave:](" + imageUrl + ")");
+
+		assertEquals(1, segments.size());
+		assertEquals(":wave:", segments.getFirst().text());
+		assertEquals(imageUrl, segments.getFirst().link());
+	}
 }

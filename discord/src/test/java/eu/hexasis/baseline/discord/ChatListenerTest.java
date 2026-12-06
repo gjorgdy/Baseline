@@ -130,4 +130,28 @@ final class ChatListenerTest {
 		assertEquals(originalUrl, ChatListener.attachmentMediaUrl(
 				proxyUrl, originalUrl, "image.png", "image/png"));
 	}
+
+	@Test
+	@Tag("TestID:VCS-UT-DIS-018")
+	void convertsStaticAndAnimatedCustomEmojiMentionsIntoReadableImageLinks() {
+		String id = "123456789012345678";
+		String raw = "Look <:wave:" + id + "> and <a:dance:" + id + ">";
+
+		String message = ChatListener.replaceCustomEmojiMentions(
+				"Look :wave: and :dance:", raw);
+
+		assertEquals("Look [:wave:](https://cdn.discordapp.com/emojis/" + id
+				+ ".png?size=64) and [:dance:](https://cdn.discordapp.com/emojis/" + id + ".gif?size=64)", message);
+	}
+
+	@Test
+	@Tag("TestID:VCS-UT-DIS-019")
+	void leavesTypedEmojiNamesAloneWhenTheyPrecedeARealCustomEmoji() {
+		String id = "123456789012345678";
+
+		String message = ChatListener.replaceCustomEmojiMentions(
+				":wave: then :wave:", ":wave: then <:wave:" + id + ">");
+
+		assertEquals(":wave: then [:wave:](https://cdn.discordapp.com/emojis/" + id + ".png?size=64)", message);
+	}
 }

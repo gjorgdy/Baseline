@@ -16,6 +16,7 @@ import eu.hexasis.baseline.client.chat.LinkPreviews;
 import eu.hexasis.baseline.client.chat.PreviewScrollAnchor;
 import eu.hexasis.baseline.client.image.ScreenshotShareState;
 import eu.hexasis.baseline.neoforge.LegacyCursor;
+import eu.hexasis.baseline.protocol.DiscordEmoji;
 import net.minecraft.client.GuiMessage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -73,6 +74,7 @@ abstract class ChatComponentMixin {
 			Collections.newSetFromMap(new IdentityHashMap<>());
 	private static final Map<GuiMessage, Integer> MEDIA_SLOT_COUNTS = new IdentityHashMap<>();
 	private static final Map<GuiMessage, String> LOADED_LINK_PREVIEWS = new IdentityHashMap<>();
+	private static final Map<GuiMessage, String> EMOJI_IMAGE_STATES = new IdentityHashMap<>();
 	private static final System.Logger LOGGER = System.getLogger(ChatComponentMixin.class.getName());
 	private static int textureCount;
 
@@ -130,6 +132,7 @@ abstract class ChatComponentMixin {
 		HIDDEN_MESSAGES.retainAll(currentMessages);
 		MEDIA_SLOT_COUNTS.keySet().retainAll(currentMessages);
 		LOADED_LINK_PREVIEWS.keySet().retainAll(currentMessages);
+		EMOJI_IMAGE_STATES.keySet().retainAll(currentMessages);
 		for (GuiMessage message : messages) {
 			List<LinkPreview> linkPreviews = baseline$linkPreviews(message.content());
 			String previousLinkPreviewFingerprint = LOADED_LINK_PREVIEWS.get(message);
@@ -137,6 +140,14 @@ abstract class ChatComponentMixin {
 				String fingerprint = baseline$linkPreviewFingerprint(linkPreviews);
 				if (!fingerprint.equals(previousLinkPreviewFingerprint)) {
 					LOADED_LINK_PREVIEWS.put(message, fingerprint);
+					refresh = true;
+				}
+			}
+			List<ClickableLink> emojiLinks = baseline$emojiLinks(message.content());
+			if (!emojiLinks.isEmpty() || EMOJI_IMAGE_STATES.containsKey(message)) {
+				String emojiState = baseline$emojiImageState(emojiLinks);
+				String previousEmojiState = EMOJI_IMAGE_STATES.put(message, emojiState);
+				if (previousEmojiState != null && !emojiState.equals(previousEmojiState)) {
 					refresh = true;
 				}
 			}
@@ -209,18 +220,19 @@ abstract class ChatComponentMixin {
 		if (embedCount > 0) {
 			List<FormattedCharSequence> lines = new ArrayList<>(
 					net.minecraft.client.gui.components.ComponentRenderUtils.wrapComponents(
-							baseline$hideEmbedLinks(message), width, font));
+							baseline$renderEmojiLabels(baseline$hideEmbedLinks(message), font), width, font));
 			lines.addAll(Collections.nCopies(
 					baseline$reservedChatLines(message, font), FormattedCharSequence.EMPTY));
 			return lines;
 		}
 		String standaloneUrl = baseline$standaloneUrl(message);
-		if (standaloneUrl != null && ImagePreviews.hasFailed(standaloneUrl)) {
+		if (standaloneUrl != null
+				&& (ImagePreviews.hasFailed(standaloneUrl) || FAILED_TEXTURES.contains(standaloneUrl))) {
 			String prefix = baseline$standalonePrefix(message);
 			return net.minecraft.client.gui.components.ComponentRenderUtils.wrapComponents(
 					baseline$failedImageComponent(message, prefix, standaloneUrl), width, font);
 		}
-		Component visibleMessage = baseline$hideEmbedLinks(message);
+		Component visibleMessage = baseline$renderEmojiLabels(baseline$hideEmbedLinks(message), font);
 		int mediaSlotCount = baseline$mediaSlotCount(message);
 		List<LinkPreview> linkPreviews = baseline$linkPreviews(message);
 		if (mediaSlotCount == 0 && linkPreviews.isEmpty()) {
@@ -406,6 +418,29 @@ abstract class ChatComponentMixin {
 				graphics.disableScissor();
 			}
 		}
+		int chatWidth = chat.getWidth();
+		int screenBottom = screenHeight - 40;
+		int clipTop = Math.max(0, screenBottom - (int) Math.ceil(linesPerPage * lineHeight * scale));
+		int clipLeft = Math.max(0, (int) Math.floor(4 * scale));
+		int clipRight = Math.min(minecraft.getWindow().getGuiScaledWidth(),
+				(int) Math.ceil((4 + chatWidth + 4) * scale));
+		if (clipTop < screenBottom && clipLeft < clipRight) {
+			graphics.enableScissor(clipLeft, clipTop, clipRight, screenBottom);
+			try {
+				for (int index = Math.max(0, scroll); index < Math.min(lines.size(), scroll + linesPerPage); index++) {
+					GuiMessage.Line line = lines.get(index);
+					float alpha = focused
+							? 1.0F : LinkCardLayout.messageFadeAlpha(tickCount, line.addedTime());
+					if (alpha >= 0.02F) {
+						baseline$renderInlineEmojiLine(graphics, minecraft.font, minecraft, line.content(), index,
+								scroll, bottom, lineHeight, scale, alpha);
+					}
+				}
+			} finally {
+				graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
+				graphics.disableScissor();
+			}
+		}
 		if (focused && minecraft.screen instanceof ChatScreen) {
 			MediaPreviewHitboxes.replace(hitboxes);
 			LegacyCursor.setPointingHand(MediaPreviewHitboxes.findHitbox(mouseX, mouseY) != null);
@@ -424,7 +459,21 @@ abstract class ChatComponentMixin {
 	}
 
 	private static List<String> baseline$additionalMediaUrls(Component component) {
-		return baseline$clickableLinks(component).stream().map(ClickableLink::url).toList();
+		Set<String> emojiUrls = new LinkedHashSet<>();
+		for (ClickableLink emoji : baseline$emojiLinks(component)) {
+			emojiUrls.add(emoji.url());
+		}
+		LinkedHashSet<String> urls = new LinkedHashSet<>();
+		for (ClickableLink link : baseline$clickableLinks(component)) {
+			if (!emojiUrls.contains(link.url())) {
+				urls.add(link.url());
+			}
+		}
+		ClickableLink singleEmoji = baseline$singleEmojiLink(component);
+		if (singleEmoji != null) {
+			urls.add(singleEmoji.url());
+		}
+		return List.copyOf(urls);
 	}
 
 	private static List<LinkPreview> baseline$linkPreviews(Component component) {
@@ -613,6 +662,136 @@ abstract class ChatComponentMixin {
 			return Optional.empty();
 		}, Style.EMPTY);
 		return links;
+	}
+
+	private static List<ClickableLink> baseline$emojiLinks(Component component) {
+		List<ClickableLink> links = new ArrayList<>();
+		int[] offset = {0};
+		component.visit((style, text) -> {
+			ClickEvent clickEvent = style.getClickEvent();
+			if (clickEvent != null && clickEvent.getAction() == ClickEvent.Action.OPEN_URL) {
+				String url = clickEvent.getValue();
+				if (DiscordEmoji.isLink(text, url)) {
+					links.add(new ClickableLink(text, url, offset[0], offset[0] + text.length()));
+				}
+			}
+			offset[0] += text.length();
+			return Optional.empty();
+		}, Style.EMPTY);
+		return List.copyOf(links);
+	}
+
+	private static ClickableLink baseline$singleEmojiLink(Component component) {
+		List<ClickableLink> emojiLinks = baseline$emojiLinks(component);
+		if (emojiLinks.size() != 1) {
+			return null;
+		}
+		ClickableLink emoji = emojiLinks.getFirst();
+		return DiscordEmoji.isOnlyEmojiMessage(component.getString(), emoji.start(), emoji.end())
+				? emoji : null;
+	}
+
+	private static String baseline$emojiImageState(List<ClickableLink> emojiLinks) {
+		List<String> states = new ArrayList<>(emojiLinks.size());
+		for (ClickableLink emoji : emojiLinks) {
+			states.add(emoji.url() + ":"
+					+ (ImagePreviews.hasFailed(emoji.url()) || FAILED_TEXTURES.contains(emoji.url())));
+		}
+		return states.toString();
+	}
+
+	private static Component baseline$renderEmojiLabels(Component component, net.minecraft.client.gui.Font font) {
+		List<ClickableLink> emojiLinks = baseline$emojiLinks(component);
+		if (emojiLinks.isEmpty()) {
+			return component;
+		}
+		ClickableLink singleEmoji = baseline$singleEmojiLink(component);
+		String placeholder = baseline$emojiPlaceholder(font);
+		MutableComponent rendered = Component.empty();
+		int[] offset = {0};
+		component.visit((style, text) -> {
+			String replacement = text;
+			ClickEvent clickEvent = style.getClickEvent();
+			if (clickEvent != null && clickEvent.getAction() == ClickEvent.Action.OPEN_URL
+					&& DiscordEmoji.isLink(text, clickEvent.getValue())
+					&& !ImagePreviews.hasFailed(clickEvent.getValue())
+					&& !FAILED_TEXTURES.contains(clickEvent.getValue())) {
+				boolean isSingleEmoji = singleEmoji != null
+						&& singleEmoji.start() == offset[0]
+						&& singleEmoji.end() == offset[0] + text.length();
+				replacement = isSingleEmoji ? "" : placeholder;
+			}
+			rendered.append(Component.literal(replacement).withStyle(style));
+			offset[0] += text.length();
+			return Optional.empty();
+		}, Style.EMPTY);
+		return rendered;
+	}
+
+	private static String baseline$emojiPlaceholder(net.minecraft.client.gui.Font font) {
+		String bestPlaceholder = "\u00A0";
+		int bestDifference = Math.abs(font.width(bestPlaceholder) - 12);
+		String placeholder = bestPlaceholder;
+		for (int count = 2; count <= 6; count++) {
+			placeholder += "\u00A0";
+			int difference = Math.abs(font.width(placeholder) - 12);
+			if (difference < bestDifference) {
+				bestPlaceholder = placeholder;
+				bestDifference = difference;
+			}
+		}
+		return bestPlaceholder;
+	}
+
+	private static void baseline$renderInlineEmojiLine(
+			GuiGraphics graphics, net.minecraft.client.gui.Font font, Minecraft minecraft,
+			FormattedCharSequence content, int lineIndex, int scroll, int bottom, int lineHeight,
+			double scale, float alpha) {
+		int placeholderLength = baseline$emojiPlaceholder(font).length();
+		String[] currentUrl = {null};
+		int[] placeholderCharacters = {0};
+		float[] textWidth = {0};
+		content.accept((charIndex, style, codePoint) -> {
+			String url = baseline$emojiUrl(style);
+			if (url != null && DiscordEmoji.isImageUrl(url) && codePoint == '\u00A0') {
+				if (!url.equals(currentUrl[0])) {
+					currentUrl[0] = url;
+					placeholderCharacters[0] = 0;
+				}
+				if (placeholderCharacters[0] == 0) {
+					ImagePreview preview = ImagePreviews.findOpenGraphImage(url);
+					ResourceLocation texture = preview == null ? null : baseline$texture(minecraft, preview);
+					if (texture != null) {
+						int imageSize = Math.max(1, (int) Math.round(12 * scale));
+						int x = (int) Math.round((4 + textWidth[0]) * scale);
+						int y = LinkCardLayout.centeredSlotTop(
+								bottom, lineIndex, 1, scroll, lineHeight, scale, imageSize);
+						graphics.setColor(1.0F, 1.0F, 1.0F, alpha);
+						graphics.blit(texture, x, y, imageSize, imageSize, 0, 0,
+								preview.width(), preview.height(), preview.width(), preview.height());
+						graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
+					}
+				}
+				placeholderCharacters[0]++;
+				if (placeholderCharacters[0] == placeholderLength) {
+					placeholderCharacters[0] = 0;
+				}
+			} else {
+				currentUrl[0] = null;
+				placeholderCharacters[0] = 0;
+			}
+			textWidth[0] += font.width(new String(Character.toChars(codePoint)));
+			return true;
+		});
+	}
+
+	private static String baseline$emojiUrl(Style style) {
+		ClickEvent clickEvent = style.getClickEvent();
+		if (clickEvent != null && clickEvent.getAction() == ClickEvent.Action.OPEN_URL
+				&& DiscordEmoji.isImageUrl(clickEvent.getValue())) {
+			return clickEvent.getValue();
+		}
+		return null;
 	}
 
 	private static Component baseline$hideEmbedLinks(Component component) {

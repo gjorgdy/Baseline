@@ -3,6 +3,7 @@ package eu.hexasis.baseline.discord;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineUser;
+import eu.hexasis.baseline.protocol.DiscordEmoji;
 import net.dv8tion.jda.api.entities.EmbedType;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
@@ -16,10 +17,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 final class ChatListener extends ListenerAdapter {
 	private static final String SOURCE_ID = "discord";
 	private static final String SOURCE_NAME = "Discord";
+	private static final Pattern CUSTOM_EMOJI_MENTION =
+			Pattern.compile("<(a?):([A-Za-z0-9_]{2,32}):(\\d{17,20})>");
 
 	private final Context context;
 	private final Consumer<String> inboundFrames;
@@ -44,7 +49,8 @@ final class ChatListener extends ListenerAdapter {
 			}
 			var discordMessage = event.getMessage();
 			AttachmentRefreshResult refreshedMessage =
-					attachmentUrlRefresher.refreshRawGifLinks(discordMessage.getContentDisplay());
+					attachmentUrlRefresher.refreshRawGifLinks(replaceCustomEmojiMentions(
+							discordMessage.getContentDisplay(), discordMessage.getContentRaw()));
 			String message = refreshedMessage.message();
 			List<String> mediaUrls = new ArrayList<>(refreshedMessage.mediaUrls());
 			discordMessage.getAttachments().stream()
@@ -93,6 +99,48 @@ final class ChatListener extends ListenerAdapter {
 		} catch (RuntimeException e) {
 			context.warnings().warn("Could not deliver Discord message to Baseline: " + e.getMessage());
 		}
+	}
+
+	static String replaceCustomEmojiMentions(String displayContent, String rawContent) {
+		if (displayContent == null || rawContent == null || displayContent.isEmpty() || rawContent.isEmpty()) {
+			return displayContent;
+		}
+		StringBuilder convertedContent = new StringBuilder(displayContent);
+		Matcher mentions = CUSTOM_EMOJI_MENTION.matcher(rawContent);
+		int appliedLengthChange = 0;
+		while (mentions.find()) {
+			String visibleEmoji = ":" + mentions.group(2) + ":";
+			int occurrence = countOccurrences(rawContent, visibleEmoji, mentions.start());
+			int displayStart = occurrenceStart(displayContent, visibleEmoji, occurrence);
+			if (displayStart < 0) {
+				continue;
+			}
+			String marker = DiscordEmoji.link(mentions.group(2), mentions.group(3), !mentions.group(1).isEmpty());
+			int adjustedStart = displayStart + appliedLengthChange;
+			convertedContent.replace(adjustedStart, adjustedStart + visibleEmoji.length(), marker);
+			appliedLengthChange += marker.length() - visibleEmoji.length();
+		}
+		return convertedContent.toString();
+	}
+
+	private static int countOccurrences(String text, String value, int beforeIndex) {
+		int count = 0;
+		for (int index = text.indexOf(value); index >= 0 && index < beforeIndex;
+				index = text.indexOf(value, index + value.length())) {
+			count++;
+		}
+		return count;
+	}
+
+	private static int occurrenceStart(String text, String value, int occurrence) {
+		int index = -1;
+		for (int found = 0; found <= occurrence; found++) {
+			index = text.indexOf(value, index + 1);
+			if (index < 0) {
+				return -1;
+			}
+		}
+		return index;
 	}
 
 	static String gifMediaUrl(MessageEmbed embed) {
