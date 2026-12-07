@@ -57,6 +57,7 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("<option value=\"blade-runner\">Blade Runner</option>"));
 			assertTrue(page.body().contains("<option value=\"minecraft\">Minecraft</option>"));
 			assertTrue(page.body().contains("<option value=\"cyberpunk-2077\">Cyberpunk 2077</option>"));
+			assertTrue(page.body().contains("<option value=\"nineties\">90s Minimal</option>"));
 			assertFalse(page.body().contains("class=\"admin-actions\""));
 			assertEquals("DENY", page.headers().firstValue("X-Frame-Options").orElseThrow());
 
@@ -66,6 +67,8 @@ final class AdminPanelTest {
 			assertEquals(200, script.statusCode());
 			assertTrue(script.body().contains("baseline-admin-theme"));
 			assertTrue(script.body().contains("/${selectedTheme}.css"));
+			assertTrue(script.body().contains("const supportedThemes = new Set("));
+			assertTrue(script.body().contains("supportedThemes.has(savedTheme)"));
 			assertTrue(script.body().contains(
 					"data.servers.filter(server => server.online).map(server => server.name)"));
 			assertTrue(script.body().contains("setAttribute(\"role\", \"tablist\")"));
@@ -103,6 +106,14 @@ final class AdminPanelTest {
 			assertTrue(cyberpunkStyles.body().contains("--hud-red: #ff4938"));
 			assertTrue(cyberpunkStyles.body().contains("radial-gradient(circle at 55% 43%"));
 			assertTrue(cyberpunkStyles.body().contains(".nav-button.active { border-left-color: var(--hud-red)"));
+
+			HttpResponse<String> ninetiesStyles = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/nineties.css")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, ninetiesStyles.statusCode());
+			assertTrue(ninetiesStyles.body().contains("--background: #c0c0c0"));
+			assertTrue(ninetiesStyles.body().contains("--accent: #000080"));
+			assertTrue(ninetiesStyles.body().contains("font-family: \"MS Sans Serif\""));
 
 			HttpResponse<String> overview = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/api/overview")).GET().build(),

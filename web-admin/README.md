@@ -4,7 +4,7 @@
 
 The central application enables the panel by default at `http://127.0.0.1:25580`. The module has no dependency on central persistence; it accepts an `AdminPanelService` implementation from the application that embeds it.
 
-Use the header theme selector to switch between the Blade Runner terminal, Minecraft-inspired, and Cyberpunk 2077 quickhack-inspired themes. The selected theme is saved in browser storage, and each visual theme is served as a separate stylesheet over the shared layout styles.
+Use the header theme selector to switch between the Blade Runner terminal, Minecraft-inspired, Cyberpunk 2077 quickhack-inspired, and 90s Minimal themes. The selected theme is saved in browser storage, and each visual theme is served as a separate stylesheet over the shared layout styles.
 
 The panel exposes administrative actions without remote authentication, so it only accepts loopback bind addresses. Use a trusted local browser or a secure SSH tunnel rather than changing the bind address.
 

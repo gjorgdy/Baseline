@@ -6,6 +6,8 @@ const filterElement = document.querySelector("#account-filter");
 const actionOutputElement = document.querySelector("#action-output");
 const themeSelectElement = document.querySelector("#theme-select");
 const themeStylesheetElement = document.querySelector("#theme-stylesheet");
+const defaultTheme = "blade-runner";
+const supportedThemes = new Set([defaultTheme, "minecraft", "cyberpunk-2077", "nineties"]);
 let accountRows = [];
 let overviewData = null;
 let selectedAccountId = null;
@@ -425,7 +427,7 @@ function setView(viewName) {
 }
 
 function setTheme(theme, persist = false) {
-  const selectedTheme = ["minecraft", "cyberpunk-2077"].includes(theme) ? theme : "blade-runner";
+  const selectedTheme = supportedThemes.has(theme) ? theme : defaultTheme;
   themeStylesheetElement.href = `/${selectedTheme}.css`;
   themeSelectElement.value = selectedTheme;
   if (!persist) return;
@@ -437,12 +439,12 @@ function setTheme(theme, persist = false) {
 }
 
 function initializeTheme() {
-  let selectedTheme = "blade-runner";
+  let selectedTheme = defaultTheme;
   try {
     const savedTheme = window.localStorage.getItem("baseline-admin-theme");
-    if (["minecraft", "cyberpunk-2077"].includes(savedTheme)) selectedTheme = savedTheme;
+    if (supportedThemes.has(savedTheme)) selectedTheme = savedTheme;
   } catch {
-    selectedTheme = "blade-runner";
+    selectedTheme = defaultTheme;
   }
   setTheme(selectedTheme);
   themeSelectElement.addEventListener("change", () => setTheme(themeSelectElement.value, true));

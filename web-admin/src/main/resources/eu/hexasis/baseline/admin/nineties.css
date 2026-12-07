@@ -1,0 +1,92 @@
+:root {
+  color-scheme: light;
+  --background: #c0c0c0;
+  --surface: #c0c0c0;
+  --surface-raised: #dfdfdf;
+  --border: #808080;
+  --text: #000000;
+  --muted: #404040;
+  --accent: #000080;
+  --accent-strong: #000080;
+  --danger: #800000;
+  --font-family: "MS Sans Serif", Tahoma, Arial, sans-serif;
+  --heading-font-family: "MS Sans Serif", Tahoma, Arial, sans-serif;
+  --page-background: #c0c0c0;
+  --overlay-opacity: 0;
+  --overlay-pattern: none;
+  --frame-inset: 0;
+  --mobile-frame-inset: 0;
+  --frame-border: 0;
+  --frame-shadow: none;
+  --topbar-background: #000080;
+  --brand-border: 2px outset #dfdfdf;
+  --brand-background: #c0c0c0;
+  --brand-color: #000080;
+  --brand-shadow: none;
+  --brand-box-shadow: none;
+  --eyebrow-shadow: none;
+  --heading-color: #000000;
+  --heading-shadow: none;
+  --accent-shadow: none;
+  --stat-background: #c0c0c0;
+  --stat-shadow: none;
+  --stat-value-shadow: none;
+  --card-background: #c0c0c0;
+  --card-shadow: none;
+  --card-accent: transparent;
+  --input-border: #808080;
+  --input-background: #ffffff;
+  --input-placeholder: #808080;
+  --input-focus-shadow: none;
+  --table-rule: #a0a0a0;
+  --account-id-color: #000080;
+  --chip-border: #808080;
+  --chip-background: #dfdfdf;
+  --chip-color: #000000;
+  --form-border: #808080;
+  --form-background: #dfdfdf;
+  --action-heading-color: #000080;
+  --button-text: #000000;
+  --button-border: #808080;
+  --button-background: #c0c0c0;
+  --button-shadow: 1px 1px #000000;
+  --button-hover-background: #dfdfdf;
+  --button-hover-shadow: 1px 1px #000000;
+  --quiet-button-background: #c0c0c0;
+  --quiet-button-hover-background: #dfdfdf;
+  --output-color: #000000;
+  --output-background: #ffffff;
+  --summary-color: #000080;
+  --footer-color: #404040;
+  --toast-background: #dfdfdf;
+  --sidebar-background: #c0c0c0;
+  --nav-border: #808080;
+  --nav-background: #dfdfdf;
+  --selected-row-background: #d6d6d6;
+}
+
+.topbar { border-bottom: 2px solid #808080; }
+.topbar strong, .topbar span { color: #ffffff; }
+.theme-selector { color: #ffffff; }
+.brand-mark { font-family: Arial, sans-serif; }
+h1, h2, .action-form h3 { font-family: var(--heading-font-family); font-weight: 700; letter-spacing: normal; text-transform: none; }
+.eyebrow { color: #000080; font-weight: 700; letter-spacing: .04em; }
+.card { border: 2px solid; border-color: #ffffff #808080 #808080 #ffffff; }
+.card::before, .card::after { display: none; }
+.stat { border: 2px solid; border-color: #ffffff #808080 #808080 #ffffff; }
+.sidebar { border: 2px solid; border-color: #ffffff #808080 #808080 #ffffff; }
+.nav-button { color: #000000; }
+.nav-button:hover, .nav-button.active { color: #ffffff; border-color: #000080; background: #000080; }
+.nav-button.active { border-left-color: #000080; }
+input, select, textarea { border-style: inset; }
+button { border-style: outset; text-transform: none; letter-spacing: normal; }
+button:active { border-style: inset; box-shadow: none; }
+.quiet-button { border-style: outset; }
+.action-group { border-color: #808080; }
+.action-output { border-style: inset; }
+.account-tab { text-transform: none; letter-spacing: normal; }
+.account-tab[aria-selected="true"] { color: #ffffff; border-color: #000080; border-bottom: 2px solid #000080; background: #000080; }
+
+@media (max-width: 760px) {
+  .sidebar { border-color: #ffffff #808080 #808080 #ffffff; }
+}
