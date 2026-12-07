@@ -1,0 +1,8 @@
+.git
+.gradle
+**/build
+.idea
+*.iml
+.env
+data
+hs_err_pid*.log
