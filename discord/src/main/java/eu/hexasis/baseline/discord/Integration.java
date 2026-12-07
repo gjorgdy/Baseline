@@ -7,11 +7,13 @@ import eu.hexasis.baseline.stats.BaselineStatistics;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
 import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.entities.channel.concrete.Category;
 import net.dv8tion.jda.api.requests.GatewayIntent;
 import net.dv8tion.jda.api.utils.MemberCachePolicy;
 
 import java.sql.SQLException;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
 /** Owns the JDA lifecycle and composes Discord's focused listeners and synchronizer. */
@@ -122,6 +124,68 @@ public final class Integration implements AutoCloseable {
 		if (statusManager != null) {
 			statusManager.update(serverId, serverName, uptimeSeconds, onlinePlayers, maxPlayers);
 		}
+	}
+
+	/**
+	 * Creates a dedicated Discord webhook and links its text channel to a Baseline channel.
+	 *
+	 * @param baselineChannel Baseline channel identifier
+	 * @param discordChannelId text-channel ID in the configured guild
+	 * @return a future with whether the operation replaced an existing mapping
+	 * @throws SQLException if the Baseline channel or server cannot be validated
+	 */
+	public CompletableFuture<Boolean> linkDiscordChannel(String baselineChannel, String discordChannelId)
+			throws SQLException {
+		AdminCommands commands = adminCommands;
+		if (commands == null) {
+			return CompletableFuture.failedFuture(new IllegalStateException("Discord admin commands are not ready"));
+		}
+		return commands.linkChannelFromAdminPanel(baselineChannel, discordChannelId);
+	}
+
+	/**
+	 * Links a non-bot Discord user to a Minecraft UUID and synchronizes the resulting account.
+	 *
+	 * @param discordUserId Discord user ID
+	 * @param minecraftId Minecraft player UUID
+	 * @return a future containing the resulting account and any account it replaced
+	 * @throws IllegalStateException if Discord admin commands are not ready
+	 */
+	public CompletableFuture<AccountStore.LinkResult> linkDiscordAccount(String discordUserId,
+			java.util.UUID minecraftId) {
+		AdminCommands commands = adminCommands;
+		if (commands == null) {
+			return CompletableFuture.failedFuture(new IllegalStateException("Discord admin commands are not ready"));
+		}
+		return commands.linkAccountFromAdminPanel(discordUserId, minecraftId);
+	}
+
+	/**
+	 * Creates or updates a Baseline role and maps it to a Discord role.
+	 *
+	 * @param serverId Baseline server scope, or {@code null} for a global role
+	 * @param roleId Baseline role identifier
+	 * @param discordRoleId Discord role ID
+	 * @return {@code true} if an existing Discord mapping was replaced
+	 * @throws SQLException if the role cannot be defined or mapped
+	 */
+	public boolean linkDiscordRole(String serverId, String roleId, String discordRoleId) throws SQLException {
+		Guild guild = jda == null ? null : jda.getGuildById(configuration.guildId());
+		Role discordRole = guild == null ? null : guild.getRoleById(discordRoleId);
+		if (discordRole == null) {
+			throw new IllegalArgumentException("Discord role was not found in the configured guild");
+		}
+		java.awt.Color discordColor = discordRole.getColor();
+		String color = discordColor == null ? null
+				: String.format(java.util.Locale.ROOT, "#%06X", discordColor.getRGB() & 0xFFFFFF);
+		accounts.ensureRole(serverId, roleId, discordRole.getName(), color);
+		boolean replaced = accounts.linkDiscordRole(serverId, roleId, discordRoleId);
+		AccountSynchronizer activeSynchronizer = synchronizer;
+		if (activeSynchronizer != null) {
+			activeSynchronizer.synchronizeMappedRole(discordRoleId);
+		}
+		warnings.checkRole(discordRole);
+		return replaced;
 	}
 
 	public void markServerOnline(String serverId, String serverName) {

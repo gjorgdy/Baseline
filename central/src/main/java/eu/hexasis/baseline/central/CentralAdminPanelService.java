@@ -1,0 +1,527 @@
+package eu.hexasis.baseline.central;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import eu.hexasis.baseline.admin.AdminPanelService;
+import eu.hexasis.baseline.central.objects.Account;
+import eu.hexasis.baseline.central.objects.Link;
+import eu.hexasis.baseline.central.objects.UserRole;
+import eu.hexasis.baseline.central.stores.AccountService;
+import eu.hexasis.baseline.discord.AccountStore.ChannelMapping;
+import eu.hexasis.baseline.discord.AccountStore.LinkResult;
+import eu.hexasis.baseline.discord.BaselineRoleReference;
+import eu.hexasis.baseline.discord.Integration;
+import eu.hexasis.baseline.discord.MojangProfileResolver;
+import eu.hexasis.baseline.stats.BaselineStatistics;
+
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
+
+/** Adapts the central account, relay, and Discord services to the web admin module. */
+final class CentralAdminPanelService implements AdminPanelService {
+	private final AccountService accounts;
+	private final BaselineServer server;
+	private final Supplier<Integration> discordIntegration;
+	private final MojangProfileResolver profileResolver = new MojangProfileResolver();
+
+	CentralAdminPanelService(AccountService accounts, BaselineServer server,
+			Supplier<Integration> discordIntegration) {
+		this.accounts = accounts;
+		this.server = server;
+		this.discordIntegration = discordIntegration;
+	}
+
+	@Override
+	public JsonObject overview() throws SQLException {
+		JsonObject overview = new JsonObject();
+		BaselineStatistics statistics = accounts.statistics();
+		JsonObject statisticsJson = new JsonObject();
+		statisticsJson.addProperty("linkedAccounts", statistics.linkedAccounts());
+		statisticsJson.addProperty("linkedChannels", statistics.linkedChannels());
+		statisticsJson.addProperty("linkedRoles", statistics.linkedRoles());
+		statisticsJson.addProperty("parentRoles", statistics.parentRoles());
+		overview.add("statistics", statisticsJson);
+		overview.addProperty("globalChannel", server.adminGlobalChannel());
+
+		List<Account> accountList = accounts.list();
+		JsonArray accountJson = new JsonArray();
+		for (Account account : accountList) {
+			accountJson.add(accountJson(account));
+		}
+		overview.add("accounts", accountJson);
+		JsonArray roles = new JsonArray();
+		accounts.roleDefinitions().stream()
+				.map(role -> BaselineRoleReference.format(role.serverId(), role.roleId()))
+				.sorted()
+				.forEach(roles::add);
+		overview.add("roles", roles);
+
+		Map<String, String> connectedServers = server.connectedServerNames();
+		JsonArray servers = new JsonArray();
+		accounts.serverDisplayNames().entrySet().stream()
+				.sorted(Map.Entry.comparingByKey())
+				.forEach(entry -> {
+					JsonObject serverJson = new JsonObject();
+					serverJson.addProperty("id", entry.getKey());
+					serverJson.addProperty("name", entry.getValue());
+					serverJson.addProperty("online", connectedServers.containsKey(entry.getKey()));
+					servers.add(serverJson);
+				});
+		overview.add("servers", servers);
+
+		JsonArray channelMappings = new JsonArray();
+		accounts.discordChannelMappings().entrySet().stream()
+				.sorted(Map.Entry.comparingByKey())
+				.forEach(entry -> {
+					ChannelMapping mapping = entry.getValue();
+					JsonObject mappingJson = new JsonObject();
+					mappingJson.addProperty("baselineChannel", entry.getKey());
+					mappingJson.addProperty("discordChannelId", mapping.channelId());
+					channelMappings.add(mappingJson);
+				});
+		overview.add("discordChannels", channelMappings);
+
+		JsonArray roleMappings = new JsonArray();
+		accounts.discordRoleMappings().entrySet().stream()
+				.sorted(Map.Entry.comparingByKey())
+				.forEach(entry -> {
+					JsonObject mappingJson = new JsonObject();
+					mappingJson.addProperty("baselineRole", entry.getKey());
+					mappingJson.addProperty("discordRoleId", entry.getValue());
+					roleMappings.add(mappingJson);
+				});
+		overview.add("discordRoles", roleMappings);
+		return overview;
+	}
+
+	@Override
+	public String perform(String action, JsonObject fields) throws Exception {
+		if (action == null || action.isBlank() || fields == null) {
+			throw new IllegalArgumentException("An action and its fields are required");
+		}
+		return switch (action) {
+			case "stats", "account.stats" -> runAccountCommand(new String[] {"stats"});
+			case "chat.say" -> server.executeAdminSay(
+					requiredField(fields, "channel"), requiredField(fields, "message"));
+			case "event.broadcast" -> server.executeAdminEvent(
+					requiredField(fields, "type"), requiredField(fields, "target"), requiredField(fields, "details"));
+			case "account.create" -> createAccount(fields);
+			case "account.list" -> runAccountCommand(new String[] {"list"});
+			case "account.show" -> runAccountCommand(new String[] {"show", requiredField(fields, "accountId")});
+			case "account.merge" -> runAccountCommand(new String[] {
+					"merge", requiredField(fields, "accountId"), requiredField(fields, "otherAccountId")});
+			case "account.link", "account.unlink" -> runAccountCommand(new String[] {
+					action.substring("account.".length()), requiredField(fields, "accountId"),
+					requiredField(fields, "platform"), requiredField(fields, "externalId")});
+			case "account.nickname" -> runAccountCommand(new String[] {
+					"nickname", requiredField(fields, "accountId"), requiredField(fields, "nickname")});
+			case "account.clearNickname" -> runAccountCommand(new String[] {
+					"clear-nickname", requiredField(fields, "accountId")});
+			case "server.register" -> registerServer(fields);
+			case "server.token" -> runAccountCommand(new String[] {
+					"server", "token", requiredField(fields, "serverId")});
+			case "role.define" -> defineRole(fields);
+			case "role.grant", "role.revoke" -> runAccountCommand(new String[] {
+					"role", action.substring("role.".length()), requiredField(fields, "accountId"),
+					requiredField(fields, "scope"), requiredField(fields, "roleId")});
+			case "discord.stats", "discord.channel.list", "discord.channel.link", "discord.channel.unlink",
+					"discord.account.link", "discord.account.linkUsername", "discord.account.unlink",
+					"discord.role.link", "discord.role.unlink", "discord.role.parent", "discord.role.parentUnlink" ->
+				performDiscordAction(action, fields);
+			default -> throw new IllegalArgumentException("Unsupported admin action: " + action);
+		};
+	}
+
+	private String createAccount(JsonObject fields) throws SQLException {
+		String nickname = optionalField(fields, "nickname");
+		return nickname == null
+				? runAccountCommand(new String[] {"create"})
+				: runAccountCommand(new String[] {"create", nickname});
+	}
+
+	private String registerServer(JsonObject fields) throws SQLException {
+		String serverId = requiredField(fields, "serverId");
+		String displayName = requiredField(fields, "displayName");
+		String profilePictureUrl = optionalField(fields, "profilePictureUrl");
+		return profilePictureUrl == null
+				? runAccountCommand(new String[] {"server", "register", serverId, displayName})
+				: runAccountCommand(new String[] {"server", "register", serverId, displayName, profilePictureUrl});
+	}
+
+	private String defineRole(JsonObject fields) throws SQLException {
+		List<String> arguments = new ArrayList<>(List.of(
+				"role", "define", requiredField(fields, "scope"), requiredField(fields, "roleId"),
+				requiredField(fields, "displayName")));
+		String color = optionalField(fields, "color");
+		String priority = optionalField(fields, "priority");
+		if (priority != null) {
+			try {
+				Integer.parseInt(priority);
+			} catch (NumberFormatException exception) {
+				throw new IllegalArgumentException("Role priority must be a 32-bit integer", exception);
+			}
+		}
+		if (color != null) {
+			arguments.add(color);
+		}
+		if (priority != null) {
+			arguments.add(priority);
+		}
+		return runAccountCommand(arguments.toArray(String[]::new));
+	}
+
+	private String performDiscordAction(String action, JsonObject fields) throws Exception {
+		return switch (action) {
+			case "discord.stats" -> executeDiscordCommand(List.of("discord", "stats"));
+			case "discord.channel.list" -> executeDiscordCommand(List.of("discord", "channel", "list"));
+			case "discord.channel.link" -> executeDiscordCommand(List.of("discord", "channel", "link",
+					requiredField(fields, "baselineChannel"), requiredField(fields, "discordChannelId")));
+			case "discord.channel.unlink" -> executeDiscordCommand(List.of("discord", "channel", "unlink",
+					requiredField(fields, "baselineChannel")));
+			case "discord.account.link" -> executeDiscordCommand(List.of("discord", "account", "link",
+					requiredField(fields, "discordUserId"), requiredField(fields, "minecraftUuid")));
+			case "discord.account.linkUsername" -> executeDiscordCommand(List.of("discord", "account", "link-username",
+					requiredField(fields, "discordUserId"), requiredField(fields, "minecraftUsername")));
+			case "discord.account.unlink" -> executeDiscordCommand(List.of("discord", "account", "unlink",
+					requiredField(fields, "discordUserId")));
+			case "discord.role.link" -> linkDiscordRole(fields);
+			case "discord.role.unlink" -> executeDiscordCommand(List.of("discord", "role", "unlink",
+					requiredField(fields, "baselineRole")));
+			case "discord.role.parent" -> executeDiscordCommand(List.of("discord", "role", "parent",
+					requiredField(fields, "childRole"), requiredField(fields, "parentRole")));
+			case "discord.role.parentUnlink" -> executeDiscordCommand(List.of("discord", "role", "parent-unlink",
+					requiredField(fields, "childRole")));
+			default -> throw new IllegalArgumentException("Unsupported Discord admin action: " + action);
+		};
+	}
+
+	private String linkDiscordRole(JsonObject fields) throws Exception {
+		String baselineRole = requiredField(fields, "baselineRole");
+		List<String> arguments = new ArrayList<>(List.of("discord", "role", "link",
+				baselineRole, requiredField(fields, "discordRoleId")));
+		String displayName = optionalField(fields, "displayName");
+		String color = optionalField(fields, "color");
+		if (displayName != null || color != null) {
+			arguments.add(displayName == null ? BaselineRoleReference.parse(baselineRole).roleId() : displayName);
+		}
+		if (color != null) {
+			arguments.add(color);
+		}
+		return executeDiscordCommand(arguments);
+	}
+
+	private static String requiredField(JsonObject fields, String name) {
+		if (!fields.has(name) || !fields.get(name).isJsonPrimitive()
+				|| !fields.getAsJsonPrimitive(name).isString()) {
+			throw new IllegalArgumentException("A " + name + " value is required");
+		}
+		String value = fields.get(name).getAsString();
+		if (value.isBlank()) {
+			throw new IllegalArgumentException("A " + name + " value is required");
+		}
+		return value;
+	}
+
+	private static String optionalField(JsonObject fields, String name) {
+		if (!fields.has(name) || fields.get(name).isJsonNull()) {
+			return null;
+		}
+		if (!fields.get(name).isJsonPrimitive() || !fields.getAsJsonPrimitive(name).isString()) {
+			throw new IllegalArgumentException(name + " must be a string");
+		}
+		String value = fields.get(name).getAsString();
+		return value.isBlank() ? null : value;
+	}
+
+	private JsonObject accountJson(Account account) {
+		JsonObject accountJson = new JsonObject();
+		accountJson.addProperty("id", account.id().toString());
+		accountJson.addProperty("createdAt", account.createdAt());
+		accountJson.addProperty("nickname", account.nickname());
+		JsonArray links = new JsonArray();
+		for (Link link : account.links()) {
+			JsonObject linkJson = new JsonObject();
+			linkJson.addProperty("platform", link.platform());
+			linkJson.addProperty("externalId", link.externalId());
+			links.add(linkJson);
+		}
+		accountJson.add("links", links);
+		JsonArray roles = new JsonArray();
+		for (UserRole role : account.roles()) {
+			JsonObject roleJson = new JsonObject();
+			roleJson.addProperty("scope", role.serverId() == null ? "*" : role.serverId());
+			roleJson.addProperty("roleId", role.roleId());
+			roleJson.addProperty("displayName", role.displayName());
+			roleJson.addProperty("color", role.color());
+			roleJson.addProperty("priority", role.priority());
+			roles.add(roleJson);
+		}
+		accountJson.add("roles", roles);
+		return accountJson;
+	}
+
+	private String runAccountCommand(String[] command) throws SQLException {
+		ByteArrayOutputStream output = new ByteArrayOutputStream();
+		try (PrintStream printStream = new PrintStream(output, true, StandardCharsets.UTF_8)) {
+			AccountManagementCli.run(accounts, command, printStream);
+		}
+		return output.toString(StandardCharsets.UTF_8).stripTrailing();
+	}
+
+
+	private String executeDiscordCommand(List<String> arguments) throws Exception {
+		if (arguments.size() < 2) {
+			throw new IllegalArgumentException("Usage: discord <stats|channel|account|role> ...");
+		}
+		return switch (arguments.get(1).toLowerCase(java.util.Locale.ROOT)) {
+			case "stats" -> {
+				if (arguments.size() != 2) {
+					throw new IllegalArgumentException("Usage: discord stats");
+				}
+				yield AccountManagementCli.statisticsSummary(accounts.statistics());
+			}
+			case "channel" -> executeDiscordChannel(arguments);
+			case "account" -> executeDiscordAccount(arguments);
+			case "role" -> executeDiscordRole(arguments);
+			default -> throw new IllegalArgumentException("Unknown Discord command: " + arguments.get(1));
+		};
+	}
+
+	private String executeDiscordChannel(List<String> arguments) throws Exception {
+		if (arguments.size() < 3) {
+			throw new IllegalArgumentException("Usage: discord channel <list|link|unlink> ...");
+		}
+		return switch (arguments.get(2).toLowerCase(java.util.Locale.ROOT)) {
+			case "list" -> listDiscordChannels(arguments);
+			case "link" -> linkDiscordChannel(arguments);
+			case "unlink" -> unlinkDiscordChannel(arguments);
+			default -> throw new IllegalArgumentException("Unknown Discord channel command: " + arguments.get(2));
+		};
+	}
+
+	private String listDiscordChannels(List<String> arguments) throws SQLException {
+		if (arguments.size() != 3) {
+			throw new IllegalArgumentException("Usage: discord channel list");
+		}
+		Map<String, ChannelMapping> mappings = accounts.discordChannelMappings();
+		if (mappings.isEmpty()) {
+			return "No Discord channel mappings are configured.";
+		}
+		return mappings.entrySet().stream()
+				.sorted(Map.Entry.comparingByKey())
+				.map(entry -> entry.getKey() + " -> " + entry.getValue().channelId())
+				.collect(java.util.stream.Collectors.joining(System.lineSeparator()));
+	}
+
+	private String linkDiscordChannel(List<String> arguments) throws Exception {
+		if (arguments.size() != 5) {
+			throw new IllegalArgumentException("Usage: discord channel link <baseline-channel> <discord-channel-id>");
+		}
+		Integration integration = requireDiscordIntegration();
+		boolean replaced = awaitDiscord(integration.linkDiscordChannel(arguments.get(3), arguments.get(4)));
+		return (replaced ? "Replaced" : "Linked") + " Discord channel for " + arguments.get(3);
+	}
+
+	private String unlinkDiscordChannel(List<String> arguments) throws SQLException {
+		if (arguments.size() != 4) {
+			throw new IllegalArgumentException("Usage: discord channel unlink <baseline-channel>");
+		}
+		boolean removed = accounts.unlinkDiscordChannel(arguments.get(3));
+		return removed ? "Removed Discord channel mapping for " + arguments.get(3)
+				: "No Discord channel mapping exists for " + arguments.get(3);
+	}
+
+	private String executeDiscordAccount(List<String> arguments) throws Exception {
+		if (arguments.size() < 3) {
+			throw new IllegalArgumentException("Usage: discord account <link|link-username|unlink> ...");
+		}
+		return switch (arguments.get(2).toLowerCase(java.util.Locale.ROOT)) {
+			case "link" -> linkDiscordAccount(arguments);
+			case "link-username" -> linkDiscordAccountByUsername(arguments);
+			case "unlink" -> unlinkDiscordAccount(arguments);
+			default -> throw new IllegalArgumentException("Unknown Discord account command: " + arguments.get(2));
+		};
+	}
+
+	private String linkDiscordAccount(List<String> arguments) throws Exception {
+		if (arguments.size() != 5) {
+			throw new IllegalArgumentException("Usage: discord account link <discord-id> <minecraft-uuid>");
+		}
+		UUID minecraftId = parseCanonicalUuid(arguments.get(4), "Minecraft UUID");
+		Integration integration = discordIntegration.get();
+		LinkResult result = integration == null
+				? accounts.linkDiscordToMinecraftWithResult(arguments.get(3), minecraftId)
+				: awaitDiscordAccount(integration.linkDiscordAccount(arguments.get(3), minecraftId));
+		return "Linked Discord " + arguments.get(3) + " to Minecraft " + minecraftId
+				+ " (Baseline account " + result.accountId() + ")";
+	}
+
+	private String linkDiscordAccountByUsername(List<String> arguments) throws Exception {
+		if (arguments.size() != 5) {
+			throw new IllegalArgumentException("Usage: discord account link-username <discord-id> <username>");
+		}
+		Optional<UUID> profileId;
+		try {
+			profileId = profileResolver.resolve(arguments.get(4)).get(8, TimeUnit.SECONDS);
+		} catch (ExecutionException exception) {
+			throw new IllegalArgumentException("Minecraft profile lookup failed: " + rootCause(exception).getMessage());
+		} catch (TimeoutException exception) {
+			throw new IllegalArgumentException("Minecraft profile lookup timed out");
+		}
+		if (profileId.isEmpty()) {
+			throw new IllegalArgumentException("Minecraft username was not found: " + arguments.get(4));
+		}
+		Integration integration = discordIntegration.get();
+		LinkResult result = integration == null
+				? accounts.linkDiscordToMinecraftWithResult(arguments.get(3), profileId.get())
+				: awaitDiscordAccount(integration.linkDiscordAccount(arguments.get(3), profileId.get()));
+		return "Linked Discord " + arguments.get(3) + " to Minecraft username " + arguments.get(4)
+				+ " (" + profileId.get() + "; Baseline account " + result.accountId() + ")";
+	}
+
+	private String unlinkDiscordAccount(List<String> arguments) throws SQLException {
+		if (arguments.size() != 4) {
+			throw new IllegalArgumentException("Usage: discord account unlink <discord-id>");
+		}
+		String discordId = arguments.get(3);
+		Account account = accounts.find("discord", discordId);
+		if (account == null) {
+			return "That Discord user is not linked to a Baseline account.";
+		}
+		accounts.unlink(account.id(), "discord", discordId);
+		return "Unlinked Discord " + discordId + " from Baseline; other links and roles were preserved.";
+	}
+
+	private String executeDiscordRole(List<String> arguments) throws Exception {
+		if (arguments.size() < 3) {
+			throw new IllegalArgumentException("Usage: discord role <link|unlink|parent|parent-unlink> ...");
+		}
+		return switch (arguments.get(2).toLowerCase(java.util.Locale.ROOT)) {
+			case "link" -> linkDiscordRole(arguments);
+			case "unlink" -> unlinkDiscordRole(arguments);
+			case "parent" -> linkParentRole(arguments);
+			case "parent-unlink" -> unlinkParentRole(arguments);
+			default -> throw new IllegalArgumentException("Unknown Discord role command: " + arguments.get(2));
+		};
+	}
+
+	private String linkDiscordRole(List<String> arguments) throws Exception {
+		if (arguments.size() < 5 || arguments.size() > 7) {
+			throw new IllegalArgumentException(
+					"Usage: discord role link <scope/role> <discord-role-id> [<display-name> [#RRGGBB]]");
+		}
+		BaselineRoleReference role = BaselineRoleReference.parse(arguments.get(3));
+		Integration integration = discordIntegration.get();
+		boolean replaced;
+		if (integration != null) {
+			replaced = integration.linkDiscordRole(role.serverId(), role.roleId(), arguments.get(4));
+		} else {
+			String displayName = arguments.size() >= 6 ? arguments.get(5) : role.roleId();
+			String color = arguments.size() == 7 ? arguments.get(6) : null;
+			accounts.ensureRole(role.serverId(), role.roleId(), displayName, color);
+			replaced = accounts.linkDiscordRole(role.serverId(), role.roleId(), arguments.get(4));
+		}
+		return (replaced ? "Updated" : "Linked") + " Discord role for " + arguments.get(3);
+	}
+
+	private String unlinkDiscordRole(List<String> arguments) throws SQLException {
+		if (arguments.size() != 4) {
+			throw new IllegalArgumentException("Usage: discord role unlink <scope/role>");
+		}
+		BaselineRoleReference role = BaselineRoleReference.parse(arguments.get(3));
+		boolean removed = accounts.unlinkDiscordRole(role.serverId(), role.roleId());
+		return removed ? "Removed Discord role mapping for " + arguments.get(3)
+				: "No Discord role mapping exists for " + arguments.get(3);
+	}
+
+	private String linkParentRole(List<String> arguments) throws SQLException {
+		if (arguments.size() != 5) {
+			throw new IllegalArgumentException("Usage: discord role parent <child-scope/role> <parent-scope/role>");
+		}
+		BaselineRoleReference child = BaselineRoleReference.parse(arguments.get(3));
+		BaselineRoleReference parent = BaselineRoleReference.parse(arguments.get(4));
+		accounts.setRoleParent(child.serverId(), child.roleId(), parent.serverId(), parent.roleId());
+		return "Set " + arguments.get(3) + " to inherit " + arguments.get(4);
+	}
+
+	private String unlinkParentRole(List<String> arguments) throws SQLException {
+		if (arguments.size() != 4) {
+			throw new IllegalArgumentException("Usage: discord role parent-unlink <scope/role>");
+		}
+		BaselineRoleReference child = BaselineRoleReference.parse(arguments.get(3));
+		return accounts.removeRoleParent(child.serverId(), child.roleId())
+				? "Removed parent role for " + arguments.get(3)
+				: arguments.get(3) + " has no parent role";
+	}
+
+	private Integration requireDiscordIntegration() {
+		Integration integration = discordIntegration.get();
+		if (integration == null) {
+			throw new IllegalStateException("Discord integration must be enabled to create channel webhooks");
+		}
+		return integration;
+	}
+
+	private static boolean awaitDiscord(java.util.concurrent.CompletableFuture<Boolean> operation) throws Exception {
+		try {
+			return operation.get(30, TimeUnit.SECONDS);
+		} catch (ExecutionException exception) {
+			Throwable cause = rootCause(exception);
+			if (cause instanceof Exception causeException) {
+				throw causeException;
+			}
+			throw new IllegalStateException("Discord operation failed", cause);
+		} catch (TimeoutException exception) {
+			throw new IllegalStateException("Discord operation timed out", exception);
+		}
+	}
+
+	private static LinkResult awaitDiscordAccount(
+			java.util.concurrent.CompletableFuture<LinkResult> operation) throws Exception {
+		try {
+			return operation.get(30, TimeUnit.SECONDS);
+		} catch (ExecutionException exception) {
+			Throwable cause = rootCause(exception);
+			if (cause instanceof Exception causeException) {
+				throw causeException;
+			}
+			throw new IllegalStateException("Discord account link failed", cause);
+		} catch (TimeoutException exception) {
+			throw new IllegalStateException("Discord account lookup timed out", exception);
+		}
+	}
+
+	private static UUID parseCanonicalUuid(String value, String description) {
+		try {
+			UUID id = UUID.fromString(value);
+			if (!id.toString().equalsIgnoreCase(value)) {
+				throw new IllegalArgumentException();
+			}
+			return id;
+		} catch (IllegalArgumentException exception) {
+			throw new IllegalArgumentException(description + " must be a canonical UUID", exception);
+		}
+	}
+
+	private static Throwable rootCause(Throwable failure) {
+		Throwable cause = failure;
+		while ((cause instanceof CompletionException || cause instanceof ExecutionException)
+				&& cause.getCause() != null) {
+			cause = cause.getCause();
+		}
+		return cause;
+	}
+
+}

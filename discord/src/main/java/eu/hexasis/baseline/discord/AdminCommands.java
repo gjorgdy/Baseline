@@ -32,6 +32,7 @@ import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
 final class AdminCommands extends ListenerAdapter {
@@ -389,6 +390,50 @@ final class AdminCommands extends ListenerAdapter {
 					event.getHook().editOriginal("Could not create a webhook in " + target.getAsMention()
 							+ ". Grant the bot **Manage Webhooks** for this channel and try again.").queue();
 				});
+	}
+
+	CompletableFuture<Boolean> linkChannelFromAdminPanel(String baselineChannel, String discordChannelId)
+			throws SQLException {
+		validateBaselineChannel(baselineChannel);
+		TextChannel target = context.guild().getTextChannelById(discordChannelId);
+		if (target == null) {
+			throw new IllegalArgumentException("Discord text channel was not found in the configured guild");
+		}
+		context.warnings().checkChannel(target);
+		String webhookName = baselineChannel.equals(context.globalChannel())
+				? "Baseline"
+				: context.accounts().serverDisplayName(baselineChannel.substring(0, baselineChannel.indexOf('/')));
+		String configuredWebhookName = webhookName.length() > 100
+				? webhookName.substring(0, 100) : webhookName;
+		return target.createWebhook(configuredWebhookName).submit().thenApply(webhook -> {
+			String token = webhook.getToken();
+			if (token == null || token.isBlank()) {
+				webhook.delete().queue();
+				throw new java.util.concurrent.CompletionException(
+						new IllegalStateException("Discord did not return a usable webhook token"));
+			}
+			try {
+				return context.accounts().linkDiscordChannel(
+						baselineChannel, target.getId(), webhook.getId(), token);
+			} catch (SQLException | IllegalArgumentException exception) {
+				webhook.delete().queue();
+				throw new java.util.concurrent.CompletionException(exception);
+			}
+		});
+	}
+
+	CompletableFuture<AccountStore.LinkResult> linkAccountFromAdminPanel(String discordUserId, UUID minecraftId) {
+		return context.guild().getJDA().retrieveUserById(discordUserId).submit().thenApply(user -> {
+			if (user.isBot()) {
+				throw new java.util.concurrent.CompletionException(new IllegalArgumentException(
+						"A Discord bot user cannot be linked to a player account"));
+			}
+			try {
+				return linkDiscordUser(user.getId(), minecraftId);
+			} catch (SQLException exception) {
+				throw new java.util.concurrent.CompletionException(exception);
+			}
+		});
 	}
 
 	private void persistChannelWebhook(

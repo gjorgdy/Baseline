@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Baseline Admin</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-mark">B</div>
+    <div><strong>Baseline</strong><span>Central admin</span></div>
+    <button id="refresh" class="quiet-button" type="button">Refresh data</button>
+  </header>
+  <main>
+    <section class="intro">
+      <div>
+        <p class="eyebrow">CONTROL PANEL</p>
+        <h1>Server overview</h1>
+        <p class="muted">Manage accounts, connected servers, chat, and Discord integration using dedicated admin controls.</p>
+      </div>
+      <div class="local-badge"><span></span> Local access only</div>
+    </section>
+    <section id="stats" class="stats-grid" aria-label="Integration statistics"></section>
+    <section class="content-grid">
+      <div class="card accounts-card">
+        <div class="card-heading">
+          <div><p class="eyebrow">IDENTITIES</p><h2>Accounts</h2></div>
+          <input id="account-filter" type="search" placeholder="Filter accounts" aria-label="Filter accounts">
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Account</th><th>Nickname</th><th>Linked identities</th><th>Roles</th><th>Created</th></tr></thead>
+            <tbody id="accounts"><tr><td colspan="5" class="muted">Loading accounts…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <aside class="side-column">
+        <div class="card">
+          <div class="card-heading"><div><p class="eyebrow">NETWORK</p><h2>Servers</h2></div></div>
+          <div id="servers" class="item-list"><p class="muted">Loading servers…</p></div>
+        </div>
+        <div class="card">
+          <div class="card-heading"><div><p class="eyebrow">DISCORD</p><h2>Mappings</h2></div></div>
+          <div id="mappings" class="item-list"><p class="muted">Loading mappings…</p></div>
+        </div>
+      </aside>
+    </section>
+    <section class="admin-actions">
+      <div class="card">
+        <div class="card-heading"><div><p class="eyebrow">OPERATIONS</p><h2>Chat and events</h2></div></div>
+        <div class="action-grid">
+          <form class="action-form" data-action="chat.say">
+            <h3>Send a chat message</h3>
+            <label>Channel or server<input name="channel" value="global" list="chat-channel-options" required></label>
+            <label>Message<textarea name="message" rows="2" maxlength="2000" required></textarea></label>
+            <button type="submit">Send message</button>
+          </form>
+          <form class="action-form" data-action="event.broadcast">
+            <h3>Broadcast an event</h3>
+            <label>Event type<select name="type" required><option value="join">Join</option><option value="leave">Leave</option><option value="death">Death</option><option value="advancement">Advancement</option></select></label>
+            <label>Target<input name="target" value="global" list="event-target-options" required></label>
+            <label>Event details<textarea name="details" rows="2" required></textarea></label>
+            <button type="submit">Broadcast event</button>
+          </form>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-heading"><div><p class="eyebrow">ACCOUNTS</p><h2>Account and server management</h2></div></div>
+        <details class="action-group" open>
+          <summary>Accounts</summary>
+          <div class="action-grid">
+            <form class="action-form" data-action="account.create"><h3>Create account</h3><label>Nickname (optional)<input name="nickname" maxlength="32"></label><button type="submit">Create account</button></form>
+            <form class="action-form" data-action="account.show"><h3>Show account</h3><label>Account ID<input name="accountId" required></label><button type="submit">Show account</button></form>
+            <form class="action-form" data-action="account.merge"><h3>Merge accounts</h3><label>First account ID<input name="accountId" required></label><label>Second account ID<input name="otherAccountId" required></label><button type="submit">Merge accounts</button></form>
+            <form class="action-form" data-action="account.link"><h3>Link identity</h3><label>Account ID<input name="accountId" required></label><label>Platform<select name="platform"><option value="minecraft">Minecraft</option><option value="discord">Discord</option></select></label><label>External ID<input name="externalId" required></label><button type="submit">Link identity</button></form>
+            <form class="action-form" data-action="account.unlink"><h3>Unlink identity</h3><label>Account ID<input name="accountId" required></label><label>Platform<select name="platform"><option value="minecraft">Minecraft</option><option value="discord">Discord</option></select></label><label>External ID<input name="externalId" required></label><button type="submit">Unlink identity</button></form>
+            <form class="action-form" data-action="account.nickname"><h3>Set nickname</h3><label>Account ID<input name="accountId" required></label><label>Nickname<input name="nickname" maxlength="32" required></label><button type="submit">Save nickname</button></form>
+            <form class="action-form" data-action="account.clearNickname"><h3>Clear nickname</h3><label>Account ID<input name="accountId" required></label><button type="submit">Clear nickname</button></form>
+          </div>
+        </details>
+        <details class="action-group">
+          <summary>Servers and roles</summary>
+          <div class="action-grid">
+            <form class="action-form" data-action="server.register"><h3>Register server</h3><label>Server ID<input name="serverId" required></label><label>Display name<input name="displayName" maxlength="128" required></label><label>Profile picture URL (optional)<input name="profilePictureUrl" type="url"></label><button type="submit">Register server</button></form>
+            <form class="action-form" data-action="server.token"><h3>Rotate server token</h3><label>Server ID<input name="serverId" list="server-options" required></label><button type="submit">Generate token</button></form>
+            <form class="action-form" data-action="role.define"><h3>Define role</h3><label>Scope (* for global)<input name="scope" list="scope-options" required></label><label>Role ID<input name="roleId" required></label><label>Display name<input name="displayName" required></label><label>Color (optional)<input name="color" placeholder="#RRGGBB"></label><label>Priority (optional)<input name="priority" type="number" step="1"></label><button type="submit">Define role</button></form>
+            <form class="action-form" data-action="role.grant"><h3>Grant role</h3><label>Account ID<input name="accountId" required></label><label>Scope (* for global)<input name="scope" list="scope-options" required></label><label>Role ID<input name="roleId" required></label><button type="submit">Grant role</button></form>
+            <form class="action-form" data-action="role.revoke"><h3>Revoke role</h3><label>Account ID<input name="accountId" required></label><label>Scope (* for global)<input name="scope" list="scope-options" required></label><label>Role ID<input name="roleId" required></label><button type="submit">Revoke role</button></form>
+          </div>
+        </details>
+      </div>
+      <div class="card">
+        <div class="card-heading"><div><p class="eyebrow">DISCORD</p><h2>Discord integration</h2></div></div>
+        <details class="action-group" open>
+          <summary>Channel and account links</summary>
+          <div class="action-grid">
+            <form class="action-form" data-action="discord.channel.link"><h3>Link channel</h3><label>Baseline channel<input name="baselineChannel" list="channel-options" required></label><label>Discord text channel ID<input name="discordChannelId" required></label><button type="submit">Create link</button></form>
+            <form class="action-form" data-action="discord.channel.unlink"><h3>Unlink channel</h3><label>Baseline channel<input name="baselineChannel" list="channel-options" required></label><button type="submit">Remove link</button></form>
+            <form class="action-form" data-action="discord.account.link"><h3>Link Discord user and Minecraft UUID</h3><label>Discord user ID<input name="discordUserId" required></label><label>Minecraft UUID<input name="minecraftUuid" required></label><button type="submit">Link accounts</button></form>
+            <form class="action-form" data-action="discord.account.linkUsername"><h3>Link Discord user and Minecraft username</h3><label>Discord user ID<input name="discordUserId" required></label><label>Minecraft username<input name="minecraftUsername" minlength="3" maxlength="16" required></label><button type="submit">Find and link</button></form>
+            <form class="action-form" data-action="discord.account.unlink"><h3>Unlink Discord user</h3><label>Discord user ID<input name="discordUserId" required></label><button type="submit">Unlink account</button></form>
+          </div>
+        </details>
+        <details class="action-group">
+          <summary>Role links and inheritance</summary>
+          <div class="action-grid">
+            <form class="action-form" data-action="discord.role.link"><h3>Link Discord role</h3><label>Baseline role (scope/role)<input name="baselineRole" list="role-options" required></label><label>Discord role ID<input name="discordRoleId" required></label><label>Display name (optional)<input name="displayName"></label><label>Color (optional)<input name="color" placeholder="#RRGGBB"></label><button type="submit">Link role</button></form>
+            <form class="action-form" data-action="discord.role.unlink"><h3>Unlink Discord role</h3><label>Baseline role (scope/role)<input name="baselineRole" list="role-options" required></label><button type="submit">Remove link</button></form>
+            <form class="action-form" data-action="discord.role.parent"><h3>Set parent role</h3><label>Child role<input name="childRole" list="role-options" required></label><label>Parent role<input name="parentRole" list="role-options" required></label><button type="submit">Set inheritance</button></form>
+            <form class="action-form" data-action="discord.role.parentUnlink"><h3>Remove parent role</h3><label>Child role<input name="childRole" list="role-options" required></label><button type="submit">Remove inheritance</button></form>
+          </div>
+        </details>
+      </div>
+    </section>
+    <section class="card action-result-card">
+      <div class="card-heading"><div><p class="eyebrow">RESULT</p><h2>Latest operation</h2></div></div>
+      <pre id="action-output" class="action-output" aria-live="polite">Ready for an operation.</pre>
+    </section>
+    <datalist id="server-options"></datalist>
+    <datalist id="scope-options"><option value="*"></datalist>
+    <datalist id="chat-channel-options"></datalist>
+    <datalist id="event-target-options"></datalist>
+    <datalist id="channel-options"></datalist>
+    <datalist id="role-options"></datalist>
+    <footer>Admin HTTP is bound to loopback. Use a trusted local browser or an SSH tunnel for remote access.</footer>
+  </main>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

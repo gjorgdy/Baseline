@@ -19,6 +19,7 @@ public final class Main {
 
 		String host = "127.0.0.1";
 		int port = 25579;
+		int adminPort = 25580;
 		Path databaseFile = Path.of("data", "baseline.sqlite");
 		String channelPrefix = "baseline";
 		String generalChannelName = "general";
@@ -29,6 +30,7 @@ public final class Main {
 			switch (args[i]) {
 				case "--host" -> host = requireValue(args, ++i, "--host");
 				case "--port" -> port = Integer.parseInt(requireValue(args, ++i, "--port"));
+				case "--admin-port" -> adminPort = Integer.parseInt(requireValue(args, ++i, "--admin-port"));
 				case "--database" -> databaseFile = Path.of(requireValue(args, ++i, "--database"));
 				case "--channel-prefix" -> channelPrefix =
 						requireValue(args, ++i, "--channel-prefix");
@@ -39,12 +41,15 @@ public final class Main {
 				default -> throw new IllegalArgumentException("Unknown option: " + args[i]);
 			}
 		}
+		if (adminPort < 1 || adminPort > 65535) {
+			throw new IllegalArgumentException("--admin-port must be between 1 and 65535");
+		}
 		discordConfiguration = discordConfiguration.withEnabled(discordEnabled);
 		discordConfiguration.validate();
 		BaselineServer.validateChannelNames(channelPrefix, generalChannelName);
 
 		try (AccountService accounts = new AccountService(databaseFile)) {
-			new BaselineServer(host, port, new ChatScopeConfiguration(channelPrefix, generalChannelName),
+			new BaselineServer(host, port, adminPort, new ChatScopeConfiguration(channelPrefix, generalChannelName),
 					accounts, discordConfiguration).run();
 		} catch (SQLException e) {
 			throw new IllegalStateException("Could not open Baseline account database.", e);

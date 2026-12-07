@@ -6,6 +6,7 @@ dependencies {
 	implementation project(':core')
 	implementation project(':client')
 	implementation project(':discord')
+	implementation project(':web-admin')
 	implementation 'com.google.code.gson:gson:2.13.1'
 	implementation 'org.java-websocket:Java-WebSocket:1.5.7'
 	runtimeOnly 'org.slf4j:slf4j-nop:2.0.6'

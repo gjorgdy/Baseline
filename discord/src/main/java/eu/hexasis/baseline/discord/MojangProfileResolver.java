@@ -14,7 +14,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Looks up Minecraft profiles through Mojang's public username lookup endpoint. */
-final class MojangProfileResolver implements MinecraftUsernameResolver {
+public final class MojangProfileResolver implements MinecraftUsernameResolver {
 	private static final URI PROFILE_ENDPOINT = URI.create("https://api.mojang.com/users/profiles/minecraft/");
 	private static final Pattern VALID_USERNAME = Pattern.compile("[A-Za-z0-9_]{3,16}");
 	private static final Pattern PROFILE_ID = Pattern.compile("\"id\"\\s*:\\s*\"([0-9a-fA-F]{32})\"");
@@ -23,7 +23,7 @@ final class MojangProfileResolver implements MinecraftUsernameResolver {
 	private final HttpClient httpClient;
 	private final URI profileEndpoint;
 
-	MojangProfileResolver() {
+	public MojangProfileResolver() {
 		this(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build(), PROFILE_ENDPOINT);
 	}
 

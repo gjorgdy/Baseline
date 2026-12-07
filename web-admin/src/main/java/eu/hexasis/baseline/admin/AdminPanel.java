@@ -1,0 +1,174 @@
+package eu.hexasis.baseline.admin;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonSyntaxException;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Hosts the local web admin panel and its same-origin JSON API. */
+public final class AdminPanel implements AutoCloseable {
+	private static final int MAX_REQUEST_BYTES = 16 * 1024;
+	private static final String RESOURCE_ROOT = "/eu/hexasis/baseline/admin/";
+	private final HttpServer server;
+	private final AdminPanelService service;
+	private final ExecutorService executor;
+
+	/**
+	 * Creates a loopback-only admin panel HTTP server.
+	 *
+	 * @param address loopback address and HTTP port
+	 * @param service service that supplies panel data and operations
+	 * @throws IOException if the HTTP server cannot bind to the address
+	 * @throws IllegalArgumentException if the address is not a loopback address
+	 */
+	public AdminPanel(InetSocketAddress address, AdminPanelService service) throws IOException {
+		if (address == null || address.getAddress() == null || !address.getAddress().isLoopbackAddress()) {
+			throw new IllegalArgumentException("The admin panel must bind to a loopback address");
+		}
+		if (service == null) {
+			throw new IllegalArgumentException("Admin panel service must not be null");
+		}
+		this.service = service;
+		server = HttpServer.create(address, 32);
+		executor = Executors.newFixedThreadPool(4, runnable -> {
+			Thread thread = new Thread(runnable, "baseline-admin-web");
+			thread.setDaemon(true);
+			return thread;
+		});
+		server.setExecutor(executor);
+		server.createContext("/", this::handleRequest);
+	}
+
+	/** Starts accepting local panel and API requests. */
+	public void start() {
+		server.start();
+	}
+
+	/** Returns the bound port, including the selected port when port zero was requested. */
+	public int port() {
+		return server.getAddress().getPort();
+	}
+
+	@Override
+	public void close() {
+		server.stop(0);
+		executor.shutdownNow();
+	}
+
+	private void handleRequest(HttpExchange exchange) throws IOException {
+		addSecurityHeaders(exchange);
+		try {
+			String path = exchange.getRequestURI().getPath();
+			switch (path) {
+				case "/" -> serveAsset(exchange, "index.html", "text/html; charset=utf-8");
+				case "/app.css" -> serveAsset(exchange, "app.css", "text/css; charset=utf-8");
+				case "/app.js" -> serveAsset(exchange, "app.js", "text/javascript; charset=utf-8");
+				case "/api/overview" -> serveOverview(exchange);
+				case "/api/action" -> performAction(exchange);
+				default -> sendJson(exchange, 404, error("Not found"));
+			}
+		} catch (IllegalArgumentException | JsonSyntaxException exception) {
+			sendJson(exchange, 400, error(exception.getMessage()));
+		} catch (Exception exception) {
+			sendJson(exchange, 500, error("Admin operation failed: " + safeMessage(exception)));
+		} finally {
+			exchange.close();
+		}
+	}
+
+	private void serveOverview(HttpExchange exchange) throws Exception {
+		if (!exchange.getRequestMethod().equals("GET")) {
+			sendJson(exchange, 405, error("Use GET for the overview"));
+			return;
+		}
+		sendJson(exchange, 200, service.overview());
+	}
+
+	private void performAction(HttpExchange exchange) throws Exception {
+		if (!exchange.getRequestMethod().equals("POST")) {
+			sendJson(exchange, 405, error("Use POST to perform an action"));
+			return;
+		}
+		String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+		if (contentType == null || !contentType.toLowerCase(java.util.Locale.ROOT)
+				.startsWith("application/json")) {
+			sendJson(exchange, 415, error("Content-Type must be application/json"));
+			return;
+		}
+		byte[] requestBytes = exchange.getRequestBody().readNBytes(MAX_REQUEST_BYTES + 1);
+		if (requestBytes.length > MAX_REQUEST_BYTES) {
+			sendJson(exchange, 413, error("Action request is too large"));
+			return;
+		}
+		var parsedRequest = JsonParser.parseString(new String(requestBytes, StandardCharsets.UTF_8));
+		if (!parsedRequest.isJsonObject()) {
+			throw new IllegalArgumentException("A JSON action request is required");
+		}
+		JsonObject request = parsedRequest.getAsJsonObject();
+		if (request.has("fields") && !request.get("fields").isJsonObject()) {
+			throw new IllegalArgumentException("Action fields must be a JSON object");
+		}
+		if (!request.has("action") || !request.get("action").isJsonPrimitive()
+				|| !request.getAsJsonPrimitive("action").isString()) {
+			throw new IllegalArgumentException("An action name is required");
+		}
+		JsonObject fields = request.has("fields") ? request.getAsJsonObject("fields") : new JsonObject();
+		String output = service.perform(request.get("action").getAsString(), fields);
+		JsonObject response = new JsonObject();
+		response.addProperty("message", output);
+		sendJson(exchange, 200, response);
+	}
+
+	private void serveAsset(HttpExchange exchange, String name, String contentType) throws IOException {
+		if (!exchange.getRequestMethod().equals("GET")) {
+			sendJson(exchange, 405, error("Use GET to load the panel"));
+			return;
+		}
+		try (var input = AdminPanel.class.getResourceAsStream(RESOURCE_ROOT + name)) {
+			if (input == null) {
+				sendJson(exchange, 404, error("Panel asset not found"));
+				return;
+			}
+			byte[] bytes = input.readAllBytes();
+			exchange.getResponseHeaders().set("Content-Type", contentType);
+			exchange.getResponseHeaders().set("Cache-Control", "no-store");
+			exchange.sendResponseHeaders(200, bytes.length);
+			exchange.getResponseBody().write(bytes);
+		}
+	}
+
+	private static void addSecurityHeaders(HttpExchange exchange) {
+		exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+		exchange.getResponseHeaders().set("X-Frame-Options", "DENY");
+		exchange.getResponseHeaders().set("Referrer-Policy", "no-referrer");
+		exchange.getResponseHeaders().set("Content-Security-Policy",
+				"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; "
+						+ "base-uri 'none'; frame-ancestors 'none'");
+	}
+
+	private static JsonObject error(String message) {
+		JsonObject response = new JsonObject();
+		response.addProperty("error", message == null || message.isBlank() ? "Invalid request" : message);
+		return response;
+	}
+
+	private static void sendJson(HttpExchange exchange, int status, JsonObject response) throws IOException {
+		byte[] bytes = response.toString().getBytes(StandardCharsets.UTF_8);
+		exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+		exchange.getResponseHeaders().set("Cache-Control", "no-store");
+		exchange.sendResponseHeaders(status, bytes.length);
+		exchange.getResponseBody().write(bytes);
+	}
+
+	private static String safeMessage(Exception exception) {
+		return exception.getMessage() == null || exception.getMessage().isBlank()
+				? exception.getClass().getSimpleName() : exception.getMessage();
+	}
+}

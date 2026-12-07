@@ -5,7 +5,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /** Resolves a Minecraft username to its player UUID. */
-interface MinecraftUsernameResolver {
+public interface MinecraftUsernameResolver {
 	/**
 	 * Looks up the UUID associated with a Minecraft username.
 	 *

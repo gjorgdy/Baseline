@@ -67,12 +67,15 @@ In-game, regular messages stay on their server; prefix a message with `!` to sen
 
 For remote deployments, use `wss://` through a TLS reverse proxy and keep the proxy-to-relay connection on a trusted network. Server tokens are required; central account-management commands have no remote authentication.
 
+The central server also starts a local admin panel at `http://127.0.0.1:25580` by default. Dedicated forms provide the same administration operations as the console and Discord commands; the panel does not accept typed command strings. It binds only to loopback; configure another local port with `--admin-port <port>`. For remote access, use a trusted SSH tunnel rather than exposing the panel directly.
+
 ## Module guides
 
 - [Core](core/README.md) — protocol types and shared chat utilities.
 - [Client](client/README.md) — relay connection, chat dispatch, and media previews.
 - [Central](central/README.md) — relay service, accounts, and console commands.
 - [Discord](discord/README.md) — optional Discord bot and integrations.
+- [Web Admin](web-admin/README.md) — loopback-only central server admin panel.
 - [Minecraft Shared](minecraft/shared/README.md) — shared Minecraft runtime.
 - [Minecraft Fabric](minecraft/fabric/README.md) — Fabric 26.3 mod.
 - [Minecraft NeoForge](minecraft/neoforge/README.md) — NeoForge 1.21.1 mod.

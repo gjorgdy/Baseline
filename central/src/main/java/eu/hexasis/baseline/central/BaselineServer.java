@@ -3,6 +3,7 @@ package eu.hexasis.baseline.central;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonArray;
 import eu.hexasis.baseline.central.stores.AccountService;
+import eu.hexasis.baseline.admin.AdminPanel;
 import eu.hexasis.baseline.discord.Configuration;
 import eu.hexasis.baseline.discord.Integration;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
@@ -43,6 +44,7 @@ final class BaselineServer {
 
 	private final String host;
 	private final int port;
+	private final int adminPort;
 	private final ChatScopeConfiguration chatScopes;
 	private final AccountService accountService;
 	private final Configuration discordConfiguration;
@@ -54,12 +56,14 @@ final class BaselineServer {
 			}, new ThreadPoolExecutor.AbortPolicy());
 	private RelaySocketServer relay;
 	private volatile Integration discordModule;
+	private AdminPanel adminPanel;
 
 	BaselineServer(
-			String host, int port, ChatScopeConfiguration chatScopes, AccountService accountService,
+			String host, int port, int adminPort, ChatScopeConfiguration chatScopes, AccountService accountService,
 			Configuration discordConfiguration) {
 		this.host = host;
 		this.port = port;
+		this.adminPort = adminPort;
 		this.chatScopes = chatScopes;
 		this.accountService = accountService;
 		this.discordConfiguration = discordConfiguration;
@@ -75,6 +79,10 @@ final class BaselineServer {
 
 	private String globalChannel() {
 		return chatScopes.globalChannel();
+	}
+
+	String adminGlobalChannel() {
+		return globalChannel();
 	}
 
 	static boolean isAllowedImageUploadChannel(
@@ -117,10 +125,17 @@ final class BaselineServer {
 			} else {
 				System.out.println("Discord integration is disabled (set DISCORD_ENABLED=true to enable).");
 			}
+			adminPanel = new AdminPanel(new InetSocketAddress("127.0.0.1", adminPort),
+					new CentralAdminPanelService(accountService, this, () -> discordModule));
+			adminPanel.start();
+			System.out.printf("Baseline admin panel listening on http://127.0.0.1:%d%n", adminPanel.port());
 			System.out.println("Type /help to see available console commands.");
 			startConsole();
 			new CountDownLatch(1).await();
 		} finally {
+			if (adminPanel != null) {
+				adminPanel.close();
+			}
 			imageUploadExecutor.shutdownNow();
 			if (discordModule != null) {
 				discordModule.close();
@@ -345,10 +360,45 @@ final class BaselineServer {
 		return globalChannel();
 	}
 
+	String executeAdminSay(String channelName, String message) {
+		if (relay == null) {
+			throw new IllegalStateException("The central relay is not running");
+		}
+		if (message == null || message.isBlank() || message.length() > BaselineProtocol.MAX_MESSAGE_LENGTH) {
+			throw new IllegalArgumentException("Message must be 1-2000 characters");
+		}
+		String channel = resolveConsoleChannel(channelName);
+		BaselineChatMessage chatMessage = new BaselineChatMessage(
+				CONSOLE_SERVER_ID, CONSOLE_SERVER_NAME, channel,
+				new BaselineUser(CONSOLE_PLAYER_UUID, CONSOLE_SERVER_NAME, Map.of()), message);
+		relay.broadcastFrame(BaselineProtocol.encodeChat(chatMessage));
+		return "Broadcast message to " + channel;
+	}
+
+	String executeAdminEvent(String type, String target, String details) {
+		if (relay == null) {
+			throw new IllegalStateException("The central relay is not running");
+		}
+		String channel = resolveEventChannel(target);
+		BaselineEvent event = consoleEvent(type, channel, details);
+		relay.broadcastFrame(BaselineProtocol.encodeEvent(event));
+		return "Broadcast " + type + " event to " + channel;
+	}
+
+	Map<String, String> connectedServerNames() {
+		return relay == null ? Map.of() : relay.connectedServerNames();
+	}
+
 	private final class RelaySocketServer extends WebSocketServer {
 		private final Map<String, ClientConnection> clients = new ConcurrentHashMap<>();
 		private final Map<WebSocket, ClientConnection> connections = new ConcurrentHashMap<>();
 		private final CountDownLatch started = new CountDownLatch(1);
+
+		private Map<String, String> connectedServerNames() {
+			Map<String, String> connected = new java.util.LinkedHashMap<>();
+			clients.forEach((serverId, client) -> connected.put(serverId, client.name));
+			return Map.copyOf(connected);
+		}
 
 		private RelaySocketServer(InetSocketAddress address) {
 			super(address, List.of(new Draft_6455(List.of(), BaselineProtocol.MAX_IMAGE_UPLOAD_FRAME_BYTES)));
