@@ -34,7 +34,7 @@ the number / id of the test within this functionality.
 
 **COMITTING**
 
-For significant rewrites, create and work on a dedicated branch before making changes; do not make the rewrite directly on the stable/main branch. Follow [GIT.md](GIT.md) for branch naming.
-
 Commit often: as soon as a coherent change is complete and verified, commit it rather than waiting until the entire task is finished. Keep each commit atomic, focused on one logical operation, and independently understandable; avoid combining unrelated changes. Follow [GIT.md](GIT.md) for commit-message format.
+
+After making changes, ensure that the code is properly formatted and follows the coding style guidelines. Run any necessary tests to verify that the changes do not introduce any bugs or regressions. If any modules are running, restart the ones that were affected by the changes.
 
