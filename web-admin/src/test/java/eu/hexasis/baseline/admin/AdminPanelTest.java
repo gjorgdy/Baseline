@@ -46,8 +46,63 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("Baseline Admin"));
 			assertFalse(page.body().contains("id=\"command\""));
 			assertTrue(page.body().contains("data-action=\"account.create\""));
+			assertTrue(page.body().contains("data-action=\"event.broadcast\"><label>Event type"));
+			assertTrue(page.body().contains("name=\"channel\" value=\"global\" list=\"chat-channel-options\""));
+			assertFalse(page.body().contains("name=\"target\""));
 			assertTrue(page.body().contains("data-action=\"discord.role.parent\""));
+			assertTrue(page.body().contains("data-view-target=\"accounts\""));
+			assertTrue(page.body().contains("id=\"account-detail\""));
+			assertTrue(page.body().contains("id=\"channel-mappings\""));
+			assertTrue(page.body().contains("id=\"theme-select\""));
+			assertTrue(page.body().contains("<option value=\"blade-runner\">Blade Runner</option>"));
+			assertTrue(page.body().contains("<option value=\"minecraft\">Minecraft</option>"));
+			assertTrue(page.body().contains("<option value=\"cyberpunk-2077\">Cyberpunk 2077</option>"));
+			assertFalse(page.body().contains("class=\"admin-actions\""));
 			assertEquals("DENY", page.headers().firstValue("X-Frame-Options").orElseThrow());
+
+			HttpResponse<String> script = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/app.js")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, script.statusCode());
+			assertTrue(script.body().contains("baseline-admin-theme"));
+			assertTrue(script.body().contains("/${selectedTheme}.css"));
+			assertTrue(script.body().contains(
+					"data.servers.filter(server => server.online).map(server => server.name)"));
+			assertTrue(script.body().contains("setAttribute(\"role\", \"tablist\")"));
+			assertTrue(script.body().contains("setAttribute(\"role\", \"tabpanel\")"));
+
+			HttpResponse<String> styles = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/app.css")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, styles.statusCode());
+			assertFalse(styles.body().contains("minecraft-theme"));
+			assertTrue(styles.body().contains(".topbar { position: sticky; top: 0;"));
+			assertTrue(styles.body().contains("body::before { z-index: var(--overlay-z-index, 20);"));
+
+			HttpResponse<String> bladeRunnerStyles = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/blade-runner.css")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, bladeRunnerStyles.statusCode());
+			assertTrue(bladeRunnerStyles.body().contains("--accent: #a5e3d2"));
+			assertFalse(bladeRunnerStyles.body().contains("--overlay-z-index: 0"));
+
+			HttpResponse<String> minecraftStyles = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/minecraft.css")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, minecraftStyles.statusCode());
+			assertTrue(minecraftStyles.body().contains("--accent: #ffca28"));
+			assertTrue(minecraftStyles.body().contains("--background: #191817"));
+			assertTrue(minecraftStyles.body().contains("--overlay-z-index: 0"));
+			assertTrue(minecraftStyles.body().contains("Minecraft Ten"));
+
+			HttpResponse<String> cyberpunkStyles = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/cyberpunk-2077.css")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, cyberpunkStyles.statusCode());
+			assertTrue(cyberpunkStyles.body().contains("--accent: #00eaff"));
+			assertTrue(cyberpunkStyles.body().contains("--hud-red: #ff4938"));
+			assertTrue(cyberpunkStyles.body().contains("radial-gradient(circle at 55% 43%"));
+			assertTrue(cyberpunkStyles.body().contains(".nav-button.active { border-left-color: var(--hud-red)"));
 
 			HttpResponse<String> overview = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/api/overview")).GET().build(),

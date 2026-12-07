@@ -1,8 +1,10 @@
 # Web Admin
 
-`web-admin` provides the loopback-only HTTP panel module used by the central server. It serves a static dashboard and a same-origin JSON endpoint for named administrative actions. Operators use dedicated forms; the panel does not accept command text.
+`web-admin` provides the loopback-only management workspace used by the central server. Its navigation separates overview, account directory, server inventory, role management, Discord connections, and live operations. Selectable account records expose their linked identities and roles alongside contextual controls, while server and Discord inventories show their current state and available management actions. The panel does not accept command text.
 
 The central application enables the panel by default at `http://127.0.0.1:25580`. The module has no dependency on central persistence; it accepts an `AdminPanelService` implementation from the application that embeds it.
+
+Use the header theme selector to switch between the Blade Runner terminal, Minecraft-inspired, and Cyberpunk 2077 quickhack-inspired themes. The selected theme is saved in browser storage, and each visual theme is served as a separate stylesheet over the shared layout styles.
 
 The panel exposes administrative actions without remote authentication, so it only accepts loopback bind addresses. Use a trusted local browser or a secure SSH tunnel rather than changing the bind address.
 

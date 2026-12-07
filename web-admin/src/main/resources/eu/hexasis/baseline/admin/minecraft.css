@@ -1,0 +1,80 @@
+:root {
+  --background: #191817;
+  --surface: #292726;
+  --surface-raised: #3c3938;
+  --border: #5b5755;
+  --text: #f1efed;
+  --muted: #c4bfbc;
+  --accent: #ffca28;
+  --accent-strong: #dfa900;
+  --danger: #ff887b;
+  --font-family: Arial, Helvetica, sans-serif;
+  --page-background: radial-gradient(ellipse at 50% 100%, #a77c2829 0, transparent 34%), linear-gradient(180deg, #292726 0, #242221 240px, #191817 100%);
+  --overlay-opacity: .8;
+  --overlay-z-index: 0;
+  --overlay-pattern: radial-gradient(circle at 5% 29%, #ffdb56 0 2px, transparent 3px), radial-gradient(circle at 16% 61%, #ffd84c 0 1px, transparent 2px), radial-gradient(circle at 31% 42%, #ffdb56 0 2px, transparent 3px), radial-gradient(circle at 46% 71%, #ffdb56 0 1px, transparent 2px), radial-gradient(circle at 59% 52%, #ffdb56 0 2px, transparent 3px), radial-gradient(circle at 73% 36%, #ffdb56 0 1px, transparent 2px), radial-gradient(circle at 87% 64%, #ffdb56 0 2px, transparent 3px), radial-gradient(circle at 96% 44%, #ffdb56 0 1px, transparent 2px);
+  --frame-inset: 0;
+  --mobile-frame-inset: 4px;
+  --frame-border: 0;
+  --frame-shadow: none;
+  --topbar-background: #292726f5;
+  --brand-border: 2px solid #d5c8b3;
+  --brand-background: linear-gradient(180deg, transparent 0 25%, #00000035 25% 35%, transparent 35% 65%, #00000035 65% 75%, transparent 75%), linear-gradient(90deg, #79a94b 0 33%, #527c37 33% 66%, #79583b 66%);
+  --brand-color: #fff7e7;
+  --brand-shadow: none;
+  --brand-box-shadow: 0 3px 0 #171615;
+  --eyebrow-shadow: none;
+  --heading-color: #ffca28;
+  --heading-font-family: "Minecraft Ten", "Minecraft", "Pixelify Sans", "Arial Black", sans-serif;
+  --heading-shadow: 2px 3px #00000075;
+  --accent-shadow: 0 0 9px #ffca2866;
+  --stat-background: linear-gradient(145deg, #403d3c, #353231);
+  --stat-shadow: 0 3px 0 #11100f;
+  --stat-value-shadow: none;
+  --card-background: linear-gradient(145deg, #403d3c, #373433 72%);
+  --card-shadow: 0 4px 0 #11100f;
+  --card-accent: #ffca28;
+  --input-border: #716b68;
+  --input-background: #252322;
+  --input-placeholder: #a9a29e;
+  --input-focus-shadow: 0 0 0 2px #ffca2855;
+  --table-rule: #716b6866;
+  --account-id-color: #ffe08a;
+  --chip-border: #827c78;
+  --chip-background: #ffca2818;
+  --chip-color: #f1efed;
+  --form-border: #716b68;
+  --form-background: #282625;
+  --action-heading-color: #ffe08a;
+  --button-text: #171615;
+  --button-border: #d9a400;
+  --button-background: var(--accent);
+  --button-shadow: 0 4px 0 #9c6900;
+  --button-hover-background: #ffda55;
+  --button-hover-shadow: 0 4px 0 #9c6900;
+  --quiet-button-background: #353231;
+  --quiet-button-hover-background: #45413f;
+  --output-color: #f1efed;
+  --output-background: #211f1e;
+  --summary-color: #ffe08a;
+  --footer-color: #aaa4a0;
+  --toast-background: var(--surface-raised);
+  --sidebar-background: #292726f5;
+  --nav-border: #6b6253;
+  --nav-background: #ffca2817;
+  --selected-row-background: #ffca2810;
+}
+
+h1 { letter-spacing: .025em; font-weight: 900; }
+h2, .action-form h3 { font-family: "Minecraft Ten", "Minecraft", "Pixelify Sans", "Arial Black", sans-serif; letter-spacing: .025em; }
+.stat, .card { border-width: 1px; }
+.card::before, .card::after { display: none; }
+input, select, textarea, .action-output { border-width: 1px; }
+button { border-width: 2px; font-family: "Minecraft Ten", "Minecraft", "Pixelify Sans", "Arial Black", sans-serif; letter-spacing: .015em; }
+button:hover { transform: translateY(-1px); }
+.quiet-button { box-shadow: 0 3px 0 #11100f; }
+.quiet-button:hover { border-color: var(--accent); color: #fff4d2; }
+.nav-button { border-color: transparent; background: transparent; box-shadow: none; font-family: var(--font-family); }
+.nav-button:hover, .nav-button.active { box-shadow: none; }
+.record-select { border: 0; background: transparent; box-shadow: none; color: var(--text); font-family: var(--font-family); }
+.record-select:hover { background: transparent; box-shadow: none; color: var(--accent); transform: none; }
