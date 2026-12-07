@@ -8,9 +8,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -35,6 +38,44 @@ final class CentralAdminPanelServiceTest {
 			assertThrows(IllegalArgumentException.class,
 					() -> service.perform("account delete", new JsonObject()));
 		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WEB-006")
+	void broadcastEventUsesChannelField() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("admin-event.sqlite"))) {
+			CentralAdminPanelService service = createService(accounts);
+			JsonObject fields = new JsonObject();
+			fields.addProperty("type", "death");
+			fields.addProperty("channel", "baseline/general");
+			fields.addProperty("details", "Alex was slain by Zombie");
+
+			IllegalStateException exception = assertThrows(IllegalStateException.class,
+					() -> service.perform("event.broadcast", fields));
+			assertEquals("The central relay is not running", exception.getMessage());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-EVT-001")
+	void connectedServerDestinationsAcceptIdsAndDisplayNames() {
+		Map<String, String> connectedServers = Map.of("vanilla", "Vanilla Survival");
+
+		assertEquals("vanilla", BaselineServer.resolveConnectedServerId("vanilla", connectedServers));
+		assertEquals("vanilla", BaselineServer.resolveConnectedServerId("VANILLA", connectedServers));
+		assertEquals("vanilla", BaselineServer.resolveConnectedServerId("Vanilla Survival", connectedServers));
+		assertNull(BaselineServer.resolveConnectedServerId("offline", connectedServers));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-EVT-002")
+	void connectedServerDisplayNamesMustBeUnambiguous() {
+		Map<String, String> connectedServers = Map.of(
+				"vanilla", "Minecraft", "modded", "Minecraft");
+
+		IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+				() -> BaselineServer.resolveConnectedServerId("Minecraft", connectedServers));
+		assertEquals("Server name is ambiguous; use its connected server ID", exception.getMessage());
 	}
 
 	@Test

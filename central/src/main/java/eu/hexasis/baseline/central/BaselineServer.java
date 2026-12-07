@@ -273,38 +273,54 @@ final class BaselineServer {
 		return event;
 	}
 
-	private String resolveEventChannel(String channelName) {
-		if (channelName.equalsIgnoreCase("global")
-				|| channelName.equalsIgnoreCase(chatScopes.generalChannelName())
-				|| channelName.equalsIgnoreCase(globalChannel())) {
+	private String resolveEventChannel(String channelOrServer) {
+		if (channelOrServer.equalsIgnoreCase("global")
+				|| channelOrServer.equalsIgnoreCase(chatScopes.generalChannelName())
+				|| channelOrServer.equalsIgnoreCase(globalChannel())) {
 			return globalChannel();
 		}
-		if (channelName.contains("/")) {
-			if (relay.hasChatAudience(channelName)) {
-				return channelName;
+		if (channelOrServer.contains("/")) {
+			if (relay.hasChatAudience(channelOrServer)) {
+				return channelOrServer;
 			}
-			throw new IllegalArgumentException("Target must be the network scope or a connected server ID");
+			throw new IllegalArgumentException("Channel must have a network or connected server audience");
 		}
 
-		if (BaselineProtocol.isValidServerId(channelName) && relay.clients.containsKey(channelName)) {
-			String serverId = channelName;
+		String serverId = resolveConnectedServerId(channelOrServer, relay.connectedServerNames());
+		if (serverId != null) {
 			return serverChannel(serverId);
 		}
-		if (chatScopes.isNetworkScope(channelName)) {
-			return BaselineProtocol.channelForScope(channelName, chatScopes.generalChannelName());
+		if (chatScopes.isNetworkScope(channelOrServer)) {
+			return BaselineProtocol.channelForScope(channelOrServer, chatScopes.generalChannelName());
 		}
-		throw new IllegalArgumentException("Target must be global, the network scope, or a connected server ID");
+		throw new IllegalArgumentException(
+				"Value must be a network channel, a channel with a connected audience, or a connected server ID or name");
+	}
+
+	static String resolveConnectedServerId(String destination, Map<String, String> connectedServers) {
+		String normalizedId = destination.toLowerCase(java.util.Locale.ROOT);
+		if (connectedServers.containsKey(normalizedId)) {
+			return normalizedId;
+		}
+		List<String> matchingServerIds = connectedServers.entrySet().stream()
+				.filter(entry -> entry.getValue().equalsIgnoreCase(destination))
+				.map(Map.Entry::getKey)
+				.toList();
+		if (matchingServerIds.size() > 1) {
+			throw new IllegalArgumentException("Server name is ambiguous; use its connected server ID");
+		}
+		return matchingServerIds.isEmpty() ? null : matchingServerIds.get(0);
 	}
 
 	private static void printEventHelp() {
 		System.out.println("""
-				Usage: event <join|leave|death|advancement> <global|server-id> <details>
+				Usage: event <join|leave|death|advancement> <channel-or-server> <details>
 				  event join survival Alex
 				  event leave survival Alex
 				  event death survival Alex was slain by Zombie
 				  event advancement survival Alex Stone Age
-				Use global or a connected server ID as the target. Event colors and titles match
-				the Minecraft join, leave, death, and advancement announcements.
+				Use a network channel, a channel with a connected audience, or a connected server ID or name.
+				Event colors and titles match the Minecraft join, leave, death, and advancement announcements.
 				""");
 	}
 
@@ -317,7 +333,7 @@ final class BaselineServer {
 				    Show linked accounts, channels, roles, and parent roles.
 				  say <channel> <message>
 				Send chat to global or a connected server (unknown targets use global).
-				  event <join|leave|death|advancement> <global|server-id> <details>
+				  event <join|leave|death|advancement> <channel-or-server> <details>
 				    Broadcast a test event; use event help for examples.
 				  account <command>
 				    Manage accounts, links, nicknames, servers, and roles; use account help for details.
@@ -350,9 +366,9 @@ final class BaselineServer {
 		if (channelName.contains("/")) {
 			return relay.hasChatAudience(channelName) ? channelName : globalChannel();
 		}
-		ClientConnection client = relay.clients.get(channelName);
-		if (client != null) {
-			return chatScopes.serverChannel(client.id);
+		String serverId = resolveConnectedServerId(channelName, relay.connectedServerNames());
+		if (serverId != null) {
+			return chatScopes.serverChannel(serverId);
 		}
 		if (chatScopes.isNetworkScope(channelName)) {
 			return BaselineProtocol.channelForScope(channelName, chatScopes.generalChannelName());
@@ -375,11 +391,11 @@ final class BaselineServer {
 		return "Broadcast message to " + channel;
 	}
 
-	String executeAdminEvent(String type, String target, String details) {
+	String executeAdminEvent(String type, String channelOrServer, String details) {
 		if (relay == null) {
 			throw new IllegalStateException("The central relay is not running");
 		}
-		String channel = resolveEventChannel(target);
+		String channel = resolveEventChannel(channelOrServer);
 		BaselineEvent event = consoleEvent(type, channel, details);
 		relay.broadcastFrame(BaselineProtocol.encodeEvent(event));
 		return "Broadcast " + type + " event to " + channel;

@@ -116,7 +116,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 			case "chat.say" -> server.executeAdminSay(
 					requiredField(fields, "channel"), requiredField(fields, "message"));
 			case "event.broadcast" -> server.executeAdminEvent(
-					requiredField(fields, "type"), requiredField(fields, "target"), requiredField(fields, "details"));
+					requiredField(fields, "type"), requiredField(fields, "channel"), requiredField(fields, "details"));
 			case "account.create" -> createAccount(fields);
 			case "account.list" -> runAccountCommand(new String[] {"list"});
 			case "account.show" -> runAccountCommand(new String[] {"show", requiredField(fields, "accountId")});
