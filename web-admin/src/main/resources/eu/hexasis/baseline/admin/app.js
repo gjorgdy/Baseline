@@ -360,31 +360,62 @@ function renderActionChoices(data) {
   populateDatalist("role-options", data.roles || []);
 }
 
+function renderOverview(data) {
+  overviewData = data;
+  accountRows = data.accounts;
+  document.querySelector("#account-count").textContent = String(data.accounts.length);
+  document.querySelector("#server-count").textContent = String(data.servers.length);
+  document.querySelector("#role-count").textContent = String((data.roles || []).length);
+  renderStats(data.statistics, { accounts: accountRows.length });
+  renderAccounts();
+  renderActionChoices(data);
+  renderServers(data.servers);
+  renderRoles(data);
+  renderList(document.querySelector("#overview-servers"), data.servers.map(server => [server.name, server.online ? "Online" : "Offline"]), "No servers registered.");
+  const mappings = [
+    ...data.discordChannels.map(mapping => [mapping.baselineChannel, `#${mapping.discordChannelId}`]),
+    ...data.discordRoles.map(mapping => [mapping.baselineRole, mapping.discordRoleId])
+  ];
+  renderList(document.querySelector("#overview-mappings"), mappings, "No Discord mappings configured.");
+  renderDiscordMappings(data);
+}
+
 async function refreshOverview() {
   try {
     const response = await fetch("/api/overview", { headers: { Accept: "application/json" } });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Could not load overview");
-    overviewData = data;
-    accountRows = data.accounts;
-    document.querySelector("#account-count").textContent = String(data.accounts.length);
-    document.querySelector("#server-count").textContent = String(data.servers.length);
-    document.querySelector("#role-count").textContent = String((data.roles || []).length);
-    renderStats(data.statistics, { accounts: accountRows.length });
-    renderAccounts();
-    renderActionChoices(data);
-    renderServers(data.servers);
-    renderRoles(data);
-    renderList(document.querySelector("#overview-servers"), data.servers.map(server => [server.name, server.online ? "Online" : "Offline"]), "No servers registered.");
-    const mappings = [
-      ...data.discordChannels.map(mapping => [mapping.baselineChannel, `#${mapping.discordChannelId}`]),
-      ...data.discordRoles.map(mapping => [mapping.baselineRole, mapping.discordRoleId])
-    ];
-    renderList(document.querySelector("#overview-mappings"), mappings, "No Discord mappings configured.");
-    renderDiscordMappings(data);
+    renderOverview(data);
   } catch (error) {
     showToast(error.message);
   }
+}
+
+function connectOverviewEvents() {
+  const connectionStatus = document.querySelector("#connection-status");
+  const events = new EventSource("/api/events");
+  events.addEventListener("open", () => {
+    connectionStatus.textContent = "Live updates connected";
+    connectionStatus.dataset.state = "connected";
+  });
+  events.addEventListener("overview", event => {
+    try {
+      renderOverview(JSON.parse(event.data));
+      connectionStatus.textContent = "Live updates connected";
+      connectionStatus.dataset.state = "connected";
+    } catch {
+      connectionStatus.textContent = "Update data unavailable";
+      connectionStatus.dataset.state = "error";
+    }
+  });
+  events.addEventListener("admin-error", () => {
+    connectionStatus.textContent = "Update temporarily unavailable";
+    connectionStatus.dataset.state = "error";
+  });
+  events.addEventListener("error", () => {
+    connectionStatus.textContent = "Reconnecting to live updates";
+    connectionStatus.dataset.state = "reconnecting";
+  });
 }
 
 function renderDiscordMappings(data) {
@@ -486,8 +517,8 @@ function showToast(message) {
 }
 
 filterElement.addEventListener("input", renderAccounts);
-document.querySelector("#refresh").addEventListener("click", refreshOverview);
 initializeTheme();
+connectOverviewEvents();
 document.querySelectorAll("[data-view-target]").forEach(button => button.addEventListener("click", () => setView(button.dataset.viewTarget)));
 document.querySelectorAll("[data-open-view]").forEach(button => button.addEventListener("click", () => setView(button.dataset.openView)));
 accountsElement.addEventListener("click", event => {
@@ -552,5 +583,3 @@ document.addEventListener("submit", async event => {
     submitButton.disabled = false;
   }
 });
-
-refreshOverview();

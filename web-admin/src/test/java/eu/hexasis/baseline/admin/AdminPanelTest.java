@@ -5,12 +5,23 @@ import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -54,6 +65,8 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("id=\"account-detail\""));
 			assertTrue(page.body().contains("id=\"channel-mappings\""));
 			assertTrue(page.body().contains("id=\"theme-select\""));
+			assertTrue(page.body().contains("id=\"connection-status\""));
+			assertFalse(page.body().contains("id=\"refresh\""));
 			assertTrue(page.body().contains("<option value=\"blade-runner\">Blade Runner</option>"));
 			assertTrue(page.body().contains("<option value=\"minecraft\">Minecraft</option>"));
 			assertTrue(page.body().contains("<option value=\"cyberpunk-2077\">Cyberpunk 2077</option>"));
@@ -69,6 +82,8 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("/${selectedTheme}.css"));
 			assertTrue(script.body().contains("const supportedThemes = new Set("));
 			assertTrue(script.body().contains("supportedThemes.has(savedTheme)"));
+			assertTrue(script.body().contains("new EventSource(\"/api/events\")"));
+			assertTrue(script.body().contains("events.addEventListener(\"overview\""));
 			assertTrue(script.body().contains(
 					"data.servers.filter(server => server.online).map(server => server.name)"));
 			assertTrue(script.body().contains("setAttribute(\"role\", \"tablist\")"));
@@ -158,6 +173,58 @@ final class AdminPanelTest {
 							.POST(HttpRequest.BodyPublishers.ofString("account.create"))
 							.build(), HttpResponse.BodyHandlers.ofString());
 			assertEquals(415, response.statusCode());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WEB-004")
+	void streamsInitialAndChangedOverviewSnapshots() throws Exception {
+		AtomicInteger revision = new AtomicInteger();
+		AdminPanelService service = new AdminPanelService() {
+			@Override
+			public JsonObject overview() {
+				JsonObject response = new JsonObject();
+				response.addProperty("revision", revision.incrementAndGet());
+				return response;
+			}
+
+			@Override
+			public String perform(String action, JsonObject fields) {
+				return "";
+			}
+		};
+		try (AdminPanel panel = new AdminPanel(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
+			panel.start();
+			URI eventsUri = URI.create("http://127.0.0.1:" + panel.port() + "/api/events");
+			HttpResponse<InputStream> response = HttpClient.newHttpClient().send(
+					HttpRequest.newBuilder(eventsUri).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+			assertEquals(200, response.statusCode());
+			assertTrue(response.headers().firstValue("Content-Type").orElseThrow().startsWith("text/event-stream"));
+			try (InputStream eventStream = response.body()) {
+				CompletableFuture<List<String>> snapshots = CompletableFuture.supplyAsync(
+						() -> readEventData(eventStream, 2));
+				List<String> eventData = snapshots.get(5, TimeUnit.SECONDS);
+				assertEquals(2, eventData.size());
+				assertEquals(1, JsonParser.parseString(eventData.get(0)).getAsJsonObject()
+						.get("revision").getAsInt());
+				assertEquals(2, JsonParser.parseString(eventData.get(1)).getAsJsonObject()
+						.get("revision").getAsInt());
+			}
+		}
+	}
+
+	private static List<String> readEventData(InputStream eventStream, int expectedCount) {
+		BufferedReader reader = new BufferedReader(new InputStreamReader(eventStream, StandardCharsets.UTF_8));
+		List<String> eventData = new ArrayList<>();
+		try {
+			while (eventData.size() < expectedCount) {
+				String line = reader.readLine();
+				if (line == null) break;
+				if (line.startsWith("data: ")) eventData.add(line.substring("data: ".length()));
+			}
+			return eventData;
+		} catch (IOException exception) {
+			throw new UncheckedIOException(exception);
 		}
 	}
 

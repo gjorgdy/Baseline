@@ -6,19 +6,26 @@ import com.google.gson.JsonSyntaxException;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
+import java.io.BufferedWriter;
 import java.io.IOException;
+import java.io.OutputStreamWriter;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 
 /** Hosts the local web admin panel and its same-origin JSON API. */
 public final class AdminPanel implements AutoCloseable {
 	private static final int MAX_REQUEST_BYTES = 16 * 1024;
+	private static final long OVERVIEW_POLL_INTERVAL_MILLIS = 1_000;
+	private static final long STREAM_KEEP_ALIVE_INTERVAL_MILLIS = 15_000;
 	private static final String RESOURCE_ROOT = "/eu/hexasis/baseline/admin/";
 	private final HttpServer server;
 	private final AdminPanelService service;
 	private final ExecutorService executor;
+	private final ExecutorService eventStreamExecutor;
 
 	/**
 	 * Creates a loopback-only admin panel HTTP server.
@@ -42,6 +49,11 @@ public final class AdminPanel implements AutoCloseable {
 			thread.setDaemon(true);
 			return thread;
 		});
+		eventStreamExecutor = Executors.newCachedThreadPool(runnable -> {
+			Thread thread = new Thread(runnable, "baseline-admin-events");
+			thread.setDaemon(true);
+			return thread;
+		});
 		server.setExecutor(executor);
 		server.createContext("/", this::handleRequest);
 	}
@@ -60,10 +72,15 @@ public final class AdminPanel implements AutoCloseable {
 	public void close() {
 		server.stop(0);
 		executor.shutdownNow();
+		eventStreamExecutor.shutdownNow();
 	}
 
 	private void handleRequest(HttpExchange exchange) throws IOException {
 		addSecurityHeaders(exchange);
+		if (exchange.getRequestURI().getPath().equals("/api/events")) {
+			serveEvents(exchange);
+			return;
+		}
 		try {
 			String path = exchange.getRequestURI().getPath();
 			switch (path) {
@@ -85,6 +102,78 @@ public final class AdminPanel implements AutoCloseable {
 		} finally {
 			exchange.close();
 		}
+	}
+
+	private void serveEvents(HttpExchange exchange) throws IOException {
+		boolean streamScheduled = false;
+		try {
+			if (!exchange.getRequestMethod().equals("GET")) {
+				sendJson(exchange, 405, error("Use GET to receive overview updates"));
+				return;
+			}
+			exchange.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8");
+			exchange.getResponseHeaders().set("Cache-Control", "no-cache, no-store");
+			exchange.getResponseHeaders().set("X-Accel-Buffering", "no");
+			exchange.sendResponseHeaders(200, 0);
+			try {
+				eventStreamExecutor.execute(() -> streamOverview(exchange));
+				streamScheduled = true;
+			} catch (RejectedExecutionException ignored) {
+				// The panel is shutting down, so the stream cannot be accepted.
+			}
+		} finally {
+			if (!streamScheduled) exchange.close();
+		}
+	}
+
+	private void streamOverview(HttpExchange exchange) {
+		try (var writer = new BufferedWriter(new OutputStreamWriter(
+				exchange.getResponseBody(), StandardCharsets.UTF_8))) {
+			String lastOverview = null;
+			long lastHeartbeat = System.nanoTime();
+			while (!Thread.currentThread().isInterrupted()) {
+				try {
+					String currentOverview = service.overview().toString();
+					if (!currentOverview.equals(lastOverview)) {
+						writeSseEvent(writer, "overview", currentOverview);
+						lastOverview = currentOverview;
+						lastHeartbeat = System.nanoTime();
+					} else if (TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - lastHeartbeat)
+							>= STREAM_KEEP_ALIVE_INTERVAL_MILLIS) {
+						writer.write(": keepalive\n\n");
+						writer.flush();
+						lastHeartbeat = System.nanoTime();
+					}
+				} catch (IOException exception) {
+					throw exception;
+				} catch (Exception exception) {
+					if (exception instanceof InterruptedException) {
+						Thread.currentThread().interrupt();
+						break;
+					}
+					writeSseEvent(writer, "admin-error",
+						error("Overview update failed: " + safeMessage(exception)).toString());
+				}
+				try {
+					Thread.sleep(OVERVIEW_POLL_INTERVAL_MILLIS);
+				} catch (InterruptedException exception) {
+					Thread.currentThread().interrupt();
+				}
+			}
+		} catch (IOException ignored) {
+			// A closed browser connection ends its event stream.
+		} finally {
+			exchange.close();
+		}
+	}
+
+	private static void writeSseEvent(BufferedWriter writer, String eventName, String data) throws IOException {
+		writer.write("event: ");
+		writer.write(eventName);
+		writer.write("\ndata: ");
+		writer.write(data);
+		writer.write("\n\n");
+		writer.flush();
 	}
 
 	private void serveOverview(HttpExchange exchange) throws Exception {
