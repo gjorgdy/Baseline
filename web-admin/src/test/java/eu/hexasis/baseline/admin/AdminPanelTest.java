@@ -57,7 +57,8 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("Baseline Admin"));
 			assertFalse(page.body().contains("id=\"command\""));
 			assertTrue(page.body().contains("data-action=\"event.broadcast\"><label>Event type"));
-			assertTrue(page.body().contains("name=\"channel\" value=\"global\" list=\"chat-channel-options\""));
+			assertTrue(page.body().contains("<select name=\"channel\" required><option value=\"global\">global</option></select>"));
+			assertFalse(page.body().contains("name=\"channel\" value=\"global\" list=\"chat-channel-options\""));
 			assertFalse(page.body().contains("name=\"target\""));
 			assertTrue(page.body().contains("data-action=\"discord.role.parent\""));
 			assertTrue(page.body().indexOf("id=\"view-roles\"")
@@ -128,6 +129,7 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("form.dataset.emptyAction"));
 			assertTrue(script.body().contains(
 					"data.servers.filter(server => server.online).map(server => server.name)"));
+			assertTrue(script.body().contains("populateSelectOptions(\"#view-operations select[name=channel]\""));
 			assertFalse(script.body().contains("data-account-tab"));
 
 			HttpResponse<String> styles = client.send(

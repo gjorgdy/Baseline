@@ -131,10 +131,10 @@
           <div class="view-heading"><div><p class="eyebrow">LIVE SERVER</p><h2 id="operations-title">Chat and events</h2></div><p class="muted">Send a message or broadcast a server event to a channel or server.</p></div>
           <div class="management-grid">
             <section class="card"><div class="card-heading"><div><p class="eyebrow">CHAT</p><h2>Send message</h2></div></div>
-              <form class="action-form" data-action="chat.say"><label>Channel or server<input name="channel" value="global" list="chat-channel-options" required></label><label>Message<textarea name="message" rows="4" maxlength="2000" required></textarea></label><button type="submit">Send message</button></form>
+              <form class="action-form" data-action="chat.say"><label>Channel or server<select name="channel" required><option value="global">global</option></select></label><label>Message<textarea name="message" rows="4" maxlength="2000" required></textarea></label><button type="submit">Send message</button></form>
             </section>
             <section class="card"><div class="card-heading"><div><p class="eyebrow">EVENTS</p><h2>Broadcast event</h2></div></div>
-              <form class="action-form" data-action="event.broadcast"><label>Event type<select name="type" required><option value="join">Join</option><option value="leave">Leave</option><option value="death">Death</option><option value="advancement">Advancement</option></select></label><label>Channel or server<input name="channel" value="global" list="chat-channel-options" required></label><label>Event details<textarea name="details" rows="4" required></textarea></label><button type="submit">Broadcast event</button></form>
+              <form class="action-form" data-action="event.broadcast"><label>Event type<select name="type" required><option value="join">Join</option><option value="leave">Leave</option><option value="death">Death</option><option value="advancement">Advancement</option></select></label><label>Channel or server<select name="channel" required><option value="global">global</option></select></label><label>Event details<textarea name="details" rows="4" required></textarea></label><button type="submit">Broadcast event</button></form>
             </section>
           </div>
         </section>
@@ -143,7 +143,6 @@
     <datalist id="server-options"></datalist>
     <datalist id="account-options"></datalist>
     <datalist id="scope-options"><option value="*"></datalist>
-    <datalist id="chat-channel-options"></datalist>
     <datalist id="channel-options"></datalist>
     <datalist id="role-options"></datalist>
     <footer>Admin HTTP is bound to loopback. Use a trusted local browser or an SSH tunnel for remote access.</footer>

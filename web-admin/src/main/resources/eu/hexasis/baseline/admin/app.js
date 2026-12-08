@@ -465,6 +465,20 @@ function populateDatalist(id, values) {
   }));
 }
 
+function populateSelectOptions(selector, values, defaultValue) {
+  const options = [...new Set(values)];
+  document.querySelectorAll(selector).forEach(select => {
+    const selectedValue = options.includes(select.value) ? select.value : defaultValue;
+    select.replaceChildren(...options.map(value => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      return option;
+    }));
+    select.value = selectedValue;
+  });
+}
+
 function renderActionChoices(data) {
   const serverIds = data.servers.map(server => server.id);
   const connectedServerNames = data.servers.filter(server => server.online).map(server => server.name);
@@ -473,8 +487,8 @@ function renderActionChoices(data) {
   populateDatalist("server-options", serverIds);
   populateDatalist("account-options", data.accounts.map(account => account.id));
   populateDatalist("scope-options", ["*", ...serverIds]);
-  populateDatalist("chat-channel-options", ["global", globalChannel,
-    ...serverIds.flatMap(serverId => [serverId, `${serverId}/${generalName}`]), ...connectedServerNames]);
+  populateSelectOptions("#view-operations select[name=channel]", ["global", globalChannel,
+    ...serverIds.flatMap(serverId => [serverId, `${serverId}/${generalName}`]), ...connectedServerNames], "global");
   populateDatalist("channel-options", [globalChannel,
     ...serverIds.map(serverId => `${serverId}/${generalName}`)]);
   populateDatalist("role-options", data.roles || []);
