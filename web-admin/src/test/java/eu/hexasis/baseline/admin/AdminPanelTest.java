@@ -98,6 +98,7 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("<link id=\"theme-stylesheet\" rel=\"stylesheet\" href=\"/clean-dark.css\">"));
 			assertTrue(page.body().contains("<option value=\"clean\">Clean Light</option>"));
 			assertTrue(page.body().contains("<option value=\"clean-dark\">Clean Dark</option>"));
+			assertTrue(page.body().contains("<option value=\"amoled\">AMOLED</option>"));
 			assertTrue(page.body().contains("<option value=\"liquid-ass\">Liquid Ass</option>"));
 			assertTrue(page.body().contains("<option value=\"future-aero\">Future Aero</option>"));
 			assertTrue(page.body().contains("<option value=\"ice-cubes\">Ice Cubes</option>"));
@@ -115,7 +116,7 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("/${selectedTheme}.css"));
 			assertTrue(script.body().contains("const supportedThemes = new Set("));
 			assertTrue(script.body().contains("const defaultTheme = \"clean-dark\";"));
-			assertTrue(script.body().contains("\"nineties\", \"clean\", \"liquid-ass\", \"future-aero\", \"ice-cubes\"]"));
+			assertTrue(script.body().contains("\"nineties\", \"clean\", \"liquid-ass\", \"future-aero\", \"ice-cubes\", \"amoled\"]"));
 			assertTrue(script.body().contains("const supportedThemes = new Set([defaultTheme, \"blade-runner\""));
 			assertTrue(script.body().contains("supportedThemes.has(savedTheme)"));
 			assertTrue(script.body().contains("const maxActionLogEntries = 5;"));
@@ -206,6 +207,16 @@ final class AdminPanelTest {
 			assertTrue(cleanDarkStyles.body().contains("color-scheme: dark"));
 			assertTrue(cleanDarkStyles.body().contains("--background: #101828"));
 			assertTrue(cleanDarkStyles.body().contains("--text: #f2f4f7"));
+
+			HttpResponse<String> amoledStyles = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/amoled.css")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, amoledStyles.statusCode());
+			assertTrue(amoledStyles.body().contains("@import url(\"/clean-dark.css\")"));
+			assertTrue(amoledStyles.body().contains("--background: #000000"));
+			assertTrue(amoledStyles.body().contains("--surface: #08090b"));
+			assertTrue(amoledStyles.body().contains("--text: #f4f6f8"));
+			assertTrue(amoledStyles.body().contains("--accent: #66e3ff"));
 
 			HttpResponse<String> liquidAssStyles = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/liquid-ass.css")).GET().build(),
