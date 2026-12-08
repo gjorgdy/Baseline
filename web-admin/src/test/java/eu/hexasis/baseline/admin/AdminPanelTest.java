@@ -97,6 +97,7 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("<option value=\"clean\">Clean Light</option>"));
 			assertTrue(page.body().contains("<option value=\"clean-dark\">Clean Dark</option>"));
 			assertTrue(page.body().contains("<option value=\"liquid-ass\">Liquid Ass</option>"));
+			assertTrue(page.body().contains("<option value=\"future-aero\">Future Aero</option>"));
 			assertFalse(page.body().contains("class=\"admin-actions\""));
 			assertEquals("DENY", page.headers().firstValue("X-Frame-Options").orElseThrow());
 
@@ -111,7 +112,7 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("/${selectedTheme}.css"));
 			assertTrue(script.body().contains("const supportedThemes = new Set("));
 			assertTrue(script.body().contains("const defaultTheme = \"clean-dark\";"));
-			assertTrue(script.body().contains("\"nineties\", \"clean\", \"liquid-ass\"]"));
+			assertTrue(script.body().contains("\"nineties\", \"clean\", \"liquid-ass\", \"future-aero\"]"));
 			assertTrue(script.body().contains("const supportedThemes = new Set([defaultTheme, \"blade-runner\""));
 			assertTrue(script.body().contains("supportedThemes.has(savedTheme)"));
 			assertTrue(script.body().contains("const maxActionLogEntries = 5;"));
@@ -206,6 +207,14 @@ final class AdminPanelTest {
 			assertTrue(liquidAssStyles.body().contains("--accent: #c7ff43"));
 			assertTrue(liquidAssStyles.body().contains("--page-background: radial-gradient"));
 			assertTrue(liquidAssStyles.body().contains("backdrop-filter: blur(18px) saturate(1.35)"));
+
+			HttpResponse<String> futureAeroStyles = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/future-aero.css")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, futureAeroStyles.statusCode());
+			assertTrue(futureAeroStyles.body().contains("--accent: #6ee7ff"));
+			assertTrue(futureAeroStyles.body().contains("--page-background: radial-gradient"));
+			assertTrue(futureAeroStyles.body().contains("backdrop-filter: blur(20px) saturate(1.45)"));
 
 			HttpResponse<String> overview = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/api/overview")).GET().build(),

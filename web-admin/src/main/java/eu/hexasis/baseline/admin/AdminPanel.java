@@ -93,6 +93,7 @@ public final class AdminPanel implements AutoCloseable {
 				case "/clean.css" -> serveAsset(exchange, "clean.css", "text/css; charset=utf-8");
 				case "/clean-dark.css" -> serveAsset(exchange, "clean-dark.css", "text/css; charset=utf-8");
 				case "/liquid-ass.css" -> serveAsset(exchange, "liquid-ass.css", "text/css; charset=utf-8");
+				case "/future-aero.css" -> serveAsset(exchange, "future-aero.css", "text/css; charset=utf-8");
 				case "/app.js" -> serveAsset(exchange, "app.js", "text/javascript; charset=utf-8");
 				case "/api/overview" -> serveOverview(exchange);
 				case "/api/action" -> performAction(exchange);
