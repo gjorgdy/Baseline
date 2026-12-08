@@ -1,0 +1,88 @@
+@import url("/clean.css");
+
+:root {
+  color-scheme: light;
+  --background: #e8f5fb;
+  --surface: #f7fcff;
+  --surface-raised: #deeff6;
+  --border: #a7cad8;
+  --text: #12384a;
+  --muted: #416777;
+  --accent: #087f9d;
+  --accent-strong: #075e7a;
+  --danger: #b42318;
+  --page-background: radial-gradient(ellipse at 12% 0%, #ffffff 0, #ffffff00 36%), radial-gradient(ellipse at 88% 12%, #a9e7f466 0, transparent 32%), linear-gradient(145deg, #f3fbff, #dceff6 54%, #e8f6fa);
+  --overlay-opacity: .7;
+  --overlay-z-index: 0;
+  --overlay-pattern: radial-gradient(circle at 12% 15%, #ffffffc9 0 1px, transparent 2px), radial-gradient(circle at 84% 26%, #ffffffa6 0 1px, transparent 2px), radial-gradient(ellipse at 35% 12%, #ffffff80, transparent 38%), linear-gradient(125deg, transparent 40%, #ffffff38 48%, transparent 57%);
+  --frame-inset: 0;
+  --mobile-frame-inset: 0;
+  --frame-border: 0;
+  --frame-shadow: none;
+  --topbar-background: linear-gradient(110deg, #f7fcfff0, #e1f4f9ed 56%, #f5fcfff0);
+  --brand-border: 1px solid #8cc9da;
+  --brand-background: linear-gradient(145deg, #f8feff, #b9e8f2 54%, #7ccddd);
+  --brand-color: #07516a;
+  --brand-shadow: 0 1px #ffffff;
+  --brand-box-shadow: inset 0 2px 3px #ffffff, inset 0 -4px 8px #318ca738, 0 5px 15px #60bfd42e;
+  --eyebrow-shadow: 0 0 12px #67d9f533;
+  --heading-color: #153f53;
+  --heading-font-family: var(--font-family);
+  --heading-shadow: 0 2px 18px #9dddeb42;
+  --accent-shadow: 0 0 12px #67d9f566;
+  --stat-background: linear-gradient(145deg, #ffffffeb, #e0f3f9e8 78%);
+  --stat-shadow: inset 0 1px #ffffff, inset 0 -1px #b4e1ec66, 0 12px 28px #5c9db31c;
+  --stat-value-shadow: 0 0 16px #67d9f533;
+  --card-background: linear-gradient(145deg, #ffffffed, #e5f4f9e8 76%);
+  --card-shadow: inset 0 1px #ffffff, inset 0 -1px #b4e1ec52, 0 14px 32px #538fa31c;
+  --card-accent: #65bfd455;
+  --input-border: #8fb8c8;
+  --input-background: #f9fdffed;
+  --input-placeholder: #617f8c;
+  --input-focus-shadow: 0 0 0 3px #44b9d638, 0 0 14px #67d9f526;
+  --table-rule: #c9e2ea;
+  --account-id-color: #31596a;
+  --chip-border: #a6d4e0;
+  --chip-background: #e2f5fa;
+  --chip-color: #174b60;
+  --form-border: #a7cad8;
+  --form-background: linear-gradient(135deg, #eff9fcf2, #d9edf4e8);
+  --action-heading-color: #1c586e;
+  --button-text: #073b51;
+  --button-border: #72c9dc;
+  --button-background: linear-gradient(180deg, #f8feff, #a9e5f1 52%, #70c8dc);
+  --button-shadow: inset 0 2px 2px #ffffff, inset 0 -3px 5px #328ca738, 0 5px 13px #4ba9c52b;
+  --button-hover-background: linear-gradient(180deg, #ffffff, #c2f0f8 50%, #8bd9e8);
+  --button-hover-shadow: inset 0 2px 2px #ffffff, inset 0 -3px 5px #328ca738, 0 7px 17px #4ba9c540;
+  --quiet-button-background: linear-gradient(145deg, #ffffffd9, #e5f4f9ed);
+  --quiet-button-hover-background: linear-gradient(145deg, #ffffff, #d7eff5);
+  --summary-color: #1c586e;
+  --footer-color: #416777;
+  --toast-background: #f4fbfdf2;
+  --sidebar-background: linear-gradient(155deg, #f9fdffed, #e2f2f7e8);
+  --nav-border: #9bd5e2;
+  --nav-background: #dff4f8;
+  --selected-row-background: #e3f6fa;
+}
+
+.topbar { border-bottom-color: #9dcbd8a6; box-shadow: 0 8px 26px #477f931f; backdrop-filter: blur(18px) saturate(1.35); }
+.brand-mark { border-radius: 8px; }
+.brand-copy strong { color: #15566d; text-shadow: 0 1px #ffffff; }
+.eyebrow, .stat-value { color: var(--accent); }
+.stat, .card, .sidebar { border-radius: 13px; backdrop-filter: blur(18px) saturate(1.25); }
+.card::before, .card::after { width: 18px; height: 18px; border-color: #5abbd17d; border-radius: 6px; }
+.action-form { border-radius: 10px; box-shadow: inset 0 1px #ffffffa6; }
+input, select, textarea { border-radius: 7px; }
+.identity, .role-chip, .association-chip { border-radius: 6px; }
+button { border-radius: 8px; }
+.quiet-button { backdrop-filter: blur(10px); }
+.nav-button { border-color: transparent; background: transparent; }
+.nav-button:hover, .nav-button.active { box-shadow: inset 0 1px #ffffffb3, 0 5px 16px #67c8dc24; }
+.nav-button.active { border-left-color: var(--accent); }
+.local-badge { border-radius: 8px; background: #e5f6faad; }
+#toast { border-radius: 10px; box-shadow: 0 12px 30px #477f932b; backdrop-filter: blur(14px); }
+
+@media (max-width: 760px) {
+  .topbar { backdrop-filter: blur(12px); }
+  .stat, .card, .sidebar { border-radius: 10px; }
+}

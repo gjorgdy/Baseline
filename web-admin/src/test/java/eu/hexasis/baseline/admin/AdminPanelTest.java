@@ -100,6 +100,7 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("<option value=\"clean-dark\">Clean Dark</option>"));
 			assertTrue(page.body().contains("<option value=\"liquid-ass\">Liquid Ass</option>"));
 			assertTrue(page.body().contains("<option value=\"future-aero\">Future Aero</option>"));
+			assertTrue(page.body().contains("<option value=\"ice-cubes\">Ice Cubes</option>"));
 			assertFalse(page.body().contains("class=\"admin-actions\""));
 			assertEquals("DENY", page.headers().firstValue("X-Frame-Options").orElseThrow());
 
@@ -114,7 +115,7 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("/${selectedTheme}.css"));
 			assertTrue(script.body().contains("const supportedThemes = new Set("));
 			assertTrue(script.body().contains("const defaultTheme = \"clean-dark\";"));
-			assertTrue(script.body().contains("\"nineties\", \"clean\", \"liquid-ass\", \"future-aero\"]"));
+			assertTrue(script.body().contains("\"nineties\", \"clean\", \"liquid-ass\", \"future-aero\", \"ice-cubes\"]"));
 			assertTrue(script.body().contains("const supportedThemes = new Set([defaultTheme, \"blade-runner\""));
 			assertTrue(script.body().contains("supportedThemes.has(savedTheme)"));
 			assertTrue(script.body().contains("const maxActionLogEntries = 5;"));
@@ -221,6 +222,14 @@ final class AdminPanelTest {
 			assertTrue(futureAeroStyles.body().contains("--accent: #6ee7ff"));
 			assertTrue(futureAeroStyles.body().contains("--page-background: radial-gradient"));
 			assertTrue(futureAeroStyles.body().contains("backdrop-filter: blur(20px) saturate(1.45)"));
+
+			HttpResponse<String> iceCubesStyles = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/ice-cubes.css")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, iceCubesStyles.statusCode());
+			assertTrue(iceCubesStyles.body().contains("--accent: #087f9d"));
+			assertTrue(iceCubesStyles.body().contains("--page-background: radial-gradient"));
+			assertTrue(iceCubesStyles.body().contains("backdrop-filter: blur(18px) saturate(1.35)"));
 
 			HttpResponse<String> overview = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/api/overview")).GET().build(),
