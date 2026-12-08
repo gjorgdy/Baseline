@@ -228,6 +228,9 @@ final class AdminPanelTest {
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, iceCubesStyles.statusCode());
 			assertTrue(iceCubesStyles.body().contains("--accent: #087f9d"));
+			assertTrue(iceCubesStyles.body().contains("--ice-mint: #b8ead8"));
+			assertTrue(iceCubesStyles.body().contains("--ice-lilac: #cbbaff"));
+			assertTrue(iceCubesStyles.body().contains("--ice-rose: #f2cbe1"));
 			assertTrue(iceCubesStyles.body().contains("--page-background: radial-gradient"));
 			assertTrue(iceCubesStyles.body().contains("backdrop-filter: blur(18px) saturate(1.35)"));
 

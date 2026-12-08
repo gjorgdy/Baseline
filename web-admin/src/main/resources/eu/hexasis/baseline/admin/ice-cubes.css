@@ -2,85 +2,90 @@
 
 :root {
   color-scheme: light;
+  --ice-cyan: #8de6ed;
+  --ice-blue: #9bcaf5;
+  --ice-mint: #b8ead8;
+  --ice-lilac: #cbbaff;
+  --ice-rose: #f2cbe1;
   --background: #e8f5fb;
   --surface: #f7fcff;
-  --surface-raised: #deeff6;
-  --border: #a7cad8;
-  --text: #12384a;
-  --muted: #416777;
+  --surface-raised: #e6eff9;
+  --border: #b3c9dc;
+  --text: #18364a;
+  --muted: #506b7e;
   --accent: #087f9d;
   --accent-strong: #075e7a;
   --danger: #b42318;
-  --page-background: radial-gradient(ellipse at 12% 0%, #ffffff 0, #ffffff00 36%), radial-gradient(ellipse at 88% 12%, #a9e7f466 0, transparent 32%), linear-gradient(145deg, #f3fbff, #dceff6 54%, #e8f6fa);
+  --page-background: radial-gradient(ellipse at 12% 0%, #ffffff 0, #ffffff00 36%), radial-gradient(ellipse at 90% 15%, #a6edf37a 0, transparent 30%), radial-gradient(ellipse at 18% 72%, #d7ceff70 0, transparent 35%), radial-gradient(ellipse at 78% 88%, #f5cce366 0, transparent 35%), linear-gradient(145deg, #f3fbff, #e4ecfc 47%, #dff4f3 75%, #f6eafa);
   --overlay-opacity: .7;
   --overlay-z-index: 0;
-  --overlay-pattern: radial-gradient(circle at 12% 15%, #ffffffc9 0 1px, transparent 2px), radial-gradient(circle at 84% 26%, #ffffffa6 0 1px, transparent 2px), radial-gradient(ellipse at 35% 12%, #ffffff80, transparent 38%), linear-gradient(125deg, transparent 40%, #ffffff38 48%, transparent 57%);
+  --overlay-pattern: radial-gradient(circle at 12% 15%, #ffffffd9 0 1px, transparent 2px), radial-gradient(circle at 84% 26%, #ffffffc9 0 1px, transparent 2px), radial-gradient(circle at 72% 68%, #d9d0ffad 0 1px, transparent 2px), radial-gradient(ellipse at 35% 12%, #ffffff80, transparent 38%), linear-gradient(125deg, transparent 40%, #ffffff52 48%, transparent 57%);
   --frame-inset: 0;
   --mobile-frame-inset: 0;
   --frame-border: 0;
   --frame-shadow: none;
-  --topbar-background: linear-gradient(110deg, #f7fcfff0, #e1f4f9ed 56%, #f5fcfff0);
-  --brand-border: 1px solid #8cc9da;
-  --brand-background: linear-gradient(145deg, #f8feff, #b9e8f2 54%, #7ccddd);
+  --topbar-background: linear-gradient(110deg, #f7fcfff0, #e7eaffed 38%, #ddf5f0ed 72%, #f5fcfff0);
+  --brand-border: 1px solid #9abfd5;
+  --brand-background: linear-gradient(145deg, #f8feff, var(--ice-cyan) 36%, var(--ice-blue) 68%, var(--ice-lilac));
   --brand-color: #07516a;
   --brand-shadow: 0 1px #ffffff;
-  --brand-box-shadow: inset 0 2px 3px #ffffff, inset 0 -4px 8px #318ca738, 0 5px 15px #60bfd42e;
-  --eyebrow-shadow: 0 0 12px #67d9f533;
+  --brand-box-shadow: inset 0 2px 3px #ffffff, inset 0 -4px 8px #318ca738, 0 5px 15px #88cde52e, 0 0 18px #cbbaff24;
+  --eyebrow-shadow: 0 0 12px #67d9f533, 0 0 18px #cbbaff24;
   --heading-color: #153f53;
   --heading-font-family: var(--font-family);
-  --heading-shadow: 0 2px 18px #9dddeb42;
-  --accent-shadow: 0 0 12px #67d9f566;
-  --stat-background: linear-gradient(145deg, #ffffffeb, #e0f3f9e8 78%);
-  --stat-shadow: inset 0 1px #ffffff, inset 0 -1px #b4e1ec66, 0 12px 28px #5c9db31c;
-  --stat-value-shadow: 0 0 16px #67d9f533;
-  --card-background: linear-gradient(145deg, #ffffffed, #e5f4f9e8 76%);
-  --card-shadow: inset 0 1px #ffffff, inset 0 -1px #b4e1ec52, 0 14px 32px #538fa31c;
-  --card-accent: #65bfd455;
-  --input-border: #8fb8c8;
-  --input-background: #f9fdffed;
-  --input-placeholder: #617f8c;
-  --input-focus-shadow: 0 0 0 3px #44b9d638, 0 0 14px #67d9f526;
-  --table-rule: #c9e2ea;
+  --heading-shadow: 0 2px 18px #9dddeb42, 0 0 22px #cbbaff24;
+  --accent-shadow: 0 0 12px #67d9f566, 0 0 18px #cbbaff38;
+  --stat-background: linear-gradient(145deg, #ffffffeb, #e1f3f8e8 58%, #f0eafaeb);
+  --stat-shadow: inset 0 1px #ffffff, inset 0 -1px #b4e1ec66, 0 12px 28px #5c9db31c, 0 8px 22px #cbbaff1c;
+  --stat-value-shadow: 0 0 16px #67d9f533, 0 0 20px #cbbaff24;
+  --card-background: linear-gradient(145deg, #ffffffed, #e5f4f9ed 54%, #edf0fbed 82%, #f5eaf4e8);
+  --card-shadow: inset 0 1px #ffffff, inset 0 -1px #b4e1ec52, 0 14px 32px #538fa31c, 0 8px 24px #cbbaff1a;
+  --card-accent: #83cde055;
+  --input-border: #9bbbd0;
+  --input-background: linear-gradient(115deg, #f9fdffed, #f4f2ffed 70%, #f1fbf7ed);
+  --input-placeholder: #617b8a;
+  --input-focus-shadow: 0 0 0 3px #44b9d638, 0 0 14px #67d9f526, 0 0 18px #cbbaff22;
+  --table-rule: #cbdde8;
   --account-id-color: #31596a;
   --chip-border: #a6d4e0;
-  --chip-background: #e2f5fa;
+  --chip-background: linear-gradient(120deg, #e2f5fa, #e9eaff 58%, #e2f5ed);
   --chip-color: #174b60;
-  --form-border: #a7cad8;
-  --form-background: linear-gradient(135deg, #eff9fcf2, #d9edf4e8);
-  --action-heading-color: #1c586e;
+  --form-border: #b5c8dc;
+  --form-background: linear-gradient(135deg, #eff9fcf2, #e7e9f9e8 62%, #e1f3edeb);
+  --action-heading-color: #315b77;
   --button-text: #073b51;
-  --button-border: #72c9dc;
-  --button-background: linear-gradient(180deg, #f8feff, #a9e5f1 52%, #70c8dc);
-  --button-shadow: inset 0 2px 2px #ffffff, inset 0 -3px 5px #328ca738, 0 5px 13px #4ba9c52b;
-  --button-hover-background: linear-gradient(180deg, #ffffff, #c2f0f8 50%, #8bd9e8);
-  --button-hover-shadow: inset 0 2px 2px #ffffff, inset 0 -3px 5px #328ca738, 0 7px 17px #4ba9c540;
-  --quiet-button-background: linear-gradient(145deg, #ffffffd9, #e5f4f9ed);
-  --quiet-button-hover-background: linear-gradient(145deg, #ffffff, #d7eff5);
-  --summary-color: #1c586e;
-  --footer-color: #416777;
-  --toast-background: #f4fbfdf2;
-  --sidebar-background: linear-gradient(155deg, #f9fdffed, #e2f2f7e8);
-  --nav-border: #9bd5e2;
-  --nav-background: #dff4f8;
-  --selected-row-background: #e3f6fa;
+  --button-border: #87cbdc;
+  --button-background: linear-gradient(180deg, #f8feff, #b9e8ef 38%, #b8d8f3 72%, #d8cafa);
+  --button-shadow: inset 0 2px 2px #ffffff, inset 0 -3px 5px #328ca738, 0 5px 13px #4ba9c52b, 0 4px 12px #b6a2ee24;
+  --button-hover-background: linear-gradient(180deg, #ffffff, #c2f0f3 32%, #c1e0f8 68%, #e5d7fa);
+  --button-hover-shadow: inset 0 2px 2px #ffffff, inset 0 -3px 5px #328ca738, 0 7px 17px #4ba9c540, 0 5px 15px #b6a2ee30;
+  --quiet-button-background: linear-gradient(145deg, #ffffffd9, #e5f4f9ed 58%, #eeeafaed);
+  --quiet-button-hover-background: linear-gradient(145deg, #ffffff, #d7eff5 48%, #e4ddfa);
+  --summary-color: #315b77;
+  --footer-color: #506b7e;
+  --toast-background: linear-gradient(125deg, #f4fbfdf7, #f0effcf5 72%, #effaf5f5);
+  --sidebar-background: linear-gradient(155deg, #f9fdffed, #e2f2f7e8 55%, #eceaf9e8);
+  --nav-border: #a8cfe1;
+  --nav-background: linear-gradient(110deg, #dff4f8, #e5e9fb 58%, #e1f3eb);
+  --selected-row-background: linear-gradient(110deg, #e3f6fa, #ebe9fb 66%, #f5eaf3);
 }
 
-.topbar { border-bottom-color: #9dcbd8a6; box-shadow: 0 8px 26px #477f931f; backdrop-filter: blur(18px) saturate(1.35); }
+.topbar { border-bottom-color: #a7cddca6; box-shadow: 0 8px 26px #477f931f, 0 3px 22px #cbbaff1a; backdrop-filter: blur(18px) saturate(1.35); }
 .brand-mark { border-radius: 8px; }
-.brand-copy strong { color: #15566d; text-shadow: 0 1px #ffffff; }
+.brand-copy strong { color: #315b77; text-shadow: 0 1px #ffffff; }
 .eyebrow, .stat-value { color: var(--accent); }
 .stat, .card, .sidebar { border-radius: 13px; backdrop-filter: blur(18px) saturate(1.25); }
-.card::before, .card::after { width: 18px; height: 18px; border-color: #5abbd17d; border-radius: 6px; }
+.card::before, .card::after { width: 18px; height: 18px; border-color: #73c6d77d; border-radius: 6px; }
 .action-form { border-radius: 10px; box-shadow: inset 0 1px #ffffffa6; }
 input, select, textarea { border-radius: 7px; }
 .identity, .role-chip, .association-chip { border-radius: 6px; }
 button { border-radius: 8px; }
 .quiet-button { backdrop-filter: blur(10px); }
 .nav-button { border-color: transparent; background: transparent; }
-.nav-button:hover, .nav-button.active { box-shadow: inset 0 1px #ffffffb3, 0 5px 16px #67c8dc24; }
+.nav-button:hover, .nav-button.active { box-shadow: inset 0 1px #ffffffb3, 0 5px 16px #67c8dc24, 0 3px 14px #cbbaff20; }
 .nav-button.active { border-left-color: var(--accent); }
-.local-badge { border-radius: 8px; background: #e5f6faad; }
-#toast { border-radius: 10px; box-shadow: 0 12px 30px #477f932b; backdrop-filter: blur(14px); }
+.local-badge { border-radius: 8px; background: linear-gradient(110deg, #e5f6faad, #ece9faad 64%, #e1f4edb0); }
+#toast { border-radius: 10px; box-shadow: 0 12px 30px #477f932b, 0 4px 20px #cbbaff24; backdrop-filter: blur(14px); }
 
 @media (max-width: 760px) {
   .topbar { backdrop-filter: blur(12px); }
