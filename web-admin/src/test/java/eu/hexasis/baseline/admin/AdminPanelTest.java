@@ -93,7 +93,9 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("<option value=\"minecraft\">Minecraft</option>"));
 			assertTrue(page.body().contains("<option value=\"cyberpunk-2077\">Cyberpunk 2077</option>"));
 			assertTrue(page.body().contains("<option value=\"nineties\">90s Minimal</option>"));
-			assertTrue(page.body().contains("<option value=\"clean\">Clean</option>"));
+			assertTrue(page.body().contains("<link id=\"theme-stylesheet\" rel=\"stylesheet\" href=\"/clean-dark.css\">"));
+			assertTrue(page.body().contains("<option value=\"clean\">Clean Light</option>"));
+			assertTrue(page.body().contains("<option value=\"clean-dark\">Clean Dark</option>"));
 			assertFalse(page.body().contains("class=\"admin-actions\""));
 			assertEquals("DENY", page.headers().firstValue("X-Frame-Options").orElseThrow());
 
@@ -107,7 +109,9 @@ final class AdminPanelTest {
 			assertFalse(script.body().contains("localStorage"));
 			assertTrue(script.body().contains("/${selectedTheme}.css"));
 			assertTrue(script.body().contains("const supportedThemes = new Set("));
-			assertTrue(script.body().contains("\"nineties\", \"clean\""));
+			assertTrue(script.body().contains("const defaultTheme = \"clean-dark\";"));
+			assertTrue(script.body().contains("\"nineties\", \"clean\"]"));
+			assertTrue(script.body().contains("const supportedThemes = new Set([defaultTheme, \"blade-runner\""));
 			assertTrue(script.body().contains("supportedThemes.has(savedTheme)"));
 			assertTrue(script.body().contains("const maxActionLogEntries = 5;"));
 			assertTrue(script.body().contains("addActionLogEntry(action, \"Applying changes…\", \"pending\")"));
@@ -184,6 +188,15 @@ final class AdminPanelTest {
 			assertTrue(cleanStyles.body().contains("--text: #1d2939"));
 			assertTrue(cleanStyles.body().contains("font-size: 14px"));
 			assertTrue(cleanStyles.body().contains("--overlay-opacity: 0"));
+
+			HttpResponse<String> cleanDarkStyles = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/clean-dark.css")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, cleanDarkStyles.statusCode());
+			assertTrue(cleanDarkStyles.body().contains("@import url(\"/clean.css\")"));
+			assertTrue(cleanDarkStyles.body().contains("color-scheme: dark"));
+			assertTrue(cleanDarkStyles.body().contains("--background: #101828"));
+			assertTrue(cleanDarkStyles.body().contains("--text: #f2f4f7"));
 
 			HttpResponse<String> overview = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/api/overview")).GET().build(),

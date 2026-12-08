@@ -1,0 +1,46 @@
+@import url("/clean.css");
+
+:root {
+  color-scheme: dark;
+  --background: #101828;
+  --surface: #1d2939;
+  --surface-raised: #344054;
+  --border: #475467;
+  --text: #f2f4f7;
+  --muted: #cbd5e1;
+  --accent: #84adff;
+  --accent-strong: #b2ccff;
+  --danger: #f97066;
+  --page-background: #101828;
+  --topbar-background: #1d2939;
+  --brand-border: 1px solid #475467;
+  --brand-background: #233876;
+  --brand-color: #b2ccff;
+  --heading-color: #f9fafb;
+  --stat-background: #1d2939;
+  --card-background: #1d2939;
+  --input-border: #667085;
+  --input-background: #101828;
+  --input-placeholder: #98a2b3;
+  --input-focus-shadow: 0 0 0 3px #84adff40;
+  --table-rule: #344054;
+  --account-id-color: #d0d5dd;
+  --chip-border: #475467;
+  --chip-background: #233876;
+  --chip-color: #eaf2ff;
+  --form-border: #475467;
+  --form-background: #182230;
+  --action-heading-color: #d0d5dd;
+  --button-border: #175cd3;
+  --button-background: #175cd3;
+  --button-hover-background: #1849a9;
+  --quiet-button-background: #1d2939;
+  --quiet-button-hover-background: #344054;
+  --summary-color: #d0d5dd;
+  --footer-color: #98a2b3;
+  --toast-background: #1d2939;
+  --sidebar-background: #1d2939;
+  --nav-border: #2e5aac;
+  --nav-background: #233876;
+  --selected-row-background: #182b48;
+}
