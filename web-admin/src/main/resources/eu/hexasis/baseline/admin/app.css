@@ -167,7 +167,7 @@ footer { padding: 18px 4px; color: var(--footer-color); font-size: 9px; letter-s
 .token-dialog-content { display: grid; gap: 12px; }
 .token-dialog-content p { margin: 0; font-size: 11px; line-height: 1.6; }
 .dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.record-select { max-width: 100%; padding: 3px 0; overflow-wrap: anywhere; color: var(--text); border: 0; background: transparent; text-align: left; text-transform: none; letter-spacing: 0; font-size: 11px; font-weight: 500; }
+.record-select { max-width: 100%; padding: 3px 0; overflow-wrap: anywhere; color: var(--text); border: 0; border-radius: 3px; background: transparent; text-align: left; text-transform: none; letter-spacing: 0; font-size: 11px; font-weight: 500; }
 .record-select:hover { color: var(--accent); background: transparent; box-shadow: none; }
 .selected-row { background: var(--selected-row-background); }
 .selected-row td:first-child { box-shadow: inset 2px 0 var(--accent-strong); }
