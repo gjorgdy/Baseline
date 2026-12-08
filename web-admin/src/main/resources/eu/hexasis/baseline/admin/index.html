@@ -11,7 +11,13 @@
 <body>
   <header class="topbar">
     <div class="brand-mark">B</div>
-    <div><strong>Baseline</strong><span>Central systems // admin</span></div>
+    <div class="brand-copy"><strong>Baseline</strong><span>Central systems // admin</span></div>
+    <section class="action-log" aria-labelledby="action-log-title">
+      <h2 id="action-log-title" class="action-log-title">Recent actions</h2>
+      <ol id="action-log" class="action-log-entries" role="log" aria-label="Recent actions" aria-live="polite" aria-relevant="additions text">
+        <li class="action-log-empty">No actions yet.</li>
+      </ol>
+    </section>
     <div class="topbar-actions">
       <label class="theme-selector" for="theme-select">Theme
         <select id="theme-select" aria-label="Select theme">
@@ -159,10 +165,6 @@
         </section>
       </div>
     </div>
-    <section class="card action-result-card">
-      <div class="card-heading"><div><p class="eyebrow">RESULT</p><h2>Latest operation</h2></div></div>
-      <pre id="action-output" class="action-output" aria-live="polite">Ready for an operation.</pre>
-    </section>
     <datalist id="server-options"></datalist>
     <datalist id="account-options"></datalist>
     <datalist id="scope-options"><option value="*"></datalist>

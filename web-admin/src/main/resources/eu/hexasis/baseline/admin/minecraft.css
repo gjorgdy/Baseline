@@ -54,8 +54,6 @@
   --button-hover-shadow: 0 4px 0 #9c6900;
   --quiet-button-background: #353231;
   --quiet-button-hover-background: #45413f;
-  --output-color: #f1efed;
-  --output-background: #211f1e;
   --summary-color: #ffe08a;
   --footer-color: #aaa4a0;
   --toast-background: var(--surface-raised);
@@ -69,7 +67,7 @@ h1 { letter-spacing: .025em; font-weight: 900; }
 h2, .action-form h3 { font-family: "Minecraft Ten", "Minecraft", "Pixelify Sans", "Arial Black", sans-serif; letter-spacing: .025em; }
 .stat, .card { border-width: 1px; }
 .card::before, .card::after { display: none; }
-input, select, textarea, .action-output { border-width: 1px; }
+input, select, textarea { border-width: 1px; }
 button { border-width: 2px; font-family: "Minecraft Ten", "Minecraft", "Pixelify Sans", "Arial Black", sans-serif; letter-spacing: .015em; }
 button:hover { transform: translateY(-1px); }
 .quiet-button { box-shadow: 0 3px 0 #11100f; }

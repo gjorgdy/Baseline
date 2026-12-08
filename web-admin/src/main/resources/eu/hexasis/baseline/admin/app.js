@@ -3,12 +3,13 @@ const accountsElement = document.querySelector("#accounts");
 const serversElement = document.querySelector("#servers");
 const rolesElement = document.querySelector("#roles");
 const filterElement = document.querySelector("#account-filter");
-const actionOutputElement = document.querySelector("#action-output");
+const actionLogElement = document.querySelector("#action-log");
 const themeSelectElement = document.querySelector("#theme-select");
 const themeStylesheetElement = document.querySelector("#theme-stylesheet");
 const themeCookieName = "baseline-admin-theme";
 const defaultTheme = "blade-runner";
 const supportedThemes = new Set([defaultTheme, "minecraft", "cyberpunk-2077", "nineties"]);
+const maxActionLogEntries = 5;
 let accountRows = [];
 let overviewData = null;
 let selectedAccountId = null;
@@ -22,6 +23,28 @@ function node(tag, className, text) {
   if (className) element.className = className;
   if (text !== undefined) element.textContent = text;
   return element;
+}
+
+function addActionLogEntry(action, message, state) {
+  actionLogElement.querySelector(".action-log-empty")?.remove();
+  const entry = node("li", "action-log-entry");
+  const timestamp = new Date();
+  const time = node("time", "action-log-time", timestamp.toLocaleTimeString([], {
+    hour: "2-digit", minute: "2-digit"
+  }));
+  time.dateTime = timestamp.toISOString();
+  entry.dataset.state = state;
+  entry.append(time, node("strong", "action-log-name", action), node("span", "action-log-message", message));
+  actionLogElement.append(entry);
+  while (actionLogElement.children.length > maxActionLogEntries) {
+    actionLogElement.firstElementChild.remove();
+  }
+  return entry;
+}
+
+function updateActionLogEntry(entry, message, state) {
+  entry.dataset.state = state;
+  entry.querySelector(".action-log-message").textContent = message;
 }
 
 function resourceEditInput(formId, name, value, label, options = {}) {
@@ -554,8 +577,7 @@ function initializeTheme() {
 
 async function performAction(action, fields, confirmation) {
   if (confirmation && !window.confirm(confirmation)) return false;
-  actionOutputElement.classList.remove("error");
-  actionOutputElement.textContent = "Applying changes…";
+  const logEntry = addActionLogEntry(action, "Applying changes…", "pending");
   try {
     const response = await fetch("/api/action", {
       method: "POST",
@@ -564,7 +586,7 @@ async function performAction(action, fields, confirmation) {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Operation failed");
-    actionOutputElement.textContent = result.message || "Changes saved.";
+    updateActionLogEntry(logEntry, result.message || "Changes saved.", "success");
     if (action === "account.create") {
       selectedAccountId = result.message.match(/Created account ([0-9a-f-]{36})/i)?.[1] || null;
     }
@@ -573,8 +595,7 @@ async function performAction(action, fields, confirmation) {
     await refreshOverview();
     return true;
   } catch (error) {
-    actionOutputElement.classList.add("error");
-    actionOutputElement.textContent = error.message;
+    updateActionLogEntry(logEntry, error.message, "error");
     showToast(error.message);
     return false;
   }

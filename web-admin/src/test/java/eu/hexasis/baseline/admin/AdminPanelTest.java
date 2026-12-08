@@ -71,6 +71,11 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("id=\"channel-mappings\""));
 			assertTrue(page.body().contains("id=\"theme-select\""));
 			assertTrue(page.body().contains("id=\"connection-status\""));
+			assertTrue(page.body().contains("id=\"action-log\""));
+			assertTrue(page.body().contains("Recent actions"));
+			assertTrue(page.body().indexOf("id=\"action-log\"") < page.body().indexOf("<main>"));
+			assertFalse(page.body().contains("Latest operation"));
+			assertFalse(page.body().contains("id=\"action-output\""));
 			assertFalse(page.body().contains("id=\"refresh\""));
 			assertTrue(page.body().contains("<option value=\"blade-runner\">Blade Runner</option>"));
 			assertTrue(page.body().contains("<option value=\"minecraft\">Minecraft</option>"));
@@ -90,6 +95,8 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("/${selectedTheme}.css"));
 			assertTrue(script.body().contains("const supportedThemes = new Set("));
 			assertTrue(script.body().contains("supportedThemes.has(savedTheme)"));
+			assertTrue(script.body().contains("const maxActionLogEntries = 5;"));
+			assertTrue(script.body().contains("addActionLogEntry(action, \"Applying changes…\", \"pending\")"));
 			assertTrue(script.body().contains("new EventSource(\"/api/events\")"));
 			assertTrue(script.body().contains("events.addEventListener(\"overview\""));
 			assertTrue(script.body().contains("resourceEditForm(\"server.update\""));
@@ -108,6 +115,7 @@ final class AdminPanelTest {
 			assertEquals(200, styles.statusCode());
 			assertFalse(styles.body().contains("minecraft-theme"));
 			assertTrue(styles.body().contains(".topbar { position: sticky; top: 0;"));
+			assertTrue(styles.body().contains(".action-log {"));
 			assertTrue(styles.body().contains("body::before { z-index: var(--overlay-z-index, 20);"));
 
 			HttpResponse<String> bladeRunnerStyles = client.send(
