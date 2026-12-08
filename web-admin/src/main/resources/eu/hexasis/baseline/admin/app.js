@@ -17,6 +17,7 @@ let selectedAccountTab = "profile";
 let selectedServerId = null;
 let selectedRole = null;
 let resourceFormSequence = 0;
+const resourceDrafts = new Set();
 
 function node(tag, className, text) {
   const element = document.createElement(tag);
@@ -55,6 +56,7 @@ function resourceEditInput(formId, name, value, label, options = {}) {
   input.setAttribute("form", formId);
   input.setAttribute("aria-label", label);
   input.className = options.className || "resource-edit-input";
+  if (options.list) input.setAttribute("list", options.list);
   if (options.maxLength) input.maxLength = options.maxLength;
   if (options.required) input.required = true;
   if (options.step) input.step = options.step;
@@ -104,7 +106,9 @@ function renderAccounts() {
     const cell = node("td", "muted", accountRows.length ? "No matching accounts." : "No accounts have been created.");
     cell.colSpan = 5;
     row.append(cell);
-    accountsElement.replaceChildren(row);
+    const rows = [row];
+    if (resourceDrafts.has("account")) rows.push(createAccountDraftRow());
+    accountsElement.replaceChildren(...rows);
     document.querySelector("#account-detail").replaceChildren(node("p", "empty-state", "Choose an account from the directory to view its record."));
     return;
   }
@@ -123,18 +127,65 @@ function renderAccounts() {
     const editForm = resourceEditForm("account.nickname", { accountId: account.id }, "account.clearNickname");
     nicknameCell.append(resourceEditInput(editForm.id, "nickname", account.nickname, "Nickname", { maxLength: 32 }));
     const linksCell = node("td");
-    if (account.links.length) account.links.forEach(link => linksCell.append(node("span", "identity", `${link.platform}: ${link.externalId}`)));
-    else linksCell.append(node("span", "muted", "None"));
+    renderAccountAssociations(linksCell, account.links, "identity", account.id);
     const rolesCell = node("td");
-    if (account.roles.length) account.roles.forEach(role => rolesCell.append(node("span", "role-chip", `${role.scope}/${role.roleId}`)));
-    else rolesCell.append(node("span", "muted", "None"));
+    renderAccountAssociations(rolesCell, account.roles, "role", account.id);
     if (account.id === selectedAccountId) row.classList.add("selected-row");
     const actionCell = node("td");
     actionCell.append(editForm);
     row.append(idCell, nicknameCell, linksCell, rolesCell, actionCell);
     return row;
   }));
+  if (resourceDrafts.has("account")) accountsElement.append(createAccountDraftRow());
   renderAccountDetail(accountRows.find(account => account.id === selectedAccountId));
+}
+
+function renderAccountAssociations(container, associations, kind, accountId) {
+  const list = node("div", "association-list");
+  associations.forEach(association => {
+    const label = kind === "identity"
+      ? `${association.platform}: ${association.externalId}`
+      : `${association.scope}/${association.roleId}`;
+    const action = kind === "identity" ? "account.unlink" : "role.revoke";
+    const fields = kind === "identity"
+      ? { accountId, platform: association.platform, externalId: association.externalId }
+      : { accountId, scope: association.scope, roleId: association.roleId };
+    const removeButton = recordActionButton(label, action, fields, `Remove ${label} from this account?`,
+      `${kind === "identity" ? "identity" : "role-chip"} association-chip`);
+    removeButton.setAttribute("aria-label", `Remove ${label}`);
+    list.append(removeButton);
+  });
+  if (!associations.length) list.append(node("span", "muted", "None"));
+  const addButton = node("button", "quiet-button association-add", "+");
+  addButton.type = "button";
+  addButton.dataset.addAssociation = kind;
+  addButton.dataset.accountId = accountId;
+  addButton.setAttribute("aria-label", `Add ${kind === "identity" ? "identity mapping" : "role"}`);
+  list.append(addButton);
+  container.append(list);
+}
+
+function createAccountDraftRow() {
+  const row = node("tr", "draft-row");
+  const idCell = node("td", "muted", "New account");
+  const nicknameCell = node("td");
+  const linksCell = node("td", "muted", "Add after creating");
+  const rolesCell = node("td", "muted", "Add after creating");
+  const actionCell = node("td");
+  const form = resourceEditForm("account.create", {});
+  form.dataset.draftKind = "account";
+  form.querySelector("button[type=submit]").textContent = "Create";
+  nicknameCell.append(resourceEditInput(form.id, "nickname", "", "Nickname", { maxLength: 32 }));
+  actionCell.append(form, draftCancelButton("account"));
+  row.append(idCell, nicknameCell, linksCell, rolesCell, actionCell);
+  return row;
+}
+
+function draftCancelButton(kind) {
+  const button = node("button", "quiet-button small-button", "Cancel");
+  button.type = "button";
+  button.dataset.cancelDraft = kind;
+  return button;
 }
 
 function renderList(container, rows, emptyMessage) {
@@ -150,31 +201,16 @@ function renderList(container, rows, emptyMessage) {
 }
 
 function renderServers(servers) {
-  const tokenServerSelect = document.querySelector("#token-server-id");
-  if (!servers.length) {
-    selectedServerId = null;
-    const row = node("tr");
-    const cell = node("td", "muted", "No servers have been registered.");
-    cell.colSpan = 4;
-    row.append(cell);
-    serversElement.replaceChildren(row);
-    const placeholder = document.createElement("option");
-    placeholder.value = "";
-    placeholder.textContent = "No registered servers";
-    placeholder.disabled = true;
-    placeholder.selected = true;
-    tokenServerSelect.replaceChildren(placeholder);
-    tokenServerSelect.disabled = true;
-    return;
-  }
-  if (!servers.some(server => server.id === selectedServerId)) selectedServerId = servers[0].id;
-  serversElement.replaceChildren(...servers.map(server => {
+  if (!servers.some(server => server.id === selectedServerId)) selectedServerId = servers[0]?.id || null;
+  const rows = servers.map(server => {
     const row = node("tr");
     const nameCell = node("td");
     const editForm = resourceEditForm("server.update", { serverId: server.id });
     nameCell.append(resourceEditInput(editForm.id, "displayName", server.name, "Server display name", {
       maxLength: 128, required: true
     }));
+    nameCell.append(resourceEditInput(editForm.id, "profilePictureUrl", server.profilePictureUrl,
+      "Profile picture URL", { type: "url", maxLength: 2048 }));
     const identifierCell = node("td", "account-id");
     const selectButton = node("button", "record-select", server.id);
     selectButton.type = "button";
@@ -187,24 +223,42 @@ function renderServers(servers) {
     statusCell.append(status);
     const actionCell = node("td");
     actionCell.append(editForm);
+    actionCell.append(recordActionButton("Reset token", "server.token", { serverId: server.id },
+      `Reset the connection token for ${server.name}?`, "quiet-button small-button"));
     row.append(statusCell, actionCell);
     if (server.id === selectedServerId) row.classList.add("selected-row");
     return row;
-  }));
-  const placeholder = document.createElement("option");
-  placeholder.value = "";
-  placeholder.textContent = "Select a server";
-  placeholder.disabled = true;
-  placeholder.selected = true;
-  const options = servers.map(server => {
-    const option = document.createElement("option");
-    option.value = server.id;
-    option.textContent = `${server.name} (${server.id})`;
-    return option;
   });
-  tokenServerSelect.replaceChildren(placeholder, ...options);
-  tokenServerSelect.disabled = false;
-  tokenServerSelect.value = selectedServerId;
+  if (!servers.length && !resourceDrafts.has("server")) {
+    const row = node("tr");
+    const cell = node("td", "muted", "No servers have been registered.");
+    cell.colSpan = 4;
+    row.append(cell);
+    rows.push(row);
+  }
+  if (resourceDrafts.has("server")) rows.push(createServerDraftRow());
+  serversElement.replaceChildren(...rows);
+}
+
+function createServerDraftRow() {
+  const row = node("tr", "draft-row");
+  const nameCell = node("td");
+  const identifierCell = node("td");
+  const statusCell = node("td", "muted", "Not connected");
+  const actionCell = node("td");
+  const form = resourceEditForm("server.register", {});
+  form.dataset.draftKind = "server";
+  form.querySelector("button[type=submit]").textContent = "Create";
+  identifierCell.append(resourceEditInput(form.id, "serverId", "", "Server ID", { required: true }));
+  nameCell.append(resourceEditInput(form.id, "displayName", "", "Server display name", {
+    maxLength: 128, required: true
+  }));
+  nameCell.append(resourceEditInput(form.id, "profilePictureUrl", "", "Profile picture URL", {
+    type: "url", maxLength: 2048
+  }));
+  actionCell.append(form, draftCancelButton("server"));
+  row.append(nameCell, identifierCell, statusCell, actionCell);
+  return row;
 }
 
 function renderRoles(data) {
@@ -222,14 +276,16 @@ function renderRoles(data) {
     details: roleDetails.get(reference)
   }));
   if (!roles.length) {
-    const row = node("tr");
-    const cell = node("td", "muted", "No roles have been defined.");
-    cell.colSpan = 7;
-    row.append(cell);
-    rolesElement.replaceChildren(row);
-    return;
+    if (!resourceDrafts.has("role")) {
+      const row = node("tr");
+      const cell = node("td", "muted", "No roles have been defined.");
+      cell.colSpan = 7;
+      row.append(cell);
+      rolesElement.replaceChildren(row);
+      return;
+    }
   }
-  rolesElement.replaceChildren(...roles.map(role => {
+  const rows = roles.map(role => {
     const row = node("tr");
     const referenceCell = node("td");
     const selectButton = node("button", "record-select", role.reference);
@@ -255,7 +311,36 @@ function renderRoles(data) {
       node("td", role.discordId ? "account-id" : "muted", role.discordId || "Not linked"), actionCell);
     if (role.reference === selectedRole) row.classList.add("selected-row");
     return row;
+  });
+  if (resourceDrafts.has("role")) rows.push(createRoleDraftRow());
+  rolesElement.replaceChildren(...rows);
+}
+
+function createRoleDraftRow() {
+  const row = node("tr", "draft-row");
+  const referenceCell = node("td");
+  const nameCell = node("td");
+  const colorCell = node("td");
+  const priorityCell = node("td");
+  const actionCell = node("td");
+  const form = resourceEditForm("role.define", {});
+  form.dataset.draftKind = "role";
+  form.querySelector("button[type=submit]").textContent = "Create";
+  referenceCell.append(
+    resourceEditInput(form.id, "scope", "*", "Scope", { required: true, list: "scope-options" }),
+    resourceEditInput(form.id, "roleId", "", "Role ID", { required: true })
+  );
+  nameCell.append(resourceEditInput(form.id, "displayName", "", "Role display name", {
+    maxLength: 100, required: true
   }));
+  colorCell.append(resourceEditInput(form.id, "color", "", "Role color", { maxLength: 7 }));
+  priorityCell.append(resourceEditInput(form.id, "priority", "0", "Role priority", {
+    type: "number", step: "1", required: true
+  }));
+  actionCell.append(form, draftCancelButton("role"));
+  row.append(referenceCell, nameCell, colorCell, priorityCell, node("td", "muted", "0"),
+    node("td", "muted", "Not linked"), actionCell);
+  return row;
 }
 
 function renderAccountDetail(account) {
@@ -301,13 +386,7 @@ function renderAccountDetail(account) {
     roles.append(item);
   });
   const profileActions = node("div", "account-actions-grid");
-  profileActions.append(
-    createActionForm("account.nickname", "Edit nickname", [
-      { name: "nickname", label: "Nickname", value: account.nickname || "", required: true, maxLength: 32 }
-    ], "Save nickname", { accountId: account.id }),
-    recordActionButton("Clear nickname", "account.clearNickname", { accountId: account.id },
-      "Clear this account's nickname?", "quiet-button")
-  );
+  profileActions.append(node("p", "muted", "Edit the nickname directly in the account list."));
   const identityActions = node("div", "account-actions-grid");
   identityActions.append(createActionForm("account.link", "Link identity", [
     { name: "platform", label: "Platform", type: "select", options: ["minecraft", "discord"] },
@@ -420,6 +499,33 @@ function createActionForm(action, title, definitions, submitText, hiddenFields =
   return form;
 }
 
+function openAssociationDialog(kind, accountId) {
+  const dialog = document.querySelector("#association-dialog");
+  const form = kind === "identity"
+    ? createActionForm("account.link", "Add identity mapping", [
+      { name: "platform", label: "Platform", type: "select", options: ["minecraft", "discord"] },
+      { name: "externalId", label: "External ID", required: true }
+    ], "Add mapping", { accountId })
+    : createActionForm("role.grant", "Add role", [
+      { name: "scope", label: "Scope", value: "*", required: true, list: "scope-options" },
+      { name: "roleId", label: "Role ID", required: true, list: "role-options" }
+    ], "Add role", { accountId });
+  const cancel = node("button", "quiet-button", "Cancel");
+  cancel.type = "button";
+  cancel.dataset.closeDialog = "true";
+  form.append(cancel);
+  dialog.replaceChildren(form);
+  dialog.showModal();
+  form.querySelector("input:not([type=hidden]), select")?.focus();
+}
+
+function showServerToken(message) {
+  const token = message.match(/:\s*([A-Za-z0-9_-]+)\s*$/)?.[1];
+  if (!token) return;
+  document.querySelector("#server-token-value").value = token;
+  document.querySelector("#server-token-dialog").showModal();
+}
+
 function populateDatalist(id, values) {
   const datalist = document.querySelector(`#${id}`);
   datalist.replaceChildren(...[...new Set(values)].map(value => {
@@ -511,15 +617,8 @@ function renderDiscordMappings(data) {
 }
 
 function renderMappingRows(container, mappings, sourceKey, destinationKey, editAction, unlinkAction, emptyMessage) {
-  if (!mappings.length) {
-    const row = node("tr");
-    const cell = node("td", "muted", emptyMessage);
-    cell.colSpan = 3;
-    row.append(cell);
-    container.replaceChildren(row);
-    return;
-  }
-  container.replaceChildren(...mappings.map(mapping => {
+  const draftKind = sourceKey === "baselineChannel" ? "channel-mapping" : "role-mapping";
+  const rows = mappings.map(mapping => {
     const row = node("tr");
     row.append(node("td", "account-id", mapping[sourceKey]));
     const editForm = resourceEditForm(editAction, { [sourceKey]: mapping[sourceKey] });
@@ -532,7 +631,58 @@ function renderMappingRows(container, mappings, sourceKey, destinationKey, editA
     actionCell.append(editForm, unlink);
     row.append(destinationCell, actionCell);
     return row;
-  }));
+  });
+  if (!mappings.length && !resourceDrafts.has(draftKind)) {
+    const row = node("tr");
+    const cell = node("td", "muted", emptyMessage);
+    cell.colSpan = 3;
+    row.append(cell);
+    rows.push(row);
+  }
+  if (resourceDrafts.has(draftKind)) {
+    const row = node("tr", "draft-row");
+    const sourceCell = node("td");
+    const destinationCell = node("td");
+    const actionCell = node("td");
+    const form = resourceEditForm(editAction, {});
+    form.dataset.draftKind = draftKind;
+    form.querySelector("button[type=submit]").textContent = "Create";
+    sourceCell.append(resourceEditInput(form.id, sourceKey, "", sourceKey === "baselineChannel"
+      ? "Baseline channel" : "Baseline role", {
+      required: true, list: sourceKey === "baselineChannel" ? "channel-options" : "role-options"
+    }));
+    destinationCell.append(resourceEditInput(form.id, destinationKey, "",
+      destinationKey === "discordChannelId" ? "Discord channel ID" : "Discord role ID", { required: true }));
+    actionCell.append(form, draftCancelButton(draftKind));
+    row.append(sourceCell, destinationCell, actionCell);
+    rows.push(row);
+  }
+  container.replaceChildren(...rows);
+}
+
+function addResourceDraft(kind) {
+  if (!overviewData) {
+    showToast("The resource list is still loading. Try again shortly.");
+    return;
+  }
+  if (resourceDrafts.has(kind)) {
+    document.querySelector(`[data-draft-kind="${kind}"] input:not([type=hidden])`)?.focus();
+    return;
+  }
+  resourceDrafts.add(kind);
+  if (kind === "account") renderAccounts();
+  if (kind === "server") renderServers(overviewData.servers);
+  if (kind === "role") renderRoles(overviewData);
+  if (kind === "channel-mapping" || kind === "role-mapping") renderDiscordMappings(overviewData);
+  document.querySelector(`[data-draft-kind="${kind}"] input:not([type=hidden])`)?.focus();
+}
+
+function cancelResourceDraft(kind) {
+  resourceDrafts.delete(kind);
+  if (kind === "account") renderAccounts();
+  if (kind === "server") renderServers(overviewData.servers);
+  if (kind === "role") renderRoles(overviewData);
+  if (kind === "channel-mapping" || kind === "role-mapping") renderDiscordMappings(overviewData);
 }
 
 function setView(viewName) {
@@ -575,7 +725,7 @@ function initializeTheme() {
   themeSelectElement.addEventListener("change", () => setTheme(themeSelectElement.value, true));
 }
 
-async function performAction(action, fields, confirmation) {
+async function performAction(action, fields, confirmation, draftKind = null) {
   if (confirmation && !window.confirm(confirmation)) return false;
   const logEntry = addActionLogEntry(action, "Applying changes…", "pending");
   try {
@@ -586,13 +736,18 @@ async function performAction(action, fields, confirmation) {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Operation failed");
-    updateActionLogEntry(logEntry, result.message || "Changes saved.", "success");
+    const actionMessage = action === "server.token"
+      ? "Token reset. Save the new credential from the dialog."
+      : result.message || "Changes saved.";
+    updateActionLogEntry(logEntry, actionMessage, "success");
     if (action === "account.create") {
       selectedAccountId = result.message.match(/Created account ([0-9a-f-]{36})/i)?.[1] || null;
     }
     if (action === "server.register") selectedServerId = fields.serverId;
+    if (draftKind) resourceDrafts.delete(draftKind);
     showToast("Changes saved");
     await refreshOverview();
+    if (action === "server.token") showServerToken(result.message || "");
     return true;
   } catch (error) {
     updateActionLogEntry(logEntry, error.message, "error");
@@ -613,15 +768,12 @@ initializeTheme();
 connectOverviewEvents();
 document.querySelectorAll("[data-view-target]").forEach(button => button.addEventListener("click", () => setView(button.dataset.viewTarget)));
 document.querySelectorAll("[data-open-view]").forEach(button => button.addEventListener("click", () => setView(button.dataset.openView)));
-document.querySelectorAll("[data-focus-form]").forEach(button => button.addEventListener("click", () => {
-  const form = document.getElementById(button.dataset.focusForm);
-  if (!form) return;
-  const details = form.closest("details");
-  if (details) details.open = true;
-  if (form.id === "role-define-form") form.reset();
-  form.querySelector("input:not([type=hidden]), select, textarea")?.focus();
-}));
 accountsElement.addEventListener("click", event => {
+  const addButton = event.target.closest("[data-add-association]");
+  if (addButton) {
+    openAssociationDialog(addButton.dataset.addAssociation, addButton.dataset.accountId);
+    return;
+  }
   const button = event.target.closest("[data-account-id]");
   if (!button) return;
   selectedAccountId = button.dataset.accountId;
@@ -657,16 +809,41 @@ rolesElement.addEventListener("click", event => {
   const slash = selectedRole.lastIndexOf("/");
   const scope = selectedRole.slice(0, slash);
   const roleId = selectedRole.slice(slash + 1);
-  document.querySelector('[data-action="role.define"] [name="scope"]').value = scope;
-  document.querySelector('[data-action="role.define"] [name="roleId"]').value = roleId;
-  document.querySelector('[data-action="discord.role.link"] [name="baselineRole"]').value = selectedRole;
   document.querySelector('[data-action="discord.role.parent"] [name="childRole"]').value = selectedRole;
   document.querySelector('[data-action="discord.role.parentUnlink"] [name="childRole"]').value = selectedRole;
 });
 document.addEventListener("click", event => {
+  const createButton = event.target.closest("[data-create-resource]");
+  if (createButton) {
+    addResourceDraft(createButton.dataset.createResource);
+    return;
+  }
+  const cancelDraft = event.target.closest("[data-cancel-draft]");
+  if (cancelDraft) {
+    cancelResourceDraft(cancelDraft.dataset.cancelDraft);
+    return;
+  }
+  const closeDialog = event.target.closest("[data-close-dialog]");
+  if (closeDialog) {
+    closeDialog.closest("dialog").close();
+    return;
+  }
   const button = event.target.closest(".record-action");
   if (!button) return;
   performAction(button.dataset.action, JSON.parse(button.dataset.fields), button.dataset.confirm);
+});
+document.querySelector("#copy-server-token").addEventListener("click", async () => {
+  const tokenInput = document.querySelector("#server-token-value");
+  tokenInput.select();
+  try {
+    await navigator.clipboard.writeText(tokenInput.value);
+    showToast("Token copied");
+  } catch {
+    showToast("Select and copy the token manually");
+  }
+});
+document.querySelector("#server-token-dialog").addEventListener("close", () => {
+  document.querySelector("#server-token-value").value = "";
 });
 document.addEventListener("submit", async event => {
   const form = event.target.closest(".action-form, .resource-edit-form");
@@ -678,8 +855,9 @@ document.addEventListener("submit", async event => {
   const confirmation = action === "account.merge" ? "Merge the selected account with the entered account? This cannot be undone." : null;
   submitButton.disabled = true;
   try {
-    const completed = await performAction(action, fields, confirmation);
+    const completed = await performAction(action, fields, confirmation, form.dataset.draftKind);
     if (completed && form.classList.contains("action-form")) form.reset();
+    if (completed && form.closest("dialog")) form.closest("dialog").close();
   } finally {
     submitButton.disabled = false;
   }

@@ -82,15 +82,15 @@ final class CentralAdminPanelService implements AdminPanelService {
 
 		Map<String, String> connectedServers = server.connectedServerNames();
 		JsonArray servers = new JsonArray();
-		accounts.serverDisplayNames().entrySet().stream()
-				.sorted(Map.Entry.comparingByKey())
-				.forEach(entry -> {
-					JsonObject serverJson = new JsonObject();
-					serverJson.addProperty("id", entry.getKey());
-					serverJson.addProperty("name", entry.getValue());
-					serverJson.addProperty("online", connectedServers.containsKey(entry.getKey()));
-					servers.add(serverJson);
-				});
+		for (Map.Entry<String, String> entry : accounts.serverDisplayNames().entrySet().stream()
+				.sorted(Map.Entry.comparingByKey()).toList()) {
+			JsonObject serverJson = new JsonObject();
+			serverJson.addProperty("id", entry.getKey());
+			serverJson.addProperty("name", entry.getValue());
+			serverJson.addProperty("profilePictureUrl", accounts.serverProfilePictureUrl(entry.getKey()));
+			serverJson.addProperty("online", connectedServers.containsKey(entry.getKey()));
+			servers.add(serverJson);
+		}
 		overview.add("servers", servers);
 
 		JsonArray channelMappings = new JsonArray();
@@ -178,6 +178,9 @@ final class CentralAdminPanelService implements AdminPanelService {
 		String serverId = requiredField(fields, "serverId");
 		String displayName = requiredField(fields, "displayName");
 		accounts.updateServerDisplayName(serverId, displayName);
+		if (fields.has("profilePictureUrl")) {
+			accounts.updateServerProfilePictureUrl(serverId, optionalField(fields, "profilePictureUrl"));
+		}
 		return "Updated server " + serverId;
 	}
 

@@ -328,6 +328,18 @@ public final class AccountService implements AutoCloseable {
 		}
 	}
 
+	/** Updates the optional profile picture URL for an existing registered server. */
+	public synchronized void updateServerProfilePictureUrl(String serverId, String profilePictureUrl)
+			throws SQLException {
+		validateServerId(serverId);
+		if (profilePictureUrl != null) {
+			BaselineProtocol.validateImageUrl(profilePictureUrl, "server profile picture");
+		}
+		if (!store.setServerProfilePictureUrl(serverId, profilePictureUrl)) {
+			throw new IllegalArgumentException("Server is not registered: " + serverId);
+		}
+	}
+
 	public synchronized Map<String, String> discordStatusChannels() throws SQLException {
 		return store.discordStatusChannels();
 	}

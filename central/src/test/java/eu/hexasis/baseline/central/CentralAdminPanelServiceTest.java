@@ -53,6 +53,7 @@ final class CentralAdminPanelServiceTest {
 			JsonObject serverFields = new JsonObject();
 			serverFields.addProperty("serverId", "survival");
 			serverFields.addProperty("displayName", "Survival Network");
+			serverFields.addProperty("profilePictureUrl", "https://example.com/survival.png");
 			service.perform("server.update", serverFields);
 
 			JsonObject roleFields = new JsonObject();
@@ -66,6 +67,8 @@ final class CentralAdminPanelServiceTest {
 			JsonObject overview = service.overview();
 			assertEquals("Survival Network", overview.getAsJsonArray("servers").get(0)
 					.getAsJsonObject().get("name").getAsString());
+			assertEquals("https://example.com/survival.png", overview.getAsJsonArray("servers").get(0)
+					.getAsJsonObject().get("profilePictureUrl").getAsString());
 			JsonObject role = overview.getAsJsonArray("roleDetails").get(0).getAsJsonObject();
 			assertEquals("Support Team", role.get("displayName").getAsString());
 			assertEquals("#ABCDEF", role.get("color").getAsString());
