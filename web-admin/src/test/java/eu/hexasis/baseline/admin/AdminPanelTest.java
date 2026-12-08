@@ -93,6 +93,7 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("<option value=\"minecraft\">Minecraft</option>"));
 			assertTrue(page.body().contains("<option value=\"cyberpunk-2077\">Cyberpunk 2077</option>"));
 			assertTrue(page.body().contains("<option value=\"nineties\">90s Minimal</option>"));
+			assertTrue(page.body().contains("<option value=\"clean\">Clean</option>"));
 			assertFalse(page.body().contains("class=\"admin-actions\""));
 			assertEquals("DENY", page.headers().firstValue("X-Frame-Options").orElseThrow());
 
@@ -106,6 +107,7 @@ final class AdminPanelTest {
 			assertFalse(script.body().contains("localStorage"));
 			assertTrue(script.body().contains("/${selectedTheme}.css"));
 			assertTrue(script.body().contains("const supportedThemes = new Set("));
+			assertTrue(script.body().contains("\"nineties\", \"clean\""));
 			assertTrue(script.body().contains("supportedThemes.has(savedTheme)"));
 			assertTrue(script.body().contains("const maxActionLogEntries = 5;"));
 			assertTrue(script.body().contains("addActionLogEntry(action, \"Applying changes…\", \"pending\")"));
@@ -173,6 +175,15 @@ final class AdminPanelTest {
 			assertTrue(ninetiesStyles.body().contains("--background: #c0c0c0"));
 			assertTrue(ninetiesStyles.body().contains("--accent: #000080"));
 			assertTrue(ninetiesStyles.body().contains("font-family: \"MS Sans Serif\""));
+
+			HttpResponse<String> cleanStyles = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/clean.css")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, cleanStyles.statusCode());
+			assertTrue(cleanStyles.body().contains("color-scheme: light"));
+			assertTrue(cleanStyles.body().contains("--text: #1d2939"));
+			assertTrue(cleanStyles.body().contains("font-size: 14px"));
+			assertTrue(cleanStyles.body().contains("--overlay-opacity: 0"));
 
 			HttpResponse<String> overview = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/api/overview")).GET().build(),

@@ -6,7 +6,7 @@ The central application enables the panel by default at `http://127.0.0.1:25580`
 
 The dashboard receives overview changes automatically over a same-origin Server-Sent Events connection and reconnects if the connection drops. The existing overview API remains available for clients and immediate post-action updates.
 
-Use the header theme selector to switch between the Blade Runner terminal, Minecraft-inspired, Cyberpunk 2077 quickhack-inspired, and 90s Minimal themes. The selected theme is saved in a one-year browser cookie, and each visual theme is served as a separate stylesheet over the shared layout styles.
+Use the header theme selector to switch between the Blade Runner terminal, Minecraft-inspired, Cyberpunk 2077 quickhack-inspired, 90s Minimal, and Clean themes. Clean uses a simple high-contrast palette and larger text for readability. The selected theme is saved in a one-year browser cookie, and each visual theme is served as a separate stylesheet over the shared layout styles.
 
 The panel exposes administrative actions without remote authentication, so it only accepts loopback bind addresses. Use a trusted local browser or a secure SSH tunnel rather than changing the bind address.
 
