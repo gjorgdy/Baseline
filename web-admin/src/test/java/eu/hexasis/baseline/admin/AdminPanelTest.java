@@ -96,6 +96,7 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("<link id=\"theme-stylesheet\" rel=\"stylesheet\" href=\"/clean-dark.css\">"));
 			assertTrue(page.body().contains("<option value=\"clean\">Clean Light</option>"));
 			assertTrue(page.body().contains("<option value=\"clean-dark\">Clean Dark</option>"));
+			assertTrue(page.body().contains("<option value=\"liquid-ass\">Liquid Ass</option>"));
 			assertFalse(page.body().contains("class=\"admin-actions\""));
 			assertEquals("DENY", page.headers().firstValue("X-Frame-Options").orElseThrow());
 
@@ -110,7 +111,7 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("/${selectedTheme}.css"));
 			assertTrue(script.body().contains("const supportedThemes = new Set("));
 			assertTrue(script.body().contains("const defaultTheme = \"clean-dark\";"));
-			assertTrue(script.body().contains("\"nineties\", \"clean\"]"));
+			assertTrue(script.body().contains("\"nineties\", \"clean\", \"liquid-ass\"]"));
 			assertTrue(script.body().contains("const supportedThemes = new Set([defaultTheme, \"blade-runner\""));
 			assertTrue(script.body().contains("supportedThemes.has(savedTheme)"));
 			assertTrue(script.body().contains("const maxActionLogEntries = 5;"));
@@ -197,6 +198,14 @@ final class AdminPanelTest {
 			assertTrue(cleanDarkStyles.body().contains("color-scheme: dark"));
 			assertTrue(cleanDarkStyles.body().contains("--background: #101828"));
 			assertTrue(cleanDarkStyles.body().contains("--text: #f2f4f7"));
+
+			HttpResponse<String> liquidAssStyles = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/liquid-ass.css")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, liquidAssStyles.statusCode());
+			assertTrue(liquidAssStyles.body().contains("--accent: #c7ff43"));
+			assertTrue(liquidAssStyles.body().contains("--page-background: radial-gradient"));
+			assertTrue(liquidAssStyles.body().contains("backdrop-filter: blur(18px) saturate(1.35)"));
 
 			HttpResponse<String> overview = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/api/overview")).GET().build(),
