@@ -78,7 +78,10 @@ final class AdminPanelTest {
 					HttpRequest.newBuilder(baseUri.resolve("/app.js")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, script.statusCode());
-			assertTrue(script.body().contains("baseline-admin-theme"));
+			assertTrue(script.body().contains("const themeCookieName = \"baseline-admin-theme\";"));
+			assertTrue(script.body().contains("document.cookie"));
+			assertTrue(script.body().contains("Max-Age=31536000; Path=/; SameSite=Lax"));
+			assertFalse(script.body().contains("localStorage"));
 			assertTrue(script.body().contains("/${selectedTheme}.css"));
 			assertTrue(script.body().contains("const supportedThemes = new Set("));
 			assertTrue(script.body().contains("supportedThemes.has(savedTheme)"));

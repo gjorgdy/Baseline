@@ -6,6 +6,7 @@ const filterElement = document.querySelector("#account-filter");
 const actionOutputElement = document.querySelector("#action-output");
 const themeSelectElement = document.querySelector("#theme-select");
 const themeStylesheetElement = document.querySelector("#theme-stylesheet");
+const themeCookieName = "baseline-admin-theme";
 const defaultTheme = "blade-runner";
 const supportedThemes = new Set([defaultTheme, "minecraft", "cyberpunk-2077", "nineties"]);
 let accountRows = [];
@@ -463,7 +464,7 @@ function setTheme(theme, persist = false) {
   themeSelectElement.value = selectedTheme;
   if (!persist) return;
   try {
-    window.localStorage.setItem("baseline-admin-theme", selectedTheme);
+    document.cookie = `${themeCookieName}=${encodeURIComponent(selectedTheme)}; Max-Age=31536000; Path=/; SameSite=Lax`;
   } catch {
     // The selected theme remains active for this page even when storage is unavailable.
   }
@@ -472,8 +473,13 @@ function setTheme(theme, persist = false) {
 function initializeTheme() {
   let selectedTheme = defaultTheme;
   try {
-    const savedTheme = window.localStorage.getItem("baseline-admin-theme");
-    if (supportedThemes.has(savedTheme)) selectedTheme = savedTheme;
+    const cookiePrefix = `${themeCookieName}=`;
+    const savedThemeCookie = document.cookie.split(";").map(cookie => cookie.trim())
+      .find(cookie => cookie.startsWith(cookiePrefix));
+    if (savedThemeCookie) {
+      const savedTheme = decodeURIComponent(savedThemeCookie.substring(cookiePrefix.length));
+      if (supportedThemes.has(savedTheme)) selectedTheme = savedTheme;
+    }
   } catch {
     selectedTheme = defaultTheme;
   }
