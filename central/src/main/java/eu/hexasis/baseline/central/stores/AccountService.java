@@ -2,6 +2,7 @@ package eu.hexasis.baseline.central.stores;
 
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.RoleDefinition;
+import eu.hexasis.baseline.central.objects.RoleDetails;
 import eu.hexasis.baseline.discord.AccountStore.ChannelMapping;
 import eu.hexasis.baseline.discord.AccountStore.LinkResult;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
@@ -319,6 +320,14 @@ public final class AccountService implements AutoCloseable {
 		return store.serverDisplayNames();
 	}
 
+	/** Updates the display name for an existing registered server. */
+	public synchronized void updateServerDisplayName(String serverId, String displayName) throws SQLException {
+		validateServer(serverId, displayName);
+		if (!store.setServerDisplayName(serverId, displayName)) {
+			throw new IllegalArgumentException("Server is not registered: " + serverId);
+		}
+	}
+
 	public synchronized Map<String, String> discordStatusChannels() throws SQLException {
 		return store.discordStatusChannels();
 	}
@@ -403,6 +412,11 @@ public final class AccountService implements AutoCloseable {
 		return store.roleDefinitions();
 	}
 
+	/** Lists all role definitions with their editable display metadata. */
+	public synchronized List<RoleDetails> roleDetails() throws SQLException {
+		return store.roleDetails();
+	}
+
 	/**
 	 * Defines a role for a registered server, or a global role when {@code serverId} is null.
 	 *
@@ -468,6 +482,29 @@ public final class AccountService implements AutoCloseable {
 			throw new IllegalArgumentException("Role is not registered: " + roleScopeName(serverId, roleId));
 		}
 		if (!store.synchronizeRoleDefinition(serverId, roleId, displayName, color)) {
+			return false;
+		}
+		for (Account account : store.list()) {
+			accountChanged(account.id());
+		}
+		return true;
+	}
+
+	/** Updates all editable metadata for an existing role definition. */
+	public synchronized boolean updateRoleDefinition(
+			String serverId, String roleId, String displayName, String color, int priority) throws SQLException {
+		validateRoleReference(serverId, roleId);
+		validateDisplayName(displayName, "Role", 100);
+		if (color != null && !COLOR_PATTERN.matcher(color).matches()) {
+			throw new IllegalArgumentException("Role color must use #RRGGBB format");
+		}
+		if (serverId != null && !store.serverExists(serverId)) {
+			throw new IllegalArgumentException("Server is not registered: " + serverId);
+		}
+		if (!store.roleExists(serverId, roleId)) {
+			throw new IllegalArgumentException("Role is not registered: " + roleScopeName(serverId, roleId));
+		}
+		if (!store.updateRoleDefinition(serverId, roleId, displayName, color, priority)) {
 			return false;
 		}
 		for (Account account : store.list()) {

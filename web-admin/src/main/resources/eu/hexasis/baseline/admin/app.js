@@ -15,12 +15,45 @@ let selectedAccountId = null;
 let selectedAccountTab = "profile";
 let selectedServerId = null;
 let selectedRole = null;
+let resourceFormSequence = 0;
 
 function node(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
   if (text !== undefined) element.textContent = text;
   return element;
+}
+
+function resourceEditInput(formId, name, value, label, options = {}) {
+  const input = document.createElement("input");
+  input.type = options.type || "text";
+  input.name = name;
+  input.value = value ?? "";
+  input.setAttribute("form", formId);
+  input.setAttribute("aria-label", label);
+  input.className = options.className || "resource-edit-input";
+  if (options.maxLength) input.maxLength = options.maxLength;
+  if (options.required) input.required = true;
+  if (options.step) input.step = options.step;
+  return input;
+}
+
+function resourceEditForm(action, hiddenFields, emptyAction) {
+  const form = node("form", "resource-edit-form");
+  form.id = `resource-edit-${++resourceFormSequence}`;
+  form.dataset.action = action;
+  if (emptyAction) form.dataset.emptyAction = emptyAction;
+  Object.entries(hiddenFields).forEach(([name, value]) => {
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = name;
+    input.value = value;
+    form.append(input);
+  });
+  const button = node("button", "small-button", "Save");
+  button.type = "submit";
+  form.append(button);
+  return form;
 }
 
 function renderStats(stats, counts) {
@@ -46,7 +79,7 @@ function renderAccounts() {
   if (!filtered.length) {
     const row = node("tr");
     const cell = node("td", "muted", accountRows.length ? "No matching accounts." : "No accounts have been created.");
-    cell.colSpan = 4;
+    cell.colSpan = 5;
     row.append(cell);
     accountsElement.replaceChildren(row);
     document.querySelector("#account-detail").replaceChildren(node("p", "empty-state", "Choose an account from the directory to view its record."));
@@ -63,7 +96,9 @@ function renderAccounts() {
     selectButton.dataset.accountId = account.id;
     selectButton.setAttribute("aria-pressed", String(account.id === selectedAccountId));
     idCell.append(selectButton);
-    const nicknameCell = node("td", "", account.nickname || "—");
+    const nicknameCell = node("td");
+    const editForm = resourceEditForm("account.nickname", { accountId: account.id }, "account.clearNickname");
+    nicknameCell.append(resourceEditInput(editForm.id, "nickname", account.nickname, "Nickname", { maxLength: 32 }));
     const linksCell = node("td");
     if (account.links.length) account.links.forEach(link => linksCell.append(node("span", "identity", `${link.platform}: ${link.externalId}`)));
     else linksCell.append(node("span", "muted", "None"));
@@ -71,7 +106,9 @@ function renderAccounts() {
     if (account.roles.length) account.roles.forEach(role => rolesCell.append(node("span", "role-chip", `${role.scope}/${role.roleId}`)));
     else rolesCell.append(node("span", "muted", "None"));
     if (account.id === selectedAccountId) row.classList.add("selected-row");
-    row.append(idCell, nicknameCell, linksCell, rolesCell);
+    const actionCell = node("td");
+    actionCell.append(editForm);
+    row.append(idCell, nicknameCell, linksCell, rolesCell, actionCell);
     return row;
   }));
   renderAccountDetail(accountRows.find(account => account.id === selectedAccountId));
@@ -95,7 +132,7 @@ function renderServers(servers) {
     selectedServerId = null;
     const row = node("tr");
     const cell = node("td", "muted", "No servers have been registered.");
-    cell.colSpan = 3;
+    cell.colSpan = 4;
     row.append(cell);
     serversElement.replaceChildren(row);
     const placeholder = document.createElement("option");
@@ -111,16 +148,23 @@ function renderServers(servers) {
   serversElement.replaceChildren(...servers.map(server => {
     const row = node("tr");
     const nameCell = node("td");
-    const selectButton = node("button", "record-select", server.name);
+    const editForm = resourceEditForm("server.update", { serverId: server.id });
+    nameCell.append(resourceEditInput(editForm.id, "displayName", server.name, "Server display name", {
+      maxLength: 128, required: true
+    }));
+    const identifierCell = node("td", "account-id");
+    const selectButton = node("button", "record-select", server.id);
     selectButton.type = "button";
     selectButton.dataset.serverId = server.id;
     selectButton.setAttribute("aria-pressed", String(server.id === selectedServerId));
-    nameCell.append(selectButton);
-    row.append(nameCell, node("td", "account-id", server.id));
+    identifierCell.append(selectButton);
+    row.append(nameCell, identifierCell);
     const status = node("span", server.online ? "status online" : "status offline", server.online ? "Online" : "Offline");
     const statusCell = node("td");
     statusCell.append(status);
-    row.append(statusCell);
+    const actionCell = node("td");
+    actionCell.append(editForm);
+    row.append(statusCell, actionCell);
     if (server.id === selectedServerId) row.classList.add("selected-row");
     return row;
   }));
@@ -147,15 +191,17 @@ function renderRoles(data) {
     assignments.set(reference, (assignments.get(reference) || 0) + 1);
   }));
   const discordMappings = new Map(data.discordRoles.map(mapping => [mapping.baselineRole, mapping.discordRoleId]));
+  const roleDetails = new Map((data.roleDetails || []).map(role => [`${role.scope}/${role.roleId}`, role]));
   const roles = (data.roles || []).map(reference => ({
     reference,
     assignmentCount: assignments.get(reference) || 0,
-    discordId: discordMappings.get(reference)
+    discordId: discordMappings.get(reference),
+    details: roleDetails.get(reference)
   }));
   if (!roles.length) {
     const row = node("tr");
     const cell = node("td", "muted", "No roles have been defined.");
-    cell.colSpan = 3;
+    cell.colSpan = 7;
     row.append(cell);
     rolesElement.replaceChildren(row);
     return;
@@ -168,8 +214,22 @@ function renderRoles(data) {
     selectButton.dataset.roleReference = role.reference;
     selectButton.setAttribute("aria-pressed", String(role.reference === selectedRole));
     referenceCell.append(selectButton);
-    row.append(referenceCell, node("td", "", String(role.assignmentCount)),
-      node("td", role.discordId ? "account-id" : "muted", role.discordId || "Not linked"));
+    const [scope, roleId] = role.reference.split("/");
+    const details = role.details || {};
+    const editForm = resourceEditForm("role.update", { scope, roleId });
+    const nameCell = node("td");
+    nameCell.append(resourceEditInput(editForm.id, "displayName", details.displayName || roleId,
+      "Role display name", { maxLength: 100, required: true }));
+    const colorCell = node("td");
+    colorCell.append(resourceEditInput(editForm.id, "color", details.color, "Role color", { maxLength: 7 }));
+    const priorityCell = node("td");
+    priorityCell.append(resourceEditInput(editForm.id, "priority", details.priority ?? 0, "Role priority", {
+      type: "number", step: "1", required: true
+    }));
+    const actionCell = node("td");
+    actionCell.append(editForm);
+    row.append(referenceCell, nameCell, colorCell, priorityCell, node("td", "", String(role.assignmentCount)),
+      node("td", role.discordId ? "account-id" : "muted", role.discordId || "Not linked"), actionCell);
     if (role.reference === selectedRole) row.classList.add("selected-row");
     return row;
   }));
@@ -421,12 +481,13 @@ function connectOverviewEvents() {
 
 function renderDiscordMappings(data) {
   renderMappingRows(document.querySelector("#channel-mappings"), data.discordChannels,
-    "baselineChannel", "discordChannelId", "discord.channel.unlink", "No channel mappings configured.");
+    "baselineChannel", "discordChannelId", "discord.channel.link", "discord.channel.unlink",
+    "No channel mappings configured.");
   renderMappingRows(document.querySelector("#discord-role-mappings"), data.discordRoles,
-    "baselineRole", "discordRoleId", "discord.role.unlink", "No role mappings configured.");
+    "baselineRole", "discordRoleId", "discord.role.link", "discord.role.unlink", "No role mappings configured.");
 }
 
-function renderMappingRows(container, mappings, sourceKey, destinationKey, action, emptyMessage) {
+function renderMappingRows(container, mappings, sourceKey, destinationKey, editAction, unlinkAction, emptyMessage) {
   if (!mappings.length) {
     const row = node("tr");
     const cell = node("td", "muted", emptyMessage);
@@ -437,12 +498,16 @@ function renderMappingRows(container, mappings, sourceKey, destinationKey, actio
   }
   container.replaceChildren(...mappings.map(mapping => {
     const row = node("tr");
-    row.append(node("td", "account-id", mapping[sourceKey]), node("td", "account-id", mapping[destinationKey]));
+    row.append(node("td", "account-id", mapping[sourceKey]));
+    const editForm = resourceEditForm(editAction, { [sourceKey]: mapping[sourceKey] });
+    const destinationCell = node("td");
+    destinationCell.append(resourceEditInput(editForm.id, destinationKey, mapping[destinationKey],
+      destinationKey === "discordChannelId" ? "Discord channel ID" : "Discord role ID", { required: true }));
     const actionCell = node("td");
-    const unlink = recordActionButton("Unlink", action, { [sourceKey]: mapping[sourceKey] },
+    const unlink = recordActionButton("Unlink", unlinkAction, { [sourceKey]: mapping[sourceKey] },
       `Remove the mapping for ${mapping[sourceKey]}?`);
-    actionCell.append(unlink);
-    row.append(actionCell);
+    actionCell.append(editForm, unlink);
+    row.append(destinationCell, actionCell);
     return row;
   }));
 }
@@ -527,6 +592,14 @@ initializeTheme();
 connectOverviewEvents();
 document.querySelectorAll("[data-view-target]").forEach(button => button.addEventListener("click", () => setView(button.dataset.viewTarget)));
 document.querySelectorAll("[data-open-view]").forEach(button => button.addEventListener("click", () => setView(button.dataset.openView)));
+document.querySelectorAll("[data-focus-form]").forEach(button => button.addEventListener("click", () => {
+  const form = document.getElementById(button.dataset.focusForm);
+  if (!form) return;
+  const details = form.closest("details");
+  if (details) details.open = true;
+  if (form.id === "role-define-form") form.reset();
+  form.querySelector("input:not([type=hidden]), select, textarea")?.focus();
+}));
 accountsElement.addEventListener("click", event => {
   const button = event.target.closest("[data-account-id]");
   if (!button) return;
@@ -575,16 +648,17 @@ document.addEventListener("click", event => {
   performAction(button.dataset.action, JSON.parse(button.dataset.fields), button.dataset.confirm);
 });
 document.addEventListener("submit", async event => {
-  const form = event.target.closest(".action-form");
+  const form = event.target.closest(".action-form, .resource-edit-form");
   if (!form) return;
   event.preventDefault();
   const submitButton = form.querySelector("button[type=submit]");
   const fields = Object.fromEntries(new FormData(form).entries());
-  const confirmation = form.dataset.action === "account.merge" ? "Merge the selected account with the entered account? This cannot be undone." : null;
+  const action = form.dataset.emptyAction && !fields.nickname.trim() ? form.dataset.emptyAction : form.dataset.action;
+  const confirmation = action === "account.merge" ? "Merge the selected account with the entered account? This cannot be undone." : null;
   submitButton.disabled = true;
   try {
-    const completed = await performAction(form.dataset.action, fields, confirmation);
-    if (completed) form.reset();
+    const completed = await performAction(action, fields, confirmation);
+    if (completed && form.classList.contains("action-form")) form.reset();
   } finally {
     submitButton.disabled = false;
   }

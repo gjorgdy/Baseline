@@ -41,6 +41,41 @@ final class CentralAdminPanelServiceTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-WEB-007")
+	void resourceUpdateActionsPersistEditableServerAndRoleFields() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("admin-resource-updates.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+			accounts.registerRole("survival", "helper", "Helper", "#112233", 1);
+			var accountId = accounts.create("Player");
+			accounts.grantRole(accountId, "survival", "helper");
+			CentralAdminPanelService service = createService(accounts);
+
+			JsonObject serverFields = new JsonObject();
+			serverFields.addProperty("serverId", "survival");
+			serverFields.addProperty("displayName", "Survival Network");
+			service.perform("server.update", serverFields);
+
+			JsonObject roleFields = new JsonObject();
+			roleFields.addProperty("scope", "survival");
+			roleFields.addProperty("roleId", "helper");
+			roleFields.addProperty("displayName", "Support Team");
+			roleFields.addProperty("color", "#ABCDEF");
+			roleFields.addProperty("priority", "8");
+			service.perform("role.update", roleFields);
+
+			JsonObject overview = service.overview();
+			assertEquals("Survival Network", overview.getAsJsonArray("servers").get(0)
+					.getAsJsonObject().get("name").getAsString());
+			JsonObject role = overview.getAsJsonArray("roleDetails").get(0).getAsJsonObject();
+			assertEquals("Support Team", role.get("displayName").getAsString());
+			assertEquals("#ABCDEF", role.get("color").getAsString());
+			assertEquals(8, role.get("priority").getAsInt());
+			assertEquals("Support Team", accounts.find(accountId).roles().getFirst().displayName());
+			assertEquals(8, accounts.find(accountId).roles().getFirst().priority());
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-WEB-006")
 	void broadcastEventUsesChannelField() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("admin-event.sqlite"))) {

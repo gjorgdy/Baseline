@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import eu.hexasis.baseline.admin.AdminPanelService;
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.Link;
+import eu.hexasis.baseline.central.objects.RoleDetails;
 import eu.hexasis.baseline.central.objects.UserRole;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.discord.AccountStore.ChannelMapping;
@@ -67,6 +68,17 @@ final class CentralAdminPanelService implements AdminPanelService {
 				.sorted()
 				.forEach(roles::add);
 		overview.add("roles", roles);
+		JsonArray roleDetails = new JsonArray();
+		for (RoleDetails role : accounts.roleDetails()) {
+			JsonObject roleJson = new JsonObject();
+			roleJson.addProperty("scope", role.serverId() == null ? "*" : role.serverId());
+			roleJson.addProperty("roleId", role.roleId());
+			roleJson.addProperty("displayName", role.displayName());
+			roleJson.addProperty("color", role.color());
+			roleJson.addProperty("priority", role.priority());
+			roleDetails.add(roleJson);
+		}
+		overview.add("roleDetails", roleDetails);
 
 		Map<String, String> connectedServers = server.connectedServerNames();
 		JsonArray servers = new JsonArray();
@@ -130,9 +142,11 @@ final class CentralAdminPanelService implements AdminPanelService {
 			case "account.clearNickname" -> runAccountCommand(new String[] {
 					"clear-nickname", requiredField(fields, "accountId")});
 			case "server.register" -> registerServer(fields);
+			case "server.update" -> updateServer(fields);
 			case "server.token" -> runAccountCommand(new String[] {
 					"server", "token", requiredField(fields, "serverId")});
 			case "role.define" -> defineRole(fields);
+			case "role.update" -> updateRole(fields);
 			case "role.grant", "role.revoke" -> runAccountCommand(new String[] {
 					"role", action.substring("role.".length()), requiredField(fields, "accountId"),
 					requiredField(fields, "scope"), requiredField(fields, "roleId")});
@@ -160,6 +174,13 @@ final class CentralAdminPanelService implements AdminPanelService {
 				: runAccountCommand(new String[] {"server", "register", serverId, displayName, profilePictureUrl});
 	}
 
+	private String updateServer(JsonObject fields) throws SQLException {
+		String serverId = requiredField(fields, "serverId");
+		String displayName = requiredField(fields, "displayName");
+		accounts.updateServerDisplayName(serverId, displayName);
+		return "Updated server " + serverId;
+	}
+
 	private String defineRole(JsonObject fields) throws SQLException {
 		List<String> arguments = new ArrayList<>(List.of(
 				"role", "define", requiredField(fields, "scope"), requiredField(fields, "roleId"),
@@ -180,6 +201,23 @@ final class CentralAdminPanelService implements AdminPanelService {
 			arguments.add(priority);
 		}
 		return runAccountCommand(arguments.toArray(String[]::new));
+	}
+
+	private String updateRole(JsonObject fields) throws SQLException {
+		String scope = requiredField(fields, "scope");
+		String serverId = scope.equals("*") ? null : scope;
+		String roleId = requiredField(fields, "roleId");
+		String displayName = requiredField(fields, "displayName");
+		String color = optionalField(fields, "color");
+		String priorityValue = requiredField(fields, "priority");
+		int priority;
+		try {
+			priority = Integer.parseInt(priorityValue);
+		} catch (NumberFormatException exception) {
+			throw new IllegalArgumentException("Role priority must be a 32-bit integer", exception);
+		}
+		accounts.updateRoleDefinition(serverId, roleId, displayName, color, priority);
+		return "Updated role " + BaselineRoleReference.format(serverId, roleId);
 	}
 
 	private String performDiscordAction(String action, JsonObject fields) throws Exception {

@@ -3,6 +3,7 @@ package eu.hexasis.baseline.central.stores;
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.Link;
 import eu.hexasis.baseline.central.objects.RoleDefinition;
+import eu.hexasis.baseline.central.objects.RoleDetails;
 import eu.hexasis.baseline.central.objects.UserRole;
 import eu.hexasis.baseline.discord.AccountStore.ChannelMapping;
 import eu.hexasis.baseline.discord.AccountStore.LinkResult;
@@ -555,6 +556,15 @@ final class AccountStore implements AutoCloseable {
 		}
 	}
 
+	synchronized boolean setServerDisplayName(String serverId, String displayName) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"UPDATE servers SET display_name = ? WHERE server_id = ?")) {
+			statement.setString(1, displayName);
+			statement.setString(2, serverId);
+			return statement.executeUpdate() != 0;
+		}
+	}
+
 	synchronized String serverAuthTokenHash(String serverId) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement(
 				"SELECT auth_token_hash FROM servers WHERE server_id = ?")) {
@@ -840,7 +850,7 @@ final class AccountStore implements AutoCloseable {
 	}
 
 	/** Lists all role definitions, including roles without assignments. */
-	 synchronized List<RoleDefinition> roleDefinitions() throws SQLException {
+	synchronized List<RoleDefinition> roleDefinitions() throws SQLException {
 		List<RoleDefinition> roles = new ArrayList<>();
 		try (PreparedStatement statement = connection.prepareStatement(
 				"SELECT server_id, role_id FROM roles ORDER BY server_id, role_id");
@@ -852,6 +862,38 @@ final class AccountStore implements AutoCloseable {
 		return List.copyOf(roles);
 	}
 
+	/** Lists role definitions with their editable display metadata. */
+	synchronized List<RoleDetails> roleDetails() throws SQLException {
+		List<RoleDetails> roles = new ArrayList<>();
+		try (PreparedStatement statement = connection.prepareStatement(
+				"SELECT server_id, role_id, display_name, color, priority FROM roles ORDER BY server_id, role_id");
+				ResultSet result = statement.executeQuery()) {
+			while (result.next()) {
+				roles.add(new RoleDetails(result.getString("server_id"), result.getString("role_id"),
+						result.getString("display_name"), result.getString("color"), result.getInt("priority")));
+			}
+		}
+		return List.copyOf(roles);
+	}
+
+	synchronized boolean updateRoleDefinition(
+			String serverId, String roleId, String displayName, String color, int priority) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement("""
+				UPDATE roles SET display_name = ?, color = ?, priority = ?
+				WHERE server_id IS ? AND role_id = ?
+					AND (display_name != ? OR color IS NOT ? OR priority != ?)
+				""")) {
+			statement.setString(1, displayName);
+			statement.setString(2, color);
+			statement.setInt(3, priority);
+			statement.setString(4, serverId);
+			statement.setString(5, roleId);
+			statement.setString(6, displayName);
+			statement.setString(7, color);
+			statement.setInt(8, priority);
+			return statement.executeUpdate() != 0;
+		}
+	}
 	/** Counts Discord-linked accounts, channel links, role links, and role-parent relationships. */
 	synchronized BaselineStatistics statistics() throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("""

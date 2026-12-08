@@ -1,6 +1,6 @@
 # Web Admin
 
-`web-admin` provides the loopback-only management workspace used by the central server. Its navigation separates overview, account directory, server inventory, role management, Discord connections, and live operations. Selectable account records expose their linked identities and roles alongside contextual controls, while server and Discord inventories show their current state and available management actions. The panel does not accept command text.
+`web-admin` provides the loopback-only management workspace used by the central server. Its navigation separates overview, account directory, server inventory, role management, Discord connections, and live operations. Resource inventories appear to the left of their action panels, with create buttons at the top of each list and save controls beside editable table fields. Selectable account records expose their linked identities and roles alongside contextual controls. The panel does not accept command text.
 
 The central application enables the panel by default at `http://127.0.0.1:25580`. The module has no dependency on central persistence; it accepts an `AdminPanelService` implementation from the application that embeds it.
 

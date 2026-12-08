@@ -63,6 +63,11 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("data-action=\"discord.role.parent\""));
 			assertTrue(page.body().contains("data-view-target=\"accounts\""));
 			assertTrue(page.body().contains("id=\"account-detail\""));
+			assertTrue(page.body().contains("data-focus-form=\"account-create-form\""));
+			assertTrue(page.body().contains("data-focus-form=\"server-register-form\""));
+			assertTrue(page.body().contains("data-focus-form=\"role-define-form\""));
+			assertTrue(page.body().contains("id=\"channel-link-form\""));
+			assertTrue(page.body().contains("id=\"role-link-form\""));
 			assertTrue(page.body().contains("id=\"channel-mappings\""));
 			assertTrue(page.body().contains("id=\"theme-select\""));
 			assertTrue(page.body().contains("id=\"connection-status\""));
@@ -87,6 +92,11 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("supportedThemes.has(savedTheme)"));
 			assertTrue(script.body().contains("new EventSource(\"/api/events\")"));
 			assertTrue(script.body().contains("events.addEventListener(\"overview\""));
+			assertTrue(script.body().contains("resourceEditForm(\"server.update\""));
+			assertTrue(script.body().contains("resourceEditForm(\"role.update\""));
+			assertTrue(script.body().contains("resourceEditForm(\"account.nickname\""));
+			assertTrue(script.body().contains("resourceEditInput(editForm.id, destinationKey"));
+			assertTrue(script.body().contains("form.dataset.emptyAction"));
 			assertTrue(script.body().contains(
 					"data.servers.filter(server => server.online).map(server => server.name)"));
 			assertTrue(script.body().contains("setAttribute(\"role\", \"tablist\")"));

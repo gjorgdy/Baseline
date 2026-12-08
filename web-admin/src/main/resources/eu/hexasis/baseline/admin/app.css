@@ -61,6 +61,8 @@ h2 { margin: 0; font-size: 15px; font-weight: 500; letter-spacing: .1em; text-tr
 .card-heading { margin-bottom: 15px; }
 .card-heading .eyebrow { margin-bottom: 5px; }
 .card-heading input { max-width: 240px; }
+.heading-actions { display: flex; align-items: center; gap: 8px; }
+.heading-actions input { max-width: 180px; }
 input, select, textarea { width: 100%; min-width: 0; padding: 9px 10px; color: var(--text); border: 1px solid var(--input-border); border-radius: 0; outline: none; background: var(--input-background); font: inherit; font-size: 12px; }
 input::placeholder, textarea::placeholder { color: var(--input-placeholder); }
 input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: var(--input-focus-shadow); }
@@ -136,11 +138,16 @@ footer { padding: 18px 4px; color: var(--footer-color); font-size: 9px; letter-s
 .resource-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(330px, .85fr); gap: 12px; align-items: start; }
 .accounts-layout { grid-template-columns: minmax(0, 1.2fr) minmax(330px, .8fr); }
 .discord-inventory { align-items: start; }
+.action-column { display: grid; gap: 12px; min-width: 0; }
 .create-card { margin-top: 12px; }
 .compact-form { display: flex; flex-direction: row; align-items: end; gap: 12px; }
 .compact-form label { flex: 1; margin: 0; }
 .compact-form button { flex: none; }
 .empty-state { padding: 20px 4px; color: var(--muted); font-size: 11px; line-height: 1.7; }
+.resource-edit-form { display: inline-flex; align-items: center; gap: 5px; margin: 0; }
+.resource-edit-form button { margin: 0; }
+.resource-edit-input { min-width: 100px; padding: 7px; font-size: 11px; }
+.resource-edit-input[type="number"] { min-width: 78px; }
 .record-select { max-width: 100%; padding: 3px 0; overflow-wrap: anywhere; color: var(--text); border: 0; background: transparent; text-align: left; text-transform: none; letter-spacing: 0; font-size: 11px; font-weight: 500; }
 .record-select:hover { color: var(--accent); background: transparent; box-shadow: none; }
 .selected-row { background: var(--selected-row-background); }
@@ -177,7 +184,7 @@ footer { padding: 18px 4px; color: var(--footer-color); font-size: 9px; letter-s
 .action-group:first-child { margin-top: 0; }
 .action-result-card { margin-top: 14px; }
 
-@media (max-width: 1100px) {
+@media (max-width: 850px) {
   .workspace { grid-template-columns: 158px minmax(0, 1fr); }
   .accounts-layout, .resource-grid { grid-template-columns: minmax(0, 1fr); }
 }
