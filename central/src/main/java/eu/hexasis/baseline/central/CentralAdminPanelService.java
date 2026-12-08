@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import eu.hexasis.baseline.admin.AdminPanelService;
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.Link;
+import eu.hexasis.baseline.central.objects.RoleDefinition;
 import eu.hexasis.baseline.central.objects.RoleDetails;
 import eu.hexasis.baseline.central.objects.UserRole;
 import eu.hexasis.baseline.central.stores.AccountService;
@@ -68,6 +69,16 @@ final class CentralAdminPanelService implements AdminPanelService {
 				.sorted()
 				.forEach(roles::add);
 		overview.add("roles", roles);
+		JsonArray roleParents = new JsonArray();
+		for (Map.Entry<RoleDefinition, RoleDefinition> relation : accounts.roleParents().entrySet()) {
+			JsonObject relationJson = new JsonObject();
+			relationJson.addProperty("childRole",
+					BaselineRoleReference.format(relation.getKey().serverId(), relation.getKey().roleId()));
+			relationJson.addProperty("parentRole",
+					BaselineRoleReference.format(relation.getValue().serverId(), relation.getValue().roleId()));
+			roleParents.add(relationJson);
+		}
+		overview.add("roleParents", roleParents);
 		JsonArray roleDetails = new JsonArray();
 		for (RoleDetails role : accounts.roleDetails()) {
 			JsonObject roleJson = new JsonObject();

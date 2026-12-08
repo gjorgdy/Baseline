@@ -61,6 +61,8 @@ final class AdminPanelTest {
 			assertFalse(page.body().contains("name=\"channel\" value=\"global\" list=\"chat-channel-options\""));
 			assertFalse(page.body().contains("name=\"target\""));
 			assertTrue(page.body().contains("data-action=\"discord.role.parent\""));
+			assertTrue(page.body().contains("id=\"role-hierarchy\""));
+			assertTrue(page.body().contains("<h2>Role tree</h2>"));
 			assertTrue(page.body().indexOf("id=\"view-roles\"")
 					< page.body().indexOf("data-action=\"discord.role.parent\""));
 			assertTrue(page.body().contains("<th>Profile picture URL</th>"));
@@ -116,6 +118,9 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("const supportedThemes = new Set([defaultTheme, \"blade-runner\""));
 			assertTrue(script.body().contains("supportedThemes.has(savedTheme)"));
 			assertTrue(script.body().contains("const maxActionLogEntries = 5;"));
+			assertTrue(script.body().contains("renderRoleHierarchy(roles, data.roleParents || [])"));
+			assertTrue(script.body().contains("function renderRoleHierarchy(roles, relations)"));
+			assertTrue(script.body().contains("while (pendingRoles.length)"));
 			assertTrue(script.body().contains("addActionLogEntry(action, \"Applying changes…\", \"pending\")"));
 			assertTrue(script.body().contains("new EventSource(\"/api/events\")"));
 			assertTrue(script.body().contains("events.addEventListener(\"overview\""));
@@ -147,6 +152,7 @@ final class AdminPanelTest {
 			assertFalse(styles.body().contains("minecraft-theme"));
 			assertTrue(styles.body().contains(".topbar { position: sticky; top: 0;"));
 			assertTrue(styles.body().contains(".action-log {"));
+			assertTrue(styles.body().contains(".role-tree-children {"));
 			assertTrue(styles.body().contains("body::before { z-index: var(--overlay-z-index, 20);"));
 
 			HttpResponse<String> bladeRunnerStyles = client.send(

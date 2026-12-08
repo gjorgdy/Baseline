@@ -275,6 +275,7 @@ function renderRoles(data) {
     discordId: discordMappings.get(reference),
     details: roleDetails.get(reference)
   }));
+  renderRoleHierarchy(roles, data.roleParents || []);
   if (!roles.length) {
     if (!resourceDrafts.has("role")) {
       const row = node("tr");
@@ -314,6 +315,63 @@ function renderRoles(data) {
   });
   if (resourceDrafts.has("role")) rows.push(createRoleDraftRow());
   rolesElement.replaceChildren(...rows);
+}
+
+function renderRoleHierarchy(roles, relations) {
+  const hierarchyElement = document.querySelector("#role-hierarchy");
+  if (!roles.length) {
+    hierarchyElement.replaceChildren(node("p", "empty-state", "No roles have been defined."));
+    return;
+  }
+
+  const rolesByReference = new Map(roles.map(role => [role.reference, role]));
+  const parentByChild = new Map();
+  const childrenByParent = new Map();
+  relations.forEach(relation => {
+    if (!rolesByReference.has(relation.childRole) || !rolesByReference.has(relation.parentRole)) return;
+    parentByChild.set(relation.childRole, relation.parentRole);
+    const children = childrenByParent.get(relation.parentRole) || [];
+    children.push(relation.childRole);
+    childrenByParent.set(relation.parentRole, children);
+  });
+  childrenByParent.forEach(children => children.sort((first, second) => first.localeCompare(second)));
+
+  const tree = node("ul", "role-tree");
+  tree.setAttribute("aria-label", "Role inheritance tree");
+  const renderedRoles = new Set();
+  const appendBranch = root => {
+    const pendingRoles = [{ reference: root.reference, list: tree }];
+    while (pendingRoles.length) {
+      const { reference, list } = pendingRoles.pop();
+      if (renderedRoles.has(reference)) continue;
+      const role = rolesByReference.get(reference);
+      if (!role) continue;
+      renderedRoles.add(reference);
+
+      const item = node("li", "role-tree-item");
+      const details = role.details || {};
+      const roleNode = node("div", "role-tree-node");
+      roleNode.append(
+        node("strong", "role-tree-name", details.displayName || reference),
+        node("span", "role-tree-reference", reference),
+        node("span", "role-tree-assignment-count", `${role.assignmentCount} assigned`)
+      );
+      item.append(roleNode);
+      list.append(item);
+
+      const childReferences = childrenByParent.get(reference) || [];
+      if (!childReferences.length) continue;
+      const childList = node("ul", "role-tree-children");
+      item.append(childList);
+      for (let index = childReferences.length - 1; index >= 0; index--) {
+        pendingRoles.push({ reference: childReferences[index], list: childList });
+      }
+    }
+  };
+
+  roles.filter(role => !parentByChild.has(role.reference)).forEach(appendBranch);
+  roles.filter(role => !renderedRoles.has(role.reference)).forEach(appendBranch);
+  hierarchyElement.replaceChildren(tree);
 }
 
 function createRoleDraftRow() {

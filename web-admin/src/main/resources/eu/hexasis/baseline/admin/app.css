@@ -169,6 +169,18 @@ footer { padding: 18px 4px; color: var(--footer-color); font-size: 9px; letter-s
 .dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .record-select { max-width: 100%; padding: 3px 0; overflow-wrap: anywhere; color: var(--text); border: 0; border-radius: 3px; background: transparent; text-align: left; text-transform: none; letter-spacing: 0; font-size: 11px; font-weight: 500; }
 .record-select:hover { color: var(--accent); background: transparent; box-shadow: none; }
+.role-hierarchy-description { margin: -5px 0 12px; font-size: 10px; line-height: 1.6; }
+.role-tree-container { max-width: 100%; overflow-x: auto; padding: 2px 0 4px; }
+.role-tree, .role-tree-children { margin: 0; padding: 0; list-style: none; }
+.role-tree { width: max-content; min-width: 100%; }
+.role-tree-children { margin: 8px 0 0 11px; padding-left: 17px; border-left: 1px solid var(--border); }
+.role-tree-item { position: relative; padding: 0 0 7px; }
+.role-tree-item::before { position: absolute; top: 17px; left: -18px; width: 12px; border-top: 1px solid var(--border); content: ""; }
+.role-tree > .role-tree-item::before { display: none; }
+.role-tree-node { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; width: max-content; max-width: 100%; min-height: 34px; padding: 7px 10px; border: 1px solid var(--border); background: var(--surface); }
+.role-tree-name { color: var(--text); font-size: 11px; font-weight: 600; }
+.role-tree-reference { color: var(--muted); font-size: 10px; }
+.role-tree-assignment-count { color: var(--accent); font-size: 9px; }
 .selected-row { background: var(--selected-row-background); }
 .selected-row td:first-child { box-shadow: inset 2px 0 var(--accent-strong); }
 .status { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 10px; text-transform: uppercase; }

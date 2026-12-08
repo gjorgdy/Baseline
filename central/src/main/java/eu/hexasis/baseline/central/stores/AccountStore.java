@@ -862,6 +862,25 @@ final class AccountStore implements AutoCloseable {
 		return List.copyOf(roles);
 	}
 
+	/** Lists each child role and its single inherited parent role. */
+	synchronized Map<RoleDefinition, RoleDefinition> roleParents() throws SQLException {
+		Map<RoleDefinition, RoleDefinition> parents = new LinkedHashMap<>();
+		try (PreparedStatement statement = connection.prepareStatement("""
+				SELECT child_server_id, child_role_id, parent_server_id, parent_role_id
+				FROM role_parents ORDER BY child_server_id, child_role_id
+				""");
+				ResultSet result = statement.executeQuery()) {
+			while (result.next()) {
+				RoleDefinition child = new RoleDefinition(
+						result.getString("child_server_id"), result.getString("child_role_id"));
+				RoleDefinition parent = new RoleDefinition(
+						result.getString("parent_server_id"), result.getString("parent_role_id"));
+				parents.put(child, parent);
+			}
+		}
+		return Map.copyOf(parents);
+	}
+
 	/** Lists role definitions with their editable display metadata. */
 	synchronized List<RoleDetails> roleDetails() throws SQLException {
 		List<RoleDetails> roles = new ArrayList<>();

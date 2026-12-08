@@ -101,6 +101,10 @@
             <section class="card"><div class="card-heading"><div><p class="eyebrow">ROLE DIRECTORY</p><h2>Defined roles</h2></div><button class="quiet-button" type="button" data-create-resource="role">Create role</button></div>
               <div class="table-scroll"><table><thead><tr><th>Scope / role</th><th>Display name</th><th>Color</th><th>Priority</th><th>Assignments</th><th>Discord mapping</th><th>Actions</th></tr></thead><tbody id="roles"><tr><td colspan="7" class="muted">Loading roles…</td></tr></tbody></table></div>
             </section>
+            <section class="card role-hierarchy-card"><div class="card-heading"><div><p class="eyebrow">INHERITANCE</p><h2>Role tree</h2></div></div>
+              <p class="muted role-hierarchy-description">Each child appears beneath the parent role it inherits from. The tree follows the full hierarchy.</p>
+              <div id="role-hierarchy" class="role-tree-container" aria-live="polite"><p class="empty-state">Loading role hierarchy…</p></div>
+            </section>
             <section class="card"><div class="card-heading"><div><p class="eyebrow">ROLE HIERARCHY</p><h2>Parent role actions</h2></div></div>
               <div class="action-grid">
                 <form class="action-form" data-action="discord.role.parent"><h3>Set parent role</h3><label>Child role<input name="childRole" list="role-options" required></label><label>Parent role<input name="parentRole" list="role-options" required></label><button type="submit">Set inheritance</button></form>

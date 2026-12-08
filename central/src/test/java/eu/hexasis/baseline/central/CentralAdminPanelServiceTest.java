@@ -79,6 +79,28 @@ final class CentralAdminPanelServiceTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-WEB-008")
+	void overviewIncludesParentRoleLinksAcrossMultipleLevels() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("admin-role-hierarchy.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+			accounts.registerRole("survival", "root", "Root", null);
+			accounts.registerRole("survival", "branch", "Branch", null);
+			accounts.registerRole("survival", "leaf", "Leaf", null);
+			accounts.registerRole("survival", "twig", "Twig", null);
+			accounts.setRoleParent("survival", "branch", "survival", "root");
+			accounts.setRoleParent("survival", "leaf", "survival", "branch");
+			accounts.setRoleParent("survival", "twig", "survival", "leaf");
+			CentralAdminPanelService service = createService(accounts);
+
+			String parentRoles = service.overview().getAsJsonArray("roleParents").toString();
+
+			assertTrue(parentRoles.contains("\"childRole\":\"survival/branch\",\"parentRole\":\"survival/root\""));
+			assertTrue(parentRoles.contains("\"childRole\":\"survival/leaf\",\"parentRole\":\"survival/branch\""));
+			assertTrue(parentRoles.contains("\"childRole\":\"survival/twig\",\"parentRole\":\"survival/leaf\""));
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-WEB-006")
 	void broadcastEventUsesChannelField() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("admin-event.sqlite"))) {

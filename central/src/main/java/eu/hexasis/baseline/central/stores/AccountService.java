@@ -424,6 +424,11 @@ public final class AccountService implements AutoCloseable {
 		return store.roleDefinitions();
 	}
 
+	/** Returns each child role and its single inherited parent role. */
+	public synchronized Map<RoleDefinition, RoleDefinition> roleParents() throws SQLException {
+		return store.roleParents();
+	}
+
 	/** Lists all role definitions with their editable display metadata. */
 	public synchronized List<RoleDetails> roleDetails() throws SQLException {
 		return store.roleDetails();
