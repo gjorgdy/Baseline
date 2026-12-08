@@ -152,6 +152,7 @@ footer { padding: 18px 4px; color: var(--footer-color); font-size: 9px; letter-s
 .empty-state { padding: 20px 4px; color: var(--muted); font-size: 11px; line-height: 1.7; }
 .resource-edit-form { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 0; }
 .resource-edit-form button { margin: 0; }
+.server-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .resource-edit-input { min-width: 100px; padding: 7px; font-size: 11px; }
 .resource-edit-input[type="number"] { min-width: 78px; }
 .draft-row { background: var(--selected-row-background); }
@@ -188,15 +189,8 @@ footer { padding: 18px 4px; color: var(--footer-color); font-size: 9px; letter-s
 .detail-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 30px; }
 .detail-row .identity, .detail-row .role-chip { overflow-wrap: anywhere; white-space: normal; }
 .small-button { flex: none; padding: 5px 7px; font-size: 9px; }
-.account-tabs { display: flex; gap: 4px; margin-top: 12px; overflow-x: auto; border-bottom: 1px solid var(--border); }
-.account-tab { flex: none; margin: 0; padding: 9px 11px; color: var(--muted); border: 1px solid transparent; border-bottom: 0; background: transparent; box-shadow: none; }
-.account-tab:hover, .account-tab[aria-selected="true"] { color: var(--accent); border-color: var(--border); background: var(--card-background); box-shadow: none; }
-.account-tab[aria-selected="true"] { border-bottom: 2px solid var(--accent); }
-.account-tab-panel { padding-top: 12px; }
-.account-actions-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .detail-form { gap: 8px; padding: 10px; }
 .detail-form h3 { font-size: 10px; }
-.account-actions-grid > .record-action { justify-self: start; align-self: start; }
 .form-help { margin: 0; font-size: 10px; line-height: 1.6; }
 .action-group { margin-top: 11px; }
 .action-group:first-child { margin-top: 0; }
@@ -218,7 +212,6 @@ footer { padding: 18px 4px; color: var(--footer-color); font-size: 9px; letter-s
   .topbar { flex-wrap: wrap; padding-top: 12px; padding-bottom: 12px; }
   .topbar-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
   .sidebar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .account-actions-grid { grid-template-columns: 1fr; }
   .record-facts { grid-template-columns: 1fr; }
   .record-facts .fact { grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); }
   .account-detail-card { min-height: 0; }

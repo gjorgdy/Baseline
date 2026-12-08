@@ -13,7 +13,6 @@ const maxActionLogEntries = 5;
 let accountRows = [];
 let overviewData = null;
 let selectedAccountId = null;
-let selectedAccountTab = "profile";
 let selectedServerId = null;
 let selectedRole = null;
 let resourceFormSequence = 0;
@@ -155,7 +154,6 @@ function renderAccountAssociations(container, associations, kind, accountId) {
     removeButton.setAttribute("aria-label", `Remove ${label}`);
     list.append(removeButton);
   });
-  if (!associations.length) list.append(node("span", "muted", "None"));
   const addButton = node("button", "quiet-button association-add", "+");
   addButton.type = "button";
   addButton.dataset.addAssociation = kind;
@@ -209,7 +207,8 @@ function renderServers(servers) {
     nameCell.append(resourceEditInput(editForm.id, "displayName", server.name, "Server display name", {
       maxLength: 128, required: true
     }));
-    nameCell.append(resourceEditInput(editForm.id, "profilePictureUrl", server.profilePictureUrl,
+    const profilePictureCell = node("td");
+    profilePictureCell.append(resourceEditInput(editForm.id, "profilePictureUrl", server.profilePictureUrl,
       "Profile picture URL", { type: "url", maxLength: 2048 }));
     const identifierCell = node("td", "account-id");
     const selectButton = node("button", "record-select", server.id);
@@ -217,11 +216,11 @@ function renderServers(servers) {
     selectButton.dataset.serverId = server.id;
     selectButton.setAttribute("aria-pressed", String(server.id === selectedServerId));
     identifierCell.append(selectButton);
-    row.append(nameCell, identifierCell);
+    row.append(nameCell, profilePictureCell, identifierCell);
     const status = node("span", server.online ? "status online" : "status offline", server.online ? "Online" : "Offline");
     const statusCell = node("td");
     statusCell.append(status);
-    const actionCell = node("td");
+    const actionCell = node("td", "server-actions");
     actionCell.append(editForm);
     actionCell.append(recordActionButton("Reset token", "server.token", { serverId: server.id },
       `Reset the connection token for ${server.name}?`, "quiet-button small-button"));
@@ -232,7 +231,7 @@ function renderServers(servers) {
   if (!servers.length && !resourceDrafts.has("server")) {
     const row = node("tr");
     const cell = node("td", "muted", "No servers have been registered.");
-    cell.colSpan = 4;
+    cell.colSpan = 5;
     row.append(cell);
     rows.push(row);
   }
@@ -245,7 +244,7 @@ function createServerDraftRow() {
   const nameCell = node("td");
   const identifierCell = node("td");
   const statusCell = node("td", "muted", "Not connected");
-  const actionCell = node("td");
+  const actionCell = node("td", "server-actions");
   const form = resourceEditForm("server.register", {});
   form.dataset.draftKind = "server";
   form.querySelector("button[type=submit]").textContent = "Create";
@@ -253,11 +252,12 @@ function createServerDraftRow() {
   nameCell.append(resourceEditInput(form.id, "displayName", "", "Server display name", {
     maxLength: 128, required: true
   }));
-  nameCell.append(resourceEditInput(form.id, "profilePictureUrl", "", "Profile picture URL", {
+  actionCell.append(form, draftCancelButton("server"));
+  const profilePictureCell = node("td");
+  profilePictureCell.append(resourceEditInput(form.id, "profilePictureUrl", "", "Profile picture URL", {
     type: "url", maxLength: 2048
   }));
-  actionCell.append(form, draftCancelButton("server"));
-  row.append(nameCell, identifierCell, statusCell, actionCell);
+  row.append(nameCell, profilePictureCell, identifierCell, statusCell, actionCell);
   return row;
 }
 
@@ -359,89 +359,10 @@ function renderAccountDetail(account) {
     fact("Linked identities", String(account.links.length)),
     fact("Assigned roles", String(account.roles.length))
   );
-  const links = node("div", "detail-section");
-  links.append(node("h3", "section-title", "Linked identities"));
-  if (!account.links.length) links.append(node("p", "muted", "No identities linked."));
-  account.links.forEach(link => {
-    const item = node("div", "detail-row");
-    item.append(node("span", "identity", `${link.platform}: ${link.externalId}`),
-      recordActionButton("Unlink", "account.unlink", {
-        accountId: account.id,
-        platform: link.platform,
-        externalId: link.externalId
-      }, `Unlink ${link.platform} identity ${link.externalId}?`));
-    links.append(item);
-  });
-  const roles = node("div", "detail-section");
-  roles.append(node("h3", "section-title", "Assigned roles"));
-  if (!account.roles.length) roles.append(node("p", "muted", "No roles assigned."));
-  account.roles.forEach(role => {
-    const item = node("div", "detail-row");
-    item.append(node("span", "role-chip", `${role.scope}/${role.roleId}`),
-      recordActionButton("Revoke", "role.revoke", {
-        accountId: account.id,
-        scope: role.scope,
-        roleId: role.roleId
-      }, `Revoke ${role.scope}/${role.roleId} from this account?`));
-    roles.append(item);
-  });
-  const profileActions = node("div", "account-actions-grid");
-  profileActions.append(node("p", "muted", "Edit the nickname directly in the account list."));
-  const identityActions = node("div", "account-actions-grid");
-  identityActions.append(createActionForm("account.link", "Link identity", [
-    { name: "platform", label: "Platform", type: "select", options: ["minecraft", "discord"] },
-    { name: "externalId", label: "External ID", required: true }
-  ], "Link identity", { accountId: account.id }));
-  const roleActions = node("div", "account-actions-grid");
-  roleActions.append(createActionForm("role.grant", "Grant role", [
-    { name: "scope", label: "Scope", value: "*", required: true, list: "scope-options" },
-    { name: "roleId", label: "Role ID", required: true }
-  ], "Grant role", { accountId: account.id }));
-  const advancedActions = node("div", "account-actions-grid");
-  advancedActions.append(
-    createActionForm("account.merge", "Merge another account", [
-      { name: "otherAccountId", label: "Account ID to merge", required: true, list: "account-options" }
-    ], "Merge accounts", { accountId: account.id }),
-    recordActionButton("Show account report", "account.show", { accountId: account.id }, null, "quiet-button")
-  );
-
-  const accountTabs = node("div", "account-tabs");
-  accountTabs.setAttribute("role", "tablist");
-  accountTabs.setAttribute("aria-label", "Account actions");
-  const panels = node("div", "account-tab-panels");
-  [
-    ["profile", "Profile", profileActions],
-    ["identities", "Identities", [links, identityActions]],
-    ["roles", "Roles", [roles, roleActions]],
-    ["advanced", "Advanced", advancedActions]
-  ].forEach(([tabId, label, content]) => {
-    const active = tabId === selectedAccountTab;
-    const tab = node("button", active ? "account-tab active" : "account-tab", label);
-    tab.type = "button";
-    tab.id = `account-tab-${tabId}`;
-    tab.dataset.accountTab = tabId;
-    tab.setAttribute("role", "tab");
-    tab.setAttribute("aria-controls", `account-panel-${tabId}`);
-    tab.setAttribute("aria-selected", String(active));
-    tab.tabIndex = active ? 0 : -1;
-    accountTabs.append(tab);
-
-    const panel = node("section", "account-tab-panel");
-    panel.id = `account-panel-${tabId}`;
-    panel.setAttribute("role", "tabpanel");
-    panel.setAttribute("aria-labelledby", tab.id);
-    panel.tabIndex = 0;
-    panel.hidden = !active;
-    panel.append(...(Array.isArray(content) ? content : [content]));
-    panels.append(panel);
-  });
-  container.replaceChildren(header, facts, accountTabs, panels);
-}
-
-function selectAccountTab(tabId, focusTab = false) {
-  selectedAccountTab = tabId;
-  renderAccounts();
-  if (focusTab) document.querySelector(`#account-tab-${tabId}`)?.focus();
+  const mergeForm = createActionForm("account.merge", "Merge another account", [
+    { name: "otherAccountId", label: "Account ID to merge", required: true, list: "account-options" }
+  ], "Merge accounts", { accountId: account.id });
+  container.replaceChildren(header, facts, mergeForm);
 }
 
 function fact(label, value) {
@@ -475,6 +396,14 @@ function createActionForm(action, title, definitions, submitText, hiddenFields =
     let input;
     if (definition.type === "select") {
       input = document.createElement("select");
+      if (definition.placeholder) {
+        const placeholder = document.createElement("option");
+        placeholder.value = "";
+        placeholder.textContent = definition.placeholder;
+        placeholder.disabled = true;
+        placeholder.selected = true;
+        input.append(placeholder);
+      }
       definition.options.forEach(value => {
         const option = document.createElement("option");
         option.value = value;
@@ -507,9 +436,10 @@ function openAssociationDialog(kind, accountId) {
       { name: "externalId", label: "External ID", required: true }
     ], "Add mapping", { accountId })
     : createActionForm("role.grant", "Add role", [
-      { name: "scope", label: "Scope", value: "*", required: true, list: "scope-options" },
-      { name: "roleId", label: "Role ID", required: true, list: "role-options" }
+      { name: "roleReference", label: "Role", type: "select", options: overviewData.roles || [],
+        placeholder: "Select a role", required: true }
     ], "Add role", { accountId });
+  if (kind === "role") form.dataset.roleSelection = "true";
   const cancel = node("button", "quiet-button", "Cancel");
   cancel.type = "button";
   cancel.dataset.closeDialog = "true";
@@ -777,23 +707,7 @@ accountsElement.addEventListener("click", event => {
   const button = event.target.closest("[data-account-id]");
   if (!button) return;
   selectedAccountId = button.dataset.accountId;
-  selectedAccountTab = "profile";
   renderAccounts();
-});
-document.querySelector("#account-detail").addEventListener("click", event => {
-  const tab = event.target.closest("[data-account-tab]");
-  if (!tab) return;
-  selectAccountTab(tab.dataset.accountTab, true);
-});
-document.querySelector("#account-detail").addEventListener("keydown", event => {
-  const currentTab = event.target.closest('[role="tab"]');
-  if (!currentTab || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-  const tabs = [...document.querySelectorAll("#account-detail [role='tab']")];
-  const currentIndex = tabs.indexOf(currentTab);
-  const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
-    : (currentIndex + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
-  event.preventDefault();
-  selectAccountTab(tabs[nextIndex].dataset.accountTab, true);
 });
 serversElement.addEventListener("click", event => {
   const button = event.target.closest("[data-server-id]");
@@ -806,9 +720,6 @@ rolesElement.addEventListener("click", event => {
   if (!button) return;
   selectedRole = button.dataset.roleReference;
   renderRoles(overviewData);
-  const slash = selectedRole.lastIndexOf("/");
-  const scope = selectedRole.slice(0, slash);
-  const roleId = selectedRole.slice(slash + 1);
   document.querySelector('[data-action="discord.role.parent"] [name="childRole"]').value = selectedRole;
   document.querySelector('[data-action="discord.role.parentUnlink"] [name="childRole"]').value = selectedRole;
 });
@@ -851,6 +762,12 @@ document.addEventListener("submit", async event => {
   event.preventDefault();
   const submitButton = form.querySelector("button[type=submit]");
   const fields = Object.fromEntries(new FormData(form).entries());
+  if (form.dataset.roleSelection) {
+    const separator = fields.roleReference.lastIndexOf("/");
+    fields.scope = fields.roleReference.slice(0, separator);
+    fields.roleId = fields.roleReference.slice(separator + 1);
+    delete fields.roleReference;
+  }
   const action = form.dataset.emptyAction && !fields.nickname.trim() ? form.dataset.emptyAction : form.dataset.action;
   const confirmation = action === "account.merge" ? "Merge the selected account with the entered account? This cannot be undone." : null;
   submitButton.disabled = true;

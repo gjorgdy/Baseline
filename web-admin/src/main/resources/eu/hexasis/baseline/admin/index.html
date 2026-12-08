@@ -86,7 +86,7 @@
           <div class="resource-grid single-resource-grid">
             <section class="card">
               <div class="card-heading"><div><p class="eyebrow">REGISTERED RESOURCES</p><h2>Servers</h2></div><button class="quiet-button" type="button" data-create-resource="server">Create server</button></div>
-              <div class="table-scroll"><table><thead><tr><th>Server</th><th>Identifier</th><th>Connection</th><th>Actions</th></tr></thead><tbody id="servers"><tr><td colspan="4" class="muted">Loading servers…</td></tr></tbody></table></div>
+              <div class="table-scroll"><table><thead><tr><th>Server</th><th>Profile picture URL</th><th>Identifier</th><th>Connection</th><th>Actions</th></tr></thead><tbody id="servers"><tr><td colspan="5" class="muted">Loading servers…</td></tr></tbody></table></div>
             </section>
           </div>
         </section>
@@ -96,6 +96,12 @@
           <div class="resource-grid single-resource-grid">
             <section class="card"><div class="card-heading"><div><p class="eyebrow">ROLE DIRECTORY</p><h2>Defined roles</h2></div><button class="quiet-button" type="button" data-create-resource="role">Create role</button></div>
               <div class="table-scroll"><table><thead><tr><th>Scope / role</th><th>Display name</th><th>Color</th><th>Priority</th><th>Assignments</th><th>Discord mapping</th><th>Actions</th></tr></thead><tbody id="roles"><tr><td colspan="7" class="muted">Loading roles…</td></tr></tbody></table></div>
+            </section>
+            <section class="card"><div class="card-heading"><div><p class="eyebrow">ROLE HIERARCHY</p><h2>Parent role actions</h2></div></div>
+              <div class="action-grid">
+                <form class="action-form" data-action="discord.role.parent"><h3>Set parent role</h3><label>Child role<input name="childRole" list="role-options" required></label><label>Parent role<input name="parentRole" list="role-options" required></label><button type="submit">Set inheritance</button></form>
+                <form class="action-form" data-action="discord.role.parentUnlink"><h3>Remove parent role</h3><label>Child role<input name="childRole" list="role-options" required></label><button type="submit">Remove inheritance</button></form>
+              </div>
             </section>
           </div>
         </section>
@@ -116,10 +122,6 @@
               <form class="action-form" data-action="discord.account.link"><h3>Link by Minecraft UUID</h3><label>Discord user ID<input name="discordUserId" required></label><label>Minecraft UUID<input name="minecraftUuid" required></label><button type="submit">Link accounts</button></form>
               <form class="action-form" data-action="discord.account.linkUsername"><h3>Link by Minecraft username</h3><label>Discord user ID<input name="discordUserId" required></label><label>Minecraft username<input name="minecraftUsername" minlength="3" maxlength="16" required></label><button type="submit">Find and link</button></form>
               <form class="action-form" data-action="discord.account.unlink"><h3>Unlink Discord user</h3><label>Discord user ID<input name="discordUserId" required></label><button type="submit">Unlink account</button></form>
-            </div></details>
-            <details class="action-group"><summary>Role mappings and inheritance</summary><div class="action-grid">
-              <form class="action-form" data-action="discord.role.parent"><h3>Set parent role</h3><label>Child role<input name="childRole" list="role-options" required></label><label>Parent role<input name="parentRole" list="role-options" required></label><button type="submit">Set inheritance</button></form>
-              <form class="action-form" data-action="discord.role.parentUnlink"><h3>Remove parent role</h3><label>Child role<input name="childRole" list="role-options" required></label><button type="submit">Remove inheritance</button></form>
             </div></details>
             </section>
           </div>

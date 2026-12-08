@@ -60,6 +60,9 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("name=\"channel\" value=\"global\" list=\"chat-channel-options\""));
 			assertFalse(page.body().contains("name=\"target\""));
 			assertTrue(page.body().contains("data-action=\"discord.role.parent\""));
+			assertTrue(page.body().indexOf("id=\"view-roles\"")
+					< page.body().indexOf("data-action=\"discord.role.parent\""));
+			assertTrue(page.body().contains("<th>Profile picture URL</th>"));
 			assertTrue(page.body().contains("data-view-target=\"accounts\""));
 			assertTrue(page.body().contains("id=\"account-detail\""));
 			assertTrue(page.body().contains("data-create-resource=\"account\""));
@@ -112,6 +115,12 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("resourceEditForm(\"account.nickname\""));
 			assertTrue(script.body().contains("resourceEditInput(editForm.id, \"profilePictureUrl\""));
 			assertTrue(script.body().contains("openAssociationDialog"));
+			assertTrue(script.body().contains("options: overviewData.roles || []"));
+			assertTrue(script.body().contains("form.dataset.roleSelection = \"true\""));
+			assertTrue(script.body().contains("fields.roleId = fields.roleReference.slice(separator + 1)"));
+			assertFalse(script.body().contains("node(\"span\", \"muted\", \"None\")"));
+			assertTrue(script.body().contains("createActionForm(\"account.merge\""));
+			assertFalse(script.body().contains("recordActionButton(\"Show account report\""));
 			assertTrue(script.body().contains("recordActionButton(\"Reset token\", \"server.token\""));
 			assertTrue(script.body().contains("Token reset. Save the new credential from the dialog."));
 			assertTrue(script.body().contains("resourceEditForm(\"account.create\", {})"));
@@ -119,8 +128,7 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("form.dataset.emptyAction"));
 			assertTrue(script.body().contains(
 					"data.servers.filter(server => server.online).map(server => server.name)"));
-			assertTrue(script.body().contains("setAttribute(\"role\", \"tablist\")"));
-			assertTrue(script.body().contains("setAttribute(\"role\", \"tabpanel\")"));
+			assertFalse(script.body().contains("data-account-tab"));
 
 			HttpResponse<String> styles = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/app.css")).GET().build(),
