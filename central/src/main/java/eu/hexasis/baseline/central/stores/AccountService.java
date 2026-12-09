@@ -182,6 +182,17 @@ public final class AccountService implements AutoCloseable {
 		accountChanged(userId);
 	}
 
+	/** Deletes the account linked to a Discord identity, including its other links and roles. */
+	public synchronized boolean deleteDiscordAccount(String discordId) throws SQLException {
+		String normalizedDiscordId = normalizeExternalId("discord", discordId);
+		Account account = store.find("discord", normalizedDiscordId);
+		if (account == null || !store.delete(account.id())) {
+			return false;
+		}
+		accountChanged(account.id());
+		return true;
+	}
+
 	/** Links a Discord identity and Minecraft UUID to one account, creating it if needed. */
 	public synchronized UUID linkDiscordToMinecraft(String discordId, UUID minecraftId) throws SQLException {
 		return linkDiscordToMinecraftWithResult(discordId, minecraftId).accountId();

@@ -91,6 +91,27 @@ final class AccountServiceTest {
 	}
 
 	@Test
+	@Tag("TestID:VCS-UT-ACC-001")
+	void deletingDiscordAccountRemovesMinecraftIdentityAndWhitelistRoles() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("discord-account-removal.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+			accounts.registerRole("survival", "whitelist", "Whitelist", null);
+			UUID playerId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+			UUID accountId = accounts.create("Player");
+			accounts.link(accountId, "discord", "444444444444444444");
+			accounts.link(accountId, "minecraft", playerId.toString());
+			accounts.grantRole(accountId, "survival", "whitelist");
+
+			assertEquals(java.util.List.of(playerId), accounts.whitelistedMinecraftPlayers("survival"));
+			assertTrue(accounts.deleteDiscordAccount("444444444444444444"));
+
+			assertNull(accounts.find("minecraft", playerId.toString()));
+			assertTrue(accounts.whitelistedMinecraftPlayers("survival").isEmpty());
+			assertFalse(accounts.deleteDiscordAccount("444444444444444444"));
+		}
+	}
+
+	@Test
 	void registeredServerNamesAndDiscordStatusChannelMappingsAreAvailable() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("status-servers.sqlite"))) {
 			accounts.registerServer("survival", "Survival Server");

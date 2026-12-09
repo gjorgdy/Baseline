@@ -51,6 +51,11 @@ final class AccountServiceDiscordAdapter implements AccountStore {
 	}
 
 	@Override
+	public boolean deleteDiscordAccount(String discordId) throws SQLException {
+		return accounts.deleteDiscordAccount(discordId);
+	}
+
+	@Override
 	public boolean linkDiscordChannel(
 			String baselineChannel, String discordChannelId, String webhookId, String webhookToken)
 			throws SQLException {

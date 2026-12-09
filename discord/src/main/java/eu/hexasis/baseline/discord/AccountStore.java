@@ -64,6 +64,15 @@ public interface AccountStore {
 	 */
 	void unlink(UUID accountId, String platform, String externalId) throws SQLException;
 
+	/**
+	 * Deletes the entire Baseline account linked to a Discord identity, including its other identities and roles.
+	 *
+	 * @param discordId Discord user ID
+	 * @return {@code true} if an account was deleted
+	 * @throws SQLException if the account cannot be deleted
+	 */
+	boolean deleteDiscordAccount(String discordId) throws SQLException;
+
 	/** Maps a Baseline channel to a Discord channel and its outbound webhook.
 	 *
 	 * @param baselineChannel Baseline channel identifier

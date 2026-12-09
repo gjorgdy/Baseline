@@ -445,6 +445,14 @@ final class AccountStore implements AutoCloseable {
 		}
 	}
 
+	/** Deletes a user row, cascading to all linked identities and role assignments. */
+	synchronized boolean delete(UUID userId) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement("DELETE FROM users WHERE user_id = ?")) {
+			statement.setString(1, userId.toString());
+			return statement.executeUpdate() != 0;
+		}
+	}
+
 	/** Updates a user's nickname and reports whether the user row existed. */
 	synchronized boolean setNickname(UUID userId, String nickname) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement(
