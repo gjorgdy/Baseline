@@ -28,21 +28,17 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
 
 public final class RelayConnection {
 	private static final int RECONNECT_DELAY_SECONDS = 5;
 	private static final int OUTBOUND_QUEUE_CAPACITY = 256;
 	private static final int OUTBOUND_IMAGE_QUEUE_CAPACITY = 1;
-	private static final Pattern CHANNEL_NAME_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
 	private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
 			.connectTimeout(Duration.ofSeconds(5))
 			.build();
@@ -255,6 +251,68 @@ public final class RelayConnection {
 		return generalChannelName;
 	}
 
+	void setActiveSocket(WebSocket socket) {
+		activeSocket = socket;
+	}
+
+	void updateScopes(String networkScope, String serverScope, String generalChannelName) {
+		this.networkScope = networkScope;
+		this.serverScope = serverScope;
+		this.generalChannelName = generalChannelName;
+	}
+
+	void handleNicknameSnapshot(JsonObject data) {
+		var value = data.get("nicknames");
+		if (value == null || !value.isJsonObject()) {
+			throw new IllegalArgumentException("Frame field 'nicknames' must be an object");
+		}
+		Set<UUID> previousRoleColorIds = Registry.roleColorSnapshot().keySet();
+		Set<UUID> changedPlayers = new java.util.HashSet<>(previousRoleColorIds);
+		changedPlayers.addAll(Registry.snapshot().keySet());
+		Registry.clear();
+		for (var entry : value.getAsJsonObject().entrySet()) {
+			UUID playerId;
+			if (!entry.getValue().isJsonPrimitive() || !entry.getValue().getAsJsonPrimitive().isString()) {
+				throw new IllegalArgumentException("Nickname snapshot values must be strings");
+			}
+			try {
+				playerId = UUID.fromString(entry.getKey());
+			} catch (IllegalArgumentException e) {
+				throw new IllegalArgumentException("Nickname snapshot contains an invalid player UUID", e);
+			}
+			if (!playerId.toString().equalsIgnoreCase(entry.getKey())) {
+				throw new IllegalArgumentException("Nickname snapshot contains a non-canonical player UUID");
+			}
+			String nickname = entry.getValue().getAsString();
+			if (Registry.setNickname(playerId, nickname)) {
+				changedPlayers.add(playerId);
+			}
+		}
+		var roleColors = data.get("role_colors");
+		if (roleColors != null && !roleColors.isJsonObject()) {
+			throw new IllegalArgumentException("Frame field 'role_colors' must be an object");
+		}
+		if (roleColors != null) {
+			for (var entry : roleColors.getAsJsonObject().entrySet()) {
+				UUID playerId;
+				try {
+					playerId = UUID.fromString(entry.getKey());
+				} catch (IllegalArgumentException e) {
+					throw new IllegalArgumentException("Role color snapshot contains an invalid player UUID", e);
+				}
+				if (!playerId.toString().equalsIgnoreCase(entry.getKey())
+						|| !entry.getValue().isJsonPrimitive()
+						|| !entry.getValue().getAsJsonPrimitive().isString()) {
+					throw new IllegalArgumentException("Role color snapshot contains invalid data");
+				}
+				if (Registry.setRoleColor(playerId, entry.getValue().getAsString())) {
+					changedPlayers.add(playerId);
+				}
+			}
+		}
+		changedPlayers.forEach(nicknameUpdateHandler);
+	}
+
 	public static BaselineChatMessage offlineChatMessage(
 			Config config, UUID playerUuid, String playerName, String text) {
 		String message = normalizeMessage(text);
@@ -313,14 +371,14 @@ public final class RelayConnection {
 	private void connectLoop() {
 		boolean failureWarningLogged = false;
 		while (running) {
-			SocketListener listener = new SocketListener();
+			RelaySocketListener listener = new RelaySocketListener(this, config);
 			try {
 				WebSocket socket = HTTP_CLIENT.newWebSocketBuilder()
 						.connectTimeout(Duration.ofSeconds(5))
 						.buildAsync(config.endpoint(), listener)
 						.get(10, TimeUnit.SECONDS);
 				activeSocket = socket;
-				listener.registration.get(10, TimeUnit.SECONDS);
+				listener.registration().get(10, TimeUnit.SECONDS);
 
 				synchronized (connectionLock) {
 					connected = true;
@@ -331,7 +389,7 @@ public final class RelayConnection {
 						+ " as " + config.serverId() + ".");
 				Thread writerThread = startWriter(socket);
 				try {
-					listener.closed.get();
+					listener.closed().get();
 				} finally {
 					synchronized (connectionLock) {
 						connected = false;
@@ -420,7 +478,7 @@ public final class RelayConnection {
 		return thread;
 	}
 
-	private void handleServerFrame(Frame frame) {
+	void handleServerFrame(Frame frame) {
 		JsonObject data = frame.data();
 		switch (frame.type()) {
 			case "CHAT" -> {
@@ -559,161 +617,4 @@ public final class RelayConnection {
 		}
 	}
 
-	private final class SocketListener implements WebSocket.Listener {
-		private final CompletableFuture<Void> registration = new CompletableFuture<>();
-		private final CompletableFuture<Void> closed = new CompletableFuture<>();
-		private final StringBuilder text = new StringBuilder();
-		private volatile boolean welcomed;
-		private volatile WebSocket socket;
-		private volatile boolean cancelled;
-
-		@Override
-		public void onOpen(WebSocket webSocket) {
-			socket = webSocket;
-			activeSocket = webSocket;
-			if (cancelled) {
-				webSocket.abort();
-				return;
-			}
-			JsonObject registration = new JsonObject();
-			registration.addProperty("server_id", config.serverId());
-			registration.addProperty("server_name", config.serverName());
-			registration.addProperty("profile_picture_url", config.profilePictureUrl());
-			registration.addProperty("server_token", config.serverToken());
-			String hello = BaselineProtocol.frame("HELLO", registration);
-			webSocket.sendText(hello, true).whenComplete((ignored, error) -> {
-				if (error != null) {
-					fail(new IOException("Could not send Baseline registration", error));
-				}
-			});
-			webSocket.request(1);
-		}
-
-		@Override
-		public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
-			text.append(data);
-			if (text.length() > BaselineProtocol.MAX_FRAME_LENGTH) {
-				fail(new IOException("Baseline frame is too long"));
-				webSocket.abort();
-				return CompletableFuture.completedFuture(null);
-			}
-			if (last) {
-				String json = text.toString();
-				text.setLength(0);
-				try {
-					Frame frame = BaselineProtocol.parseFrame(json);
-					if (!welcomed) {
-						if (frame.type().equals("WELCOME")) {
-							networkScope = requiredChannelName(frame.data(), "network_scope");
-							serverScope = requiredChannelName(frame.data(), "server_scope");
-							generalChannelName = requiredChannelName(frame.data(), "general_channel_name");
-							welcomed = true;
-						} else if (frame.type().equals("ERROR")) {
-							throw new IOException(BaselineProtocol.requireString(frame.data(), "message"));
-						} else {
-							throw new IOException("Expected WELCOME from Baseline");
-						}
-					} else if (frame.type().equals("NICK_SYNC")) {
-						handleNicknameSnapshot(frame.data());
-						registration.complete(null);
-					} else {
-						handleServerFrame(frame);
-					}
-				} catch (IllegalArgumentException | IOException e) {
-					fail(e instanceof IOException io ? io : new IOException("Malformed frame from Baseline", e));
-					webSocket.abort();
-				}
-			}
-			webSocket.request(1);
-			return CompletableFuture.completedFuture(null);
-		}
-
-		@Override
-		public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
-			fail(new IOException("Baseline closed the connection: " + reason));
-			closed.complete(null);
-			return CompletableFuture.completedFuture(null);
-		}
-
-		@Override
-		public void onError(WebSocket webSocket, Throwable error) {
-			fail(new IOException("Baseline WebSocket error", error));
-			closed.complete(null);
-		}
-
-		private void fail(IOException error) {
-			registration.completeExceptionally(error);
-			closed.complete(null);
-			abort();
-		}
-
-		private void handleNicknameSnapshot(JsonObject data) {
-			var value = data.get("nicknames");
-			if (value == null || !value.isJsonObject()) {
-				throw new IllegalArgumentException("Frame field 'nicknames' must be an object");
-			}
-			Set<UUID> previousRoleColorIds = Registry.roleColorSnapshot().keySet();
-			Set<UUID> changedPlayers = new java.util.HashSet<>(previousRoleColorIds);
-			changedPlayers.addAll(Registry.snapshot().keySet());
-			Registry.clear();
-			for (var entry : value.getAsJsonObject().entrySet()) {
-				UUID playerId;
-				if (!entry.getValue().isJsonPrimitive() || !entry.getValue().getAsJsonPrimitive().isString()) {
-					throw new IllegalArgumentException("Nickname snapshot values must be strings");
-				}
-				try {
-					playerId = UUID.fromString(entry.getKey());
-				} catch (IllegalArgumentException e) {
-					throw new IllegalArgumentException("Nickname snapshot contains an invalid player UUID", e);
-				}
-				if (!playerId.toString().equalsIgnoreCase(entry.getKey())) {
-					throw new IllegalArgumentException("Nickname snapshot contains a non-canonical player UUID");
-				}
-				String nickname = entry.getValue().getAsString();
-				if (Registry.setNickname(playerId, nickname)) {
-					changedPlayers.add(playerId);
-				}
-			}
-			var roleColors = data.get("role_colors");
-			if (roleColors != null && !roleColors.isJsonObject()) {
-				throw new IllegalArgumentException("Frame field 'role_colors' must be an object");
-			}
-			if (roleColors != null) {
-				for (var entry : roleColors.getAsJsonObject().entrySet()) {
-					UUID playerId;
-					try {
-						playerId = UUID.fromString(entry.getKey());
-					} catch (IllegalArgumentException e) {
-						throw new IllegalArgumentException("Role color snapshot contains an invalid player UUID", e);
-					}
-					if (!playerId.toString().equalsIgnoreCase(entry.getKey())
-							|| !entry.getValue().isJsonPrimitive()
-							|| !entry.getValue().getAsJsonPrimitive().isString()) {
-						throw new IllegalArgumentException("Role color snapshot contains invalid data");
-					}
-					if (Registry.setRoleColor(playerId, entry.getValue().getAsString())) {
-						changedPlayers.add(playerId);
-					}
-				}
-			}
-			changedPlayers.forEach(nicknameUpdateHandler);
-		}
-
-		private String requiredChannelName(JsonObject data, String key) {
-			String name = BaselineProtocol.requireString(data, key);
-			if (name.length() > 128 || !CHANNEL_NAME_PATTERN.matcher(name).matches()) {
-				throw new IllegalArgumentException(
-						"Frame field '" + key + "' must be 1-128 characters of lowercase kebab case");
-			}
-			return name;
-		}
-
-		private void abort() {
-			cancelled = true;
-			WebSocket current = socket;
-			if (current != null) {
-				current.abort();
-			}
-		}
-	}
 }
