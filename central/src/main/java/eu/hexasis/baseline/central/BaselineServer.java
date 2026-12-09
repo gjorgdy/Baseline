@@ -23,7 +23,6 @@ import org.java_websocket.server.WebSocketServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -47,10 +46,6 @@ final class BaselineServer {
 	private static final Duration REGISTRATION_TIMEOUT = Duration.ofSeconds(10);
 	private static final int CONNECTION_LIMIT_CLOSE_CODE = 1013;
 	private static final int REGISTRATION_TIMEOUT_CLOSE_CODE = 1008;
-	private static final String CONSOLE_SERVER_ID = "baseline-central";
-	private static final String CONSOLE_SERVER_NAME = "Baseline";
-	private static final UUID CONSOLE_PLAYER_UUID =
-			UUID.nameUUIDFromBytes("baseline-central-console".getBytes(StandardCharsets.UTF_8));
 
 	private final String host;
 	private final int port;
@@ -58,6 +53,7 @@ final class BaselineServer {
 	private final ChatScopeConfiguration chatScopes;
 	private final AccountService accountService;
 	private final Configuration discordConfiguration;
+	private final CentralConsole console;
 	private final ThreadPoolExecutor imageUploadExecutor = new ThreadPoolExecutor(
 			1, 1, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(2), runnable -> {
 				Thread thread = new Thread(runnable, "baseline-image-upload");
@@ -77,6 +73,15 @@ final class BaselineServer {
 		this.chatScopes = chatScopes;
 		this.accountService = accountService;
 		this.discordConfiguration = discordConfiguration;
+		console = new CentralConsole(accountService, chatScopes, this::broadcastConsoleFrame,
+				this::connectedServerNames, channel -> relay != null && relay.hasChatAudience(channel));
+	}
+
+	private void broadcastConsoleFrame(String frame) {
+		if (relay == null) {
+			throw new IllegalStateException("The central relay is not running");
+		}
+		relay.broadcastFrame(frame);
 	}
 
 	static void validateChannelNames(String prefix, String generalName) {
@@ -140,7 +145,7 @@ final class BaselineServer {
 			adminPanel.start();
 			System.out.printf("Baseline admin panel listening on http://127.0.0.1:%d%n", adminPanel.port());
 			System.out.println("Type /help to see available console commands.");
-			startConsole();
+			console.start();
 			new CountDownLatch(1).await();
 		} finally {
 			if (adminPanel != null) {
@@ -154,271 +159,35 @@ final class BaselineServer {
 		}
 	}
 
-	private void startConsole() {
-		Thread consoleThread = new Thread(() -> {
-			try (java.io.BufferedReader console = new java.io.BufferedReader(
-					new java.io.InputStreamReader(System.in, StandardCharsets.UTF_8))) {
-				String line;
-				while ((line = console.readLine()) != null) {
-					handleConsoleCommand(line);
-				}
-			} catch (IOException e) {
-				System.err.println("Central console input failed: " + e.getMessage());
-			}
-		}, "baseline-console");
-		consoleThread.setDaemon(true);
-		consoleThread.start();
-	}
-
-	private void handleConsoleCommand(String line) {
-		String trimmedLine = line.strip();
-		if (trimmedLine.equalsIgnoreCase("help") || trimmedLine.equalsIgnoreCase("/help")) {
-			printConsoleHelp();
-			return;
-		}
-		String accountCommand = accountCommand(trimmedLine);
-		if (accountCommand != null) {
-			try {
-				AccountManagementCli.run(accountService,
-						accountCommand.isEmpty() ? new String[0] : accountCommand.split("\\s+"));
-			} catch (SQLException | IllegalArgumentException e) {
-				System.err.println("Account command failed: " + e.getMessage());
-			}
-			return;
-		}
-		if (trimmedLine.equalsIgnoreCase("event") || trimmedLine.regionMatches(true, 0, "event ", 0, 6)
-				|| trimmedLine.equalsIgnoreCase("/event")
-				|| trimmedLine.regionMatches(true, 0, "/event ", 0, 7)) {
-			handleConsoleEvent(trimmedLine.startsWith("/") ? trimmedLine.substring(1) : trimmedLine);
-			return;
-		}
-		if (!trimmedLine.startsWith("say ") && !trimmedLine.startsWith("/say ")) {
-			if (!trimmedLine.isEmpty()) {
-				System.out.println("Usage: say <channel> <message> | event help");
-			}
-			return;
-		}
-
-		String arguments = trimmedLine.startsWith("/") ? trimmedLine.substring(1) : trimmedLine;
-		String[] fields = arguments.split("\\s+", 3);
-		if (fields.length < 3 || fields[2].isBlank()) {
-			System.out.println("Usage: say <channel> <message>");
-			return;
-		}
-		String channel = resolveConsoleChannel(fields[1]);
-		String message = fields[2].strip();
-		if (message.length() > BaselineProtocol.MAX_MESSAGE_LENGTH) {
-			System.out.println("Message must be 1-2000 characters");
-			return;
-		}
-
-		System.out.printf("[%s] %s: %s%n", channel, CONSOLE_SERVER_NAME, consoleText(message));
-		relay.broadcastFrame(BaselineProtocol.encodeChat(new BaselineChatMessage(
-				CONSOLE_SERVER_ID, CONSOLE_SERVER_NAME, channel,
-				new BaselineUser(CONSOLE_PLAYER_UUID, CONSOLE_SERVER_NAME, Map.of()), message)));
-	}
-
-	private static String consoleText(String text) {
-		return text.replace("\r\n", "\n").replace('\r', '\n').replace("\n", "\\n");
-	}
-
-	private void handleConsoleEvent(String commandLine) {
-		String[] fields = commandLine.split("\\s+", 4);
-		if (fields.length == 1 || fields.length == 2 && fields[1].equalsIgnoreCase("help")) {
-			printEventHelp();
-			return;
-		}
-		if (fields.length < 4) {
-			printEventHelp();
-			return;
-		}
-
-		try {
-			String channel = resolveEventChannel(fields[2]);
-			BaselineEvent event = consoleEvent(fields[1], channel, fields[3]);
-			relay.broadcastFrame(BaselineProtocol.encodeEvent(event));
-			System.out.printf("[%s] %s%s%n", channel, event.title(),
-					event.content() == null ? "" : ": " + event.content());
-		} catch (IllegalArgumentException e) {
-			System.err.println("Event command failed: " + e.getMessage());
-		}
-	}
-
 	static BaselineEvent consoleEvent(String type, String channel, String details) {
-		String title;
-		String content;
-		String colorHex;
-		switch (type.toLowerCase(java.util.Locale.ROOT)) {
-			case "join" -> {
-				title = "Player joined";
-				content = details + " joined the server";
-				colorHex = "#55FF55";
-			}
-			case "leave" -> {
-				title = "Player left";
-				content = details + " left the server";
-				colorHex = "#FFAA00";
-			}
-			case "death" -> {
-				title = "Player died";
-				content = details;
-				colorHex = "#FF5555";
-			}
-			case "advancement" -> {
-				int separator = details.indexOf(' ');
-				if (separator <= 0 || separator == details.length() - 1) {
-					throw new IllegalArgumentException(
-							"Advancement event details must be <player> <advancement>");
-				}
-				title = "Advancement earned";
-				content = details.substring(0, separator) + " earned " + details.substring(separator + 1);
-				colorHex = "#AA55FF";
-			}
-			default -> throw new IllegalArgumentException(
-					"Event type must be join, leave, death, or advancement");
-		}
-		BaselineEvent event = new BaselineEvent(CONSOLE_SERVER_ID, CONSOLE_SERVER_NAME,
-				channel, Integer.parseInt(colorHex.substring(1), 16), title, null, null, content);
-		BaselineProtocol.validateEvent(event);
-		return event;
-	}
-
-	private String resolveAdminChannel(String channelOrServer) {
-		return resolveAdminChannel(
-				channelOrServer, chatScopes, relay.connectedServerNames(), relay::hasChatAudience);
+		return CentralConsole.consoleEvent(type, channel, details);
 	}
 
 	static String resolveAdminChannel(String channelOrServer, ChatScopeConfiguration chatScopes,
 			Map<String, String> connectedServers, Predicate<String> hasChatAudience) {
-		if (channelOrServer.equalsIgnoreCase("global")
-				|| channelOrServer.equalsIgnoreCase(chatScopes.generalChannelName())
-				|| channelOrServer.equalsIgnoreCase(chatScopes.globalChannel())) {
-			return chatScopes.globalChannel();
-		}
-		if (channelOrServer.contains("/")) {
-			if (hasChatAudience.test(channelOrServer)) {
-				return channelOrServer;
-			}
-			throw new IllegalArgumentException("Channel must have a network or connected server audience");
-		}
-
-		String serverId = resolveConnectedServerId(channelOrServer, connectedServers);
-		if (serverId != null) {
-			return chatScopes.serverChannel(serverId);
-		}
-		if (chatScopes.isNetworkScope(channelOrServer)) {
-			return chatScopes.globalChannel();
-		}
-		throw new IllegalArgumentException(
-				"Value must be a network channel, a channel with a connected audience, or a connected server ID or name");
-	}
-
-	private String resolveEventChannel(String channelOrServer) {
-		return resolveAdminChannel(channelOrServer);
+		return CentralConsole.resolveAdminChannel(channelOrServer, chatScopes, connectedServers, hasChatAudience);
 	}
 
 	static String resolveConnectedServerId(String destination, Map<String, String> connectedServers) {
-		String normalizedId = destination.toLowerCase(java.util.Locale.ROOT);
-		if (connectedServers.containsKey(normalizedId)) {
-			return normalizedId;
-		}
-		List<String> matchingServerIds = connectedServers.entrySet().stream()
-				.filter(entry -> entry.getValue().equalsIgnoreCase(destination))
-				.map(Map.Entry::getKey)
-				.toList();
-		if (matchingServerIds.size() > 1) {
-			throw new IllegalArgumentException("Server name is ambiguous; use its connected server ID");
-		}
-		return matchingServerIds.isEmpty() ? null : matchingServerIds.get(0);
+		return CentralConsole.resolveConnectedServerId(destination, connectedServers);
 	}
 
-	private static void printEventHelp() {
-		System.out.println("""
-				Usage: event <join|leave|death|advancement> <channel-or-server> <details>
-				  event join survival Alex
-				  event leave survival Alex
-				  event death survival Alex was slain by Zombie
-				  event advancement survival Alex Stone Age
-				Use a network channel, a channel with a connected audience, or a connected server ID or name.
-				Event colors and titles match the Minecraft join, leave, death, and advancement announcements.
-				""");
-	}
-
-	private static void printConsoleHelp() {
-		System.out.println("""
-				Baseline central console commands
-				  help
-				    Show this help.
-				  stats
-				    Show linked accounts, channels, roles, and parent roles.
-				  say <channel> <message>
-				Send chat to global or a connected server (unknown targets use global).
-				  event <join|leave|death|advancement> <channel-or-server> <details>
-				    Broadcast a test event; use event help for examples.
-				  account <command>
-				    Manage accounts, links, nicknames, servers, and roles; use account help for details.
-				""");
-	}
-
-	private static String accountCommand(String line) {
-		String commandLine = line.startsWith("/") ? line.substring(1).stripLeading() : line;
-		if (commandLine.equalsIgnoreCase("account")) {
-			return "help";
-		}
-		if (commandLine.regionMatches(true, 0, "account ", 0, "account ".length())) {
-			return commandLine.substring("account ".length()).strip();
-		}
-		String command = commandLine.split("\\s+", 2)[0].toLowerCase(java.util.Locale.ROOT);
-		return switch (command) {
-			case "help", "stats", "create", "list", "show", "merge", "link", "unlink",
-					"nickname", "clear-nickname", "role" -> commandLine;
-			default -> null;
-		};
-	}
-
-	private String resolveConsoleChannel(String channelName) {
-		if (channelName.equalsIgnoreCase("global")
-				|| channelName.equalsIgnoreCase(chatScopes.generalChannelName())
-				|| channelName.equalsIgnoreCase(globalChannel())) {
-			return globalChannel();
-		}
-
-		if (channelName.contains("/")) {
-			return relay.hasChatAudience(channelName) ? channelName : globalChannel();
-		}
-		String serverId = resolveConnectedServerId(channelName, relay.connectedServerNames());
-		if (serverId != null) {
-			return chatScopes.serverChannel(serverId);
-		}
-		if (chatScopes.isNetworkScope(channelName)) {
-			return BaselineProtocol.channelForScope(channelName, chatScopes.generalChannelName());
-		}
-		return globalChannel();
+	static String consoleText(String text) {
+		return CentralConsole.consoleText(text);
 	}
 
 	String executeAdminSay(String channelName, String message) {
 		if (relay == null) {
 			throw new IllegalStateException("The central relay is not running");
 		}
-		if (message == null || message.isBlank() || message.length() > BaselineProtocol.MAX_MESSAGE_LENGTH) {
-			throw new IllegalArgumentException("Message must be 1-2000 characters");
-		}
-		String channel = resolveAdminChannel(channelName);
-		BaselineChatMessage chatMessage = new BaselineChatMessage(
-				CONSOLE_SERVER_ID, CONSOLE_SERVER_NAME, channel,
-				new BaselineUser(CONSOLE_PLAYER_UUID, CONSOLE_SERVER_NAME, Map.of()), message);
-		relay.broadcastFrame(BaselineProtocol.encodeChat(chatMessage));
-		return "Broadcast message to " + channel;
+		return console.executeAdminSay(channelName, message);
 	}
 
 	String executeAdminEvent(String type, String channelOrServer, String details) {
 		if (relay == null) {
 			throw new IllegalStateException("The central relay is not running");
 		}
-		String channel = resolveAdminChannel(channelOrServer);
-		BaselineEvent event = consoleEvent(type, channel, details);
-		relay.broadcastFrame(BaselineProtocol.encodeEvent(event));
-		return "Broadcast " + type + " event to " + channel;
+		return console.executeAdminEvent(type, channelOrServer, details);
 	}
 
 	Map<String, String> connectedServerNames() {
