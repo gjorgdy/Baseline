@@ -144,7 +144,11 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("resourceEditInput(editForm.id, destinationKey"));
 			assertTrue(script.body().contains("form.dataset.emptyAction"));
 			assertTrue(script.body().contains(
-					"data.servers.filter(server => server.online).map(server => server.name)"));
+					"const connectedServerNames = connectedServers.map(server => server.name);"));
+			assertTrue(script.body().contains("const connectedServers = data.servers.filter(server => server.online);"));
+			assertTrue(script.body().contains("connectedServerIds.flatMap(serverId => [serverId"));
+			assertTrue(script.body().contains("action === \"chat.say\" ? \"Message sent\""));
+			assertTrue(script.body().contains("action === \"event.broadcast\" ? \"Event sent\""));
 			assertTrue(script.body().contains("populateSelectOptions(\"#view-operations select[name=channel]\""));
 			assertFalse(script.body().contains("data-account-tab"));
 

@@ -128,6 +128,34 @@ final class CentralAdminPanelServiceTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-OPS-001")
+	void adminDestinationsResolveNetworkAndConnectedServerChannels() {
+		ChatScopeConfiguration scopes = new ChatScopeConfiguration("baseline", "general");
+		Map<String, String> connectedServers = Map.of("survival", "Survival");
+		Set<String> channelsWithAudience = Set.of("survival/general");
+
+		assertEquals("baseline/general", BaselineServer.resolveAdminChannel(
+				"global", scopes, connectedServers, channelsWithAudience::contains));
+		assertEquals("survival/general", BaselineServer.resolveAdminChannel(
+				"survival", scopes, connectedServers, channelsWithAudience::contains));
+		assertEquals("survival/general", BaselineServer.resolveAdminChannel(
+				"Survival", scopes, connectedServers, channelsWithAudience::contains));
+		assertEquals("survival/general", BaselineServer.resolveAdminChannel(
+				"survival/general", scopes, connectedServers, channelsWithAudience::contains));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-OPS-002")
+	void adminDestinationsRejectOfflineServersAndChannelsWithoutAudience() {
+		ChatScopeConfiguration scopes = new ChatScopeConfiguration("baseline", "general");
+
+		assertThrows(IllegalArgumentException.class,
+				() -> BaselineServer.resolveAdminChannel("offline", scopes, Map.of(), channel -> false));
+		assertThrows(IllegalArgumentException.class,
+				() -> BaselineServer.resolveAdminChannel("offline/general", scopes, Map.of(), channel -> false));
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-EVT-002")
 	void connectedServerDisplayNamesMustBeUnambiguous() {
 		Map<String, String> connectedServers = Map.of(
