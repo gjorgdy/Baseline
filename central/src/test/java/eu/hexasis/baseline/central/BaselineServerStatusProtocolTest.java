@@ -2,10 +2,12 @@ package eu.hexasis.baseline.central;
 
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -24,6 +26,53 @@ final class BaselineServerStatusProtocolTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-STS-001")
+	void encodesStatusUsingLowerSnakeCaseFields() {
+		BaselineServerStatus status = new BaselineServerStatus(
+				"survival", "Survival", 3_661, 20,
+				List.of(new BaselineServerStatus.Player(
+						UUID.fromString("00000000-0000-0000-0000-000000000001"), "Alex")));
+
+		var data = BaselineProtocol.parseFrame(BaselineProtocol.encodeServerStatus(status)).data();
+
+		assertEquals(Set.of("server_id", "server_name", "uptime_seconds", "max_players", "players"),
+				data.keySet());
+		assertEquals(Set.of("id", "username"), data.getAsJsonArray("players").get(0).getAsJsonObject().keySet());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-STS-002")
+	void decodesLegacyCamelCaseStatusFramesForCompatibility() {
+		UUID playerId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+		String frame = BaselineProtocol.frame("STATUS", Map.of(
+				"serverId", "survival",
+				"serverName", "Survival",
+				"uptimeSeconds", 3_661,
+				"maxPlayers", 20,
+				"players", List.of(Map.of("id", playerId.toString(), "username", "Alex"))));
+
+		assertEquals(new BaselineServerStatus("survival", "Survival", 3_661, 20,
+				List.of(new BaselineServerStatus.Player(playerId, "Alex"))),
+				BaselineProtocol.decodeServerStatus(BaselineProtocol.parseFrame(frame)));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-STS-003")
+	void rejectsNonCanonicalPlayerUuids() {
+		String frame = BaselineProtocol.frame("STATUS", Map.of(
+				"server_id", "survival",
+				"server_name", "Survival",
+				"uptime_seconds", 3_661,
+				"max_players", 20,
+				"players", List.of(Map.of(
+						"id", "00000000-0000-0000-0000-00000000000A",
+						"username", "Alex"))));
+
+		assertThrows(IllegalArgumentException.class,
+				() -> BaselineProtocol.decodeServerStatus(BaselineProtocol.parseFrame(frame)));
+	}
+
+	@Test
 	void serverStatusRejectsInvalidCountsAndUptime() {
 		BaselineServerStatus negativeCapacity = new BaselineServerStatus("survival", "Survival", 10, -1, List.of());
 		BaselineServerStatus negativeUptime =
@@ -36,10 +85,10 @@ final class BaselineServerStatusProtocolTest {
 	@Test
 	void serverStatusRejectsFractionalNumericFields() {
 		String frame = BaselineProtocol.frame("STATUS", Map.of(
-				"serverId", "survival",
-				"serverName", "Survival",
-				"uptimeSeconds", 1.5,
-				"maxPlayers", 20,
+				"server_id", "survival",
+				"server_name", "Survival",
+				"uptime_seconds", 1.5,
+				"max_players", 20,
 				"players", List.of()));
 
 		assertThrows(IllegalArgumentException.class,

@@ -1,6 +1,7 @@
 package eu.hexasis.baseline.protocol;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -140,7 +141,20 @@ public final class BaselineProtocol {
 
 	public static String encodeServerStatus(BaselineServerStatus status) {
 		validateServerStatus(status);
-		return frame("STATUS", status);
+		JsonObject data = new JsonObject();
+		data.addProperty("server_id", status.serverId());
+		data.addProperty("server_name", status.serverName());
+		data.addProperty("uptime_seconds", status.uptimeSeconds());
+		data.addProperty("max_players", status.maxPlayers());
+		JsonArray players = new JsonArray();
+		for (BaselineServerStatus.Player player : status.players()) {
+			JsonObject playerData = new JsonObject();
+			playerData.addProperty("id", player.id().toString());
+			playerData.addProperty("username", player.username());
+			players.add(playerData);
+		}
+		data.add("players", players);
+		return frame("STATUS", data);
 	}
 
 	public static BaselineServerStatus decodeServerStatus(Frame frame) {
@@ -148,10 +162,10 @@ public final class BaselineProtocol {
 			throw new IllegalArgumentException("Expected a STATUS frame");
 		}
 		JsonObject data = frame.data();
-		String serverId = requireString(data, "serverId");
-		String serverName = requireString(data, "serverName");
-		long uptimeSeconds = requireLong(data, "uptimeSeconds");
-		int maxPlayers = requireInt(data, "maxPlayers");
+		String serverId = requireString(data, serverStatusField(data, "server_id", "serverId"));
+		String serverName = requireString(data, serverStatusField(data, "server_name", "serverName"));
+		long uptimeSeconds = requireLong(data, serverStatusField(data, "uptime_seconds", "uptimeSeconds"));
+		int maxPlayers = requireInt(data, serverStatusField(data, "max_players", "maxPlayers"));
 		JsonElement playersElement = data.get("players");
 		if (playersElement == null || !playersElement.isJsonArray()) {
 			throw new IllegalArgumentException("Frame field 'players' must be an array");
@@ -169,7 +183,7 @@ public final class BaselineProtocol {
 			} catch (IllegalArgumentException e) {
 				throw new IllegalArgumentException("Status player ID must be a UUID", e);
 			}
-			if (!playerId.toString().equalsIgnoreCase(id)) {
+			if (!playerId.toString().equals(id)) {
 				throw new IllegalArgumentException("Status player ID must be canonical");
 			}
 			players.add(new BaselineServerStatus.Player(playerId, requireString(player, "username")));
@@ -178,6 +192,14 @@ public final class BaselineProtocol {
 				new BaselineServerStatus(serverId, serverName, uptimeSeconds, maxPlayers, players);
 		validateServerStatus(status);
 		return status;
+	}
+
+	private static String serverStatusField(JsonObject data, String field, String legacyField) {
+		if (data.has(field) && data.has(legacyField)) {
+			throw new IllegalArgumentException(
+					"Frame fields '" + field + "' and '" + legacyField + "' cannot both be present");
+		}
+		return data.has(field) ? field : legacyField;
 	}
 
 	private static void validateServerStatus(BaselineServerStatus status) {

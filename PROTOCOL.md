@@ -18,7 +18,7 @@ Every frame uses this envelope:
 - `data` is an object containing the frame data.
 - `timestamp` is the sender's Unix timestamp in milliseconds. It is informational and is not used for authentication or ordering.
 
-All JSON property names use lower snake case.
+Newly emitted JSON property names use lower snake case. The central server also accepts legacy camelCase spellings for `STATUS` fields during the compatibility transition; it does not emit them.
 
 Minecraft server authentication is required for every connection. Register each server through the central console to generate its random token; central stores only a hash and rejects unregistered server IDs, missing tokens, and mismatched tokens. Tokens are sent in `HELLO`, so use `wss://` across untrusted networks and keep the TLS-terminating proxy-to-central-server connection on a trusted network. This does not authenticate administrative console commands.
 
@@ -140,6 +140,34 @@ The `:core` module defines the shared `BaselineChatMessage` record and `Baseline
 ```
 
 The central server replaces the source identity with the identity registered for that connection and routes valid events only to the channel audience, including the source. A server may publish events only to its own server-ID channel or the network channel, using the same checks as chat. `color` is a decimal RGB integer from `0` to `16777215`; `title` is 1–256 non-blank characters. `icon` and `image`, when present, must be HTTP(S) URLs up to 2,048 characters. `content`, when present, is limited to 2,000 characters. `icon` and `image` map to embed author icon and image, and `content` to the embed description. The registered server's profile picture URL is stored in the central server database for future Discord webhook delivery; it is not part of this event frame. Consumers ignore their own events; this lets the Minecraft server retain its native local announcements.
+
+### `STATUS`
+
+**Direction:** authenticated Minecraft server → central server
+
+**Data fields:** `server_id`, `server_name`, `uptime_seconds`, `max_players`, and `players` are required. Each `players` entry contains a canonical UUID string `id` and a `username` string.
+
+```json
+{
+  "version": 2,
+  "type": "STATUS",
+  "data": {
+    "server_id": "survival",
+    "server_name": "Survival",
+    "uptime_seconds": 3661,
+    "max_players": 20,
+    "players": [
+      {
+        "id": "00000000-0000-0000-0000-000000000001",
+        "username": "Alex"
+      }
+    ]
+  },
+  "timestamp": 1732990000000
+}
+```
+
+`server_id` must match the ID authenticated by `HELLO`. `server_name` and each `username` must be 1–128 non-blank characters. `uptime_seconds` is a non-negative integer, `max_players` is a non-negative integer, and `players` must be an array. The central server consumes the frame to update its status integration; it does not broadcast `STATUS` to other Minecraft servers. For compatibility with existing version-2 clients, central also accepts the prior `serverId`, `serverName`, `uptimeSeconds`, and `maxPlayers` field names. Senders must use the lower snake-case names; supplying both spellings of a field is rejected.
 
 ## Nicknames
 
