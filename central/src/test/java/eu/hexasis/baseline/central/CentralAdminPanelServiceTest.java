@@ -3,13 +3,18 @@ package eu.hexasis.baseline.central;
 import com.google.gson.JsonObject;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.discord.Configuration;
+import eu.hexasis.baseline.discord.MinecraftUsernameResolver;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -37,6 +42,38 @@ final class CentralAdminPanelServiceTest {
 			assertTrue(service.perform("discord.stats", new JsonObject()).contains("Linked accounts: 0"));
 			assertThrows(IllegalArgumentException.class,
 					() -> service.perform("account delete", new JsonObject()));
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WEB-011")
+	void accountLinkActionsLinkDiscordIdsAndMinecraftUsernamesToSelectedAccounts() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("admin-account-links.sqlite"))) {
+			UUID accountId = accounts.create("Player");
+			UUID minecraftId = UUID.fromString("123e4567-e89b-12d3-a456-426614174000");
+			MinecraftUsernameResolver resolver = username -> CompletableFuture.completedFuture(
+					username.equals("PlayerName") ? Optional.of(minecraftId) : Optional.empty());
+			CentralAdminPanelService service = createService(accounts, resolver);
+
+			JsonObject discordFields = new JsonObject();
+			discordFields.addProperty("accountId", accountId.toString());
+			discordFields.addProperty("platform", "discord");
+			discordFields.addProperty("externalId", "123456789012345678");
+			service.perform("account.link", discordFields);
+
+			JsonObject minecraftFields = new JsonObject();
+			minecraftFields.addProperty("accountId", accountId.toString());
+			minecraftFields.addProperty("minecraftUsername", "PlayerName");
+			service.perform("account.linkUsername", minecraftFields);
+
+			assertEquals(Set.of("discord:123456789012345678", "minecraft:" + minecraftId),
+					accounts.find(accountId).links().stream()
+							.map(link -> link.platform() + ":" + link.externalId()).collect(Collectors.toSet()));
+			JsonObject missingUsernameFields = new JsonObject();
+			missingUsernameFields.addProperty("accountId", accountId.toString());
+			missingUsernameFields.addProperty("minecraftUsername", "UnknownName");
+			assertThrows(IllegalArgumentException.class,
+					() -> service.perform("account.linkUsername", missingUsernameFields));
 		}
 	}
 
@@ -275,5 +312,12 @@ final class CentralAdminPanelServiceTest {
 				new ChatScopeConfiguration("baseline", "general"), accounts,
 				new Configuration(false, null, null, Set.of(), null, null));
 		return new CentralAdminPanelService(accounts, server, () -> null);
+	}
+
+	private CentralAdminPanelService createService(AccountService accounts, MinecraftUsernameResolver resolver) {
+		BaselineServer server = new BaselineServer("127.0.0.1", 25579, 25580,
+				new ChatScopeConfiguration("baseline", "general"), accounts,
+				new Configuration(false, null, null, Set.of(), null, null));
+		return new CentralAdminPanelService(accounts, server, () -> null, resolver);
 	}
 }

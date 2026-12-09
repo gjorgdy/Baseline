@@ -85,7 +85,9 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("id=\"discord-account-links\""));
 			assertTrue(page.body().contains("id=\"minecraft-account-links\""));
 			assertTrue(page.body().contains("id=\"account-link-count\""));
-			assertTrue(page.body().contains("id=\"account-link-draft-form\""));
+			assertTrue(page.body().contains("data-create-resource=\"account-link-discord\">Create link</button>"));
+			assertTrue(page.body().contains("data-create-resource=\"account-link-minecraft\">Create link</button>"));
+			assertFalse(page.body().contains("id=\"account-link-draft-form\""));
 			assertTrue(page.body().contains("id=\"discord-mapping-count\""));
 			assertFalse(page.body().contains("Connect Discord resources"));
 			assertFalse(page.body().contains("data-action=\"discord.account.link\""));
@@ -148,10 +150,12 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("const actionGroup = node(\"div\", \"server-actions\");"));
 			assertTrue(script.body().contains("actionGroup.append(recordActionButton(\"Unlink\", \"account.unlink\", {"));
 			assertTrue(script.body().contains("total + account.links.length"));
-			assertTrue(script.body().contains("accountLinkDraftFormElement.append(createAccountLinkDraftForm())"));
-			assertTrue(script.body().contains("function updateAccountLinkRequirements(form)"));
-			assertTrue(script.body().contains("action = \"discord.account.linkUsername\""));
-			assertTrue(script.body().contains("action = \"discord.account.link\""));
+			assertTrue(script.body().contains("function createAccountLinkDraftRow(accounts, platform)"));
+			assertTrue(script.body().contains("resourceEditForm(\"account.link\", { platform })"));
+			assertTrue(script.body().contains("platform === \"discord\" ? \"[0-9]{1,24}\""));
+			assertTrue(script.body().contains(": \"[0-9a-fA-F]{8}-"));
+			assertTrue(script.body().contains("function updateMinecraftLinkRequirements(usernameInput, uuidInput)"));
+			assertTrue(script.body().contains("action = \"account.linkUsername\""));
 			assertTrue(script.body().contains("accountId: account.id, platform, externalId: link.externalId"));
 			assertTrue(script.body().contains("`Remove the mapping for ${mapping[sourceKey]}?`, \"quiet-button small-button\""));
 			assertTrue(script.body().contains("window.confirm(confirmation)"));

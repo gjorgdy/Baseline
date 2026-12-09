@@ -2,8 +2,6 @@ const statsElement = document.querySelector("#stats");
 const accountsElement = document.querySelector("#accounts");
 const discordAccountLinksElement = document.querySelector("#discord-account-links");
 const minecraftAccountLinksElement = document.querySelector("#minecraft-account-links");
-const accountLinkDraftCardElement = document.querySelector("#account-link-draft");
-const accountLinkDraftFormElement = document.querySelector("#account-link-draft-form");
 const serversElement = document.querySelector("#servers");
 const rolesElement = document.querySelector("#roles");
 const filterElement = document.querySelector("#account-filter");
@@ -205,10 +203,6 @@ function createAccountDraftRow() {
 function renderAccountLinks(data) {
   renderPlatformAccountLinks(discordAccountLinksElement, data.accounts, "discord");
   renderPlatformAccountLinks(minecraftAccountLinksElement, data.accounts, "minecraft");
-  const hasDraft = resourceDrafts.has("account-link");
-  accountLinkDraftCardElement.hidden = !hasDraft;
-  accountLinkDraftFormElement.replaceChildren();
-  if (hasDraft) accountLinkDraftFormElement.append(createAccountLinkDraftForm());
 }
 
 function renderPlatformAccountLinks(container, accounts, platform) {
@@ -216,6 +210,7 @@ function renderPlatformAccountLinks(container, accounts, platform) {
     .filter(link => link.platform === platform)
     .map(link => ({ account, link })));
   const platformName = platform === "discord" ? "Discord" : "Minecraft";
+  const draftKind = `account-link-${platform}`;
   const rows = linkedAccounts.map(({ account, link }) => {
     const row = node("tr");
     row.append(node("td", "account-id", account.id), node("td", "", account.nickname || "—"));
@@ -236,53 +231,89 @@ function renderPlatformAccountLinks(container, accounts, platform) {
     row.append(actionCell);
     return row;
   });
-  if (!linkedAccounts.length) {
+  if (!linkedAccounts.length && !resourceDrafts.has(draftKind)) {
     const row = node("tr");
     const cell = node("td", "muted", `No ${platformName} links configured.`);
     cell.colSpan = platform === "discord" ? 4 : 5;
     row.append(cell);
     rows.push(row);
   }
+  if (resourceDrafts.has(draftKind)) rows.push(createAccountLinkDraftRow(accounts, platform));
   container.replaceChildren(...rows);
 }
 
-function createAccountLinkDraftForm() {
-  const form = resourceEditForm("discord.account.link", {});
-  form.className = "action-form";
-  form.dataset.draftKind = "account-link";
-  form.dataset.discordLinkDraft = "true";
-  const createButton = form.querySelector("button[type=submit]");
-  createButton.textContent = "Create";
-  const discordLabel = node("label", "", "Discord user ID");
-  discordLabel.append(resourceEditInput(form.id, "discordUserId", "", "Discord user ID", { required: true }));
-  const usernameLabel = node("label", "", "Minecraft username");
-  const usernameInput = resourceEditInput(form.id, "minecraftUsername", "", "Minecraft username", {
-    minLength: 3, maxLength: 16
+function createAccountLinkDraftRow(accounts, platform) {
+  const row = node("tr", "draft-row");
+  const accountCell = node("td");
+  const nicknameCell = node("td", "muted", "—");
+  const form = resourceEditForm("account.link", { platform });
+  const draftKind = `account-link-${platform}`;
+  form.dataset.draftKind = draftKind;
+  if (platform === "minecraft") form.dataset.minecraftLinkDraft = "true";
+  form.querySelector("button[type=submit]").textContent = "Create";
+
+  const accountSelect = document.createElement("select");
+  accountSelect.name = "accountId";
+  accountSelect.required = true;
+  accountSelect.setAttribute("form", form.id);
+  accountSelect.setAttribute("aria-label", "Baseline account");
+  accountSelect.className = "resource-edit-input";
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "Select account";
+  accountSelect.append(placeholder);
+  accounts.forEach(account => {
+    const option = document.createElement("option");
+    option.value = account.id;
+    option.textContent = `${account.nickname || "Unnamed"} (${account.id})`;
+    accountSelect.append(option);
   });
-  usernameLabel.append(usernameInput);
-  const minecraftUuidLabel = node("label", "", "Minecraft UUID");
-  const minecraftUuidInput = resourceEditInput(form.id, "minecraftUuid", "", "Minecraft UUID", {
-    pattern: "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+  accountSelect.addEventListener("change", () => {
+    const account = accounts.find(candidate => candidate.id === accountSelect.value);
+    nicknameCell.textContent = account?.nickname || "—";
   });
-  minecraftUuidLabel.append(minecraftUuidInput);
-  usernameInput.addEventListener("input", () => updateAccountLinkRequirements(form));
-  minecraftUuidInput.addEventListener("input", () => updateAccountLinkRequirements(form));
-  form.append(node("h3", "", "Link Discord and Minecraft identities"), discordLabel, usernameLabel,
-    minecraftUuidLabel, createButton, draftCancelButton("account-link"));
-  updateAccountLinkRequirements(form);
-  return form;
+  accountCell.append(accountSelect);
+
+  const externalIdCell = node("td");
+  const externalIdPattern = platform === "discord" ? "[0-9]{1,24}"
+    : "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+  const externalIdLabel = platform === "discord" ? "Discord user ID" : "Minecraft UUID";
+  const externalIdInput = resourceEditInput(form.id, "externalId", "", externalIdLabel, {
+    maxLength: platform === "discord" ? 24 : 36,
+    pattern: externalIdPattern
+  });
+  externalIdCell.append(externalIdInput);
+
+  const actionCell = node("td");
+  const actionGroup = node("div", "resource-actions");
+  actionGroup.append(form, draftCancelButton(draftKind));
+  actionCell.append(actionGroup);
+  if (platform === "discord") {
+    externalIdInput.required = true;
+    row.append(accountCell, nicknameCell, externalIdCell, actionCell);
+  } else {
+    const usernameCell = node("td");
+    const usernameInput = resourceEditInput(form.id, "minecraftUsername", "", "Minecraft username", {
+      minLength: 3, maxLength: 16, pattern: "[A-Za-z0-9_]{3,16}"
+    });
+    usernameCell.append(usernameInput);
+    const updateRequirements = () => updateMinecraftLinkRequirements(usernameInput, externalIdInput);
+    usernameInput.addEventListener("input", updateRequirements);
+    externalIdInput.addEventListener("input", updateRequirements);
+    updateRequirements();
+    row.append(accountCell, nicknameCell, usernameCell, externalIdCell, actionCell);
+  }
+  return row;
 }
 
-function updateAccountLinkRequirements(form) {
-  const usernameInput = form.elements.namedItem("minecraftUsername");
-  const minecraftUuidInput = form.elements.namedItem("minecraftUuid");
+function updateMinecraftLinkRequirements(usernameInput, uuidInput) {
   const hasUsername = Boolean(usernameInput.value.trim());
-  const hasMinecraftUuid = Boolean(minecraftUuidInput.value.trim());
-  usernameInput.required = !hasMinecraftUuid;
-  minecraftUuidInput.required = !hasUsername;
-  usernameInput.setCustomValidity(hasUsername && hasMinecraftUuid
+  const hasUuid = Boolean(uuidInput.value.trim());
+  usernameInput.required = !hasUuid;
+  uuidInput.required = !hasUsername;
+  usernameInput.setCustomValidity(hasUsername && hasUuid
     ? "Enter either a Minecraft username or UUID, not both." : "");
-  minecraftUuidInput.setCustomValidity("");
+  uuidInput.setCustomValidity("");
 }
 
 function draftCancelButton(kind) {
@@ -814,17 +845,17 @@ function addResourceDraft(kind) {
   }
   resourceDrafts.add(kind);
   if (kind === "account") renderAccounts();
-  if (kind === "account-link") renderAccountLinks(overviewData);
+  if (kind.startsWith("account-link-")) renderAccountLinks(overviewData);
   if (kind === "server") renderServers(overviewData.servers);
   if (kind === "role") renderRoles(overviewData);
   if (kind === "channel-mapping" || kind === "role-mapping") renderDiscordMappings(overviewData);
-  document.querySelector(`[data-draft-kind="${kind}"] input:not([type=hidden])`)?.focus();
+  document.querySelector(`[data-draft-kind="${kind}"] input:not([type=hidden]), [data-draft-kind="${kind}"] select`)?.focus();
 }
 
 function cancelResourceDraft(kind) {
   resourceDrafts.delete(kind);
   if (kind === "account") renderAccounts();
-  if (kind === "account-link") renderAccountLinks(overviewData);
+  if (kind.startsWith("account-link-")) renderAccountLinks(overviewData);
   if (kind === "server") renderServers(overviewData.servers);
   if (kind === "role") renderRoles(overviewData);
   if (kind === "channel-mapping" || kind === "role-mapping") renderDiscordMappings(overviewData);
@@ -972,20 +1003,27 @@ document.addEventListener("submit", async event => {
   const submitButton = form.querySelector("button[type=submit]");
   const fields = Object.fromEntries(new FormData(form).entries());
   let action = form.dataset.emptyAction && !fields.nickname.trim() ? form.dataset.emptyAction : form.dataset.action;
-  if (form.dataset.discordLinkDraft) {
-    ["discordUserId", "minecraftUsername", "minecraftUuid"].forEach(name => {
-      fields[name] = fields[name].trim();
-      form.elements.namedItem(name).value = fields[name];
-    });
-    updateAccountLinkRequirements(form);
+  if (form.dataset.minecraftLinkDraft) {
+    const usernameInput = form.elements.namedItem("minecraftUsername");
+    const uuidInput = form.elements.namedItem("externalId");
+    fields.accountId = fields.accountId.trim();
+    fields.minecraftUsername = fields.minecraftUsername.trim();
+    fields.externalId = fields.externalId.trim();
+    usernameInput.value = fields.minecraftUsername;
+    uuidInput.value = fields.externalId;
+    updateMinecraftLinkRequirements(usernameInput, uuidInput);
     if (!form.reportValidity()) return;
     if (fields.minecraftUsername) {
-      action = "discord.account.linkUsername";
-      delete fields.minecraftUuid;
+      action = "account.linkUsername";
+      delete fields.externalId;
+      delete fields.platform;
     } else {
-      action = "discord.account.link";
       delete fields.minecraftUsername;
     }
+  }
+  if (action === "account.link") {
+    fields.accountId = fields.accountId.trim();
+    fields.externalId = fields.externalId.trim();
   }
   if (form.dataset.roleSelection) {
     const separator = fields.roleReference.lastIndexOf("/");

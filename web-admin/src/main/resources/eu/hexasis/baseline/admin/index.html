@@ -88,21 +88,17 @@
         </section>
 
         <section id="view-links" class="view" aria-labelledby="links-title" hidden>
-          <div class="view-heading"><div><h2 id="links-title">Account links</h2></div><button class="quiet-button" type="button" data-create-resource="account-link">Create link</button></div>
+          <div class="view-heading"><div><h2 id="links-title">Account links</h2></div></div>
           <div class="resource-grid single-resource-grid">
-            <section id="account-link-draft" class="card" hidden>
-              <div class="card-heading"><div><h2>Create account link</h2></div></div>
-              <div id="account-link-draft-form"></div>
-            </section>
             <section class="card">
-              <div class="card-heading"><div><h2>Discord links</h2></div></div>
+              <div class="card-heading"><div><h2>Discord links</h2></div><button class="quiet-button" type="button" data-create-resource="account-link-discord">Create link</button></div>
               <div class="table-scroll"><table class="account-identity-table">
                 <thead><tr><th>Baseline account</th><th>Nickname</th><th>Discord user ID</th><th>Actions</th></tr></thead>
                 <tbody id="discord-account-links"><tr><td colspan="4" class="muted">Loading Discord links…</td></tr></tbody>
               </table></div>
             </section>
             <section class="card">
-              <div class="card-heading"><div><h2>Minecraft links</h2></div></div>
+              <div class="card-heading"><div><h2>Minecraft links</h2></div><button class="quiet-button" type="button" data-create-resource="account-link-minecraft">Create link</button></div>
               <div class="table-scroll"><table class="account-identity-table">
                 <thead><tr><th>Baseline account</th><th>Nickname</th><th>Minecraft username</th><th>Minecraft UUID</th><th>Actions</th></tr></thead>
                 <tbody id="minecraft-account-links"><tr><td colspan="5" class="muted">Loading Minecraft links…</td></tr></tbody>

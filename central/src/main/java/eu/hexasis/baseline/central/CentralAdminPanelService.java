@@ -13,6 +13,7 @@ import eu.hexasis.baseline.discord.AccountStore.ChannelMapping;
 import eu.hexasis.baseline.discord.AccountStore.LinkResult;
 import eu.hexasis.baseline.discord.BaselineRoleReference;
 import eu.hexasis.baseline.discord.Integration;
+import eu.hexasis.baseline.discord.MinecraftUsernameResolver;
 import eu.hexasis.baseline.discord.MojangProfileResolver;
 import eu.hexasis.baseline.stats.BaselineStatistics;
 
@@ -36,13 +37,19 @@ final class CentralAdminPanelService implements AdminPanelService {
 	private final AccountService accounts;
 	private final BaselineServer server;
 	private final Supplier<Integration> discordIntegration;
-	private final MojangProfileResolver profileResolver = new MojangProfileResolver();
+	private final MinecraftUsernameResolver profileResolver;
 
 	CentralAdminPanelService(AccountService accounts, BaselineServer server,
 			Supplier<Integration> discordIntegration) {
+		this(accounts, server, discordIntegration, new MojangProfileResolver());
+	}
+
+	CentralAdminPanelService(AccountService accounts, BaselineServer server,
+			Supplier<Integration> discordIntegration, MinecraftUsernameResolver profileResolver) {
 		this.accounts = accounts;
 		this.server = server;
 		this.discordIntegration = discordIntegration;
+		this.profileResolver = profileResolver;
 	}
 
 	@Override
@@ -146,6 +153,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 			case "account.delete" -> deleteAccount(fields);
 			case "account.merge" -> runAccountCommand(new String[] {
 					"merge", requiredField(fields, "accountId"), requiredField(fields, "otherAccountId")});
+			case "account.linkUsername" -> linkMinecraftUsername(fields);
 			case "account.link", "account.unlink" -> runAccountCommand(new String[] {
 					action.substring("account.".length()), requiredField(fields, "accountId"),
 					requiredField(fields, "platform"), requiredField(fields, "externalId")});
@@ -209,6 +217,14 @@ final class CentralAdminPanelService implements AdminPanelService {
 		return nickname == null
 				? runAccountCommand(new String[] {"create"})
 				: runAccountCommand(new String[] {"create", nickname});
+	}
+
+	private String linkMinecraftUsername(JsonObject fields) throws Exception {
+		UUID accountId = parseCanonicalUuid(requiredField(fields, "accountId"), "Account ID");
+		String username = requiredField(fields, "minecraftUsername");
+		UUID minecraftId = resolveMinecraftUsername(username);
+		accounts.link(accountId, "minecraft", minecraftId.toString());
+		return "Linked Minecraft username " + username + " (" + minecraftId + ") to account " + accountId;
 	}
 
 	private String registerServer(JsonObject fields) throws SQLException {
@@ -470,23 +486,28 @@ final class CentralAdminPanelService implements AdminPanelService {
 		if (arguments.size() != 5) {
 			throw new IllegalArgumentException("Usage: discord account link-username <discord-id> <username>");
 		}
+		UUID minecraftId = resolveMinecraftUsername(arguments.get(4));
+		Integration integration = discordIntegration.get();
+		LinkResult result = integration == null
+				? accounts.linkDiscordToMinecraftWithResult(arguments.get(3), minecraftId)
+				: awaitDiscordAccount(integration.linkDiscordAccount(arguments.get(3), minecraftId));
+		return "Linked Discord " + arguments.get(3) + " to Minecraft username " + arguments.get(4)
+				+ " (" + minecraftId + "; Baseline account " + result.accountId() + ")";
+	}
+
+	private UUID resolveMinecraftUsername(String username) throws Exception {
 		Optional<UUID> profileId;
 		try {
-			profileId = profileResolver.resolve(arguments.get(4)).get(8, TimeUnit.SECONDS);
+			profileId = profileResolver.resolve(username).get(8, TimeUnit.SECONDS);
 		} catch (ExecutionException exception) {
 			throw new IllegalArgumentException("Minecraft profile lookup failed: " + rootCause(exception).getMessage());
 		} catch (TimeoutException exception) {
 			throw new IllegalArgumentException("Minecraft profile lookup timed out");
 		}
 		if (profileId.isEmpty()) {
-			throw new IllegalArgumentException("Minecraft username was not found: " + arguments.get(4));
+			throw new IllegalArgumentException("Minecraft username was not found: " + username);
 		}
-		Integration integration = discordIntegration.get();
-		LinkResult result = integration == null
-				? accounts.linkDiscordToMinecraftWithResult(arguments.get(3), profileId.get())
-				: awaitDiscordAccount(integration.linkDiscordAccount(arguments.get(3), profileId.get()));
-		return "Linked Discord " + arguments.get(3) + " to Minecraft username " + arguments.get(4)
-				+ " (" + profileId.get() + "; Baseline account " + result.accountId() + ")";
+		return profileId.get();
 	}
 
 	private String unlinkDiscordAccount(List<String> arguments) throws SQLException {
