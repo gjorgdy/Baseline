@@ -1,43 +1,60 @@
 [versions]
+# Gradle plugins
 dependency-updates = "0.67.0"
+fabric-loom = "1.19.6"
+neoforged-moddev = "2.0.149"
+
+# Minecraft platforms and tooling
 dev-auth-neo = "1.2.1"
 fabric-api = "0.167.0+26.3"
 fabric-loader = "0.20.1"
-fabric-loom = "1.19.6"
 fabric-mixin = "0.16.5+mixin.0.8.7"
 fabric-minecraft = "26.3"
+mixin = "0.8.7"
+neoforge = "21.1.268"
+
+# Application dependencies
 gson = "2.13.1"
 gson-neoforge-compatible = "2.10.1"
 jda = "5.3.2"
 jcodec = "0.2.5"
 java-websocket = "1.5.7"
-junit-jupiter = "5.12.2"
-junit-platform-launcher = "1.12.2"
-mixin = "0.8.7"
-neoforge = "21.1.268"
-neoforged-moddev = "2.0.149"
 slf4j = "2.0.6"
 sqlite-jdbc = "3.50.2.0"
 
+# Test dependencies
+junit-jupiter = "5.12.2"
+junit-platform-launcher = "1.12.2"
+
 [libraries]
+# Fabric platform
 dev-auth-neo = { module = "net.litetex.mcm:dev-auth-neo", version.ref = "dev-auth-neo" }
 fabric-api = { module = "net.fabricmc.fabric-api:fabric-api", version.ref = "fabric-api" }
 fabric-loader = { module = "net.fabricmc:fabric-loader", version.ref = "fabric-loader" }
 fabric-mixin = { module = "net.fabricmc:sponge-mixin", version.ref = "fabric-mixin" }
 fabric-minecraft = { module = "com.mojang:minecraft", version.ref = "fabric-minecraft" }
+mixin = { module = "org.spongepowered:mixin", version.ref = "mixin" }
+
+# Gson (the older version is required for NeoForge compatibility)
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
 gson-neoforge-compatible = { module = "com.google.code.gson:gson", version.ref = "gson-neoforge-compatible" }
+
+# Application libraries
 jda = { module = "net.dv8tion:JDA", version.ref = "jda" }
 jcodec = { module = "org.jcodec:jcodec", version.ref = "jcodec" }
 jcodec-javase = { module = "org.jcodec:jcodec-javase", version.ref = "jcodec" }
 java-websocket = { module = "org.java-websocket:Java-WebSocket", version.ref = "java-websocket" }
-junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit-jupiter" }
-junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit-platform-launcher" }
-mixin = { module = "org.spongepowered:mixin", version.ref = "mixin" }
 slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc" }
 
+# Test libraries
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit-jupiter" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit-platform-launcher" }
+
 [plugins]
+# Dependency health
 dependency-updates = { id = "io.github.ben-manes.versions", version.ref = "dependency-updates" }
+
+# Minecraft plugins
 fabric-loom = { id = "net.fabricmc.fabric-loom", version.ref = "fabric-loom" }
 neoforged-moddev = { id = "net.neoforged.moddev", version.ref = "neoforged-moddev" }
