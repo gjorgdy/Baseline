@@ -20,7 +20,8 @@ Baseline is also an experiment in agentic and vibe coding: development is iterat
 
 ### Requirements
 
-- JDK 25 or newer to build and run the project.
+- JDK 25 or newer to run Gradle from the repository root; the Fabric Loom plugin requires JVM 25 even for a module-specific build. Shared and server modules target Java 21, while the Fabric adapter targets Java 25.
+- Runtime requirements depend on the target: Fabric 26.3 uses Java 25, while the central service and NeoForge 1.21.1 target Java 21.
 - Review and accept Minecraft's EULA before running a development server.
 
 ### Build
