@@ -101,6 +101,34 @@ final class CentralAdminPanelServiceTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-WEB-009")
+	void roleUpdateCanSetAndClearNullableParentRole() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("admin-role-parent-update.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+			accounts.registerRole("survival", "root", "Root", null);
+			accounts.registerRole("survival", "child", "Child", null);
+			CentralAdminPanelService service = createService(accounts);
+			JsonObject roleFields = new JsonObject();
+			roleFields.addProperty("scope", "survival");
+			roleFields.addProperty("roleId", "child");
+			roleFields.addProperty("displayName", "Child role");
+			roleFields.addProperty("color", "#ABCDEF");
+			roleFields.addProperty("priority", "1");
+			roleFields.addProperty("parentRole", "survival/root");
+
+			service.perform("role.update", roleFields);
+
+			String parentRoles = service.overview().getAsJsonArray("roleParents").toString();
+			assertTrue(parentRoles.contains("\"childRole\":\"survival/child\",\"parentRole\":\"survival/root\""));
+
+			roleFields.addProperty("parentRole", "");
+			service.perform("role.update", roleFields);
+
+			assertEquals("[]", service.overview().getAsJsonArray("roleParents").toString());
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-WEB-006")
 	void broadcastEventUsesChannelField() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("admin-event.sqlite"))) {

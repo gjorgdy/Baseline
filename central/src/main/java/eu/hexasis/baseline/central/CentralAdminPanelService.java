@@ -230,7 +230,18 @@ final class CentralAdminPanelService implements AdminPanelService {
 		} catch (NumberFormatException exception) {
 			throw new IllegalArgumentException("Role priority must be a 32-bit integer", exception);
 		}
+		boolean updateParentRole = fields.has("parentRole");
+		String parentRoleReference = updateParentRole ? optionalField(fields, "parentRole") : null;
+		BaselineRoleReference parentRole = parentRoleReference == null
+				? null : BaselineRoleReference.parse(parentRoleReference);
 		accounts.updateRoleDefinition(serverId, roleId, displayName, color, priority);
+		if (updateParentRole) {
+			if (parentRole == null) {
+				accounts.removeRoleParent(serverId, roleId);
+			} else {
+				accounts.setRoleParent(serverId, roleId, parentRole.serverId(), parentRole.roleId());
+			}
+		}
 		return "Updated role " + BaselineRoleReference.format(serverId, roleId);
 	}
 

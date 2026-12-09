@@ -61,16 +61,13 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("<select name=\"channel\" required><option value=\"global\">global</option></select>"));
 			assertFalse(page.body().contains("name=\"channel\" value=\"global\" list=\"chat-channel-options\""));
 			assertFalse(page.body().contains("name=\"target\""));
-			assertTrue(page.body().contains("data-action=\"discord.role.parent\""));
+			assertTrue(page.body().contains("<th>Parent role</th>"));
+			assertFalse(page.body().contains("Parent role actions"));
+			assertFalse(page.body().contains("data-action=\"discord.role.parent\""));
 			assertTrue(page.body().contains("id=\"role-hierarchy\""));
 			assertTrue(page.body().contains("<h2>Role tree</h2>"));
-			assertTrue(page.body().contains("<div class=\"role-hierarchy-layout\">"));
-			assertEquals(2, page.body().split("<select name=\"childRole\" required>", -1).length - 1);
-			assertTrue(page.body().contains("<select name=\"parentRole\" required><option value=\"\">Select a role</option></select>"));
-			assertFalse(page.body().contains("name=\"childRole\" list=\"role-options\""));
-			assertFalse(page.body().contains("name=\"parentRole\" list=\"role-options\""));
-			assertTrue(page.body().indexOf("id=\"view-roles\"")
-					< page.body().indexOf("data-action=\"discord.role.parent\""));
+			assertFalse(page.body().contains("role-hierarchy-layout"));
+			assertFalse(page.body().contains("name=\"childRole\""));
 			assertTrue(page.body().contains("<th>Profile picture URL</th>"));
 			assertTrue(page.body().contains("data-view-target=\"accounts\""));
 			assertTrue(page.body().contains("id=\"account-detail\""));
@@ -134,6 +131,11 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("events.addEventListener(\"overview\""));
 			assertTrue(script.body().contains("resourceEditForm(\"server.update\""));
 			assertTrue(script.body().contains("resourceEditForm(\"role.update\""));
+			assertTrue(script.body().contains("resourceEditSelect(editForm.id, \"parentRole\""));
+			assertTrue(script.body().contains("noneOption.textContent = \"None\";"));
+			assertFalse(script.body().contains("let selectedRole = null;"));
+			assertFalse(script.body().contains("data-role-reference"));
+			assertFalse(script.body().contains("discord.role.parentUnlink"));
 			assertTrue(script.body().contains("resourceEditForm(\"account.nickname\""));
 			assertTrue(script.body().contains("resourceEditInput(editForm.id, \"profilePictureUrl\""));
 			assertTrue(script.body().contains("openAssociationDialog"));
@@ -165,7 +167,7 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains(".topbar { position: sticky; top: 0;"));
 			assertTrue(styles.body().contains(".action-log {"));
 			assertTrue(styles.body().contains(".role-tree-children {"));
-			assertTrue(styles.body().contains(".role-hierarchy-layout {"));
+			assertFalse(styles.body().contains(".role-hierarchy-layout {"));
 			assertTrue(styles.body().contains("body::before { z-index: var(--overlay-z-index, 20);"));
 
 			HttpResponse<String> bladeRunnerStyles = client.send(

@@ -14,7 +14,6 @@ let accountRows = [];
 let overviewData = null;
 let selectedAccountId = null;
 let selectedServerId = null;
-let selectedRole = null;
 let resourceFormSequence = 0;
 const resourceDrafts = new Set();
 
@@ -60,6 +59,26 @@ function resourceEditInput(formId, name, value, label, options = {}) {
   if (options.required) input.required = true;
   if (options.step) input.step = options.step;
   return input;
+}
+
+function resourceEditSelect(formId, name, value, label, options) {
+  const select = document.createElement("select");
+  select.name = name;
+  select.setAttribute("form", formId);
+  select.setAttribute("aria-label", label);
+  select.className = "resource-edit-input";
+  const noneOption = document.createElement("option");
+  noneOption.value = "";
+  noneOption.textContent = "None";
+  select.append(noneOption);
+  options.forEach(optionValue => {
+    const option = document.createElement("option");
+    option.value = optionValue;
+    option.textContent = optionValue;
+    select.append(option);
+  });
+  select.value = value ?? "";
+  return select;
 }
 
 function resourceEditForm(action, hiddenFields, emptyAction) {
@@ -275,12 +294,13 @@ function renderRoles(data) {
     discordId: discordMappings.get(reference),
     details: roleDetails.get(reference)
   }));
+  const parentByChild = new Map((data.roleParents || []).map(relation => [relation.childRole, relation.parentRole]));
   renderRoleHierarchy(roles, data.roleParents || []);
   if (!roles.length) {
     if (!resourceDrafts.has("role")) {
       const row = node("tr");
       const cell = node("td", "muted", "No roles have been defined.");
-      cell.colSpan = 7;
+      cell.colSpan = 8;
       row.append(cell);
       rolesElement.replaceChildren(row);
       return;
@@ -288,12 +308,7 @@ function renderRoles(data) {
   }
   const rows = roles.map(role => {
     const row = node("tr");
-    const referenceCell = node("td");
-    const selectButton = node("button", "record-select", role.reference);
-    selectButton.type = "button";
-    selectButton.dataset.roleReference = role.reference;
-    selectButton.setAttribute("aria-pressed", String(role.reference === selectedRole));
-    referenceCell.append(selectButton);
+    const referenceCell = node("td", "", role.reference);
     const [scope, roleId] = role.reference.split("/");
     const details = role.details || {};
     const editForm = resourceEditForm("role.update", { scope, roleId });
@@ -306,11 +321,18 @@ function renderRoles(data) {
     priorityCell.append(resourceEditInput(editForm.id, "priority", details.priority ?? 0, "Role priority", {
       type: "number", step: "1", required: true
     }));
+    const parentScope = scope;
+    const parentOptions = roles.filter(candidate => {
+      const candidateScope = candidate.reference.split("/")[0];
+      return candidate.reference !== role.reference && (candidateScope === "*" || candidateScope === parentScope);
+    }).map(candidate => candidate.reference);
+    const parentCell = node("td");
+    parentCell.append(resourceEditSelect(editForm.id, "parentRole", parentByChild.get(role.reference),
+      "Parent role", parentOptions));
     const actionCell = node("td");
     actionCell.append(editForm);
     row.append(referenceCell, nameCell, colorCell, priorityCell, node("td", "", String(role.assignmentCount)),
-      node("td", role.discordId ? "account-id" : "muted", role.discordId || "Not linked"), actionCell);
-    if (role.reference === selectedRole) row.classList.add("selected-row");
+      node("td", role.discordId ? "account-id" : "muted", role.discordId || "Not linked"), parentCell, actionCell);
     return row;
   });
   if (resourceDrafts.has("role")) rows.push(createRoleDraftRow());
@@ -397,7 +419,7 @@ function createRoleDraftRow() {
   }));
   actionCell.append(form, draftCancelButton("role"));
   row.append(referenceCell, nameCell, colorCell, priorityCell, node("td", "muted", "0"),
-    node("td", "muted", "Not linked"), actionCell);
+    node("td", "muted", "Not linked"), node("td", "muted", "None"), actionCell);
   return row;
 }
 
@@ -556,7 +578,6 @@ function renderActionChoices(data) {
   populateDatalist("scope-options", ["*", ...serverIds]);
   populateSelectOptions("#view-operations select[name=channel]", ["global", globalChannel,
     ...connectedServerIds.flatMap(serverId => [serverId, `${serverId}/${generalName}`]), ...connectedServerNames], "global");
-  populateSelectOptions(".role-parent-actions-card select", data.roles || [], "", "Select a role");
   populateDatalist("channel-options", [globalChannel,
     ...serverIds.map(serverId => `${serverId}/${generalName}`)]);
   populateDatalist("role-options", data.roles || []);
@@ -798,14 +819,6 @@ serversElement.addEventListener("click", event => {
   if (!button) return;
   selectedServerId = button.dataset.serverId;
   renderServers(overviewData.servers);
-});
-rolesElement.addEventListener("click", event => {
-  const button = event.target.closest("[data-role-reference]");
-  if (!button) return;
-  selectedRole = button.dataset.roleReference;
-  renderRoles(overviewData);
-  document.querySelector('[data-action="discord.role.parent"] [name="childRole"]').value = selectedRole;
-  document.querySelector('[data-action="discord.role.parentUnlink"] [name="childRole"]').value = selectedRole;
 });
 document.addEventListener("click", event => {
   const createButton = event.target.closest("[data-create-resource]");
