@@ -1,6 +1,9 @@
 const statsElement = document.querySelector("#stats");
 const accountsElement = document.querySelector("#accounts");
-const accountLinksElement = document.querySelector("#account-links");
+const discordAccountLinksElement = document.querySelector("#discord-account-links");
+const minecraftAccountLinksElement = document.querySelector("#minecraft-account-links");
+const accountLinkDraftCardElement = document.querySelector("#account-link-draft");
+const accountLinkDraftFormElement = document.querySelector("#account-link-draft-form");
 const serversElement = document.querySelector("#servers");
 const rolesElement = document.querySelector("#roles");
 const filterElement = document.querySelector("#account-filter");
@@ -196,75 +199,70 @@ function createAccountDraftRow() {
 }
 
 function renderAccountLinks(data) {
-  const linkedAccounts = data.accounts.filter(account => account.links.some(link =>
-    link.platform === "discord" || link.platform === "minecraft"));
-  const rows = linkedAccounts.map(account => {
-    const discordLinks = account.links.filter(link => link.platform === "discord");
-    const minecraftLinks = account.links.filter(link => link.platform === "minecraft");
+  renderPlatformAccountLinks(discordAccountLinksElement, data.accounts, "discord");
+  renderPlatformAccountLinks(minecraftAccountLinksElement, data.accounts, "minecraft");
+  const hasDraft = resourceDrafts.has("account-link");
+  accountLinkDraftCardElement.hidden = !hasDraft;
+  accountLinkDraftFormElement.replaceChildren();
+  if (hasDraft) accountLinkDraftFormElement.append(createAccountLinkDraftForm());
+}
+
+function renderPlatformAccountLinks(container, accounts, platform) {
+  const linkedAccounts = accounts.flatMap(account => account.links
+    .filter(link => link.platform === platform)
+    .map(link => ({ account, link })));
+  const platformName = platform === "discord" ? "Discord" : "Minecraft";
+  const rows = linkedAccounts.map(({ account, link }) => {
     const row = node("tr");
-    row.append(node("td", "account-id", account.id));
-    const discordCell = node("td");
-    appendLinkValues(discordCell, discordLinks.map(link => link.externalId));
-    const usernameCell = node("td", "muted", minecraftLinks.length ? "Not stored" : "—");
-    const minecraftUuidCell = node("td");
-    appendLinkValues(minecraftUuidCell, minecraftLinks.map(link => link.externalId));
+    row.append(node("td", "account-id", account.id), node("td", "", account.nickname || "—"));
+    if (platform === "discord") {
+      row.append(node("td", "identity", link.externalId));
+    } else {
+      row.append(node("td", "muted", "Not stored"), node("td", "identity", link.externalId));
+    }
     const actionCell = node("td", "resource-actions");
-    [...discordLinks, ...minecraftLinks].forEach(link => {
-      const platform = link.platform === "discord" ? "Discord" : "Minecraft";
-      actionCell.append(recordActionButton(`Unlink ${platform}`, "account.unlink", {
-        accountId: account.id, platform: link.platform, externalId: link.externalId
-      }, `Remove ${platform} identity ${link.externalId} from account ${account.id}?`,
-      "quiet-button small-button"));
-    });
-    row.append(discordCell, usernameCell, minecraftUuidCell, actionCell);
+    actionCell.append(recordActionButton(`Unlink ${platformName}`, "account.unlink", {
+      accountId: account.id, platform, externalId: link.externalId
+    }, `Remove ${platformName} identity ${link.externalId} from account ${account.id}?`,
+    "quiet-button small-button"));
+    row.append(actionCell);
     return row;
   });
-  if (!linkedAccounts.length && !resourceDrafts.has("account-link")) {
+  if (!linkedAccounts.length) {
     const row = node("tr");
-    const cell = node("td", "muted", "No account links configured.");
-    cell.colSpan = 5;
+    const cell = node("td", "muted", `No ${platformName} links configured.`);
+    cell.colSpan = platform === "discord" ? 4 : 5;
     row.append(cell);
     rows.push(row);
   }
-  if (resourceDrafts.has("account-link")) rows.push(createAccountLinkDraftRow());
-  accountLinksElement.replaceChildren(...rows);
+  container.replaceChildren(...rows);
 }
 
-function appendLinkValues(container, values) {
-  if (!values.length) {
-    container.append(node("span", "muted", "—"));
-    return;
-  }
-  const list = node("div", "link-values");
-  values.forEach(value => list.append(node("span", "identity", value)));
-  container.append(list);
-}
-
-function createAccountLinkDraftRow() {
-  const row = node("tr", "draft-row");
-  const baselineCell = node("td", "muted", "Assigned on save");
-  const discordCell = node("td");
-  const usernameCell = node("td");
-  const minecraftUuidCell = node("td");
-  const actionCell = node("td", "resource-actions");
+function createAccountLinkDraftForm() {
   const form = resourceEditForm("discord.account.link", {});
+  form.className = "action-form";
   form.dataset.draftKind = "account-link";
   form.dataset.discordLinkDraft = "true";
-  form.querySelector("button[type=submit]").textContent = "Create";
-  discordCell.append(resourceEditInput(form.id, "discordUserId", "", "Discord user ID", { required: true }));
+  const createButton = form.querySelector("button[type=submit]");
+  createButton.textContent = "Create";
+  const discordLabel = node("label", "", "Discord user ID");
+  discordLabel.append(resourceEditInput(form.id, "discordUserId", "", "Discord user ID", { required: true }));
+  const usernameLabel = node("label", "", "Minecraft username");
   const usernameInput = resourceEditInput(form.id, "minecraftUsername", "", "Minecraft username", {
     minLength: 3, maxLength: 16
   });
+  usernameLabel.append(usernameInput);
+  const minecraftUuidLabel = node("label", "", "Minecraft UUID");
   const minecraftUuidInput = resourceEditInput(form.id, "minecraftUuid", "", "Minecraft UUID", {
     pattern: "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
   });
+  minecraftUuidLabel.append(minecraftUuidInput);
   usernameInput.addEventListener("input", () => updateAccountLinkRequirements(form));
   minecraftUuidInput.addEventListener("input", () => updateAccountLinkRequirements(form));
-  usernameCell.append(usernameInput);
-  minecraftUuidCell.append(minecraftUuidInput);
-  actionCell.append(form, draftCancelButton("account-link"));
-  row.append(baselineCell, discordCell, usernameCell, minecraftUuidCell, actionCell);
-  return row;
+  form.append(node("h3", "", "Link Discord and Minecraft identities"), discordLabel, usernameLabel,
+    minecraftUuidLabel, createButton, draftCancelButton("account-link"));
+  updateAccountLinkRequirements(form);
+  return form;
 }
 
 function updateAccountLinkRequirements(form) {
@@ -675,6 +673,8 @@ function renderOverview(data) {
   overviewData = data;
   accountRows = data.accounts;
   document.querySelector("#account-count").textContent = String(data.accounts.length);
+  document.querySelector("#account-link-count").textContent = String(data.accounts.reduce(
+    (total, account) => total + account.links.length, 0));
   document.querySelector("#server-count").textContent = String(data.servers.length);
   document.querySelector("#role-count").textContent = String((data.roles || []).length);
   document.querySelector("#discord-mapping-count").textContent = String(data.discordChannels.length + data.discordRoles.length);

@@ -154,8 +154,6 @@ footer { padding: 18px 4px; color: var(--footer-color); font-size: 9px; letter-s
 .draft-row .resource-edit-input { max-width: 190px; }
 .small-button { padding: 6px 8px; font-size: 9px; }
 .association-list { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.link-values { display: grid; gap: 5px; }
-.link-values .identity { overflow-wrap: anywhere; white-space: normal; }
 .association-chip { max-width: 190px; overflow: hidden; margin: 0; padding: 3px 5px; color: var(--chip-color); border-color: var(--chip-border); background: var(--chip-background); font-size: 9px; letter-spacing: 0; text-align: left; text-overflow: ellipsis; text-transform: none; white-space: nowrap; }
 .association-add { min-width: 25px; padding: 2px 6px; font-size: 12px; line-height: 1.2; }
 .association-dialog { width: min(440px, calc(100vw - 32px)); max-width: none; padding: 18px; color: var(--text); border: 1px solid var(--border); background: var(--card-background); box-shadow: var(--card-shadow); }
