@@ -129,6 +129,65 @@ final class CentralAdminPanelServiceTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-WEB-010")
+	void adminCanDeleteAccountsServersAndRoles() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("admin-resource-deletion.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+			accounts.setDiscordStatusChannel("survival", "111111111111111111");
+			accounts.registerRole(null, "visitor", "Visitor", null);
+			accounts.registerRole("survival", "root", "Root", null);
+			accounts.registerRole("survival", "child", "Child", null);
+			accounts.registerRole("survival", "helper", "Helper", null);
+			accounts.setRoleParent("survival", "child", "survival", "root");
+			accounts.linkDiscordRole("survival", "root", "222222222222222222");
+			accounts.linkDiscordRole("survival", "helper", "333333333333333333");
+			var accountToDelete = accounts.create("Deleted account");
+			var remainingAccount = accounts.create("Remaining account");
+			accounts.link(accountToDelete, "discord", "444444444444444444");
+			accounts.grantRole(accountToDelete, "survival", "helper");
+			accounts.grantRole(remainingAccount, "survival", "child");
+			accounts.grantRole(remainingAccount, null, "visitor");
+			CentralAdminPanelService service = createService(accounts);
+
+			JsonObject invalidAccountFields = new JsonObject();
+			invalidAccountFields.addProperty("accountId", "not-a-uuid");
+			assertThrows(IllegalArgumentException.class,
+					() -> service.perform("account.delete", invalidAccountFields));
+
+			JsonObject accountFields = new JsonObject();
+			accountFields.addProperty("accountId", accountToDelete.toString());
+			service.perform("account.delete", accountFields);
+			assertNull(accounts.find(accountToDelete));
+
+			JsonObject globalRoleFields = new JsonObject();
+			globalRoleFields.addProperty("scope", "*");
+			globalRoleFields.addProperty("roleId", "visitor");
+			service.perform("role.delete", globalRoleFields);
+			assertTrue(accounts.find(remainingAccount).roles().stream()
+					.noneMatch(role -> role.roleId().equals("visitor")));
+
+			JsonObject roleFields = new JsonObject();
+			roleFields.addProperty("scope", "survival");
+			roleFields.addProperty("roleId", "root");
+			service.perform("role.delete", roleFields);
+			assertFalse(accounts.discordRoleMappings().containsKey("survival/root"));
+			assertTrue(service.overview().getAsJsonArray("roleParents").isEmpty());
+			assertTrue(accounts.find(remainingAccount).roles().stream()
+					.noneMatch(role -> role.roleId().equals("root")));
+
+			JsonObject serverFields = new JsonObject();
+			serverFields.addProperty("serverId", "survival");
+			service.perform("server.delete", serverFields);
+			assertFalse(accounts.serverDisplayNames().containsKey("survival"));
+			assertFalse(accounts.discordStatusChannels().containsKey("survival"));
+			assertFalse(accounts.discordRoleMappings().keySet().stream()
+					.anyMatch(role -> role.startsWith("survival/")));
+			assertTrue(accounts.roleDefinitions().stream().noneMatch(role -> "survival".equals(role.serverId())));
+			assertTrue(accounts.find(remainingAccount).roles().isEmpty());
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-WEB-006")
 	void broadcastEventUsesChannelField() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("admin-event.sqlite"))) {

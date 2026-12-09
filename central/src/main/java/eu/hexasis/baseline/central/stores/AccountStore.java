@@ -438,6 +438,14 @@ final class AccountStore implements AutoCloseable {
 		}
 	}
 
+	/** Deletes a registered server and its server-scoped data through foreign-key cascades. */
+	synchronized boolean deleteServer(String serverId) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement("DELETE FROM servers WHERE server_id = ?")) {
+			statement.setString(1, serverId);
+			return statement.executeUpdate() != 0;
+		}
+	}
+
 	/** Returns a registered server's profile picture URL, or null when unset. */
 	synchronized String serverProfilePictureUrl(String serverId) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement(
@@ -547,6 +555,11 @@ final class AccountStore implements AutoCloseable {
 	synchronized void registerRole(
 			String serverId, String roleSlug, String displayName, String color, int priority) throws SQLException {
 		roleStore.registerRole(serverId, roleSlug, displayName, color, priority);
+	}
+
+	/** Deletes a role definition and its assignments, hierarchy links, and Discord mapping. */
+	synchronized boolean deleteRole(String serverId, String roleId) throws SQLException {
+		return roleStore.deleteRole(serverId, roleId);
 	}
 
 	synchronized boolean synchronizeRoleDefinition(

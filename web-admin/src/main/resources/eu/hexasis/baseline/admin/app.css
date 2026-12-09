@@ -101,6 +101,8 @@ button { padding: 9px 13px; color: var(--button-text); border: 1px solid var(--b
 button:hover { background: var(--button-hover-background); box-shadow: var(--button-hover-shadow); }
 .quiet-button { padding: 8px 11px; color: var(--text); border: 1px solid var(--border); background: var(--quiet-button-background); }
 .quiet-button:hover { color: var(--accent); border-color: var(--accent-strong); background: var(--quiet-button-hover-background); }
+.destructive-button { color: #e27b86; border-color: #a64e58; }
+.destructive-button:disabled { cursor: not-allowed; }
 details { border-top: 1px solid var(--border); padding-top: 11px; }
 summary { color: var(--summary-color); font-size: 11px; cursor: pointer; }
 footer { padding: 18px 4px; color: var(--footer-color); font-size: 9px; letter-spacing: .08em; line-height: 1.7; text-align: center; text-transform: uppercase; }

@@ -116,6 +116,21 @@ public final class AccountService implements AutoCloseable {
 	}
 
 	/**
+	 * Deletes an account and its linked identities and role assignments.
+	 *
+	 * @param userId account UUID
+	 * @throws IllegalArgumentException if the account does not exist or the ID is null
+	 * @throws SQLException if the account cannot be deleted
+	 */
+	public synchronized void deleteAccount(UUID userId) throws SQLException {
+		requireUser(userId);
+		if (!store.delete(userId)) {
+			throw new IllegalArgumentException("Account does not exist: " + userId);
+		}
+		accountChanged(userId);
+	}
+
+	/**
 	 * Merges two accounts, retaining the account created first.
 	 *
 	 * @param firstId first account UUID
@@ -289,6 +304,18 @@ public final class AccountService implements AutoCloseable {
 		return servers.registerServer(serverId, displayName, profilePictureUrl);
 	}
 
+	/**
+	 * Deletes a registered server and its server-scoped roles and assignments.
+	 *
+	 * @param serverId lowercase kebab-case server identifier
+	 * @throws IllegalArgumentException if the server ID is invalid or the server is not registered
+	 * @throws SQLException if the server cannot be deleted
+	 */
+	public synchronized void deleteServer(String serverId) throws SQLException {
+		servers.deleteServer(serverId);
+		allAccountsChanged();
+	}
+
 	/** Returns the optional profile picture URL for a registered server. */
 	public synchronized String serverProfilePictureUrl(String serverId) throws SQLException {
 		return servers.serverProfilePictureUrl(serverId);
@@ -363,6 +390,23 @@ public final class AccountService implements AutoCloseable {
 	/** Lists all defined Baseline roles, including roles that are not assigned to any account. */
 	public synchronized List<RoleDefinition> roleDefinitions() throws SQLException {
 		return store.roleDefinitions();
+	}
+
+	/**
+	 * Deletes a role and all assignments, hierarchy links, and Discord mappings that reference it.
+	 *
+	 * @param serverId lowercase kebab-case server identifier, or null for a global role
+	 * @param roleId lowercase kebab-case role identifier
+	 * @throws IllegalArgumentException if the role reference is invalid or the role is not registered
+	 * @throws SQLException if the role cannot be deleted
+	 */
+	public synchronized void deleteRole(String serverId, String roleId) throws SQLException {
+		validateRoleReference(serverId, roleId);
+		requireDefinedRole(serverId, roleId);
+		if (!store.deleteRole(serverId, roleId)) {
+			throw new IllegalArgumentException("Role is not registered: " + roleScopeName(serverId, roleId));
+		}
+		allAccountsChanged();
 	}
 
 	/** Returns each child role and its single inherited parent role. */
@@ -442,9 +486,7 @@ public final class AccountService implements AutoCloseable {
 		if (!store.synchronizeRoleDefinition(serverId, roleId, displayName, color)) {
 			return false;
 		}
-		for (Account account : store.list()) {
-			accountChanged(account.id());
-		}
+		allAccountsChanged();
 		return true;
 	}
 
@@ -465,9 +507,7 @@ public final class AccountService implements AutoCloseable {
 		if (!store.updateRoleDefinition(serverId, roleId, displayName, color, priority)) {
 			return false;
 		}
-		for (Account account : store.list()) {
-			accountChanged(account.id());
-		}
+		allAccountsChanged();
 		return true;
 	}
 
@@ -548,9 +588,7 @@ public final class AccountService implements AutoCloseable {
 		}
 		boolean changed = store.setRoleParent(childServerId, childRoleId, parentServerId, parentRoleId);
 		if (changed) {
-			for (Account account : store.list()) {
-				accountChanged(account.id());
-			}
+			allAccountsChanged();
 		}
 		return changed;
 	}
@@ -561,9 +599,7 @@ public final class AccountService implements AutoCloseable {
 		requireDefinedRole(childServerId, childRoleId);
 		boolean removed = store.removeRoleParent(childServerId, childRoleId);
 		if (removed) {
-			for (Account account : store.list()) {
-				accountChanged(account.id());
-			}
+			allAccountsChanged();
 		}
 		return removed;
 	}
@@ -844,6 +880,12 @@ public final class AccountService implements AutoCloseable {
 
 	private void accountChanged(UUID userId) {
 		accountChangeListener.accept(userId);
+	}
+
+	private void allAccountsChanged() throws SQLException {
+		for (Account account : store.list()) {
+			accountChanged(account.id());
+		}
 	}
 
 	private static void validateDiscordSnowflake(String id, String subject) {

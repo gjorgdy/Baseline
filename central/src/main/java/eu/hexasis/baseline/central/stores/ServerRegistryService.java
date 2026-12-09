@@ -40,6 +40,13 @@ final class ServerRegistryService {
 		return token;
 	}
 
+	void deleteServer(String serverId) throws SQLException {
+		AccountService.validateServerId(serverId);
+		if (!store.deleteServer(serverId)) {
+			throw new IllegalArgumentException("Server is not registered: " + serverId);
+		}
+	}
+
 	String serverProfilePictureUrl(String serverId) throws SQLException {
 		AccountService.validateServerId(serverId);
 		if (!store.serverExists(serverId)) {

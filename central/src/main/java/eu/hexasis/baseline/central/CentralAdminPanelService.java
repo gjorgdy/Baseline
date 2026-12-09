@@ -143,6 +143,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 			case "account.create" -> createAccount(fields);
 			case "account.list" -> runAccountCommand(new String[] {"list"});
 			case "account.show" -> runAccountCommand(new String[] {"show", requiredField(fields, "accountId")});
+			case "account.delete" -> deleteAccount(fields);
 			case "account.merge" -> runAccountCommand(new String[] {
 					"merge", requiredField(fields, "accountId"), requiredField(fields, "otherAccountId")});
 			case "account.link", "account.unlink" -> runAccountCommand(new String[] {
@@ -154,10 +155,12 @@ final class CentralAdminPanelService implements AdminPanelService {
 					"clear-nickname", requiredField(fields, "accountId")});
 			case "server.register" -> registerServer(fields);
 			case "server.update" -> updateServer(fields);
+			case "server.delete" -> deleteServer(fields);
 			case "server.token" -> runAccountCommand(new String[] {
 					"server", "token", requiredField(fields, "serverId")});
 			case "role.define" -> defineRole(fields);
 			case "role.update" -> updateRole(fields);
+			case "role.delete" -> deleteRole(fields);
 			case "role.grant", "role.revoke" -> runAccountCommand(new String[] {
 					"role", action.substring("role.".length()), requiredField(fields, "accountId"),
 					requiredField(fields, "scope"), requiredField(fields, "roleId")});
@@ -167,6 +170,38 @@ final class CentralAdminPanelService implements AdminPanelService {
 				performDiscordAction(action, fields);
 			default -> throw new IllegalArgumentException("Unsupported admin action: " + action);
 		};
+	}
+
+	private String deleteAccount(JsonObject fields) throws SQLException {
+		String accountIdValue = requiredField(fields, "accountId");
+		UUID accountId;
+		try {
+			accountId = UUID.fromString(accountIdValue);
+			if (!accountId.toString().equalsIgnoreCase(accountIdValue)) {
+				throw new IllegalArgumentException("Account ID is not in canonical UUID format");
+			}
+		} catch (IllegalArgumentException exception) {
+			throw new IllegalArgumentException("Account ID must be a UUID", exception);
+		}
+		accounts.deleteAccount(accountId);
+		return "Deleted account " + accountId;
+	}
+
+	private String deleteServer(JsonObject fields) throws SQLException {
+		String serverId = requiredField(fields, "serverId");
+		if (server.connectedServerNames().containsKey(serverId)) {
+			throw new IllegalArgumentException("Disconnect server " + serverId + " before deleting it");
+		}
+		accounts.deleteServer(serverId);
+		return "Deleted server " + serverId + " and its server-scoped roles";
+	}
+
+	private String deleteRole(JsonObject fields) throws SQLException {
+		String scope = requiredField(fields, "scope");
+		String serverId = scope.equals("*") ? null : scope;
+		String roleId = requiredField(fields, "roleId");
+		accounts.deleteRole(serverId, roleId);
+		return "Deleted role " + BaselineRoleReference.format(serverId, roleId);
 	}
 
 	private String createAccount(JsonObject fields) throws SQLException {

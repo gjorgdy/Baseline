@@ -150,7 +150,9 @@ function renderAccounts() {
     renderAccountAssociations(rolesCell, account.roles, "role", account.id);
     if (account.id === selectedAccountId) row.classList.add("selected-row");
     const actionCell = node("td");
-    actionCell.append(editForm);
+    actionCell.append(editForm, recordActionButton("Delete", "account.delete", { accountId: account.id },
+      `Permanently delete account ${account.nickname || account.id}? Its linked identities and roles will be removed.`,
+      "quiet-button small-button destructive-button"));
     row.append(idCell, nicknameCell, linksCell, rolesCell, actionCell);
     return row;
   }));
@@ -243,6 +245,15 @@ function renderServers(servers) {
     actionCell.append(editForm);
     actionCell.append(recordActionButton("Reset token", "server.token", { serverId: server.id },
       `Reset the connection token for ${server.name}?`, "quiet-button small-button"));
+    const deleteButton = recordActionButton("Delete", "server.delete", { serverId: server.id },
+      `Permanently delete server ${server.name}? Its server-scoped roles and assignments will also be removed.`,
+      "quiet-button small-button destructive-button");
+    deleteButton.disabled = server.online;
+    if (server.online) {
+      deleteButton.title = "Disconnect this server before deleting it";
+      deleteButton.setAttribute("aria-label", `Delete ${server.name} after disconnecting it`);
+    }
+    actionCell.append(deleteButton);
     row.append(statusCell, actionCell);
     if (server.id === selectedServerId) row.classList.add("selected-row");
     return row;
@@ -328,7 +339,9 @@ function renderRoles(data) {
     parentCell.append(resourceEditSelect(editForm.id, "parentRole", parentByChild.get(role.reference),
       "Parent role", parentOptions));
     const actionCell = node("td");
-    actionCell.append(editForm);
+    actionCell.append(editForm, recordActionButton("Delete", "role.delete", { scope, roleId },
+      `Permanently delete role ${role.reference}? Its assignments, mappings, and inheritance links will be removed.`,
+      "quiet-button small-button destructive-button"));
     row.append(referenceCell, nameCell, colorCell, priorityCell, parentCell, actionCell);
     return row;
   });

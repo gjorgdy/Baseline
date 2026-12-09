@@ -180,6 +180,37 @@ final class RoleStore {
 		}
 	}
 
+	boolean deleteRole(String serverId, String roleId) throws SQLException {
+		return database.inTransaction(() -> {
+			try (PreparedStatement assignments = connection.prepareStatement(
+					"DELETE FROM user_roles WHERE server_id IS ? AND role_id = ?");
+					PreparedStatement parents = connection.prepareStatement("""
+							DELETE FROM role_parents
+							WHERE (child_server_id IS ? AND child_role_id = ?)
+								OR (parent_server_id IS ? AND parent_role_id = ?)
+							""");
+					PreparedStatement mappings = connection.prepareStatement(
+							"DELETE FROM discord_role_mappings WHERE server_id IS ? AND role_id = ?");
+					PreparedStatement definition = connection.prepareStatement(
+							"DELETE FROM roles WHERE server_id IS ? AND role_id = ?")) {
+				assignments.setString(1, serverId);
+				assignments.setString(2, roleId);
+				assignments.executeUpdate();
+				parents.setString(1, serverId);
+				parents.setString(2, roleId);
+				parents.setString(3, serverId);
+				parents.setString(4, roleId);
+				parents.executeUpdate();
+				mappings.setString(1, serverId);
+				mappings.setString(2, roleId);
+				mappings.executeUpdate();
+				definition.setString(1, serverId);
+				definition.setString(2, roleId);
+				return definition.executeUpdate() != 0;
+			}
+		});
+	}
+
 	boolean synchronizeRoleDefinition(String serverId, String roleId, String displayName, String color)
 			throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("""

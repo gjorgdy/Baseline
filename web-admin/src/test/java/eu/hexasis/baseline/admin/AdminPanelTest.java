@@ -116,6 +116,10 @@ final class AdminPanelTest {
 					HttpRequest.newBuilder(baseUri.resolve("/app.js")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, script.statusCode());
+			assertTrue(script.body().contains("account.delete"));
+			assertTrue(script.body().contains("server.delete"));
+			assertTrue(script.body().contains("role.delete"));
+			assertTrue(script.body().contains("window.confirm(confirmation)"));
 			assertTrue(script.body().contains("const themeCookieName = \"baseline-admin-theme\";"));
 			assertTrue(script.body().contains("document.cookie"));
 			assertTrue(script.body().contains("Max-Age=31536000; Path=/; SameSite=Lax"));
