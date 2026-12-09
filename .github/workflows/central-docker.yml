@@ -26,6 +26,17 @@ jobs:
       - name: Build and test central
         run: sh gradlew --no-daemon :central:build
 
+      - name: Test and build all modules
+        run: >
+          sh gradlew --no-daemon
+          :core:test
+          :client:test
+          :discord:test
+          :web-admin:test
+          :minecraft:shared:test
+          :minecraft:fabric:build
+          :minecraft:neoforge:build
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
