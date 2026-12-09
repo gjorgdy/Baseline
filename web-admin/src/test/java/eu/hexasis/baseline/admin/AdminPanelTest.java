@@ -139,6 +139,9 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("function renderAccountLinks(data)"));
 			assertTrue(script.body().contains("function renderPlatformAccountLinks(container, accounts, platform)"));
 			assertTrue(script.body().contains("account.nickname || \"—\""));
+			assertTrue(script.body().contains("const identityCell = node(\"td\", \"account-link-id-cell\");"));
+			assertTrue(script.body().contains("identityCell.append(node(\"span\", \"identity\", link.externalId));"));
+			assertFalse(script.body().contains("node(\"td\", \"identity\", link.externalId)"));
 			assertTrue(script.body().contains("const actionGroup = node(\"div\", \"resource-actions\");"));
 			assertFalse(script.body().contains("node(\"td\", \"resource-actions\")"));
 			assertFalse(script.body().contains("node(\"td\", \"server-actions\")"));
@@ -209,6 +212,8 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains("table.account-identity-table { table-layout: auto; }"));
 			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(1), table.account-identity-table td:nth-child(1) { width: 180px; }"));
 			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(2), table.account-identity-table td:nth-child(2) { width: 150px; }"));
+			assertTrue(styles.body().contains(".account-link-id-cell { vertical-align: middle; }"));
+			assertTrue(styles.body().contains("td { padding: 11px 8px; border-bottom: 1px solid var(--table-rule); vertical-align: top; }"));
 			assertFalse(styles.body().contains("minecraft-theme"));
 			assertTrue(styles.body().contains(".topbar { position: sticky; top: 0;"));
 			assertTrue(styles.body().contains(".action-log {"));

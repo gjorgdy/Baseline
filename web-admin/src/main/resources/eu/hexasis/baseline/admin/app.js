@@ -219,10 +219,12 @@ function renderPlatformAccountLinks(container, accounts, platform) {
   const rows = linkedAccounts.map(({ account, link }) => {
     const row = node("tr");
     row.append(node("td", "account-id", account.id), node("td", "", account.nickname || "—"));
+    const identityCell = node("td", "account-link-id-cell");
+    identityCell.append(node("span", "identity", link.externalId));
     if (platform === "discord") {
-      row.append(node("td", "identity", link.externalId));
+      row.append(identityCell);
     } else {
-      row.append(node("td", "muted", "Not stored"), node("td", "identity", link.externalId));
+      row.append(node("td", "muted", "Not stored"), identityCell);
     }
     const actionCell = node("td");
     const actionGroup = node("div", "resource-actions");
