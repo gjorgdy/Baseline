@@ -20,7 +20,7 @@ This backlog is based on a repository-wide review of the relay, protocol, accoun
 - [x] **Avoid one Discord slash command per registered server.** Discord now registers fixed `/baseline`, `/stats`, and `/server` roots; `/server` selects the registered target using a bounded, case-insensitive autocomplete list.
 - [x] **Define at-rest handling for Discord webhook credentials.** SQLite directories/files are owner-only on POSIX when created, and database/sidecar permissions are tightened; Docker storage permissions and plaintext-token, trust-boundary, backup, and encryption limitations are documented in `central/README.md`.
 - [x] **Align Java requirements across the guides.** The root guide documents JDK 25+ for Gradle and the module bytecode targets; Fabric and NeoForge guides distinguish Java 25 and Java 21 runtime targets. The full module matrix was built with JDK 25.
-- [ ] **Align the published license metadata.** `LICENSE` is MIT, but `minecraft/neoforge/src/main/resources/META-INF/neoforge.mods.toml` declares `All Rights Reserved`. Confirm the intended license and make the loader metadata consistent with the repository license.
+- [x] **Align the published license metadata.** Both Fabric and NeoForge loader metadata now declare MIT, matching the repository `LICENSE`.
 
 ## P3 — Maintainability and operations
 

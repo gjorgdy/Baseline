@@ -3,6 +3,7 @@
   "id": "baseline",
   "version": "${version}",
   "name": "Baseline",
+  "license": "MIT",
   "authors": [
     "Gjorgdy"
   ],
