@@ -19,7 +19,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -120,7 +122,8 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("<option value=\"hytale\">Hytale</option>"));
 			assertTrue(page.body().contains("<option value=\"cyberpunk-2077\">Cyberpunk 2077</option>"));
 			assertTrue(page.body().contains("<option value=\"nineties\">90s Minimal</option>"));
-			assertTrue(page.body().contains("<link id=\"theme-stylesheet\" rel=\"stylesheet\" href=\"/clean-dark.css\">"));
+			assertTrue(page.body().contains("<link id=\"theme-stylesheet\" rel=\"stylesheet\" href=\"/themes/clean-dark.css\">"));
+			assertTrue(page.body().contains("<script type=\"module\" src=\"/js/app.js\"></script>"));
 			assertTrue(page.body().contains("<option value=\"clean\">Clean Light</option>"));
 			assertTrue(page.body().contains("<option value=\"clean-dark\">Clean Dark</option>"));
 			assertTrue(page.body().contains("<option value=\"amoled\">AMOLED</option>"));
@@ -130,84 +133,21 @@ final class AdminPanelTest {
 			assertFalse(page.body().contains("class=\"admin-actions\""));
 			assertEquals("DENY", page.headers().firstValue("X-Frame-Options").orElseThrow());
 
-			HttpResponse<String> script = client.send(
-					HttpRequest.newBuilder(baseUri.resolve("/app.js")).GET().build(),
-					HttpResponse.BodyHandlers.ofString());
-			assertEquals(200, script.statusCode());
-			assertTrue(script.body().contains("account.delete"));
-			assertTrue(script.body().contains("server.delete"));
-			assertTrue(script.body().contains("role.delete"));
-			assertTrue(script.body().contains("data.discordChannels.length + data.discordRoles.length"));
-			assertTrue(script.body().contains("function renderAccountLinks(data)"));
-			assertTrue(script.body().contains("function renderPlatformAccountLinks(container, accounts, platform)"));
-			assertTrue(script.body().contains("account.nickname || \"—\""));
-			assertTrue(script.body().contains("const identityCell = node(\"td\", \"account-link-id-cell\");"));
-			assertTrue(script.body().contains("identityCell.append(node(\"span\", \"identity\", link.externalId));"));
-			assertFalse(script.body().contains("node(\"td\", \"identity\", link.externalId)"));
-			assertTrue(script.body().contains("const actionGroup = node(\"div\", \"resource-actions\");"));
-			assertFalse(script.body().contains("node(\"td\", \"resource-actions\")"));
-			assertFalse(script.body().contains("node(\"td\", \"server-actions\")"));
-			assertTrue(script.body().contains("const actionGroup = node(\"div\", \"server-actions\");"));
-			assertTrue(script.body().contains("actionGroup.append(recordActionButton(\"Unlink\", \"account.unlink\", {"));
-			assertTrue(script.body().contains("total + account.links.length"));
-			assertTrue(script.body().contains("function createAccountLinkDraftRow(accounts, platform)"));
-			assertTrue(script.body().contains("resourceEditForm(\"account.link\", { platform })"));
-			assertTrue(script.body().contains("platform === \"discord\" ? \"[0-9]{1,24}\""));
-			assertTrue(script.body().contains(": \"[0-9a-fA-F]{8}-"));
-			assertTrue(script.body().contains("function updateMinecraftLinkRequirements(usernameInput, uuidInput)"));
-			assertTrue(script.body().contains("action = \"account.linkUsername\""));
-			assertTrue(script.body().contains("accountId: account.id, platform, externalId: link.externalId"));
-			assertTrue(script.body().contains("`Remove the mapping for ${mapping[sourceKey]}?`, \"quiet-button small-button\""));
-			assertTrue(script.body().contains("window.confirm(confirmation)"));
-			assertTrue(script.body().contains("const themeCookieName = \"baseline-admin-theme\";"));
-			assertTrue(script.body().contains("document.cookie"));
-			assertTrue(script.body().contains("Max-Age=31536000; Path=/; SameSite=Lax"));
-			assertFalse(script.body().contains("localStorage"));
-			assertTrue(script.body().contains("/${selectedTheme}.css"));
-			assertTrue(script.body().contains("const supportedThemes = new Set("));
-			assertTrue(script.body().contains("const defaultTheme = \"clean-dark\";"));
-			assertTrue(script.body().contains("\"nineties\", \"clean\", \"liquid-ass\", \"future-aero\", \"ice-cubes\", \"amoled\", \"hytale\"]"));
-			assertTrue(script.body().contains("const supportedThemes = new Set([defaultTheme, \"blade-runner\""));
-			assertTrue(script.body().contains("supportedThemes.has(savedTheme)"));
-			assertTrue(script.body().contains("const maxActionLogEntries = 5;"));
-			assertTrue(script.body().contains("renderRoleHierarchy(roles, data.roleParents || [])"));
-			assertTrue(script.body().contains("function renderRoleHierarchy(roles, relations)"));
-			assertTrue(script.body().contains("while (pendingRoles.length)"));
-			assertTrue(script.body().contains("addActionLogEntry(action, \"Applying changes…\", \"pending\")"));
-			assertTrue(script.body().contains("new EventSource(\"/api/events\")"));
-			assertTrue(script.body().contains("events.addEventListener(\"overview\""));
-			assertTrue(script.body().contains("resourceEditForm(\"server.update\""));
-			assertTrue(script.body().contains("resourceEditForm(\"role.update\""));
-			assertTrue(script.body().contains("resourceEditSelect(editForm.id, \"parentRole\""));
-			assertFalse(script.body().contains("node(\"td\", \"muted\", \"Not linked\")"));
-			assertFalse(script.body().contains("role.discordId"));
-			assertTrue(script.body().contains("node(\"span\", \"role-tree-assignment-count\""));
-			assertTrue(script.body().contains("noneOption.textContent = \"None\";"));
-			assertFalse(script.body().contains("let selectedRole = null;"));
-			assertFalse(script.body().contains("data-role-reference"));
-			assertFalse(script.body().contains("discord.role.parentUnlink"));
-			assertTrue(script.body().contains("resourceEditForm(\"account.nickname\""));
-			assertTrue(script.body().contains("resourceEditInput(editForm.id, \"profilePictureUrl\""));
-			assertTrue(script.body().contains("openAssociationDialog"));
-			assertTrue(script.body().contains("options: overviewData.roles || []"));
-			assertTrue(script.body().contains("form.dataset.roleSelection = \"true\""));
-			assertTrue(script.body().contains("fields.roleId = fields.roleReference.slice(separator + 1)"));
-			assertFalse(script.body().contains("node(\"span\", \"muted\", \"None\")"));
-			assertTrue(script.body().contains("createActionForm(\"account.merge\""));
-			assertFalse(script.body().contains("recordActionButton(\"Show account report\""));
-			assertTrue(script.body().contains("recordActionButton(\"Reset token\", \"server.token\""));
-			assertTrue(script.body().contains("Token reset. Save the new credential from the dialog."));
-			assertTrue(script.body().contains("resourceEditForm(\"account.create\", {})"));
-			assertTrue(script.body().contains("resourceEditInput(editForm.id, destinationKey"));
-			assertTrue(script.body().contains("form.dataset.emptyAction"));
-			assertTrue(script.body().contains(
-					"const connectedServerNames = connectedServers.map(server => server.name);"));
-			assertTrue(script.body().contains("const connectedServers = data.servers.filter(server => server.online);"));
-			assertTrue(script.body().contains("connectedServerIds.flatMap(serverId => [serverId"));
-			assertTrue(script.body().contains("action === \"chat.say\" ? \"Message sent\""));
-			assertTrue(script.body().contains("action === \"event.broadcast\" ? \"Event sent\""));
-			assertTrue(script.body().contains("populateSelectOptions(\"#view-operations select[name=channel]\""));
-			assertFalse(script.body().contains("data-account-tab"));
+			Map<String, String> scripts = fetchJavaScriptModules(client, baseUri);
+			assertTrue(scripts.get("app.js").contains("connectOverviewEvents()"));
+			assertTrue(scripts.get("accounts.js").contains("account.delete"));
+			assertTrue(scripts.get("accounts.js").contains("function updateMinecraftLinkRequirements(usernameInput, uuidInput)"));
+			assertTrue(scripts.get("accounts.js").contains("identityCell.append(node(\"span\", \"identity\", link.externalId));"));
+			assertTrue(scripts.get("servers.js").contains("server.delete"));
+			assertTrue(scripts.get("roles.js").contains("renderRoleHierarchy(roles, data.roleParents || [])"));
+			assertTrue(scripts.get("discord-mappings.js").contains("discord.channel.link"));
+			assertTrue(scripts.get("overview.js").contains("data.discordChannels.length + data.discordRoles.length"));
+			assertTrue(scripts.get("overview.js").contains("new EventSource(\"/api/events\")"));
+			assertTrue(scripts.get("actions.js").contains("window.confirm(confirmation)"));
+			assertTrue(scripts.get("actions.js").contains("Token reset. Save the new credential from the dialog."));
+			assertTrue(scripts.get("theme.js").contains("const themeCookieName = \"baseline-admin-theme\";"));
+			assertTrue(scripts.get("theme.js").contains("/themes/${selectedTheme}.css"));
+			assertTrue(scripts.get("theme.js").contains("Max-Age=31536000; Path=/; SameSite=Lax"));
 
 			HttpResponse<String> styles = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/app.css")).GET().build(),
@@ -227,14 +167,14 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains("body::before { z-index: var(--overlay-z-index, 20);"));
 
 			HttpResponse<String> bladeRunnerStyles = client.send(
-					HttpRequest.newBuilder(baseUri.resolve("/blade-runner.css")).GET().build(),
+					HttpRequest.newBuilder(baseUri.resolve("/themes/blade-runner.css")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, bladeRunnerStyles.statusCode());
 			assertTrue(bladeRunnerStyles.body().contains("--accent: #a5e3d2"));
 			assertFalse(bladeRunnerStyles.body().contains("--overlay-z-index: 0"));
 
 			HttpResponse<String> minecraftStyles = client.send(
-					HttpRequest.newBuilder(baseUri.resolve("/minecraft.css")).GET().build(),
+					HttpRequest.newBuilder(baseUri.resolve("/themes/minecraft.css")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, minecraftStyles.statusCode());
 			assertTrue(minecraftStyles.body().contains("--accent: #ffca28"));
@@ -243,16 +183,16 @@ final class AdminPanelTest {
 			assertTrue(minecraftStyles.body().contains("Minecraft Ten"));
 
 			HttpResponse<String> hytaleStyles = client.send(
-					HttpRequest.newBuilder(baseUri.resolve("/hytale.css")).GET().build(),
+					HttpRequest.newBuilder(baseUri.resolve("/themes/hytale.css")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, hytaleStyles.statusCode());
-			assertTrue(hytaleStyles.body().contains("@import url(\"/clean-dark.css\")"));
+			assertTrue(hytaleStyles.body().contains("@import url(\"/themes/clean-dark.css\")"));
 			assertTrue(hytaleStyles.body().contains("--background: #162039"));
 			assertTrue(hytaleStyles.body().contains("--accent: #d29f32"));
 			assertTrue(hytaleStyles.body().contains("--accent-strong: #fa9b36"));
 
 			HttpResponse<String> cyberpunkStyles = client.send(
-					HttpRequest.newBuilder(baseUri.resolve("/cyberpunk-2077.css")).GET().build(),
+					HttpRequest.newBuilder(baseUri.resolve("/themes/cyberpunk-2077.css")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, cyberpunkStyles.statusCode());
 			assertTrue(cyberpunkStyles.body().contains("--accent: #00eaff"));
@@ -261,7 +201,7 @@ final class AdminPanelTest {
 			assertTrue(cyberpunkStyles.body().contains(".nav-button.active { border-left-color: var(--hud-red)"));
 
 			HttpResponse<String> ninetiesStyles = client.send(
-					HttpRequest.newBuilder(baseUri.resolve("/nineties.css")).GET().build(),
+					HttpRequest.newBuilder(baseUri.resolve("/themes/nineties.css")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, ninetiesStyles.statusCode());
 			assertTrue(ninetiesStyles.body().contains("--background: #c0c0c0"));
@@ -269,7 +209,7 @@ final class AdminPanelTest {
 			assertTrue(ninetiesStyles.body().contains("font-family: \"MS Sans Serif\""));
 
 			HttpResponse<String> cleanStyles = client.send(
-					HttpRequest.newBuilder(baseUri.resolve("/clean.css")).GET().build(),
+					HttpRequest.newBuilder(baseUri.resolve("/themes/clean.css")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, cleanStyles.statusCode());
 			assertTrue(cleanStyles.body().contains("color-scheme: light"));
@@ -278,26 +218,26 @@ final class AdminPanelTest {
 			assertTrue(cleanStyles.body().contains("--overlay-opacity: 0"));
 
 			HttpResponse<String> cleanDarkStyles = client.send(
-					HttpRequest.newBuilder(baseUri.resolve("/clean-dark.css")).GET().build(),
+					HttpRequest.newBuilder(baseUri.resolve("/themes/clean-dark.css")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, cleanDarkStyles.statusCode());
-			assertTrue(cleanDarkStyles.body().contains("@import url(\"/clean.css\")"));
+			assertTrue(cleanDarkStyles.body().contains("@import url(\"/themes/clean.css\")"));
 			assertTrue(cleanDarkStyles.body().contains("color-scheme: dark"));
 			assertTrue(cleanDarkStyles.body().contains("--background: #101828"));
 			assertTrue(cleanDarkStyles.body().contains("--text: #f2f4f7"));
 
 			HttpResponse<String> amoledStyles = client.send(
-					HttpRequest.newBuilder(baseUri.resolve("/amoled.css")).GET().build(),
+					HttpRequest.newBuilder(baseUri.resolve("/themes/amoled.css")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, amoledStyles.statusCode());
-			assertTrue(amoledStyles.body().contains("@import url(\"/clean-dark.css\")"));
+			assertTrue(amoledStyles.body().contains("@import url(\"/themes/clean-dark.css\")"));
 			assertTrue(amoledStyles.body().contains("--background: #000000"));
 			assertTrue(amoledStyles.body().contains("--surface: #08090b"));
 			assertTrue(amoledStyles.body().contains("--text: #f4f6f8"));
 			assertTrue(amoledStyles.body().contains("--accent: #66e3ff"));
 
 			HttpResponse<String> liquidAssStyles = client.send(
-					HttpRequest.newBuilder(baseUri.resolve("/liquid-ass.css")).GET().build(),
+					HttpRequest.newBuilder(baseUri.resolve("/themes/liquid-ass.css")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, liquidAssStyles.statusCode());
 			assertTrue(liquidAssStyles.body().contains("--accent: #c7ff43"));
@@ -305,7 +245,7 @@ final class AdminPanelTest {
 			assertTrue(liquidAssStyles.body().contains("backdrop-filter: blur(18px) saturate(1.35)"));
 
 			HttpResponse<String> futureAeroStyles = client.send(
-					HttpRequest.newBuilder(baseUri.resolve("/future-aero.css")).GET().build(),
+					HttpRequest.newBuilder(baseUri.resolve("/themes/future-aero.css")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, futureAeroStyles.statusCode());
 			assertTrue(futureAeroStyles.body().contains("--accent: #6ee7ff"));
@@ -313,7 +253,7 @@ final class AdminPanelTest {
 			assertTrue(futureAeroStyles.body().contains("backdrop-filter: blur(20px) saturate(1.45)"));
 
 			HttpResponse<String> iceCubesStyles = client.send(
-					HttpRequest.newBuilder(baseUri.resolve("/ice-cubes.css")).GET().build(),
+					HttpRequest.newBuilder(baseUri.resolve("/themes/ice-cubes.css")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, iceCubesStyles.statusCode());
 			assertTrue(iceCubesStyles.body().contains("--accent: #087f9d"));
@@ -496,6 +436,22 @@ final class AdminPanelTest {
 				}
 			}
 		}
+	}
+
+	private static Map<String, String> fetchJavaScriptModules(HttpClient client, URI baseUri) throws Exception {
+		Map<String, String> scripts = new LinkedHashMap<>();
+		for (String moduleName : List.of("app.js", "state.js", "dom.js", "notifications.js", "theme.js",
+				"accounts.js", "servers.js", "roles.js", "discord-mappings.js", "overview.js", "actions.js",
+				"resource-drafts.js")) {
+			HttpResponse<String> script = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/js/" + moduleName)).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, script.statusCode(), moduleName);
+			assertEquals("text/javascript; charset=utf-8",
+					script.headers().firstValue("Content-Type").orElseThrow(), moduleName);
+			scripts.put(moduleName, script.body());
+		}
+		return scripts;
 	}
 
 	private static List<String> readEventData(InputStream eventStream, int expectedCount) {

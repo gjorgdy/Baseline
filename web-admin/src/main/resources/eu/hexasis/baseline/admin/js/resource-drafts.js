@@ -1,0 +1,33 @@
+import { state } from "./state.js";
+import { renderAccountLinks, renderAccounts } from "./accounts.js";
+import { renderDiscordMappings } from "./discord-mappings.js";
+import { showToast } from "./dom.js";
+import { renderRoles } from "./roles.js";
+import { renderServers } from "./servers.js";
+
+export function addResourceDraft(kind) {
+  if (!state.overviewData) {
+    showToast("The resource list is still loading. Try again shortly.");
+    return;
+  }
+  if (state.resourceDrafts.has(kind)) {
+    document.querySelector(`[data-draft-kind="${kind}"] input:not([type=hidden])`)?.focus();
+    return;
+  }
+  state.resourceDrafts.add(kind);
+  if (kind === "account") renderAccounts();
+  if (kind.startsWith("account-link-")) renderAccountLinks(state.overviewData);
+  if (kind === "server") renderServers(state.overviewData.servers);
+  if (kind === "role") renderRoles(state.overviewData);
+  if (kind === "channel-mapping" || kind === "role-mapping") renderDiscordMappings(state.overviewData);
+  document.querySelector(`[data-draft-kind="${kind}"] input:not([type=hidden]), [data-draft-kind="${kind}"] select`)?.focus();
+}
+
+export function cancelResourceDraft(kind) {
+  state.resourceDrafts.delete(kind);
+  if (kind === "account") renderAccounts();
+  if (kind.startsWith("account-link-")) renderAccountLinks(state.overviewData);
+  if (kind === "server") renderServers(state.overviewData.servers);
+  if (kind === "role") renderRoles(state.overviewData);
+  if (kind === "channel-mapping" || kind === "role-mapping") renderDiscordMappings(state.overviewData);
+}

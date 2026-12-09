@@ -1,0 +1,144 @@
+import { state } from "./state.js";
+import { renderAccountLinks, renderAccounts } from "./accounts.js";
+import { renderDiscordMappings } from "./discord-mappings.js";
+import { node, showToast } from "./dom.js";
+import { renderRoles } from "./roles.js";
+import { renderServers } from "./servers.js";
+
+const statsElement = document.querySelector("#stats");
+
+function renderStats(stats, counts) {
+  const values = [
+    ["Accounts", counts.accounts],
+    ["Linked accounts", stats.linkedAccounts ?? 0],
+    ["Linked channels", stats.linkedChannels ?? 0],
+    ["Mapped Discord roles", stats.linkedRoles ?? 0],
+    ["Role inheritance", stats.parentRoles ?? 0]
+  ];
+  statsElement.replaceChildren(...values.map(([label, value]) => {
+    const card = node("div", "stat");
+    card.append(node("span", "stat-label", label), node("strong", "stat-value", String(value)));
+    return card;
+  }));
+}
+
+function renderList(container, rows, emptyMessage) {
+  if (!rows.length) {
+    container.replaceChildren(node("p", "muted", emptyMessage));
+    return;
+  }
+  container.replaceChildren(...rows.map(([name, value]) => {
+    const row = node("div", "list-row");
+    row.append(node("strong", "", name), node("span", "", value));
+    return row;
+  }));
+}
+
+function populateDatalist(id, values) {
+  const datalist = document.querySelector(`#${id}`);
+  datalist.replaceChildren(...[...new Set(values)].map(value => {
+    const option = document.createElement("option");
+    option.value = value;
+    return option;
+  }));
+}
+
+function populateSelectOptions(selector, values, defaultValue, placeholder = null) {
+  const options = [...new Set(values)];
+  document.querySelectorAll(selector).forEach(select => {
+    const selectedValue = options.includes(select.value) ? select.value : defaultValue;
+    const optionElements = options.map(value => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      return option;
+    });
+    if (placeholder !== null) {
+      const placeholderOption = document.createElement("option");
+      placeholderOption.value = "";
+      placeholderOption.textContent = placeholder;
+      optionElements.unshift(placeholderOption);
+    }
+    select.replaceChildren(...optionElements);
+    select.value = selectedValue;
+  });
+}
+
+function renderActionChoices(data) {
+  const serverIds = data.servers.map(server => server.id);
+  const connectedServers = data.servers.filter(server => server.online);
+  const connectedServerIds = connectedServers.map(server => server.id);
+  const connectedServerNames = connectedServers.map(server => server.name);
+  const globalChannel = data.globalChannel || "baseline/general";
+  const generalName = globalChannel.substring(globalChannel.indexOf("/") + 1);
+  populateDatalist("server-options", serverIds);
+  populateDatalist("account-options", data.accounts.map(account => account.id));
+  populateDatalist("scope-options", ["*", ...serverIds]);
+  populateSelectOptions("#view-operations select[name=channel]", ["global", globalChannel,
+    ...connectedServerIds.flatMap(serverId => [serverId, `${serverId}/${generalName}`]), ...connectedServerNames], "global");
+  populateDatalist("channel-options", [globalChannel,
+    ...serverIds.map(serverId => `${serverId}/${generalName}`)]);
+  populateDatalist("role-options", data.roles || []);
+}
+
+export function renderOverview(data) {
+  state.overviewData = data;
+  state.accountRows = data.accounts;
+  document.querySelector("#account-count").textContent = String(data.accounts.length);
+  document.querySelector("#account-link-count").textContent = String(data.accounts.reduce(
+    (total, account) => total + account.links.length, 0));
+  document.querySelector("#server-count").textContent = String(data.servers.length);
+  document.querySelector("#role-count").textContent = String((data.roles || []).length);
+  document.querySelector("#discord-mapping-count").textContent = String(data.discordChannels.length + data.discordRoles.length);
+  renderStats(data.statistics, { accounts: state.accountRows.length });
+  renderAccounts();
+  renderAccountLinks(data);
+  renderActionChoices(data);
+  renderServers(data.servers);
+  renderRoles(data);
+  renderList(document.querySelector("#overview-servers"), data.servers.map(server => [server.name, server.online ? "Online" : "Offline"]), "No servers registered.");
+  const mappings = [
+    ...data.discordChannels.map(mapping => [mapping.baselineChannel, `#${mapping.discordChannelId}`]),
+    ...data.discordRoles.map(mapping => [mapping.baselineRole, mapping.discordRoleId])
+  ];
+  renderList(document.querySelector("#overview-mappings"), mappings, "No Discord mappings configured.");
+  renderDiscordMappings(data);
+}
+
+export async function refreshOverview() {
+  try {
+    const response = await fetch("/api/overview", { headers: { Accept: "application/json" } });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not load overview");
+    renderOverview(data);
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+export function connectOverviewEvents() {
+  const connectionStatus = document.querySelector("#connection-status");
+  const events = new EventSource("/api/events");
+  events.addEventListener("open", () => {
+    connectionStatus.textContent = "Live updates connected";
+    connectionStatus.dataset.state = "connected";
+  });
+  events.addEventListener("overview", event => {
+    try {
+      renderOverview(JSON.parse(event.data));
+      connectionStatus.textContent = "Live updates connected";
+      connectionStatus.dataset.state = "connected";
+    } catch {
+      connectionStatus.textContent = "Update data unavailable";
+      connectionStatus.dataset.state = "error";
+    }
+  });
+  events.addEventListener("admin-error", () => {
+    connectionStatus.textContent = "Update temporarily unavailable";
+    connectionStatus.dataset.state = "error";
+  });
+  events.addEventListener("error", () => {
+    connectionStatus.textContent = "Reconnecting to live updates";
+    connectionStatus.dataset.state = "reconnecting";
+  });
+}

@@ -4,7 +4,7 @@
 
 The central application enables the panel by default at `http://127.0.0.1:25580`. The module has no dependency on central persistence; it accepts an `AdminPanelService` implementation from the application that embeds it.
 
-The dashboard receives overview changes automatically over a same-origin Server-Sent Events connection and reconnects if the connection drops. The existing overview API remains available for clients and immediate post-action updates.
+The dashboard receives overview changes automatically over a same-origin Server-Sent Events connection and reconnects if the connection drops. The existing overview API remains available for clients and immediate post-action updates. Browser code is split into feature modules under `src/main/resources/eu/hexasis/baseline/admin/js/`, and theme stylesheets are kept under the sibling `themes/` directory.
 
 Use the header theme selector to switch between the Blade Runner terminal, Minecraft-inspired, Cyberpunk 2077 quickhack-inspired, 90s Minimal, Clean, AMOLED, Liquid Ass, Future Aero, and Ice Cubes themes. Clean Dark is the default and uses a simple high-contrast dark palette with larger text for readability; Clean Light is also available. AMOLED provides a true-black background with layered dark surfaces, high-contrast text, and a restrained cyan accent. Liquid Ass adds glossy translucent surfaces, rounded shapes, and a vivid slime-green accent, while Future Aero uses luminous blue glass surfaces and chrome-like highlights. Ice Cubes brings frosted glass surfaces with layered cyan, glacier blue, mint, lilac, and rose reflections. The selected theme is saved in a one-year browser cookie, and each visual theme is served as a separate stylesheet over the shared layout styles.
 
