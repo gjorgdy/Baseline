@@ -21,26 +21,23 @@ import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandGroupData;
 
 import java.awt.Color;
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.UUID;
 import java.util.function.Function;
 
 final class AdminCommands extends ListenerAdapter {
 	private final Context context;
 	private final AccountSynchronizer synchronizer;
 	private final MinecraftUsernameResolver minecraftUsernameResolver;
-	private volatile Map<String, String> serverIdsByCommandName = Map.of();
-	private Map<String, String> registeredServerCommandNames;
+	private boolean commandsRegistered;
 
 	AdminCommands(Context context, AccountSynchronizer synchronizer) {
 		this(context, synchronizer, new MojangProfileResolver());
@@ -54,42 +51,28 @@ final class AdminCommands extends ListenerAdapter {
 	}
 
 	synchronized void register() {
-		Map<String, String> serverCommandNames;
-		try {
-			serverCommandNames = serverCommandNames(context.accounts().serverDisplayNames());
-		} catch (SQLException e) {
-			context.warnings().warn("Could not load Baseline server names for Discord commands: " + e.getMessage());
+		if (commandsRegistered) {
 			return;
 		}
-		if (serverCommandNames.size() + 2 > 100) {
-			context.warnings().warn("Could not register Discord commands: Baseline and server roots exceed Discord's 100-command limit.");
-			return;
-		}
-		if (serverCommandNames.equals(registeredServerCommandNames)) {
-			return;
-		}
-		serverIdsByCommandName = Map.copyOf(serverCommandNames);
-		registeredServerCommandNames = serverCommandNames;
-		List<SlashCommandData> commands = new ArrayList<>();
-		commands.add(baselineCommand());
-		commands.add(statisticsCommand());
-		serverCommandNames.entrySet().stream()
-				.sorted(Map.Entry.comparingByKey())
-				.forEach(entry -> commands.add(serverCommand(entry.getKey())));
+		commandsRegistered = true;
 		context.guild().updateCommands()
-				.addCommands(commands)
+				.addCommands(commandDefinitions())
 				.queue(ignored -> { },
 						failure -> {
 							synchronized (AdminCommands.this) {
-								registeredServerCommandNames = null;
+								commandsRegistered = false;
 							}
 							context.warnings().warnDiscordFailure("register slash commands", failure);
 						});
 	}
 
+	static List<SlashCommandData> commandDefinitions() {
+		return List.of(baselineCommand(), statisticsCommand(), serverCommand());
+	}
+
 	static SlashCommandData baselineCommand() {
 		return Commands.slash("baseline", "Administer Baseline Discord integration")
-				.addSubcommandGroups(channelCommands(true), accountCommands(), roleCommands());
+				.addSubcommandGroups(channelCommands(true, false), accountCommands(), roleCommands());
 	}
 
 	static SlashCommandData statisticsCommand() {
@@ -107,13 +90,16 @@ final class AdminCommands extends ListenerAdapter {
 				.build();
 	}
 
-	static SlashCommandData serverCommand(String commandName) {
-		return Commands.slash(commandName, "Manage this server's Baseline chat channel")
-				.addSubcommandGroups(channelCommands(false));
+	static SlashCommandData serverCommand() {
+		return Commands.slash("server", "Manage a registered Baseline server's Discord chat channel")
+				.addSubcommandGroups(channelCommands(false, true));
 	}
 
-	private static SubcommandGroupData channelCommands(boolean includeBaselineChannel) {
+	private static SubcommandGroupData channelCommands(boolean includeBaselineChannel, boolean includeServerId) {
 		SubcommandData link = new SubcommandData("link", "Link a Baseline channel to a Discord text channel");
+		if (includeServerId) {
+			link.addOptions(serverIdOption());
+		}
 		if (includeBaselineChannel) {
 			link.addOptions(new OptionData(OptionType.STRING, "baseline-channel",
 					"Baseline channel, e.g. baseline/general or survival/general", true).setAutoComplete(true));
@@ -121,13 +107,24 @@ final class AdminCommands extends ListenerAdapter {
 		link.addOptions(new OptionData(OptionType.CHANNEL, "discord-channel",
 				"Discord text channel", true).setChannelTypes(ChannelType.TEXT));
 		SubcommandData unlink = new SubcommandData("unlink", "Remove this Baseline channel's Discord link");
+		if (includeServerId) {
+			unlink.addOptions(serverIdOption());
+		}
 		if (includeBaselineChannel) {
 			unlink.addOptions(new OptionData(OptionType.STRING, "baseline-channel",
 					"Baseline channel identifier", true).setAutoComplete(true));
 		}
 		SubcommandData list = new SubcommandData("list", "List mapped Discord channels");
+		if (includeServerId) {
+			list.addOptions(serverIdOption());
+		}
 		return new SubcommandGroupData("channel", "Manage the Baseline chat channel mapping")
 				.addSubcommands(link, unlink, list);
+	}
+
+	private static OptionData serverIdOption() {
+		return new OptionData(OptionType.STRING, "server-id", "Registered Baseline server", true)
+				.setAutoComplete(true);
 	}
 
 	private static SubcommandGroupData accountCommands() {
@@ -170,35 +167,35 @@ final class AdminCommands extends ListenerAdapter {
 				.addSubcommands(link, unlink, parent, parentUnlink);
 	}
 
-	static Map<String, String> serverCommandNames(Map<String, String> serverDisplayNames) {
-		Map<String, String> commandNames = new LinkedHashMap<>();
-		Set<String> usedNames = new HashSet<>(Set.of("baseline", "stats"));
-		serverDisplayNames.entrySet().stream()
+	static List<Command.Choice> availableServerChoices(Map<String, String> serverDisplayNames, String currentInput) {
+		String query = currentInput == null ? "" : currentInput.toLowerCase(Locale.ROOT);
+		return serverDisplayNames.entrySet().stream()
 				.sorted(Map.Entry.comparingByKey())
-				.forEach(entry -> {
-					String baseName = normalizeCommandName(entry.getValue());
-					if (baseName.isEmpty()) {
-						baseName = normalizeCommandName(entry.getKey());
-					}
-					if (baseName.isEmpty()) {
-						baseName = "server";
-					}
-					String commandName = baseName.substring(0, Math.min(baseName.length(), 32));
-					int suffix = 2;
-					while (!usedNames.add(commandName)) {
-						String suffixText = "-" + suffix++;
-						commandName = baseName.substring(0, Math.min(baseName.length(), 32 - suffixText.length()))
-								+ suffixText;
-					}
-					commandNames.put(commandName, entry.getKey());
-				});
-		return commandNames;
+				.filter(entry -> entry.getKey().toLowerCase(Locale.ROOT).contains(query)
+						|| entry.getValue().toLowerCase(Locale.ROOT).contains(query))
+				.limit(25)
+				.map(entry -> new Command.Choice(
+						serverChoiceLabel(entry.getKey(), entry.getValue()), serverSelectionValue(entry.getKey())))
+				.toList();
 	}
 
-	private static String normalizeCommandName(String name) {
-		return name == null ? "" : name.toLowerCase(Locale.ROOT)
-				.replaceAll("[^a-z0-9]+", "-")
-				.replaceAll("^-|-$", "");
+	static String serverIdForSelection(Map<String, String> serverDisplayNames, String selection) {
+		return serverDisplayNames.keySet().stream()
+				.filter(serverId -> serverSelectionValue(serverId).equals(selection))
+				.findFirst()
+				.orElseThrow(() -> new IllegalArgumentException("Select a registered server from autocomplete."));
+	}
+
+	private static String serverSelectionValue(String serverId) {
+		return UUID.nameUUIDFromBytes(("baseline-server:" + serverId).getBytes(StandardCharsets.UTF_8)).toString();
+	}
+
+	private static String serverChoiceLabel(String serverId, String displayName) {
+		if (serverId.length() > 96) {
+			return serverId.substring(0, 87) + "-" + serverSelectionValue(serverId).substring(0, 12);
+		}
+		String suffix = " (" + serverId + ")";
+		return displayName.substring(0, Math.min(displayName.length(), 100 - suffix.length())) + suffix;
 	}
 
 	static String localChannel(String serverId, String globalChannel) {
@@ -263,16 +260,16 @@ final class AdminCommands extends ListenerAdapter {
 			return;
 		}
 		context.eventTasks().execute("load Baseline autocomplete suggestions", () -> {
-			List<String> suggestions = switch (event.getFocusedOption().getName()) {
-				case "baseline-channel" -> matchingSuggestions(availableBaselineChannels(
-						context.accounts().serverDisplayNames(), context.globalChannel()),
-						event.getFocusedOption().getValue());
-				case "baseline-role", "child-role", "parent-role" -> matchingSuggestions(
-						availableRoleReferences(context.accounts().baselineRoleReferences()),
-						event.getFocusedOption().getValue());
+			String currentInput = event.getFocusedOption().getValue();
+			List<Command.Choice> suggestions = switch (event.getFocusedOption().getName()) {
+				case "server-id" -> availableServerChoices(context.accounts().serverDisplayNames(), currentInput);
+				case "baseline-channel" -> stringChoices(matchingSuggestions(availableBaselineChannels(
+						context.accounts().serverDisplayNames(), context.globalChannel()), currentInput));
+				case "baseline-role", "child-role", "parent-role" -> stringChoices(matchingSuggestions(
+						availableRoleReferences(context.accounts().baselineRoleReferences()), currentInput));
 				default -> List.of();
 			};
-			event.replyChoices(suggestions.stream().map(choice -> new Command.Choice(choice, choice)).toList())
+			event.replyChoices(suggestions)
 					.queue(ignored -> { }, failure -> context.warnings().warnDiscordFailure(
 							"reply to Baseline autocomplete", failure));
 		}, failure -> event.replyChoices(List.of()).queue(
@@ -280,10 +277,14 @@ final class AdminCommands extends ListenerAdapter {
 						"reply to Baseline autocomplete", responseFailure)));
 	}
 
+	private static List<Command.Choice> stringChoices(List<String> choices) {
+		return choices.stream().map(choice -> new Command.Choice(choice, choice)).toList();
+	}
+
 	@Override
 	public void onSlashCommandInteraction(SlashCommandInteractionEvent event) {
-		String serverId = serverIdsByCommandName.get(event.getName());
-		if (!event.getName().equals("baseline") && !event.getName().equals("stats") && serverId == null) {
+		if (!event.getName().equals("baseline") && !event.getName().equals("stats")
+				&& !event.getName().equals("server")) {
 			return;
 		}
 		if (!event.isFromGuild() || !event.getGuild().getId().equals(context.configuration().guildId())) {
@@ -296,18 +297,24 @@ final class AdminCommands extends ListenerAdapter {
 		}
 		event.deferReply(true).queue(ignored -> context.eventTasks().execute(
 				"process Discord admin command " + event.getName(),
-				() -> processSlashCommand(event, serverId),
+				() -> processSlashCommand(event),
 				failure -> event.getHook().editOriginal("Command failed: " + failure.getMessage()).queue(
 						ignoredReply -> { }, replyFailure -> context.warnings().warnDiscordFailure(
 								"report Discord command failure", replyFailure))),
 			failure -> context.warnings().warnDiscordFailure("acknowledge Discord admin command", failure));
 	}
 
-	private void processSlashCommand(SlashCommandInteractionEvent event, String serverId) throws SQLException {
+	private void processSlashCommand(SlashCommandInteractionEvent event) throws SQLException {
 		try {
 			if (event.getName().equals("stats")) {
 				event.getHook().editOriginalEmbeds(statisticsEmbed(context.accounts().statistics())).queue();
 				return;
+			}
+			String serverId = event.getName().equals("server")
+					? serverIdForSelection(context.accounts().serverDisplayNames(), event.getOption("server-id").getAsString())
+					: null;
+			if (serverId != null) {
+				context.accounts().serverDisplayName(serverId);
 			}
 			String group = event.getSubcommandGroup();
 			String command = event.getSubcommandName();

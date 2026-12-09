@@ -2,34 +2,34 @@ package eu.hexasis.baseline.discord;
 
 import eu.hexasis.baseline.stats.BaselineStatistics;
 import net.dv8tion.jda.api.entities.MessageEmbed;
+import net.dv8tion.jda.api.interactions.commands.Command;
+import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class AdminCommandsTest {
 	@Test
 	@Tag("TestID=VCS-UT-DCC-001")
-	void serverCommandNamesNormalizeDisplayNamesAndAvoidCollisions() {
-		Map<String, String> commandNames = AdminCommands.serverCommandNames(Map.of(
-				"network", "Baseline",
-				"survival", "Survival Server",
-				"survival-2", "Survival Server"));
+	void registersFixedRootCommandsRegardlessOfServerCount() {
+		List<SlashCommandData> commands = AdminCommands.commandDefinitions();
 
-		assertEquals(Map.of(
-				"baseline-2", "network",
-				"survival-server", "survival",
-				"survival-server-2", "survival-2"), commandNames);
+		assertEquals(List.of("baseline", "stats", "server"),
+				commands.stream().map(SlashCommandData::getName).toList());
 	}
 
 	@Test
 	@Tag("TestID=VCS-UT-DCC-006")
-	void baselineChannelCommandsRequireChannelArgumentButServerCommandsInferIt() {
+	void sharedServerCommandsRequireAnAutocompleteServerSelection() {
 		List<SubcommandData> baselineCommands = AdminCommands.baselineCommand().getSubcommandGroups().get(0)
 				.getSubcommands();
 		List<String> baselineLinkOptions = baselineCommands.get(0).getOptions().stream()
@@ -37,14 +37,42 @@ final class AdminCommandsTest {
 		List<String> baselineUnlinkOptions = baselineCommands.get(1).getOptions().stream()
 				.map(option -> option.getName()).toList();
 
-		List<SubcommandData> serverCommands = AdminCommands.serverCommand("survival").getSubcommandGroups().get(0)
+		List<SubcommandData> serverCommands = AdminCommands.serverCommand().getSubcommandGroups().get(0)
 				.getSubcommands();
 		List<String> serverLinkOptions = serverCommands.get(0).getOptions().stream()
+				.map(option -> option.getName()).toList();
+		List<String> serverUnlinkOptions = serverCommands.get(1).getOptions().stream()
+				.map(option -> option.getName()).toList();
+		List<String> serverListOptions = serverCommands.get(2).getOptions().stream()
 				.map(option -> option.getName()).toList();
 
 		assertEquals(List.of("baseline-channel", "discord-channel"), baselineLinkOptions);
 		assertEquals(List.of("baseline-channel"), baselineUnlinkOptions);
-		assertEquals(List.of("discord-channel"), serverLinkOptions);
+		assertEquals(List.of("server-id", "discord-channel"), serverLinkOptions);
+		assertEquals(List.of("server-id"), serverUnlinkOptions);
+		assertEquals(List.of("server-id"), serverListOptions);
+		assertTrue(serverCommands.stream().flatMap(command -> command.getOptions().stream())
+				.filter(option -> option.getName().equals("server-id")).allMatch(option -> option.isAutoComplete()));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-DCC-012")
+	void serverAutocompleteSearchesDisplayNamesAndSupportsLongIdsWithinDiscordLimits() {
+		String longServerId = "a".repeat(120);
+		Map<String, String> servers = IntStream.range(0, 130).boxed()
+				.collect(Collectors.toMap(index -> "server-" + index, index -> "Production node " + index));
+		servers.put(longServerId, "Long named production server");
+
+		List<Command.Choice> matching = AdminCommands.availableServerChoices(servers, "LONG NAMED");
+		List<Command.Choice> capped = AdminCommands.availableServerChoices(servers, "");
+
+		assertEquals(1, matching.size());
+		assertTrue(matching.get(0).getName().length() <= 100);
+		assertEquals(longServerId,
+				AdminCommands.serverIdForSelection(servers, matching.get(0).getAsString()));
+		assertEquals(25, capped.size());
+		assertThrows(IllegalArgumentException.class,
+				() -> AdminCommands.serverIdForSelection(servers, "unknown-selection"));
 	}
 
 	@Test
@@ -107,7 +135,7 @@ final class AdminCommandsTest {
 				embed.getFields().stream().map(MessageEmbed.Field::getName).toList());
 		assertEquals(List.of("8", "3", "5", "2"),
 				embed.getFields().stream().map(MessageEmbed.Field::getValue).toList());
-		assertEquals("stats", AdminCommands.serverCommandNames(Map.of("stats", "Stats")).get("stats-2"));
+		assertTrue(AdminCommands.serverCommand().getName().equals("server"));
 	}
 
 	@Test
@@ -120,7 +148,7 @@ final class AdminCommandsTest {
 	@Test
 	@Tag("TestID=VCS-UT-DCC-003")
 	void serverChannelGroupOffersLinkUnlinkAndList() {
-		List<String> subcommands = AdminCommands.serverCommand("survival").getSubcommandGroups().get(0)
+		List<String> subcommands = AdminCommands.serverCommand().getSubcommandGroups().get(0)
 				.getSubcommands().stream().map(SubcommandData::getName).toList();
 
 		assertEquals(List.of("link", "unlink", "list"), subcommands);
