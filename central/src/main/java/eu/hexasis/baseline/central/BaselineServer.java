@@ -25,6 +25,7 @@ import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -32,11 +33,19 @@ import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 final class BaselineServer {
+	private static final int MAX_RELAY_CONNECTIONS = 100;
+	private static final Duration REGISTRATION_TIMEOUT = Duration.ofSeconds(10);
+	private static final int CONNECTION_LIMIT_CLOSE_CODE = 1013;
+	private static final int REGISTRATION_TIMEOUT_CLOSE_CODE = 1008;
 	private static final String CONSOLE_SERVER_ID = "baseline-central";
 	private static final String CONSOLE_SERVER_NAME = "Baseline";
 	private static final UUID CONSOLE_PLAYER_UUID =
@@ -405,10 +414,14 @@ final class BaselineServer {
 		return relay == null ? Map.of() : relay.connectedServerNames();
 	}
 
-	private final class RelaySocketServer extends WebSocketServer {
+	final class RelaySocketServer extends WebSocketServer {
 		private final Map<String, ClientConnection> clients = new ConcurrentHashMap<>();
 		private final Map<WebSocket, ClientConnection> connections = new ConcurrentHashMap<>();
 		private final CountDownLatch started = new CountDownLatch(1);
+		private final Semaphore connectionPermits;
+		private final ScheduledExecutorService registrationTimeoutExecutor;
+		private final int maxConnections;
+		private final Duration registrationTimeout;
 
 		private Map<String, String> connectedServerNames() {
 			Map<String, String> connected = new java.util.LinkedHashMap<>();
@@ -416,26 +429,77 @@ final class BaselineServer {
 			return Map.copyOf(connected);
 		}
 
-		private RelaySocketServer(InetSocketAddress address) {
+		RelaySocketServer(InetSocketAddress address) {
+			this(address, MAX_RELAY_CONNECTIONS, REGISTRATION_TIMEOUT);
+		}
+
+		RelaySocketServer(InetSocketAddress address, int maxConnections, Duration registrationTimeout) {
 			super(address, List.of(new Draft_6455(List.of(), BaselineProtocol.MAX_IMAGE_UPLOAD_FRAME_BYTES)));
+			if (maxConnections < 1) {
+				throw new IllegalArgumentException("Maximum relay connections must be positive");
+			}
+			if (registrationTimeout == null || registrationTimeout.isZero() || registrationTimeout.isNegative()) {
+				throw new IllegalArgumentException("Registration timeout must be positive");
+			}
+			this.maxConnections = maxConnections;
+			this.registrationTimeout = registrationTimeout;
+			connectionPermits = new Semaphore(maxConnections);
+			registrationTimeoutExecutor = Executors.newSingleThreadScheduledExecutor(runnable -> {
+				Thread thread = new Thread(runnable, "baseline-registration-timeout");
+				thread.setDaemon(true);
+				return thread;
+			});
 		}
 
 		@Override
 		public void onOpen(WebSocket socket, ClientHandshake handshake) {
-			connections.put(socket, new ClientConnection(socket));
+			if (!connectionPermits.tryAcquire()) {
+				System.err.printf("Rejected WebSocket connection from %s: maximum of %d reached%n",
+						socket.getRemoteSocketAddress(), maxConnections);
+				socket.close(CONNECTION_LIMIT_CLOSE_CODE, "Relay connection limit reached");
+				return;
+			}
+
+			ClientConnection client = new ClientConnection(socket);
+			connections.put(socket, client);
+			try {
+				ScheduledFuture<?> deadline = registrationTimeoutExecutor.schedule(
+						() -> expireUnregisteredConnection(client), registrationTimeout.toMillis(), TimeUnit.MILLISECONDS);
+				client.setRegistrationDeadline(deadline);
+			} catch (RejectedExecutionException e) {
+				if (connections.remove(socket, client)) {
+					connectionPermits.release();
+				}
+				socket.close();
+			}
 		}
 
 		@Override
 		public void onClose(WebSocket socket, int code, String reason, boolean remote) {
 			ClientConnection client = connections.remove(socket);
-			if (client != null && client.id != null) {
-				if (clients.remove(client.id, client)) {
-					Integration discord = discordModule;
-					if (discord != null) {
-						discord.markServerOffline(client.id, client.name);
+			if (client != null) {
+				client.cancelRegistrationDeadline();
+				connectionPermits.release();
+				if (client.id != null) {
+					if (clients.remove(client.id, client)) {
+						Integration discord = discordModule;
+						if (discord != null) {
+							discord.markServerOffline(client.id, client.name);
+						}
 					}
+					System.out.printf("Disconnected: %s (%s)%n", client.name, client.id);
 				}
-				System.out.printf("Disconnected: %s (%s)%n", client.name, client.id);
+			}
+		}
+
+		private void expireUnregisteredConnection(ClientConnection client) {
+			synchronized (client) {
+				if (!client.registrationStarted && connections.get(client.socket) == client) {
+					client.registrationExpired = true;
+					System.err.printf("Closing WebSocket connection from %s: HELLO registration timed out%n",
+							client.socket.getRemoteSocketAddress());
+					client.socket.close(REGISTRATION_TIMEOUT_CLOSE_CODE, "HELLO registration timed out");
+				}
 			}
 		}
 
@@ -457,7 +521,7 @@ final class BaselineServer {
 					if (!frame.type().equals("HELLO")) {
 						client.sendError("Expected HELLO before other frames");
 						socket.close();
-					} else {
+					} else if (client.beginRegistration()) {
 						client.register(frame);
 					}
 				} else {
@@ -509,7 +573,16 @@ final class BaselineServer {
 			started.countDown();
 		}
 
-		private boolean awaitStarted() throws InterruptedException {
+		@Override
+		public void stop(int timeout) throws InterruptedException {
+			try {
+				super.stop(timeout);
+			} finally {
+				registrationTimeoutExecutor.shutdownNow();
+			}
+		}
+
+		boolean awaitStarted() throws InterruptedException {
 			return started.await(10, TimeUnit.SECONDS);
 		}
 
@@ -627,13 +700,39 @@ final class BaselineServer {
 
 	private final class ClientConnection {
 		private final WebSocket socket;
-		private String id;
+		private volatile String id;
 		private String name;
 		private boolean authenticated;
 		private volatile BaselineServerStatus latestStatus;
+		private boolean registrationStarted;
+		private boolean registrationExpired;
+		private ScheduledFuture<?> registrationDeadline;
 
 		private ClientConnection(WebSocket socket) {
 			this.socket = socket;
+		}
+
+		private synchronized boolean beginRegistration() {
+			if (registrationStarted || registrationExpired || !socket.isOpen()) {
+				return false;
+			}
+			registrationStarted = true;
+			cancelRegistrationDeadline();
+			return true;
+		}
+
+		private synchronized void setRegistrationDeadline(ScheduledFuture<?> deadline) {
+			registrationDeadline = deadline;
+			if (registrationStarted || registrationExpired || !socket.isOpen()) {
+				deadline.cancel(false);
+			}
+		}
+
+		private synchronized void cancelRegistrationDeadline() {
+			if (registrationDeadline != null) {
+				registrationDeadline.cancel(false);
+				registrationDeadline = null;
+			}
 		}
 
 		private void register(Frame frame) throws IOException {

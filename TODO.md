@@ -4,7 +4,7 @@ This backlog is based on a repository-wide review of the relay, protocol, accoun
 
 ## P1 — Reliability and exposure limits
 
-- [ ] **Bound unauthenticated WebSocket connections.** `central/src/main/java/eu/hexasis/baseline/central/BaselineServer.java` adds every accepted socket to `connections` in `onOpen` and only checks for `HELLO` after a client sends a frame. Add a short registration deadline, a maximum for pending/active sockets, and suitable rejection/logging; test idle and over-limit connections. This matters when the relay is reachable through a public TLS proxy or Docker-published port.
+- [x] **Bound unauthenticated WebSocket connections.** `BaselineServer` now caps pending and active sockets at 100, closes clients that do not send `HELLO` within 10 seconds, and logs timeout/limit rejections; integration tests cover idle timeouts, over-limit rejection, and permit release after disconnect.
 
 ## P2 — Security and interoperability
 
