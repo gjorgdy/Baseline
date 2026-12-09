@@ -48,9 +48,9 @@ final class AdminCommandsTest {
 		List<String> serverListOptions = serverCommands.get(2).getOptions().stream()
 				.map(option -> option.getName()).toList();
 
-		assertEquals(List.of("baseline-channel", "discord-channel"), baselineLinkOptions);
+		assertEquals(List.of("baseline-channel", "discord-channel", "display-name"), baselineLinkOptions);
 		assertEquals(List.of("baseline-channel"), baselineUnlinkOptions);
-		assertEquals(List.of("server-id", "discord-channel"), serverLinkOptions);
+		assertEquals(List.of("server-id", "discord-channel", "display-name"), serverLinkOptions);
 		assertEquals(List.of("server-id"), serverUnlinkOptions);
 		assertEquals(List.of("server-id"), serverListOptions);
 		assertTrue(serverCommands.stream().flatMap(command -> command.getOptions().stream())
@@ -142,12 +142,46 @@ final class AdminCommandsTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-DCC-CHN-001")
+	void channelLinkCommandsAcceptAnOptionalDisplayName() {
+		SubcommandData baselineLink = AdminCommands.baselineCommand().getSubcommandGroups().get(0)
+				.getSubcommands().get(0);
+		SubcommandData serverLink = AdminCommands.serverCommand().getSubcommandGroups().get(0)
+				.getSubcommands().get(0);
+
+		assertEquals(List.of("baseline-channel", "discord-channel", "display-name"),
+				baselineLink.getOptions().stream().map(option -> option.getName()).toList());
+		assertEquals(List.of("server-id", "discord-channel", "display-name"),
+				serverLink.getOptions().stream().map(option -> option.getName()).toList());
+		assertFalse(baselineLink.getOptions().get(2).isRequired());
+		assertFalse(serverLink.getOptions().get(2).isRequired());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-DCC-CHN-002")
+	void channelReferencesCanonicalizeGlobalAndLegacyCentralNames() {
+		assertEquals(new BaselineChannelReference(null, "general"),
+				BaselineChannelReference.parse("*/general", "baseline/general"));
+		assertEquals(new BaselineChannelReference(null, "general"),
+				BaselineChannelReference.parse("baseline/general", "baseline/general"));
+		assertEquals(new BaselineChannelReference(null, "general"),
+				BaselineChannelReference.parse("central/general", "central/general"));
+		assertEquals(new BaselineChannelReference(null, "general"),
+				BaselineChannelReference.parse("baseline/general", "central/general"));
+		assertEquals(new BaselineChannelReference("survival", "general"),
+				BaselineChannelReference.parse("survival/general", "baseline/general"));
+		assertEquals("*/general", new BaselineChannelReference(null, "general").format());
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-DCC-008")
 	void autocompleteProvidesNetworkAndRegisteredServerChannels() {
-		assertEquals(List.of("baseline/general", "modded-a/general", "modded-b/general", "survival/general"),
-				AdminCommands.availableBaselineChannels(
-						Map.of("survival", "Survival", "modded-a", "Modded A", "modded-b", "Modded B"),
-						"baseline/general"));
+		assertEquals(List.of("*/general", "modded-a/general", "modded-b/general", "survival/general"),
+				AdminCommands.availableBaselineChannels(List.of(
+						new BaselineChannelReference(null, "general"),
+						new BaselineChannelReference("survival", "general"),
+						new BaselineChannelReference("modded-a", "general"),
+						new BaselineChannelReference("modded-b", "general"))));
 	}
 
 	@Test
@@ -197,9 +231,9 @@ final class AdminCommandsTest {
 	void channelMappingsAreListedInBaselineChannelOrder() {
 		Map<String, AccountStore.ChannelMapping> mappings = Map.of(
 				"survival/general", new AccountStore.ChannelMapping("222", null, null),
-				"baseline/general", new AccountStore.ChannelMapping("111", null, null));
+				"*/general", new AccountStore.ChannelMapping("111", null, null));
 
-		assertEquals(List.of("Discord channel mappings:\n`baseline/general` → <#111>\n`survival/general` → <#222>"),
+		assertEquals(List.of("Discord channel mappings:\n`*/general` → <#111>\n`survival/general` → <#222>"),
 				AdminCommands.channelMappingPages(mappings, channelId -> "<#" + channelId + ">"));
 	}
 

@@ -143,17 +143,21 @@ final class WebhookSender {
 
 	private IncomingWebhookClient findWebhook(String baselineChannel) {
 		try {
+			BaselineChannelReference reference = BaselineChannelReference.parse(
+					baselineChannel, context.globalChannel());
 			AccountStore.ChannelMapping mapping =
-					context.accounts().discordChannelMappings().get(baselineChannel);
+					context.accounts().discordChannelMappings().get(reference.format());
 			if (mapping == null) {
 				return null;
 			}
 			if (!mapping.hasWebhook()) {
-				context.warnings().warn("Channel " + baselineChannel
-						+ " has no configured webhook; run /baseline channel-link again to create one.");
+				context.warnings().warn("Channel " + reference.format()
+						+ " has no configured webhook; run /baseline channel link again to create one.");
 				return null;
 			}
 			return WebhookClient.createClient(jda, mapping.webhookId(), mapping.webhookToken());
+		} catch (IllegalArgumentException e) {
+			return null;
 		} catch (SQLException e) {
 			context.warnings().warn("Could not load Discord channel mappings: " + e.getMessage());
 			return null;

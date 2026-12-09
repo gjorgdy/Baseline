@@ -1,10 +1,12 @@
 package eu.hexasis.baseline.central.stores;
 
 import eu.hexasis.baseline.central.objects.Account;
+import eu.hexasis.baseline.central.objects.Channel;
 import eu.hexasis.baseline.central.objects.RoleDefinition;
 import eu.hexasis.baseline.central.objects.RoleDetails;
 import eu.hexasis.baseline.discord.AccountStore.ChannelMapping;
 import eu.hexasis.baseline.discord.AccountStore.LinkResult;
+import eu.hexasis.baseline.discord.BaselineChannelReference;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import eu.hexasis.baseline.stats.BaselineStatistics;
@@ -30,6 +32,8 @@ public final class AccountService implements AutoCloseable {
 
 	private final AccountStore store;
 	private final ServerRegistryService servers;
+	private final ChannelRegistryService channels;
+	private final String globalChannelReference;
 	private Consumer<UUID> accountChangeListener = ignored -> { };
 
 	/**
@@ -40,11 +44,30 @@ public final class AccountService implements AutoCloseable {
 	 * @throws SQLException if the database cannot be opened or initialized
 	 */
 	public AccountService(Path databasePath) throws SQLException {
+		this(databasePath, "baseline", "general");
+	}
+
+	/** Opens the account database and initializes the configured global channel. */
+	public AccountService(Path databasePath, String networkScope, String generalChannelId) throws SQLException {
 		if (databasePath == null) {
 			throw new IllegalArgumentException("Database path must not be null");
 		}
+		validateServerId(networkScope);
+		new BaselineChannelReference(null, generalChannelId);
 		store = new AccountStore(databasePath);
-		servers = new ServerRegistryService(store);
+		channels = new ChannelRegistryService(store);
+		servers = new ServerRegistryService(store, generalChannelId);
+		globalChannelReference = networkScope + "/" + generalChannelId;
+		try {
+			channels.ensure(null, generalChannelId, null);
+		} catch (SQLException | RuntimeException failure) {
+			try {
+				store.close();
+			} catch (SQLException closeFailure) {
+				failure.addSuppressed(closeFailure);
+			}
+			throw failure;
+		}
 	}
 
 	/**
@@ -349,6 +372,28 @@ public final class AccountService implements AutoCloseable {
 		return servers.serverDisplayNames();
 	}
 
+	/** Returns all registered server-scoped and global channels. */
+	public synchronized List<Channel> channels() throws SQLException {
+		return channels.list();
+	}
+
+	/** Creates a channel, deriving its display name from the server and channel IDs when omitted. */
+	public synchronized Channel createChannel(String serverId, String channelId, String displayName)
+			throws SQLException {
+		return channels.create(serverId, channelId, displayName);
+	}
+
+	/** Updates the display name for a registered channel. */
+	public synchronized void updateChannelDisplayName(String serverId, String channelId, String displayName)
+			throws SQLException {
+		channels.updateDisplayName(serverId, channelId, displayName);
+	}
+
+	/** Deletes a registered channel and its Discord mapping, if any. */
+	public synchronized boolean deleteChannel(String serverId, String channelId) throws SQLException {
+		return channels.delete(serverId, channelId);
+	}
+
 	/** Updates the display name for an existing registered server. */
 	public synchronized void updateServerDisplayName(String serverId, String displayName) throws SQLException {
 		servers.updateServerDisplayName(serverId, displayName);
@@ -622,19 +667,26 @@ public final class AccountService implements AutoCloseable {
 		return removed;
 	}
 
-	/** Maps a Baseline channel identifier to a Discord text channel snowflake. */
-	public synchronized boolean linkDiscordChannel(
-			String baselineChannel, String discordChannelId, String webhookId, String webhookToken)
-			throws SQLException {
-		if (baselineChannel == null || baselineChannel.isBlank() || baselineChannel.length() > 257) {
-			throw new IllegalArgumentException("Baseline channel must be a non-blank channel identifier");
-		}
+	/** Maps a server-scoped or global Baseline channel to a Discord text channel. */
+	public synchronized boolean linkDiscordChannel(String serverId, String channelId, String displayName,
+			String discordChannelId, String webhookId, String webhookToken) throws SQLException {
+		new BaselineChannelReference(serverId, channelId);
 		validateDiscordSnowflake(discordChannelId, "Discord channel ID");
 		validateDiscordSnowflake(webhookId, "Discord webhook ID");
 		if (webhookToken == null || webhookToken.isBlank()) {
 			throw new IllegalArgumentException("Discord webhook token must not be blank");
 		}
-		return store.linkDiscordChannel(baselineChannel, discordChannelId, webhookId, webhookToken);
+		return channels.linkDiscordChannel(
+				serverId, channelId, displayName, discordChannelId, webhookId, webhookToken);
+	}
+
+	/** Maps a channel reference, including the configured legacy global name, to Discord. */
+	public synchronized boolean linkDiscordChannel(
+			String baselineChannel, String discordChannelId, String webhookId, String webhookToken)
+			throws SQLException {
+		BaselineChannelReference reference = BaselineChannelReference.parse(baselineChannel, globalChannelReference);
+		return linkDiscordChannel(reference.serverId(), reference.channelId(), null,
+				discordChannelId, webhookId, webhookToken);
 	}
 
 	/** Maps a defined Baseline role to a Discord role snowflake. */
@@ -654,12 +706,16 @@ public final class AccountService implements AutoCloseable {
 		return store.unlinkDiscordRole(serverId, roleId);
 	}
 
-	/** Removes a Discord mapping for a Baseline channel identifier. */
+	/** Removes a Discord mapping for a server-scoped or global channel. */
+	public synchronized boolean unlinkDiscordChannel(String serverId, String channelId) throws SQLException {
+		new BaselineChannelReference(serverId, channelId);
+		return channels.unlinkDiscordChannel(serverId, channelId);
+	}
+
+	/** Removes a Discord mapping for a channel reference, including the configured legacy global name. */
 	public synchronized boolean unlinkDiscordChannel(String baselineChannel) throws SQLException {
-		if (baselineChannel == null || baselineChannel.isBlank() || baselineChannel.length() > 257) {
-			throw new IllegalArgumentException("Baseline channel must be a non-blank channel identifier");
-		}
-		return store.unlinkDiscordChannel(baselineChannel);
+		BaselineChannelReference reference = BaselineChannelReference.parse(baselineChannel, globalChannelReference);
+		return unlinkDiscordChannel(reference.serverId(), reference.channelId());
 	}
 
 	public synchronized Map<String, ChannelMapping> discordChannelMappings() throws SQLException {

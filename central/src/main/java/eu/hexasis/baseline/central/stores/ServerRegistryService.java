@@ -1,5 +1,6 @@
 package eu.hexasis.baseline.central.stores;
 
+import eu.hexasis.baseline.discord.BaselineChannelReference;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 
 import java.nio.charset.StandardCharsets;
@@ -15,9 +16,12 @@ final class ServerRegistryService {
 	private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
 	private final AccountStore store;
+	private final String generalChannelId;
 
-	ServerRegistryService(AccountStore store) {
+	ServerRegistryService(AccountStore store, String generalChannelId) {
 		this.store = store;
+		this.generalChannelId = generalChannelId;
+		new BaselineChannelReference(null, generalChannelId);
 	}
 
 	String registerServer(String serverId, String displayName, String profilePictureUrl) throws SQLException {
@@ -30,7 +34,8 @@ final class ServerRegistryService {
 		}
 		String token = generateServerToken();
 		try {
-			store.registerServer(serverId, displayName, profilePictureUrl, hashToken(token));
+			store.registerServer(serverId, displayName, profilePictureUrl, hashToken(token), generalChannelId,
+					ChannelRegistryService.defaultDisplayName(displayName, generalChannelId));
 		} catch (SQLException e) {
 			if (AccountService.isConstraintViolation(e)) {
 				throw new IllegalArgumentException("Server is already registered: " + serverId, e);

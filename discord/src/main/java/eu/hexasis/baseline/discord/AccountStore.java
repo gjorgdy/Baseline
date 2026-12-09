@@ -81,9 +81,11 @@ public interface AccountStore {
 	 */
 	boolean deleteDiscordAccount(String discordId) throws SQLException;
 
-	/** Maps a Baseline channel to a Discord channel and its outbound webhook.
+	/** Maps a server-scoped or global Baseline channel to a Discord channel and its outbound webhook.
 	 *
-	 * @param baselineChannel Baseline channel identifier
+	 * @param serverId server scope, or {@code null} for a global channel
+	 * @param channelId Baseline channel identifier
+	 * @param displayName optional Baseline display name to set for the channel
 	 * @param discordChannelId Discord text-channel ID
 	 * @param webhookId webhook ID for outbound messages
 	 * @param webhookToken webhook token for outbound messages
@@ -91,7 +93,8 @@ public interface AccountStore {
 	 * @throws SQLException if the mapping cannot be stored
 	 */
 	boolean linkDiscordChannel(
-			String baselineChannel, String discordChannelId, String webhookId, String webhookToken)
+			String serverId, String channelId, String displayName,
+			String discordChannelId, String webhookId, String webhookToken)
 			throws SQLException;
 
 	/** Maps a defined Baseline role to a Discord role.
@@ -113,13 +116,14 @@ public interface AccountStore {
 	 */
 	boolean unlinkDiscordRole(String serverId, String roleId) throws SQLException;
 
-	/** Removes the Discord mapping for a Baseline channel.
+	/** Removes the Discord mapping for a server-scoped or global Baseline channel.
 	 *
-	 * @param baselineChannel Baseline channel identifier
+	 * @param serverId server scope, or {@code null} for a global channel
+	 * @param channelId Baseline channel identifier
 	 * @return {@code true} if a mapping was removed
 	 * @throws SQLException if the mapping cannot be removed
 	 */
-	boolean unlinkDiscordChannel(String baselineChannel) throws SQLException;
+	boolean unlinkDiscordChannel(String serverId, String channelId) throws SQLException;
 
 	/** Assigns the parent role inherited by a child role.
 	 *
@@ -191,6 +195,13 @@ public interface AccountStore {
 	 * @throws SQLException if the mappings cannot be read
 	 */
 	Map<String, ChannelMapping> discordChannelMappings() throws SQLException;
+
+	/** Returns all registered server-scoped and global channels for Discord autocomplete.
+	 *
+	 * @return canonical channel references, with a null server ID for global channels
+	 * @throws SQLException if the channel definitions cannot be read
+	 */
+	List<BaselineChannelReference> baselineChannels() throws SQLException;
 
 	/** Returns Discord role mappings keyed by Baseline role reference.
 	 *

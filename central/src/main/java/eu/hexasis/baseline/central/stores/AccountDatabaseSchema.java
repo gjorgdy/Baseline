@@ -94,12 +94,32 @@ final class AccountDatabaseSchema {
 					ON role_parents(parent_server_id, parent_role_id)
 					""");
 			statement.execute("""
+					CREATE TABLE IF NOT EXISTS channels (
+						server_id TEXT REFERENCES servers(server_id) ON DELETE CASCADE,
+						channel_id TEXT NOT NULL,
+						display_name TEXT NOT NULL,
+						UNIQUE(server_id, channel_id)
+					)
+					""");
+			statement.execute("""
+					CREATE UNIQUE INDEX IF NOT EXISTS global_channels_by_id
+					ON channels(channel_id) WHERE server_id IS NULL
+					""");
+			statement.execute("""
 					CREATE TABLE IF NOT EXISTS discord_channel_mappings (
-						baseline_channel TEXT PRIMARY KEY NOT NULL,
+						server_id TEXT,
+						channel_id TEXT NOT NULL,
 						discord_channel_id TEXT NOT NULL UNIQUE,
 						webhook_id TEXT UNIQUE,
-						webhook_token TEXT
+						webhook_token TEXT,
+						UNIQUE(server_id, channel_id),
+						FOREIGN KEY (server_id, channel_id)
+							REFERENCES channels(server_id, channel_id) ON DELETE CASCADE
 					)
+					""");
+			statement.execute("""
+					CREATE UNIQUE INDEX IF NOT EXISTS discord_global_channels_by_id
+					ON discord_channel_mappings(channel_id) WHERE server_id IS NULL
 					""");
 			statement.execute("""
 					CREATE TABLE IF NOT EXISTS discord_role_mappings (

@@ -48,7 +48,7 @@ public final class Main {
 		discordConfiguration.validate();
 		BaselineServer.validateChannelNames(channelPrefix, generalChannelName);
 
-		try (AccountService accounts = new AccountService(databaseFile)) {
+		try (AccountService accounts = new AccountService(databaseFile, channelPrefix, generalChannelName)) {
 			new BaselineServer(host, port, adminPort, new ChatScopeConfiguration(channelPrefix, generalChannelName),
 					accounts, discordConfiguration).run();
 		} catch (SQLException e) {

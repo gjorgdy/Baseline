@@ -10,6 +10,8 @@ Allowlisted guild admins can use `/baseline account link-username discord-user m
 
 Allowlisted guild admins can use `/baseline account import` to import non-bot guild members as Baseline accounts. The optional `role` argument limits the import to members with that Discord role; enabling `link-minecraft` also links a Minecraft account when the member's effective Discord nickname resolves through Mojang. Existing links to a different Discord user are left unchanged.
 
+Channel mappings use `*/<channel-id>` for global channels and `<server-id>/<channel-id>` for server-scoped channels. The `/baseline channel link` and `/server channel link` commands accept an optional `display-name`; the configured central channel reference (for example, `baseline/general`) remains accepted as an alias for `*/general`.
+
 Run its unit tests from the repository root:
 
 ```powershell

@@ -3,6 +3,7 @@ package eu.hexasis.baseline.central;
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.discord.AccountStore;
+import eu.hexasis.baseline.discord.BaselineChannelReference;
 import eu.hexasis.baseline.discord.BaselineRoleReference;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import eu.hexasis.baseline.stats.BaselineStatistics;
@@ -61,10 +62,11 @@ final class AccountServiceDiscordAdapter implements AccountStore {
 	}
 
 	@Override
-	public boolean linkDiscordChannel(
-			String baselineChannel, String discordChannelId, String webhookId, String webhookToken)
+	public boolean linkDiscordChannel(String serverId, String channelId, String displayName,
+			String discordChannelId, String webhookId, String webhookToken)
 			throws SQLException {
-		return accounts.linkDiscordChannel(baselineChannel, discordChannelId, webhookId, webhookToken);
+		return accounts.linkDiscordChannel(serverId, channelId, displayName,
+				discordChannelId, webhookId, webhookToken);
 	}
 
 	@Override
@@ -78,8 +80,8 @@ final class AccountServiceDiscordAdapter implements AccountStore {
 	}
 
 	@Override
-	public boolean unlinkDiscordChannel(String baselineChannel) throws SQLException {
-		return accounts.unlinkDiscordChannel(baselineChannel);
+	public boolean unlinkDiscordChannel(String serverId, String channelId) throws SQLException {
+		return accounts.unlinkDiscordChannel(serverId, channelId);
 	}
 
 	@Override
@@ -128,6 +130,13 @@ final class AccountServiceDiscordAdapter implements AccountStore {
 	public List<BaselineRoleReference> baselineRoleReferences() throws SQLException {
 		return accounts.roleDefinitions().stream()
 				.map(role -> new BaselineRoleReference(role.serverId(), role.roleId()))
+				.toList();
+	}
+
+	@Override
+	public List<BaselineChannelReference> baselineChannels() throws SQLException {
+		return accounts.channels().stream()
+				.map(channel -> new BaselineChannelReference(channel.serverId(), channel.channelId()))
 				.toList();
 	}
 

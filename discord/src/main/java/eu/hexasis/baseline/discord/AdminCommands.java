@@ -1,6 +1,5 @@
 package eu.hexasis.baseline.discord;
 
-import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.stats.BaselineStatistics;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.entities.Member;
@@ -103,10 +102,12 @@ final class AdminCommands extends ListenerAdapter {
 		}
 		if (includeBaselineChannel) {
 			link.addOptions(new OptionData(OptionType.STRING, "baseline-channel",
-					"Baseline channel, e.g. baseline/general or survival/general", true).setAutoComplete(true));
+					"Baseline channel, e.g. */general or survival/general", true).setAutoComplete(true));
 		}
 		link.addOptions(new OptionData(OptionType.CHANNEL, "discord-channel",
 				"Discord text channel", true).setChannelTypes(ChannelType.TEXT));
+		link.addOptions(new OptionData(OptionType.STRING, "display-name",
+				"Optional Baseline channel display name", false).setMinLength(1).setMaxLength(100));
 		SubcommandData unlink = new SubcommandData("unlink", "Remove this Baseline channel's Discord link");
 		if (includeServerId) {
 			unlink.addOptions(serverIdOption());
@@ -206,17 +207,11 @@ final class AdminCommands extends ListenerAdapter {
 
 	static String localChannel(String serverId, String globalChannel) {
 		String generalName = globalChannel.substring(globalChannel.indexOf('/') + 1);
-		return serverId + "/" + generalName;
+		return new BaselineChannelReference(serverId, generalName).format();
 	}
 
-	static List<String> availableBaselineChannels(Map<String, String> registeredServers, String globalChannel) {
-		String generalName = globalChannel.substring(globalChannel.indexOf('/') + 1);
-		List<String> channels = new ArrayList<>();
-		channels.add(globalChannel);
-		registeredServers.keySet().stream()
-				.map(serverId -> serverId + "/" + generalName)
-				.forEach(channels::add);
-		return channels.stream().distinct().sorted().toList();
+	static List<String> availableBaselineChannels(List<BaselineChannelReference> channels) {
+		return channels.stream().map(BaselineChannelReference::format).distinct().sorted().toList();
 	}
 
 	static List<String> availableRoleReferences(List<BaselineRoleReference> roles) {
@@ -270,7 +265,7 @@ final class AdminCommands extends ListenerAdapter {
 			List<Command.Choice> suggestions = switch (event.getFocusedOption().getName()) {
 				case "server-id" -> availableServerChoices(context.accounts().serverDisplayNames(), currentInput);
 				case "baseline-channel" -> stringChoices(matchingSuggestions(availableBaselineChannels(
-						context.accounts().serverDisplayNames(), context.globalChannel()), currentInput));
+						context.accounts().baselineChannels()), currentInput));
 				case "baseline-role", "child-role", "parent-role" -> stringChoices(matchingSuggestions(
 						availableRoleReferences(context.accounts().baselineRoleReferences()), currentInput));
 				default -> List.of();
@@ -392,22 +387,19 @@ final class AdminCommands extends ListenerAdapter {
 	}
 
 	private void linkChannel(SlashCommandInteractionEvent event, String baselineChannel) throws SQLException {
-		validateBaselineChannel(baselineChannel);
+		BaselineChannelReference reference = validateBaselineChannel(baselineChannel);
 		TextChannel target = event.getOption("discord-channel").getAsChannel().asTextChannel();
 		context.warnings().checkChannel(target);
-		String webhookName;
-		if (baselineChannel.equals(context.globalChannel())) {
-			webhookName = "Baseline";
-		} else {
-			String scope = baselineChannel.substring(0, baselineChannel.indexOf('/'));
-			webhookName = context.accounts().serverDisplayName(scope);
-		}
+		String webhookName = reference.serverId() == null
+				? "Baseline" : context.accounts().serverDisplayName(reference.serverId());
 		if (webhookName.length() > 100) {
 			webhookName = webhookName.substring(0, 100);
 		}
 		String configuredWebhookName = webhookName;
+		String displayName = event.getOption("display-name") == null
+				? null : event.getOption("display-name").getAsString();
 		target.createWebhook(configuredWebhookName).queue(
-				webhook -> persistChannelWebhook(event, baselineChannel, target, webhook),
+				webhook -> persistChannelWebhook(event, reference, displayName, target, webhook),
 				failure -> {
 					context.warnings().warnDiscordFailure(
 							"create webhook in #" + target.getName(), failure);
@@ -418,15 +410,19 @@ final class AdminCommands extends ListenerAdapter {
 
 	CompletableFuture<Boolean> linkChannelFromAdminPanel(String baselineChannel, String discordChannelId)
 			throws SQLException {
-		validateBaselineChannel(baselineChannel);
+		return linkChannelFromAdminPanel(baselineChannel, discordChannelId, null);
+	}
+
+	CompletableFuture<Boolean> linkChannelFromAdminPanel(
+			String baselineChannel, String discordChannelId, String displayName) throws SQLException {
+		BaselineChannelReference reference = validateBaselineChannel(baselineChannel);
 		TextChannel target = context.guild().getTextChannelById(discordChannelId);
 		if (target == null) {
 			throw new IllegalArgumentException("Discord text channel was not found in the configured guild");
 		}
 		context.warnings().checkChannel(target);
-		String webhookName = baselineChannel.equals(context.globalChannel())
-				? "Baseline"
-				: context.accounts().serverDisplayName(baselineChannel.substring(0, baselineChannel.indexOf('/')));
+		String webhookName = reference.serverId() == null
+				? "Baseline" : context.accounts().serverDisplayName(reference.serverId());
 		String configuredWebhookName = webhookName.length() > 100
 				? webhookName.substring(0, 100) : webhookName;
 		return target.createWebhook(configuredWebhookName).submit().thenApply(webhook -> {
@@ -438,7 +434,8 @@ final class AdminCommands extends ListenerAdapter {
 			}
 			try {
 				return context.accounts().linkDiscordChannel(
-						baselineChannel, target.getId(), webhook.getId(), token);
+						reference.serverId(), reference.channelId(), displayName,
+						target.getId(), webhook.getId(), token);
 			} catch (SQLException | IllegalArgumentException exception) {
 				webhook.delete().queue();
 				throw new java.util.concurrent.CompletionException(exception);
@@ -460,8 +457,8 @@ final class AdminCommands extends ListenerAdapter {
 		});
 	}
 
-	private void persistChannelWebhook(
-			SlashCommandInteractionEvent event, String baselineChannel, TextChannel channel, Webhook webhook) {
+	private void persistChannelWebhook(SlashCommandInteractionEvent event, BaselineChannelReference reference,
+			String displayName, TextChannel channel, Webhook webhook) {
 		String token = webhook.getToken();
 		if (token == null || token.isBlank()) {
 			context.warnings().warn("Discord created webhook " + webhook.getId()
@@ -471,13 +468,14 @@ final class AdminCommands extends ListenerAdapter {
 					.queue();
 			return;
 		}
-		context.eventTasks().execute("save Discord webhook mapping for Baseline channel " + baselineChannel, () -> {
+		context.eventTasks().execute("save Discord webhook mapping for Baseline channel " + reference.format(), () -> {
 			boolean replaced = context.accounts().linkDiscordChannel(
-					baselineChannel, channel.getId(), webhook.getId(), token);
+				reference.serverId(), reference.channelId(), displayName,
+					channel.getId(), webhook.getId(), token);
 			System.out.printf("Discord admin %s linked %s to #%s using webhook %s%n",
-					event.getUser().getId(), baselineChannel, channel.getName(), webhook.getId());
+					event.getUser().getId(), reference.format(), channel.getName(), webhook.getId());
 			String message = replaced ? "Replaced the existing Discord channel mapping for Baseline `"
-					+ baselineChannel + "` with " : "Linked Baseline `" + baselineChannel + "` to ";
+					+ reference.format() + "` with " : "Linked Baseline `" + reference.format() + "` to ";
 			event.getHook().editOriginal(message + channel.getAsMention() + " with a dedicated webhook.").queue();
 		}, failure -> {
 			webhook.delete().queue(
@@ -704,11 +702,11 @@ final class AdminCommands extends ListenerAdapter {
 	}
 
 	private void unlinkChannel(SlashCommandInteractionEvent event, String channel) throws SQLException {
-		validateBaselineChannelFormat(channel);
-		if (context.accounts().unlinkDiscordChannel(channel)) {
-			reply(event, "Removed the Discord channel link for Baseline `" + channel + "`.");
+		BaselineChannelReference reference = validateBaselineChannel(channel);
+		if (context.accounts().unlinkDiscordChannel(reference.serverId(), reference.channelId())) {
+			reply(event, "Removed the Discord channel link for Baseline `" + reference.format() + "`.");
 		} else {
-			reply(event, "No Discord channel link exists for Baseline `" + channel + "`.");
+			reply(event, "No Discord channel link exists for Baseline `" + reference.format() + "`.");
 		}
 	}
 
@@ -759,33 +757,12 @@ final class AdminCommands extends ListenerAdapter {
 		}
 	}
 
-	private void validateBaselineChannel(String channel) throws SQLException {
-		validateBaselineChannelFormat(channel);
-		if (channel.equals(context.globalChannel())) {
-			return;
-		}
-		String scope = channel.substring(0, channel.indexOf('/'));
-		if (!context.accounts().isRegisteredServer(scope)) {
+	private BaselineChannelReference validateBaselineChannel(String channel) throws SQLException {
+		BaselineChannelReference reference = BaselineChannelReference.parse(channel, context.globalChannel());
+		if (reference.serverId() != null && !context.accounts().isRegisteredServer(reference.serverId())) {
 			throw new IllegalArgumentException("Baseline channel must belong to a registered server ID");
 		}
-	}
-
-	private void validateBaselineChannelFormat(String channel) {
-		if (channel == null || channel.indexOf('/') <= 0
-				|| channel.indexOf('/') != channel.lastIndexOf('/')) {
-			throw new IllegalArgumentException("Baseline channel must use prefix/channel-name format");
-		}
-		if (channel.equals(context.globalChannel())) {
-			return;
-		}
-		int separator = channel.indexOf('/');
-		String scope = channel.substring(0, separator);
-		String generalName = context.globalChannel().substring(context.globalChannel().indexOf('/') + 1);
-		if (!BaselineProtocol.isValidServerId(scope)
-				|| !channel.substring(separator + 1).equals(generalName)) {
-			throw new IllegalArgumentException(
-					"Baseline channel must use the configured general name and a valid server ID");
-		}
+		return reference;
 	}
 
 	private static void reply(SlashCommandInteractionEvent event, String message) {

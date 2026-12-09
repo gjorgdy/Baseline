@@ -383,7 +383,9 @@ final class ChatListener extends ListenerAdapter {
 	private String baselineChannelFor(String discordChannelId) throws SQLException {
 		for (var mapping : context.accounts().discordChannelMappings().entrySet()) {
 			if (mapping.getValue().channelId().equals(discordChannelId)) {
-				return mapping.getKey();
+				BaselineChannelReference reference = BaselineChannelReference.parse(
+						mapping.getKey(), context.globalChannel());
+				return reference.serverId() == null ? context.globalChannel() : reference.format();
 			}
 		}
 		return null;

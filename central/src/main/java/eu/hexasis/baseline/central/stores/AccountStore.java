@@ -1,6 +1,7 @@
 package eu.hexasis.baseline.central.stores;
 
 import eu.hexasis.baseline.central.objects.Account;
+import eu.hexasis.baseline.central.objects.Channel;
 import eu.hexasis.baseline.central.objects.Link;
 import eu.hexasis.baseline.central.objects.RoleDefinition;
 import eu.hexasis.baseline.central.objects.RoleDetails;
@@ -34,6 +35,7 @@ final class AccountStore implements AutoCloseable {
 			PosixFilePermissions.fromString("rw-------");
 	private final Connection connection;
 	private final RoleStore roleStore;
+	private final ChannelStore channelStore;
 
 	/**
 	 * Opens the SQLite database and ensures that its tables and indexes exist.
@@ -54,6 +56,7 @@ final class AccountStore implements AutoCloseable {
 		}
 		connection = DriverManager.getConnection("jdbc:sqlite:" + absolutePath);
 		roleStore = new RoleStore(this);
+		channelStore = new ChannelStore(this);
 		try {
 			AccountDatabaseSchema.initialize(connection);
 			restrictDatabaseFilePermissions(absolutePath);
@@ -226,12 +229,8 @@ final class AccountStore implements AutoCloseable {
 		});
 	}
 
-	synchronized boolean unlinkDiscordChannel(String baselineChannel) throws SQLException {
-		try (PreparedStatement statement = connection.prepareStatement(
-				"DELETE FROM discord_channel_mappings WHERE baseline_channel = ?")) {
-			statement.setString(1, baselineChannel);
-			return statement.executeUpdate() != 0;
-		}
+	synchronized boolean unlinkDiscordChannel(String serverId, String channelId) throws SQLException {
+		return channelStore.unlinkDiscordChannel(serverId, channelId);
 	}
 
 	/** Inserts a linked external identity row. */
@@ -328,44 +327,30 @@ final class AccountStore implements AutoCloseable {
 		}
 	}
 
-	synchronized boolean linkDiscordChannel(
-			String baselineChannel, String discordChannelId, String webhookId, String webhookToken)
+	synchronized List<Channel> channels() throws SQLException {
+		return channelStore.list();
+	}
+
+	synchronized Channel channel(String serverId, String channelId) throws SQLException {
+		return channelStore.find(serverId, channelId);
+	}
+
+	synchronized void createChannel(String serverId, String channelId, String displayName) throws SQLException {
+		channelStore.create(serverId, channelId, displayName);
+	}
+
+	synchronized boolean updateChannelDisplayName(String serverId, String channelId, String displayName)
 			throws SQLException {
-		return inTransaction(() -> {
-			boolean replaced;
-			try (PreparedStatement statement = connection.prepareStatement("""
-					SELECT 1 FROM discord_channel_mappings
-					WHERE baseline_channel = ? OR discord_channel_id = ? OR webhook_id = ?
-					LIMIT 1
-					""")) {
-				statement.setString(1, baselineChannel);
-				statement.setString(2, discordChannelId);
-				statement.setString(3, webhookId);
-				try (ResultSet result = statement.executeQuery()) {
-					replaced = result.next();
-				}
-			}
-			try (PreparedStatement statement = connection.prepareStatement("""
-					DELETE FROM discord_channel_mappings
-					WHERE baseline_channel = ? OR discord_channel_id = ? OR webhook_id = ?
-					""")) {
-				statement.setString(1, baselineChannel);
-				statement.setString(2, discordChannelId);
-				statement.setString(3, webhookId);
-				statement.executeUpdate();
-			}
-			try (PreparedStatement statement = connection.prepareStatement("""
-					INSERT INTO discord_channel_mappings(
-						baseline_channel, discord_channel_id, webhook_id, webhook_token) VALUES (?, ?, ?, ?)
-					""")) {
-				statement.setString(1, baselineChannel);
-				statement.setString(2, discordChannelId);
-				statement.setString(3, webhookId);
-				statement.setString(4, webhookToken);
-				statement.executeUpdate();
-			}
-			return replaced;
-		});
+		return channelStore.updateDisplayName(serverId, channelId, displayName);
+	}
+
+	synchronized boolean deleteChannel(String serverId, String channelId) throws SQLException {
+		return channelStore.delete(serverId, channelId);
+	}
+
+	synchronized boolean linkDiscordChannel(String serverId, String channelId,
+			String discordChannelId, String webhookId, String webhookToken) throws SQLException {
+		return channelStore.linkDiscordChannel(serverId, channelId, discordChannelId, webhookId, webhookToken);
 	}
 
 	synchronized boolean linkDiscordRole(String serverId, String roleId, String discordRoleId) throws SQLException {
@@ -373,21 +358,7 @@ final class AccountStore implements AutoCloseable {
 	}
 
 	synchronized Map<String, ChannelMapping> discordChannelMappings() throws SQLException {
-		Map<String, ChannelMapping> mappings = new LinkedHashMap<>();
-		try (PreparedStatement statement = connection.prepareStatement(
-				"""
-				SELECT discord_channel_id, webhook_id, webhook_token, baseline_channel
-				FROM discord_channel_mappings ORDER BY baseline_channel
-				""");
-			 ResultSet result = statement.executeQuery()) {
-			while (result.next()) {
-				mappings.put(result.getString("baseline_channel"), new ChannelMapping(
-						result.getString("discord_channel_id"),
-						result.getString("webhook_id"),
-						result.getString("webhook_token")));
-			}
-		}
-		return Map.copyOf(mappings);
+		return channelStore.discordChannelMappings();
 	}
 
 	synchronized Map<String, String> discordRoleMappings() throws SQLException {
@@ -434,21 +405,26 @@ final class AccountStore implements AutoCloseable {
 		}
 	}
 
-	/** Inserts a registered server row with its authentication-token hash. */
+	/** Inserts a registered server row and its initial general channel atomically. */
 	synchronized void registerServer(
-			String serverId, String displayName, String profilePictureUrl, String authTokenHash)
+			String serverId, String displayName, String profilePictureUrl, String authTokenHash,
+			String generalChannelId, String generalChannelDisplayName)
 			throws SQLException {
-		try (PreparedStatement statement = connection.prepareStatement("""
-				INSERT INTO servers(server_id, display_name, profile_picture_url, auth_token_hash, created_at)
-				VALUES (?, ?, ?, ?, ?)
-				""")) {
-			statement.setString(1, serverId);
-			statement.setString(2, displayName);
-			statement.setString(3, profilePictureUrl);
-			statement.setString(4, authTokenHash);
-			statement.setLong(5, System.currentTimeMillis());
-			statement.executeUpdate();
-		}
+		inTransaction(() -> {
+			try (PreparedStatement statement = connection.prepareStatement("""
+					INSERT INTO servers(server_id, display_name, profile_picture_url, auth_token_hash, created_at)
+					VALUES (?, ?, ?, ?, ?)
+					""")) {
+				statement.setString(1, serverId);
+				statement.setString(2, displayName);
+				statement.setString(3, profilePictureUrl);
+				statement.setString(4, authTokenHash);
+				statement.setLong(5, System.currentTimeMillis());
+				statement.executeUpdate();
+			}
+			channelStore.create(serverId, generalChannelId, generalChannelDisplayName);
+			return null;
+		});
 	}
 
 	/** Deletes a registered server and its server-scoped data through foreign-key cascades. */

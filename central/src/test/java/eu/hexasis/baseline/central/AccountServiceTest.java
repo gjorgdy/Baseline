@@ -1,6 +1,7 @@
 package eu.hexasis.baseline.central;
 
 import eu.hexasis.baseline.central.objects.Account;
+import eu.hexasis.baseline.central.objects.Channel;
 import eu.hexasis.baseline.central.objects.RoleDefinition;
 import eu.hexasis.baseline.central.objects.UserRole;
 import eu.hexasis.baseline.central.stores.AccountService;
@@ -155,6 +156,57 @@ final class AccountServiceTest {
 			assertEquals("123456789012345678", accounts.discordStatusChannels().get("survival"));
 			accounts.removeDiscordStatusChannel("survival");
 			assertFalse(accounts.discordStatusChannels().containsKey("survival"));
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-CHN-001")
+	void channelsUseNullableServerIdsAndGenerateDisplayNames() throws Exception {
+		Path database = temporaryDirectory.resolve("channels.sqlite");
+		try (AccountService accounts = new AccountService(database)) {
+			accounts.registerServer("survival", "Survival Games");
+
+			assertEquals(new Channel(null, "general", "Baseline General"), findChannel(accounts, null, "general"));
+			assertEquals(new Channel("survival", "general", "Survival Games General"),
+					findChannel(accounts, "survival", "general"));
+			assertEquals(new Channel("survival", "staff_chat", "Survival Games Staff chat"),
+					accounts.createChannel("survival", "staff_chat", null));
+			assertEquals(new Channel(null, "announcements", "Baseline Announcements"),
+					accounts.createChannel(null, "announcements", null));
+			accounts.updateChannelDisplayName(null, "general", "Community Chat");
+		}
+		try (AccountService accounts = new AccountService(database)) {
+			assertEquals("Community Chat", findChannel(accounts, null, "general").displayName());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-CHN-002")
+	void channelDisplayNamesCanBeUpdatedAndChannelsDeleted() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("channel-management.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+			accounts.updateChannelDisplayName("survival", "general", "Survival Chat");
+			accounts.linkDiscordChannel("survival", "general", null,
+					"123456789012345693", "123456789012345694", "webhook-token");
+
+			assertEquals("Survival Chat", findChannel(accounts, "survival", "general").displayName());
+			assertTrue(accounts.deleteChannel("survival", "general"));
+			assertTrue(accounts.discordChannelMappings().isEmpty());
+			assertFalse(accounts.channels().stream().anyMatch(channel -> "survival".equals(channel.serverId())
+					&& channel.channelId().equals("general")));
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-CHN-003")
+	void linkingChannelCanSetItsDisplayName() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("channel-link-name.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+
+			accounts.linkDiscordChannel("survival", "general", "Survival Chat",
+					"123456789012345691", "123456789012345692", "webhook-token");
+
+			assertEquals("Survival Chat", findChannel(accounts, "survival", "general").displayName());
 		}
 	}
 
@@ -402,6 +454,7 @@ final class AccountServiceTest {
 		try (AccountService accounts = new AccountService(database)) {
 			accounts.registerServer("survival", "Survival");
 			accounts.registerRole("survival", "moderator", "Moderator", null);
+			accounts.registerServer("new", "New");
 			assertEquals("Survival", accounts.serverDisplayName("survival"));
 			assertFalse(accounts.linkDiscordChannel(
 					"baseline/general", "123456789012345681", "123456789012345684", "global-webhook-token"));
@@ -421,9 +474,9 @@ final class AccountServiceTest {
 		}
 		try (AccountService accounts = new AccountService(database)) {
 			var channelMappings = accounts.discordChannelMappings();
-			assertEquals("123456789012345686", channelMappings.get("baseline/general").channelId());
-			assertEquals("123456789012345687", channelMappings.get("baseline/general").webhookId());
-			assertEquals("replacement-token", channelMappings.get("baseline/general").webhookToken());
+			assertEquals("123456789012345686", channelMappings.get("*/general").channelId());
+			assertEquals("123456789012345687", channelMappings.get("*/general").webhookId());
+			assertEquals("replacement-token", channelMappings.get("*/general").webhookToken());
 			assertEquals("123456789012345682", channelMappings.get("new/general").channelId());
 			assertEquals("123456789012345688", channelMappings.get("new/general").webhookId());
 			assertEquals("transferred-token", channelMappings.get("new/general").webhookToken());
@@ -559,6 +612,14 @@ final class AccountServiceTest {
 			assertEquals(java.util.Map.of("minecraft", minecraftId.toString()), resolved.links());
 			assertEquals("#FFFFFF", resolved.roleColor());
 		}
+	}
+
+	private Channel findChannel(AccountService accounts, String serverId, String channelId) throws SQLException {
+		return accounts.channels().stream()
+				.filter(channel -> java.util.Objects.equals(serverId, channel.serverId())
+						&& channel.channelId().equals(channelId))
+				.findFirst()
+				.orElseThrow();
 	}
 
 	private Set<String> tableColumns(Connection connection, String table) throws SQLException {
