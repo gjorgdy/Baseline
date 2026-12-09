@@ -147,7 +147,7 @@ footer { padding: 18px 4px; color: var(--footer-color); font-size: 9px; letter-s
 .empty-state { padding: 20px 4px; color: var(--muted); font-size: 11px; line-height: 1.7; }
 .resource-edit-form { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 0; }
 .resource-edit-form button { margin: 0; }
-.server-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.resource-actions, .server-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .resource-edit-input { min-width: 100px; padding: 7px; font-size: 11px; }
 .resource-edit-input[type="number"] { min-width: 78px; }
 .draft-row { background: var(--selected-row-background); }

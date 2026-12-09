@@ -74,6 +74,7 @@ final class AdminPanelTest {
 			assertFalse(page.body().contains("name=\"childRole\""));
 			assertTrue(page.body().contains("<th>Profile picture URL</th>"));
 			assertTrue(page.body().contains("data-view-target=\"accounts\""));
+			assertTrue(page.body().contains("id=\"discord-mapping-count\""));
 			assertTrue(page.body().contains("id=\"account-detail\""));
 			assertTrue(page.body().contains("data-create-resource=\"account\""));
 			assertTrue(page.body().contains("data-create-resource=\"server\""));
@@ -119,6 +120,8 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("account.delete"));
 			assertTrue(script.body().contains("server.delete"));
 			assertTrue(script.body().contains("role.delete"));
+			assertTrue(script.body().contains("data.discordChannels.length + data.discordRoles.length"));
+			assertTrue(script.body().contains("`Remove the mapping for ${mapping[sourceKey]}?`, \"quiet-button small-button\""));
 			assertTrue(script.body().contains("window.confirm(confirmation)"));
 			assertTrue(script.body().contains("const themeCookieName = \"baseline-admin-theme\";"));
 			assertTrue(script.body().contains("document.cookie"));
@@ -178,6 +181,7 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains(".topbar { position: sticky; top: 0;"));
 			assertTrue(styles.body().contains(".action-log {"));
 			assertTrue(styles.body().contains(".role-tree-children {"));
+			assertTrue(styles.body().contains(".resource-actions, .server-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }"));
 			assertFalse(styles.body().contains(".role-hierarchy-layout {"));
 			assertTrue(styles.body().contains("body::before { z-index: var(--overlay-z-index, 20);"));
 

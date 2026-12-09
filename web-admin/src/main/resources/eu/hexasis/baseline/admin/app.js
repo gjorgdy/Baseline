@@ -149,7 +149,7 @@ function renderAccounts() {
     const rolesCell = node("td");
     renderAccountAssociations(rolesCell, account.roles, "role", account.id);
     if (account.id === selectedAccountId) row.classList.add("selected-row");
-    const actionCell = node("td");
+    const actionCell = node("td", "resource-actions");
     actionCell.append(editForm, recordActionButton("Delete", "account.delete", { accountId: account.id },
       `Permanently delete account ${account.nickname || account.id}? Its linked identities and roles will be removed.`,
       "quiet-button small-button destructive-button"));
@@ -190,7 +190,7 @@ function createAccountDraftRow() {
   const nicknameCell = node("td");
   const linksCell = node("td", "muted", "Add after creating");
   const rolesCell = node("td", "muted", "Add after creating");
-  const actionCell = node("td");
+  const actionCell = node("td", "resource-actions");
   const form = resourceEditForm("account.create", {});
   form.dataset.draftKind = "account";
   form.querySelector("button[type=submit]").textContent = "Create";
@@ -338,7 +338,7 @@ function renderRoles(data) {
     const parentCell = node("td");
     parentCell.append(resourceEditSelect(editForm.id, "parentRole", parentByChild.get(role.reference),
       "Parent role", parentOptions));
-    const actionCell = node("td");
+    const actionCell = node("td", "resource-actions");
     actionCell.append(editForm, recordActionButton("Delete", "role.delete", { scope, roleId },
       `Permanently delete role ${role.reference}? Its assignments, mappings, and inheritance links will be removed.`,
       "quiet-button small-button destructive-button"));
@@ -412,7 +412,7 @@ function createRoleDraftRow() {
   const nameCell = node("td");
   const colorCell = node("td");
   const priorityCell = node("td");
-  const actionCell = node("td");
+  const actionCell = node("td", "resource-actions");
   const form = resourceEditForm("role.define", {});
   form.dataset.draftKind = "role";
   form.querySelector("button[type=submit]").textContent = "Create";
@@ -598,6 +598,7 @@ function renderOverview(data) {
   document.querySelector("#account-count").textContent = String(data.accounts.length);
   document.querySelector("#server-count").textContent = String(data.servers.length);
   document.querySelector("#role-count").textContent = String((data.roles || []).length);
+  document.querySelector("#discord-mapping-count").textContent = String(data.discordChannels.length + data.discordRoles.length);
   renderStats(data.statistics, { accounts: accountRows.length });
   renderAccounts();
   renderActionChoices(data);
@@ -667,9 +668,9 @@ function renderMappingRows(container, mappings, sourceKey, destinationKey, editA
     const destinationCell = node("td");
     destinationCell.append(resourceEditInput(editForm.id, destinationKey, mapping[destinationKey],
       destinationKey === "discordChannelId" ? "Discord channel ID" : "Discord role ID", { required: true }));
-    const actionCell = node("td");
+    const actionCell = node("td", "resource-actions");
     const unlink = recordActionButton("Unlink", unlinkAction, { [sourceKey]: mapping[sourceKey] },
-      `Remove the mapping for ${mapping[sourceKey]}?`);
+      `Remove the mapping for ${mapping[sourceKey]}?`, "quiet-button small-button");
     actionCell.append(editForm, unlink);
     row.append(destinationCell, actionCell);
     return row;
@@ -685,7 +686,7 @@ function renderMappingRows(container, mappings, sourceKey, destinationKey, editA
     const row = node("tr", "draft-row");
     const sourceCell = node("td");
     const destinationCell = node("td");
-    const actionCell = node("td");
+    const actionCell = node("td", "resource-actions");
     const form = resourceEditForm(editAction, {});
     form.dataset.draftKind = draftKind;
     form.querySelector("button[type=submit]").textContent = "Create";
