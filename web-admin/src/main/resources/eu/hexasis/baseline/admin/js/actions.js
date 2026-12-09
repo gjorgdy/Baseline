@@ -1,11 +1,9 @@
 import { state } from "./state.js";
 import { createActionForm, node, showToast } from "./dom.js";
-import { addActionLogEntry, updateActionLogEntry } from "./notifications.js";
 import { refreshOverview } from "./overview.js";
 
 export async function performAction(action, fields, confirmation, draftKind = null) {
   if (confirmation && !window.confirm(confirmation)) return false;
-  const logEntry = addActionLogEntry(action, "Applying changes…", "pending");
   try {
     const response = await fetch("/api/action", {
       method: "POST",
@@ -14,10 +12,6 @@ export async function performAction(action, fields, confirmation, draftKind = nu
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Operation failed");
-    const actionMessage = action === "server.token"
-      ? "Token reset. Save the new credential from the dialog."
-      : result.message || "Changes saved.";
-    updateActionLogEntry(logEntry, actionMessage, "success");
     if (action === "server.register") state.selectedServerId = fields.serverId;
     if (draftKind) state.resourceDrafts.delete(draftKind);
     const successMessage = action === "chat.say" ? "Message sent"
@@ -27,7 +21,6 @@ export async function performAction(action, fields, confirmation, draftKind = nu
     if (action === "server.token") showServerToken(result.message || "");
     return true;
   } catch (error) {
-    updateActionLogEntry(logEntry, error.message, "error");
     showToast(error.message);
     return false;
   }

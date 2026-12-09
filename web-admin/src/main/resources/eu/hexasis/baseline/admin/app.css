@@ -31,16 +31,6 @@ body::after {
 .brand-copy strong, .brand-copy span { display: block; }
 .brand-copy strong { font-size: 12px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; }
 .brand-copy span { margin-top: 4px; color: var(--muted); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; }
-.action-log { display: flex; flex: 1 1 260px; align-items: center; gap: 12px; min-width: 0; max-width: 470px; }
-.action-log-title { flex: none; margin: 0; color: var(--accent); font-size: 9px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
-.action-log-entries { display: grid; gap: 3px; min-width: 0; max-height: 56px; overflow: auto; margin: 0; padding: 0; list-style: none; }
-.action-log-entry { display: grid; grid-template-columns: 58px 96px minmax(0, 1fr); align-items: baseline; gap: 7px; min-width: 0; color: var(--muted); font-size: 9px; line-height: 1.35; }
-.action-log-time { color: var(--muted); font-variant-numeric: tabular-nums; }
-.action-log-name, .action-log-message { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.action-log-name { color: var(--text); font-weight: 600; }
-.action-log-entry[data-state="success"] .action-log-message { color: var(--accent); }
-.action-log-entry[data-state="error"] .action-log-message { color: var(--danger); }
-.action-log-empty { color: var(--muted); font-size: 9px; }
 .topbar-actions { display: flex; align-items: center; gap: 9px; margin-left: auto; }
 .topbar button { margin-left: 0; }
 .theme-selector { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
@@ -113,12 +103,10 @@ button[data-create-resource]:hover { color: var(--button-text); border-color: va
 .destructive-button:disabled { cursor: not-allowed; }
 details { border-top: 1px solid var(--border); padding-top: 11px; }
 summary { color: var(--summary-color); font-size: 11px; cursor: pointer; }
-footer { padding: 18px 4px; color: var(--footer-color); font-size: 9px; letter-spacing: .08em; line-height: 1.7; text-align: center; text-transform: uppercase; }
 #toast { position: fixed; right: 24px; bottom: 24px; z-index: 30; padding: 11px 14px; border: 1px solid var(--border); background: var(--toast-background); color: var(--text); font-size: 11px; opacity: 0; transform: translateY(8px); transition: .2s ease; pointer-events: none; }
 #toast.visible { opacity: 1; transform: translateY(0); }
 @media (max-width: 950px) {
   .topbar { flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; }
-  .action-log { order: 3; flex: 1 0 100%; max-width: none; }
   .content-grid { grid-template-columns: 1fr; }
   .side-column { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

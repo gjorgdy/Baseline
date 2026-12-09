@@ -105,7 +105,6 @@ public final class AdminPanel implements AutoCloseable {
 				case "/js/app.js" -> serveAsset(exchange, "js/app.js", "text/javascript; charset=utf-8");
 				case "/js/state.js" -> serveAsset(exchange, "js/state.js", "text/javascript; charset=utf-8");
 				case "/js/dom.js" -> serveAsset(exchange, "js/dom.js", "text/javascript; charset=utf-8");
-				case "/js/notifications.js" -> serveAsset(exchange, "js/notifications.js", "text/javascript; charset=utf-8");
 				case "/js/theme.js" -> serveAsset(exchange, "js/theme.js", "text/javascript; charset=utf-8");
 				case "/js/accounts.js" -> serveAsset(exchange, "js/accounts.js", "text/javascript; charset=utf-8");
 				case "/js/servers.js" -> serveAsset(exchange, "js/servers.js", "text/javascript; charset=utf-8");

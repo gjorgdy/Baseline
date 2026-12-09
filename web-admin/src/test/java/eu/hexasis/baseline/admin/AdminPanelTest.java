@@ -119,9 +119,10 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("id=\"channel-mappings\""));
 			assertTrue(page.body().contains("id=\"theme-select\""));
 			assertTrue(page.body().contains("id=\"connection-status\""));
-			assertTrue(page.body().contains("id=\"action-log\""));
-			assertTrue(page.body().contains("Recent actions"));
-			assertTrue(page.body().indexOf("id=\"action-log\"") < page.body().indexOf("<main>"));
+			assertFalse(page.body().contains("action-log"));
+			assertFalse(page.body().contains("Recent actions"));
+			assertFalse(page.body().contains("<footer"));
+			assertFalse(page.body().contains("Admin HTTP is bound to loopback"));
 			assertFalse(page.body().contains("Latest operation"));
 			assertFalse(page.body().contains("id=\"action-output\""));
 			assertFalse(page.body().contains("id=\"refresh\""));
@@ -141,6 +142,11 @@ final class AdminPanelTest {
 			assertFalse(page.body().contains("class=\"admin-actions\""));
 			assertEquals("DENY", page.headers().firstValue("X-Frame-Options").orElseThrow());
 
+			HttpResponse<String> retiredNotificationsModule = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/js/notifications.js")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(404, retiredNotificationsModule.statusCode());
+
 			Map<String, String> scripts = fetchJavaScriptModules(client, baseUri);
 			assertTrue(scripts.get("app.js").contains("connectOverviewEvents()"));
 			assertTrue(scripts.get("accounts.js").contains("account.delete"));
@@ -157,8 +163,7 @@ final class AdminPanelTest {
 			assertTrue(scripts.get("overview.js").contains("data.discordChannels.length + data.discordRoles.length"));
 			assertTrue(scripts.get("overview.js").contains("new EventSource(\"/api/events\")"));
 			assertTrue(scripts.get("actions.js").contains("window.confirm(confirmation)"));
-			assertTrue(scripts.get("actions.js").contains("export function openMergeDialog(accountId)"));
-			assertTrue(scripts.get("actions.js").contains("Token reset. Save the new credential from the dialog."));
+			assertFalse(scripts.get("actions.js").contains("action-log"));
 			assertTrue(scripts.get("theme.js").contains("const themeCookieName = \"baseline-admin-theme\";"));
 			assertTrue(scripts.get("theme.js").contains("/themes/${selectedTheme}.css"));
 			assertTrue(scripts.get("theme.js").contains("Max-Age=31536000; Path=/; SameSite=Lax"));
@@ -178,7 +183,8 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains("td { padding: 11px 8px; border-bottom: 1px solid var(--table-rule); vertical-align: top; }"));
 			assertFalse(styles.body().contains("minecraft-theme"));
 			assertTrue(styles.body().contains(".topbar { position: sticky; top: 0;"));
-			assertTrue(styles.body().contains(".action-log {"));
+			assertFalse(styles.body().contains(".action-log"));
+			assertFalse(styles.body().contains("footer {"));
 			assertTrue(styles.body().contains(".role-tree-children {"));
 			assertTrue(styles.body().contains(".resource-actions, .server-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }"));
 			assertFalse(styles.body().contains(".role-hierarchy-layout {"));
@@ -458,7 +464,7 @@ final class AdminPanelTest {
 
 	private static Map<String, String> fetchJavaScriptModules(HttpClient client, URI baseUri) throws Exception {
 		Map<String, String> scripts = new LinkedHashMap<>();
-		for (String moduleName : List.of("app.js", "state.js", "dom.js", "notifications.js", "theme.js",
+		for (String moduleName : List.of("app.js", "state.js", "dom.js", "theme.js",
 				"accounts.js", "servers.js", "roles.js", "discord-mappings.js", "overview.js", "actions.js",
 				"resource-drafts.js")) {
 			HttpResponse<String> script = client.send(

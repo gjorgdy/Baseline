@@ -56,7 +56,6 @@
   --quiet-button-background: #ffffff;
   --quiet-button-hover-background: #f2f4f7;
   --summary-color: #344054;
-  --footer-color: #475467;
   --toast-background: #ffffff;
   --sidebar-background: #ffffff;
   --nav-border: #bfdbfe;
@@ -67,8 +66,6 @@
 body { line-height: 1.5; }
 .brand-copy strong { font-size: 14px; letter-spacing: .04em; }
 .brand-copy span { font-size: 11px; letter-spacing: .03em; }
-.action-log-title, .action-log-empty { font-size: 11px; }
-.action-log-entry { font-size: 11px; }
 .theme-selector, .topbar .connection-status { font-size: 11px; letter-spacing: .02em; }
 .connection-status::before { box-shadow: none; }
 h1 { font-weight: 650; letter-spacing: 0; text-transform: none; }
@@ -95,7 +92,6 @@ button:hover { transform: none; }
 .quiet-button { box-shadow: none; }
 .quiet-button:hover { color: var(--accent-strong); border-color: var(--border); }
 summary, .action-group > summary { font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; }
-footer { font-size: 11px; letter-spacing: .02em; text-transform: none; }
 .nav-button { min-height: 40px; padding: 10px; border-radius: 5px; font-size: 13px; }
 .nav-button:hover, .nav-button.active { color: var(--accent-strong); border-color: var(--nav-border); background: var(--nav-background); box-shadow: none; }
 .nav-button.active { border-left-color: var(--accent-strong); }
