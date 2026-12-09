@@ -10,11 +10,11 @@ dependencies {
 	implementation project(':core')
 	implementation project(':client')
 	implementation project(':minecraft:shared')
-	compileOnly 'org.spongepowered:mixin:0.8.7'
+	compileOnly libs.mixin
 }
 
 neoForge {
-	version = neoforge_version
+	version = libs.versions.neoforge.get()
 
 	runs {
 		client {

@@ -1,0 +1,36 @@
+name: Dependency Health
+
+on:
+  schedule:
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-health:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Check dependency health
+        run: sh gradlew --no-daemon dependencyHealth
+
+      - name: Upload dependency update reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-update-reports
+          path: '**/build/dependencyUpdates/report.txt'
+          if-no-files-found: warn

@@ -1,6 +1,7 @@
 plugins {
-	id 'net.fabricmc.fabric-loom' version '1.19.6' apply false
-	id 'net.neoforged.moddev' version '2.0.149' apply false
+	alias(libs.plugins.fabric.loom) apply false
+	alias(libs.plugins.neoforged.moddev) apply false
+	alias(libs.plugins.dependency.updates)
 }
 
 allprojects {
@@ -9,6 +10,8 @@ allprojects {
 }
 
 subprojects {
+	apply plugin: 'io.github.ben-manes.versions'
+
 	plugins.withId('java') {
 		java {
 			sourceCompatibility = JavaVersion.VERSION_21
@@ -20,4 +23,10 @@ subprojects {
 			options.encoding = 'UTF-8'
 		}
 	}
+}
+
+tasks.register('dependencyHealth') {
+	group = 'verification'
+	description = 'Reports available dependency updates for all projects.'
+	dependsOn allprojects.collect { it.tasks.named('dependencyUpdates') }
 }

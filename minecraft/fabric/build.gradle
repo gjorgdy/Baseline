@@ -15,20 +15,20 @@ loom {
 }
 
 dependencies {
-	minecraft "com.mojang:minecraft:${fabric_minecraft_version}"
-	implementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
-	implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
-	implementation 'net.fabricmc:sponge-mixin:0.16.5+mixin.0.8.7'
-	annotationProcessor 'net.fabricmc:sponge-mixin:0.16.5+mixin.0.8.7'
-	localRuntime "net.litetex.mcm:dev-auth-neo:${dev_auth_neo_version}"
+	minecraft libs.fabric.minecraft
+	implementation libs.fabric.loader
+	implementation libs.fabric.api
+	implementation libs.fabric.mixin
+	annotationProcessor libs.fabric.mixin
+	localRuntime libs.dev.auth.neo
 	implementation project(':core')
 	implementation project(':client')
 	implementation project(':minecraft:shared')
 	include project(':core')
 	include project(':client')
 	include project(':minecraft:shared')
-	include 'org.jcodec:jcodec:0.2.5'
-	include 'org.jcodec:jcodec-javase:0.2.5'
+	include libs.jcodec
+	include libs.jcodec.javase
 }
 
 java {
@@ -42,7 +42,7 @@ tasks.withType(JavaCompile).configureEach {
 
 
 def modVersion = version
-def minecraftVersion = fabric_minecraft_version
+def minecraftVersion = libs.versions.fabric.minecraft.get()
 
 tasks.named('runClient') {
 	systemProperty 'devauth.enabled', '1'

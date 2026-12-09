@@ -16,6 +16,10 @@ Baseline is a self-hosted chat relay for Minecraft communities. Connect Fabric 2
 
 Baseline is also an experiment in agentic and vibe coding: development is iterative and uses coding agents to explore and implement changes. Treat generated changes as drafts—review them, run the available checks, and test in-game before relying on them.
 
+### Dependency health
+
+Dependency and plugin versions are centralized in `gradle/libs.versions.toml`. Run `.\gradlew.bat dependencyHealth` from the repository root to report available updates across all modules; GitHub Actions runs this check weekly and on demand.
+
 ## Quick start
 
 ### Requirements

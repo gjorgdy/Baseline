@@ -8,10 +8,10 @@ base {
 
 dependencies {
 	api project(':core')
-	implementation 'org.jcodec:jcodec:0.2.5'
-	implementation 'org.jcodec:jcodec-javase:0.2.5'
-	testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
-	testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.12.2'
+	implementation libs.jcodec
+	implementation libs.jcodec.javase
+	testImplementation libs.junit.jupiter
+	testRuntimeOnly libs.junit.platform.launcher
 }
 
 tasks.withType(Test).configureEach {
