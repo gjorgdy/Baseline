@@ -476,6 +476,38 @@ final class AccountServiceTest {
 	}
 
 	@Test
+	@Tag("TestID:VCS-UT-NCK-001")
+	void rejectsNicknamesThatAreAtLeastNinetyPercentSimilar() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("nickname-similarity.sqlite"))) {
+			UUID existing = accounts.create("abcdefghij");
+			UUID otherAccount = accounts.create(null);
+
+			assertThrows(IllegalArgumentException.class, () -> accounts.create("abcdefghiX"));
+			assertThrows(IllegalArgumentException.class, () -> accounts.setNickname(otherAccount, "abcdefghiX"));
+			accounts.setNickname(existing, "abcdefghij");
+			assertEquals("abcdefgXYZ", accounts.find(accounts.create("abcdefgXYZ")).nickname());
+		}
+	}
+
+	@Test
+	@Tag("TestID:VCS-UT-NCK-002")
+	void nicknameSimilarityTreatsZeroAsLetterOAcrossNicknameWritePaths() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("nickname-lookalikes.sqlite"))) {
+			accounts.create("CoolPlayer");
+			UUID manualAccount = accounts.create(null);
+			UUID discordAccount = accounts.create(null);
+			accounts.link(discordAccount, "discord", "123456789012345690");
+
+			assertThrows(IllegalArgumentException.class, () -> accounts.create("C00lPlayer"));
+			assertThrows(IllegalArgumentException.class, () -> accounts.setNickname(manualAccount, "C00lPlayer"));
+			assertThrows(IllegalArgumentException.class,
+					() -> accounts.updateDiscordNickname("123456789012345690", "C00lPlayer"));
+			accounts.setNickname(manualAccount, "CoolPlayer_2");
+			assertEquals("CoolPlayer_2", accounts.find(manualAccount).nickname());
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-AUT-003")
 	void connectedServerProfilePictureRequiresPriorRegistration() throws Exception {
 		Path database = temporaryDirectory.resolve("server-profile.sqlite");

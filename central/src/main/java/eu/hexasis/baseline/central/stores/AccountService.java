@@ -50,14 +50,15 @@ public final class AccountService implements AutoCloseable {
 	/**
 	 * Creates a new account with an optional nickname.
 	 *
-	 * @param nickname optional nickname satisfying the account nickname rules
+	 * @param nickname optional nickname satisfying the account nickname rules and not too similar to another nickname
 	 * @return the new account UUID
-	 * @throws IllegalArgumentException if the nickname is invalid
+	 * @throws IllegalArgumentException if the nickname is invalid or too similar to an existing nickname
 	 * @throws SQLException if the account cannot be stored
 	 */
 	public synchronized UUID create(String nickname) throws SQLException {
 		if (nickname != null) {
 			validateNickname(nickname);
+			ensureNicknameIsNotTooSimilar(nickname, null);
 		}
 		return store.create(nickname);
 	}
@@ -215,13 +216,14 @@ public final class AccountService implements AutoCloseable {
 	 * Sets an account nickname.
 	 *
 	 * @param userId account UUID
-	 * @param nickname nickname satisfying the account nickname rules
-	 * @throws IllegalArgumentException if the account does not exist or the nickname is invalid
+	 * @param nickname nickname satisfying the account nickname rules and not too similar to another nickname
+	 * @throws IllegalArgumentException if the account does not exist or the nickname is invalid or too similar
 	 * @throws SQLException if the nickname cannot be stored
 	 */
 	public synchronized void setNickname(UUID userId, String nickname) throws SQLException {
 		requireUser(userId);
 		validateNickname(nickname);
+		ensureNicknameIsNotTooSimilar(nickname, userId);
 		if (!store.setNickname(userId, nickname)) {
 			throw new IllegalArgumentException("Account does not exist: " + userId);
 		}
@@ -241,7 +243,7 @@ public final class AccountService implements AutoCloseable {
 		accountChanged(userId);
 	}
 
-	/** Stores the current Discord display name as the nickname for a linked account. */
+	/** Stores the current Discord display name as the nickname for a linked account if it is not too similar. */
 	public synchronized boolean updateDiscordNickname(String discordId, String nickname) throws SQLException {
 		if (nickname == null || nickname.isBlank() || nickname.length() > 128) {
 			throw new IllegalArgumentException("Discord display name must be 1-128 non-blank characters");
@@ -250,6 +252,7 @@ public final class AccountService implements AutoCloseable {
 		if (account == null) {
 			return false;
 		}
+		ensureNicknameIsNotTooSimilar(nickname, account.id());
 		if (Objects.equals(account.nickname(), nickname)) {
 			return true;
 		}
@@ -825,6 +828,17 @@ public final class AccountService implements AutoCloseable {
 		if (nickname == null || !NICKNAME_PATTERN.matcher(nickname).matches()) {
 			throw new IllegalArgumentException(
 					"Nickname must be 1-32 characters using letters, numbers, underscores, and spaces, with no leading or trailing spaces");
+		}
+	}
+
+	/** Rejects a nickname that is at least 90% similar to another account's nickname. */
+	private void ensureNicknameIsNotTooSimilar(String nickname, UUID excludedUserId) throws SQLException {
+		for (Map.Entry<UUID, String> existingNickname : store.nicknames().entrySet()) {
+			if (!Objects.equals(existingNickname.getKey(), excludedUserId)
+					&& NicknameSimilarity.isAtLeastNinetyPercentSimilar(nickname, existingNickname.getValue())) {
+				throw new IllegalArgumentException(
+						"Nickname must not be at least 90% similar to an existing nickname");
+			}
 		}
 	}
 

@@ -158,6 +158,19 @@ final class AccountStore implements AutoCloseable {
 		return List.copyOf(users);
 	}
 
+	/** Loads each non-null nickname with its account ID. */
+	synchronized Map<UUID, String> nicknames() throws SQLException {
+		Map<UUID, String> nicknames = new LinkedHashMap<>();
+		try (PreparedStatement statement = connection.prepareStatement(
+				"SELECT user_id, nickname FROM users WHERE nickname IS NOT NULL ORDER BY creation_order");
+				ResultSet result = statement.executeQuery()) {
+			while (result.next()) {
+				nicknames.put(UUID.fromString(result.getString("user_id")), result.getString("nickname"));
+			}
+		}
+		return Map.copyOf(nicknames);
+	}
+
 	/** Moves links and roles to the oldest user and deletes the newer user atomically. */
 	synchronized UUID merge(UUID firstId, UUID secondId) throws SQLException {
 		if (firstId.equals(secondId)) {
