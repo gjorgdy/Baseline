@@ -1,29 +1,19 @@
 # TODO
 
-This backlog is based on a repository-wide review of the relay, protocol, account storage, Discord integration, web admin, Minecraft adapters, build, and project documentation. Items are ordered by risk and operational impact; each includes evidence and a suggested completion outcome.
+Open work is ordered by priority, then estimated effort. Each item describes an observable outcome for completion.
 
-## P1 — Reliability and exposure limits
+## P1 — Compatibility and chat notifications
 
-- [x] **Bound unauthenticated WebSocket connections.** `BaselineServer` now caps pending and active sockets at 100, closes clients that do not send `HELLO` within 10 seconds, and logs timeout/limit rejections; integration tests cover idle timeouts, over-limit rejection, and permit release after disconnect.
+- [ ] **[P1 · M] Verify vanilla-client joinability on modded servers.** Test vanilla clients joining both Fabric and NeoForge servers with Baseline installed. Fix only reproduced incompatibilities, and verify optional Baseline features fail gracefully when a joining player does not have the client mod.
+- [ ] **[P1 · M] Add local player completion and linked-account notifications.** Complete player names from the current Minecraft server's online players. When a message mentions a player, notify that player's linked Discord account only through an explicit allowlisted notification path; prevent unintended `@everyone`, role, or unrelated-user notifications.
 
-## P2 — Security and interoperability
+## P2 — Relay quality and chat features
 
-- [x] **Bound live admin event streams.** `/api/events` is limited to 16 concurrent subscribers with a fixed-size executor; excess subscribers receive HTTP 503 before an event stream is opened, and permits are released when streams end.
-- [x] **Protect state-changing admin requests against browser-origin attacks.** `/api/action` now requires one HTTP `Origin` matching the request `Host` and the loopback admin origin; foreign origins and forged external hosts are rejected with HTTP 403 before actions execute.
-- [x] **Complete and normalize the `STATUS` wire contract.** `STATUS` now emits lower snake-case fields, while central accepts the previous camelCase fields for compatibility; `PROTOCOL.md` documents the frame direction, fields, constraints, and compatibility behavior, with contract tests for both wire shapes.
-- [x] **Validate preview downloads against the address actually contacted.** Preview requests now connect directly to a resolved, validated public address, retain TLS hostname verification, and re-resolve/revalidate each redirect before connecting; tests cover reserved ranges, pinned hosts, redirects, and chunked responses.
-- [x] **Exercise the relay through real WebSocket integration tests.** Real WebSocket tests cover missing/invalid credentials, duplicate server IDs, server/global channel routing, disconnect cleanup, and malformed/oversized frames.
+- [ ] **[P2 · M] Measure and optimize relay processing latency.** Instrument server-side message processing and enqueue/relay overhead separately from network transit. Report processing percentiles, optimize against measured bottlenecks toward sub-millisecond processing where practical, and verify changes do not lose or reorder messages; do not make an end-to-end latency guarantee.
+- [ ] **[P2 · M] Audit for reproducible bugs and add regression fixes.** Time-box a focused review of relay, protocol, Discord, admin, and Minecraft-loader behavior. The current review has found no confirmed defect; reproduce and document any finding before adding a specific fix, with a regression test for each confirmed bug.
+- [ ] **[P2 · L] Support round-trip Discord emoji and stickers in Minecraft chat.** Support sending and displaying Discord emoji/sticker content between Minecraft and Discord using escaped inline markers within the existing text `CHAT` contract. Validate markers safely, preserve readable fallback for unsupported content, and cover both directions with regression tests.
+- [ ] **[P2 · L] Migrate the web panel to React and Vite.** Build a React single-page app with Vite and bundle its generated assets into the existing `web-admin` resources. Keep Java `AdminPanel` serving the UI and preserve existing same-origin JSON endpoints, event streams, and deployment behavior.
 
-## P2 — Build, compatibility, and scale
+## P3 — Data operations
 
-- [x] **Run the complete module matrix in CI.** CI now runs unit tests for `core`, `client`, `discord`, `web-admin`, and `minecraft:shared`, and builds the Fabric and NeoForge artifacts alongside the existing central build and Docker image check.
-- [x] **Avoid one Discord slash command per registered server.** Discord now registers fixed `/baseline`, `/stats`, and `/server` roots; `/server` selects the registered target using a bounded, case-insensitive autocomplete list.
-- [x] **Define at-rest handling for Discord webhook credentials.** SQLite directories/files are owner-only on POSIX when created, and database/sidecar permissions are tightened; Docker storage permissions and plaintext-token, trust-boundary, backup, and encryption limitations are documented in `central/README.md`.
-- [x] **Align Java requirements across the guides.** The root guide documents JDK 25+ for Gradle and the module bytecode targets; Fabric and NeoForge guides distinguish Java 25 and Java 21 runtime targets. The full module matrix was built with JDK 25.
-- [x] **Align the published license metadata.** Both Fabric and NeoForge loader metadata now declare MIT, matching the repository `LICENSE`.
-
-## P3 — Maintainability and operations
-
-- [ ] **Add versioned SQLite migrations and a backup/restore procedure.** `central/src/main/java/eu/hexasis/baseline/central/stores/AccountDatabaseSchema.java` creates the current tables with `IF NOT EXISTS` but has no explicit schema-version/migration path. Introduce ordered, repeatable migrations and verify that an existing database can be backed up and restored across upgrades.
-- [x] **Split high-responsibility classes into cohesive units.** `BaselineServer` now delegates console commands and relay socket/client handling; `AccountService` delegates server registration to `ServerRegistryService`; `AccountStore` delegates role persistence to `RoleStore`; and `RelayConnection` delegates WebSocket events to `RelaySocketListener`. The central and client test suites pass.
-- [x] **Centralize dependency versions and automate dependency health checks.** Versions are repeated across module build files (including different Gson versions), and the repository has no Gradle lockfiles or dependency-scanning workflow. Use a version catalog/constraints, enable locking where reproducible builds require it, and add an automated vulnerability/update review.
+- [ ] **[P3 · L] Add versioned SQLite migrations and a backup/restore procedure.** `central/src/main/java/eu/hexasis/baseline/central/stores/AccountDatabaseSchema.java` creates the current tables with `IF NOT EXISTS` but has no explicit schema-version/migration path. Introduce ordered, repeatable migrations and verify that an existing database can be backed up and restored across upgrades.
