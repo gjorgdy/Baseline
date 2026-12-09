@@ -220,11 +220,13 @@ function renderPlatformAccountLinks(container, accounts, platform) {
     } else {
       row.append(node("td", "muted", "Not stored"), node("td", "identity", link.externalId));
     }
-    const actionCell = node("td", "resource-actions");
-    actionCell.append(recordActionButton(`Unlink ${platformName}`, "account.unlink", {
+    const actionCell = node("td");
+    const actionGroup = node("div", "resource-actions");
+    actionGroup.append(recordActionButton("Unlink", "account.unlink", {
       accountId: account.id, platform, externalId: link.externalId
     }, `Remove ${platformName} identity ${link.externalId} from account ${account.id}?`,
     "quiet-button small-button"));
+    actionCell.append(actionGroup);
     row.append(actionCell);
     return row;
   });

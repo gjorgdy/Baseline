@@ -78,6 +78,9 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("id=\"view-links\""));
 			assertTrue(page.body().contains("<th>Baseline account</th><th>Nickname</th><th>Discord user ID</th><th>Actions</th>"));
 			assertTrue(page.body().contains("<th>Baseline account</th><th>Nickname</th><th>Minecraft username</th><th>Minecraft UUID</th><th>Actions</th>"));
+			assertTrue(page.body().contains("<th>Baseline account</th><th>Nickname</th><th>Hytale username</th><th>Hytale UUID</th><th>Actions</th>"));
+			assertTrue(page.body().contains("id=\"hytale-account-links\""));
+			assertTrue(page.body().contains("Hytale links will be available in a future implementation."));
 			assertTrue(page.body().contains("id=\"discord-account-links\""));
 			assertTrue(page.body().contains("id=\"minecraft-account-links\""));
 			assertTrue(page.body().contains("id=\"account-link-count\""));
@@ -134,6 +137,8 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("function renderAccountLinks(data)"));
 			assertTrue(script.body().contains("function renderPlatformAccountLinks(container, accounts, platform)"));
 			assertTrue(script.body().contains("account.nickname || \"—\""));
+			assertTrue(script.body().contains("const actionGroup = node(\"div\", \"resource-actions\");"));
+			assertTrue(script.body().contains("actionGroup.append(recordActionButton(\"Unlink\", \"account.unlink\", {"));
 			assertTrue(script.body().contains("total + account.links.length"));
 			assertTrue(script.body().contains("accountLinkDraftFormElement.append(createAccountLinkDraftForm())"));
 			assertTrue(script.body().contains("function updateAccountLinkRequirements(form)"));
