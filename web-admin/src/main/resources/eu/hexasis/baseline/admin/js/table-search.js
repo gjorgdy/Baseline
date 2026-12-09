@@ -59,9 +59,10 @@ function filterTable(table, body, searchValue) {
 
 export function initializeTableSearch() {
   document.querySelectorAll("[data-table-search]").forEach(searchInput => {
-    const table = document.querySelector(searchInput.dataset.tableSearch);
-    const body = table?.tBodies[0];
-    if (!body) return;
+    const target = document.querySelector(searchInput.dataset.tableSearch);
+    const table = target?.closest("table");
+    const body = target?.tagName === "TBODY" ? target : table?.tBodies[0];
+    if (!table || !body) return;
 
     const updateFilter = () => filterTable(table, body, searchInput.value);
     searchInput.addEventListener("input", updateFilter);

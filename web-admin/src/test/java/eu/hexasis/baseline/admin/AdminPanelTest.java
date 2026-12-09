@@ -185,6 +185,8 @@ final class AdminPanelTest {
 			assertTrue(scripts.get("table-search.js").contains("cell.querySelectorAll(\"input, select, textarea, button, time\")"));
 			assertTrue(scripts.get("table-search.js").contains("new MutationObserver(updateFilter)"));
 			assertTrue(scripts.get("table-search.js").contains("row.classList.contains(\"draft-row\")"));
+			assertTrue(scripts.get("table-search.js").contains("const table = target?.closest(\"table\");"));
+			assertTrue(scripts.get("table-search.js").contains("const body = target?.tagName === \"TBODY\" ? target : table?.tBodies[0];"));
 
 			HttpResponse<String> styles = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/app.css")).GET().build(),
