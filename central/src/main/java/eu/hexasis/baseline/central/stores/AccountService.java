@@ -9,14 +9,8 @@ import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import eu.hexasis.baseline.stats.BaselineStatistics;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.sql.SQLException;
-import java.util.Base64;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -33,9 +27,9 @@ public final class AccountService implements AutoCloseable {
 			Pattern.compile("[A-Za-z0-9_](?:[A-Za-z0-9_ ]{0,30}[A-Za-z0-9_])?");
 	private static final Pattern ROLE_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
 	private static final Pattern COLOR_PATTERN = Pattern.compile("#[0-9a-fA-F]{6}");
-	private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
 	private final AccountStore store;
+	private final ServerRegistryService servers;
 	private Consumer<UUID> accountChangeListener = ignored -> { };
 
 	/**
@@ -50,6 +44,7 @@ public final class AccountService implements AutoCloseable {
 			throw new IllegalArgumentException("Database path must not be null");
 		}
 		store = new AccountStore(databasePath);
+		servers = new ServerRegistryService(store);
 	}
 
 	/**
@@ -288,87 +283,45 @@ public final class AccountService implements AutoCloseable {
 	 */
 	public synchronized String registerServer(
 			String serverId, String displayName, String profilePictureUrl) throws SQLException {
-		validateServer(serverId, displayName);
-		if (profilePictureUrl != null) {
-			BaselineProtocol.validateImageUrl(profilePictureUrl, "server profile picture");
-		}
-		if (store.serverExists(serverId)) {
-			throw new IllegalArgumentException("Server is already registered: " + serverId);
-		}
-		String token = generateServerToken();
-		try {
-			store.registerServer(serverId, displayName, profilePictureUrl, hashToken(token));
-		} catch (SQLException e) {
-			if (isConstraintViolation(e)) {
-				throw new IllegalArgumentException("Server is already registered: " + serverId, e);
-			}
-			throw e;
-		}
-		return token;
+		return servers.registerServer(serverId, displayName, profilePictureUrl);
 	}
 
 	/** Returns the optional profile picture URL for a registered server. */
 	public synchronized String serverProfilePictureUrl(String serverId) throws SQLException {
-		validateServerId(serverId);
-		if (!store.serverExists(serverId)) {
-			throw new IllegalArgumentException("Server is not registered: " + serverId);
-		}
-		return store.serverProfilePictureUrl(serverId);
+		return servers.serverProfilePictureUrl(serverId);
 	}
 
 	/** Returns the display name for a registered server. */
 	public synchronized String serverDisplayName(String serverId) throws SQLException {
-		validateServerId(serverId);
-		String displayName = store.serverDisplayName(serverId);
-		if (displayName == null) {
-			throw new IllegalArgumentException("Server is not registered: " + serverId);
-		}
-		return displayName;
+		return servers.serverDisplayName(serverId);
 	}
 
 	/** Returns all registered server IDs and display names. */
 	public synchronized Map<String, String> serverDisplayNames() throws SQLException {
-		return store.serverDisplayNames();
+		return servers.serverDisplayNames();
 	}
 
 	/** Updates the display name for an existing registered server. */
 	public synchronized void updateServerDisplayName(String serverId, String displayName) throws SQLException {
-		validateServer(serverId, displayName);
-		if (!store.setServerDisplayName(serverId, displayName)) {
-			throw new IllegalArgumentException("Server is not registered: " + serverId);
-		}
+		servers.updateServerDisplayName(serverId, displayName);
 	}
 
 	/** Updates the optional profile picture URL for an existing registered server. */
 	public synchronized void updateServerProfilePictureUrl(String serverId, String profilePictureUrl)
 			throws SQLException {
-		validateServerId(serverId);
-		if (profilePictureUrl != null) {
-			BaselineProtocol.validateImageUrl(profilePictureUrl, "server profile picture");
-		}
-		if (!store.setServerProfilePictureUrl(serverId, profilePictureUrl)) {
-			throw new IllegalArgumentException("Server is not registered: " + serverId);
-		}
+		servers.updateServerProfilePictureUrl(serverId, profilePictureUrl);
 	}
 
 	public synchronized Map<String, String> discordStatusChannels() throws SQLException {
-		return store.discordStatusChannels();
+		return servers.discordStatusChannels();
 	}
 
 	public synchronized void setDiscordStatusChannel(String serverId, String channelId) throws SQLException {
-		validateServerId(serverId);
-		if (!store.serverExists(serverId)) {
-			throw new IllegalArgumentException("Server is not registered: " + serverId);
-		}
-		if (channelId == null || !channelId.matches("[0-9]{1,24}")) {
-			throw new IllegalArgumentException("Discord status channel ID must be numeric");
-		}
-		store.setDiscordStatusChannel(serverId, channelId);
+		servers.setDiscordStatusChannel(serverId, channelId);
 	}
 
 	public synchronized void removeDiscordStatusChannel(String serverId) throws SQLException {
-		validateServerId(serverId);
-		store.removeDiscordStatusChannel(serverId);
+		servers.removeDiscordStatusChannel(serverId);
 	}
 
 	/**
@@ -376,43 +329,17 @@ public final class AccountService implements AutoCloseable {
 	 */
 	public synchronized void registerConnectedServer(
 			String serverId, String displayName, String profilePictureUrl) throws SQLException {
-		validateServer(serverId, displayName);
-		if (profilePictureUrl != null) {
-			BaselineProtocol.validateImageUrl(profilePictureUrl, "server profile picture");
-		}
-		if (!store.serverExists(serverId)) {
-			throw new IllegalArgumentException("Server is not registered: " + serverId);
-		}
-		store.setServerProfilePictureUrl(serverId, profilePictureUrl);
+		servers.registerConnectedServer(serverId, displayName, profilePictureUrl);
 	}
 
 	/** Creates or rotates the credential used by a registered Minecraft server. */
 	public synchronized String createServerToken(String serverId) throws SQLException {
-		validateServerId(serverId);
-		if (!store.serverExists(serverId)) {
-			throw new IllegalArgumentException("Server is not registered: " + serverId);
-		}
-		String token = generateServerToken();
-		store.setServerAuthTokenHash(serverId, hashToken(token));
-		return token;
-	}
-
-	private String generateServerToken() {
-		byte[] tokenBytes = new byte[32];
-		SECURE_RANDOM.nextBytes(tokenBytes);
-		return Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
+		return servers.createServerToken(serverId);
 	}
 
 	/** Checks a configured Minecraft-server credential without exposing its stored hash. */
 	public synchronized boolean authenticateServer(String serverId, String token) throws SQLException {
-		validateServerId(serverId);
-		if (token == null || token.isBlank() || token.length() > 256) {
-			return false;
-		}
-		String storedHash = store.serverAuthTokenHash(serverId);
-		return storedHash != null && MessageDigest.isEqual(
-				storedHash.getBytes(StandardCharsets.US_ASCII),
-				hashToken(token).getBytes(StandardCharsets.US_ASCII));
+		return servers.authenticateServer(serverId, token);
 	}
 
 	/**
@@ -692,8 +619,7 @@ public final class AccountService implements AutoCloseable {
 	}
 
 	public synchronized boolean isRegisteredServer(String serverId) throws SQLException {
-		validateServerId(serverId);
-		return store.serverExists(serverId);
+		return servers.isRegisteredServer(serverId);
 	}
 
 	/**
@@ -837,23 +763,8 @@ public final class AccountService implements AutoCloseable {
 		return (serverId == null ? "global" : serverId) + "/" + roleId;
 	}
 
-	private static String hashToken(String token) {
-		try {
-			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-					.digest(token.getBytes(StandardCharsets.UTF_8)));
-		} catch (NoSuchAlgorithmException e) {
-			throw new IllegalStateException("SHA-256 is not available", e);
-		}
-	}
-
-	/** Validates a server identifier and its display name. */
-	private static void validateServer(String serverId, String displayName) {
-		validateServerId(serverId);
-		validateDisplayName(displayName, "Server", 128);
-	}
-
 	/** Validates a server identifier against the relay's lowercase kebab-case format. */
-	private static void validateServerId(String serverId) {
+	static void validateServerId(String serverId) {
 		if (serverId == null || !BaselineProtocol.isValidServerId(serverId)) {
 			throw new IllegalArgumentException("Server ID must be lowercase kebab case");
 		}
@@ -867,7 +778,7 @@ public final class AccountService implements AutoCloseable {
 	}
 
 	/** Validates a non-blank display name and its maximum length. */
-	private static void validateDisplayName(String displayName, String subject, int maxLength) {
+	static void validateDisplayName(String displayName, String subject, int maxLength) {
 		if (displayName == null || displayName.isBlank() || displayName.length() > maxLength) {
 			throw new IllegalArgumentException(
 					subject + " display name must be 1-" + maxLength + " non-blank characters");
@@ -928,7 +839,7 @@ public final class AccountService implements AutoCloseable {
 	}
 
 	/** Identifies SQLite constraint failures, including chained SQL exceptions. */
-	private static boolean isConstraintViolation(SQLException error) {
+	static boolean isConstraintViolation(SQLException error) {
 		for (SQLException current = error; current != null; current = current.getNextException()) {
 			if (current.getErrorCode() == 19) {
 				return true;
