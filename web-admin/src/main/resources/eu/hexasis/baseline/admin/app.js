@@ -153,10 +153,12 @@ function renderAccounts() {
     const rolesCell = node("td");
     renderAccountAssociations(rolesCell, account.roles, account.id);
     if (account.id === selectedAccountId) row.classList.add("selected-row");
-    const actionCell = node("td", "resource-actions");
-    actionCell.append(editForm, recordActionButton("Delete", "account.delete", { accountId: account.id },
+    const actionCell = node("td");
+    const actionGroup = node("div", "resource-actions");
+    actionGroup.append(editForm, recordActionButton("Delete", "account.delete", { accountId: account.id },
       `Permanently delete account ${account.nickname || account.id}? Its linked identities and roles will be removed.`,
       "quiet-button small-button destructive-button"));
+    actionCell.append(actionGroup);
     row.append(idCell, nicknameCell, rolesCell, actionCell);
     return row;
   }));
@@ -188,12 +190,14 @@ function createAccountDraftRow() {
   const idCell = node("td", "muted", "New account");
   const nicknameCell = node("td");
   const rolesCell = node("td", "muted", "Add after creating");
-  const actionCell = node("td", "resource-actions");
+  const actionCell = node("td");
+  const actionGroup = node("div", "resource-actions");
   const form = resourceEditForm("account.create", {});
   form.dataset.draftKind = "account";
   form.querySelector("button[type=submit]").textContent = "Create";
   nicknameCell.append(resourceEditInput(form.id, "nickname", "", "Nickname", { maxLength: 32 }));
-  actionCell.append(form, draftCancelButton("account"));
+  actionGroup.append(form, draftCancelButton("account"));
+  actionCell.append(actionGroup);
   row.append(idCell, nicknameCell, rolesCell, actionCell);
   return row;
 }
@@ -320,9 +324,10 @@ function renderServers(servers) {
     const status = node("span", server.online ? "status online" : "status offline", server.online ? "Online" : "Offline");
     const statusCell = node("td");
     statusCell.append(status);
-    const actionCell = node("td", "server-actions");
-    actionCell.append(editForm);
-    actionCell.append(recordActionButton("Reset token", "server.token", { serverId: server.id },
+    const actionCell = node("td");
+    const actionGroup = node("div", "server-actions");
+    actionGroup.append(editForm);
+    actionGroup.append(recordActionButton("Reset token", "server.token", { serverId: server.id },
       `Reset the connection token for ${server.name}?`, "quiet-button small-button"));
     const deleteButton = recordActionButton("Delete", "server.delete", { serverId: server.id },
       `Permanently delete server ${server.name}? Its server-scoped roles and assignments will also be removed.`,
@@ -332,7 +337,8 @@ function renderServers(servers) {
       deleteButton.title = "Disconnect this server before deleting it";
       deleteButton.setAttribute("aria-label", `Delete ${server.name} after disconnecting it`);
     }
-    actionCell.append(deleteButton);
+    actionGroup.append(deleteButton);
+    actionCell.append(actionGroup);
     row.append(statusCell, actionCell);
     if (server.id === selectedServerId) row.classList.add("selected-row");
     return row;
@@ -353,7 +359,8 @@ function createServerDraftRow() {
   const nameCell = node("td");
   const identifierCell = node("td");
   const statusCell = node("td", "muted", "Not connected");
-  const actionCell = node("td", "server-actions");
+  const actionCell = node("td");
+  const actionGroup = node("div", "server-actions");
   const form = resourceEditForm("server.register", {});
   form.dataset.draftKind = "server";
   form.querySelector("button[type=submit]").textContent = "Create";
@@ -361,7 +368,8 @@ function createServerDraftRow() {
   nameCell.append(resourceEditInput(form.id, "displayName", "", "Server display name", {
     maxLength: 128, required: true
   }));
-  actionCell.append(form, draftCancelButton("server"));
+  actionGroup.append(form, draftCancelButton("server"));
+  actionCell.append(actionGroup);
   const profilePictureCell = node("td");
   profilePictureCell.append(resourceEditInput(form.id, "profilePictureUrl", "", "Profile picture URL", {
     type: "url", maxLength: 2048
@@ -417,10 +425,12 @@ function renderRoles(data) {
     const parentCell = node("td");
     parentCell.append(resourceEditSelect(editForm.id, "parentRole", parentByChild.get(role.reference),
       "Parent role", parentOptions));
-    const actionCell = node("td", "resource-actions");
-    actionCell.append(editForm, recordActionButton("Delete", "role.delete", { scope, roleId },
+    const actionCell = node("td");
+    const actionGroup = node("div", "resource-actions");
+    actionGroup.append(editForm, recordActionButton("Delete", "role.delete", { scope, roleId },
       `Permanently delete role ${role.reference}? Its assignments, mappings, and inheritance links will be removed.`,
       "quiet-button small-button destructive-button"));
+    actionCell.append(actionGroup);
     row.append(referenceCell, nameCell, colorCell, priorityCell, parentCell, actionCell);
     return row;
   });
@@ -491,7 +501,8 @@ function createRoleDraftRow() {
   const nameCell = node("td");
   const colorCell = node("td");
   const priorityCell = node("td");
-  const actionCell = node("td", "resource-actions");
+  const actionCell = node("td");
+  const actionGroup = node("div", "resource-actions");
   const form = resourceEditForm("role.define", {});
   form.dataset.draftKind = "role";
   form.querySelector("button[type=submit]").textContent = "Create";
@@ -506,7 +517,8 @@ function createRoleDraftRow() {
   priorityCell.append(resourceEditInput(form.id, "priority", "0", "Role priority", {
     type: "number", step: "1", required: true
   }));
-  actionCell.append(form, draftCancelButton("role"));
+  actionGroup.append(form, draftCancelButton("role"));
+  actionCell.append(actionGroup);
   row.append(referenceCell, nameCell, colorCell, priorityCell, node("td", "muted", "None"), actionCell);
   return row;
 }
@@ -750,10 +762,12 @@ function renderMappingRows(container, mappings, sourceKey, destinationKey, editA
     const destinationCell = node("td");
     destinationCell.append(resourceEditInput(editForm.id, destinationKey, mapping[destinationKey],
       destinationKey === "discordChannelId" ? "Discord channel ID" : "Discord role ID", { required: true }));
-    const actionCell = node("td", "resource-actions");
+    const actionCell = node("td");
+    const actionGroup = node("div", "resource-actions");
     const unlink = recordActionButton("Unlink", unlinkAction, { [sourceKey]: mapping[sourceKey] },
       `Remove the mapping for ${mapping[sourceKey]}?`, "quiet-button small-button");
-    actionCell.append(editForm, unlink);
+    actionGroup.append(editForm, unlink);
+    actionCell.append(actionGroup);
     row.append(destinationCell, actionCell);
     return row;
   });
@@ -768,7 +782,8 @@ function renderMappingRows(container, mappings, sourceKey, destinationKey, editA
     const row = node("tr", "draft-row");
     const sourceCell = node("td");
     const destinationCell = node("td");
-    const actionCell = node("td", "resource-actions");
+    const actionCell = node("td");
+    const actionGroup = node("div", "resource-actions");
     const form = resourceEditForm(editAction, {});
     form.dataset.draftKind = draftKind;
     form.querySelector("button[type=submit]").textContent = "Create";
@@ -778,7 +793,8 @@ function renderMappingRows(container, mappings, sourceKey, destinationKey, editA
     }));
     destinationCell.append(resourceEditInput(form.id, destinationKey, "",
       destinationKey === "discordChannelId" ? "Discord channel ID" : "Discord role ID", { required: true }));
-    actionCell.append(form, draftCancelButton(draftKind));
+    actionGroup.append(form, draftCancelButton(draftKind));
+    actionCell.append(actionGroup);
     row.append(sourceCell, destinationCell, actionCell);
     rows.push(row);
   }

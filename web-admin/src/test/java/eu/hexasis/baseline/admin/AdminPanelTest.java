@@ -140,6 +140,9 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("function renderPlatformAccountLinks(container, accounts, platform)"));
 			assertTrue(script.body().contains("account.nickname || \"—\""));
 			assertTrue(script.body().contains("const actionGroup = node(\"div\", \"resource-actions\");"));
+			assertFalse(script.body().contains("node(\"td\", \"resource-actions\")"));
+			assertFalse(script.body().contains("node(\"td\", \"server-actions\")"));
+			assertTrue(script.body().contains("const actionGroup = node(\"div\", \"server-actions\");"));
 			assertTrue(script.body().contains("actionGroup.append(recordActionButton(\"Unlink\", \"account.unlink\", {"));
 			assertTrue(script.body().contains("total + account.links.length"));
 			assertTrue(script.body().contains("accountLinkDraftFormElement.append(createAccountLinkDraftForm())"));
