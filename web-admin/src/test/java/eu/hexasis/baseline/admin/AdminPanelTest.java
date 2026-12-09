@@ -118,6 +118,10 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("id=\"server-token-dialog\""));
 			assertTrue(page.body().contains("id=\"channel-mappings\""));
 			assertTrue(page.body().contains("id=\"theme-select\""));
+			int sidebarStart = page.body().indexOf("<nav class=\"sidebar\"");
+			int sidebarEnd = page.body().indexOf("</nav>", sidebarStart);
+			int themeSelector = page.body().indexOf("class=\"theme-selector sidebar-theme-selector\"");
+			assertTrue(themeSelector > sidebarStart && themeSelector < sidebarEnd);
 			assertTrue(page.body().contains("id=\"connection-status\""));
 			assertFalse(page.body().contains("action-log"));
 			assertFalse(page.body().contains("Recent actions"));
@@ -177,6 +181,8 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains("td:last-child:not([colspan]) > .resource-actions, td:last-child:not([colspan]) > .server-actions { justify-content: flex-end; }"));
 			assertTrue(styles.body().contains("button[data-create-resource] { padding: 6px 9px; color: var(--button-text); border-color: var(--button-border); background: var(--button-background); }"));
 			assertTrue(styles.body().contains("button[data-create-resource]:hover { color: var(--button-text); border-color: var(--button-border); background: var(--button-hover-background); }"));
+			assertTrue(styles.body().contains(".sidebar-theme-selector { display: grid; grid-column: 1 / -1; gap: 7px; margin: 8px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }"));
+			assertTrue(styles.body().contains(".sidebar-theme-selector select { width: 100%; min-width: 0; }"));
 			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(1), table.account-identity-table td:nth-child(1) { width: 180px; }"));
 			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(2), table.account-identity-table td:nth-child(2) { width: 150px; }"));
 			assertTrue(styles.body().contains(".account-link-id-cell { vertical-align: middle; }"));
