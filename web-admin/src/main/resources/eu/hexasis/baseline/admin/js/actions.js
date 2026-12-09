@@ -18,9 +18,6 @@ export async function performAction(action, fields, confirmation, draftKind = nu
       ? "Token reset. Save the new credential from the dialog."
       : result.message || "Changes saved.";
     updateActionLogEntry(logEntry, actionMessage, "success");
-    if (action === "account.create") {
-      state.selectedAccountId = result.message.match(/Created account ([0-9a-f-]{36})/i)?.[1] || null;
-    }
     if (action === "server.register") state.selectedServerId = fields.serverId;
     if (draftKind) state.resourceDrafts.delete(draftKind);
     const successMessage = action === "chat.say" ? "Message sent"
@@ -34,6 +31,29 @@ export async function performAction(action, fields, confirmation, draftKind = nu
     showToast(error.message);
     return false;
   }
+}
+
+export function openMergeDialog(accountId) {
+  const account = state.accountRows.find(candidate => candidate.id === accountId);
+  if (!account) return;
+  const options = state.accountRows
+    .filter(candidate => candidate.id !== accountId)
+    .map(candidate => ({
+      value: candidate.id,
+      label: candidate.nickname ? `${candidate.nickname} (${candidate.id})` : candidate.id
+    }));
+  const dialog = document.querySelector("#account-merge-dialog");
+  const form = createActionForm("account.merge", "Merge user", [
+    { name: "otherAccountId", label: "Merge with", type: "select", options, placeholder: "Select a user", required: true }
+  ], "Merge users", { accountId });
+  form.querySelector("h3").id = "account-merge-title";
+  const cancel = node("button", "quiet-button", "Cancel");
+  cancel.type = "button";
+  cancel.dataset.closeDialog = "true";
+  form.append(cancel);
+  dialog.replaceChildren(form);
+  dialog.showModal();
+  form.querySelector("select")?.focus();
 }
 
 export function openAssociationDialog(kind, accountId) {

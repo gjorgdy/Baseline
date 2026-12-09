@@ -1,6 +1,5 @@
 import { state } from "./state.js";
 import {
-  createActionForm,
   draftCancelButton,
   node,
   recordActionButton,
@@ -20,43 +19,45 @@ export function renderAccounts() {
       .join(" ").toLowerCase().includes(query));
   if (!filtered.length) {
     const row = node("tr");
-    const cell = node("td", "muted", state.accountRows.length ? "No matching accounts." : "No accounts have been created.");
-    cell.colSpan = 4;
+    const cell = node("td", "muted", state.accountRows.length ? "No matching users." : "No users have been created.");
+    cell.colSpan = 5;
     row.append(cell);
     const rows = [row];
     if (state.resourceDrafts.has("account")) rows.push(createAccountDraftRow());
     accountsElement.replaceChildren(...rows);
-    document.querySelector("#account-detail").replaceChildren(node("p", "empty-state", "Choose an account from the directory to view its record."));
     return;
-  }
-  if (!filtered.some(account => account.id === state.selectedAccountId)) {
-    state.selectedAccountId = filtered[0].id;
   }
   accountsElement.replaceChildren(...filtered.map(account => {
     const row = node("tr");
-    const idCell = node("td");
-    const selectButton = node("button", "record-select", account.id);
-    selectButton.type = "button";
-    selectButton.dataset.accountId = account.id;
-    selectButton.setAttribute("aria-pressed", String(account.id === state.selectedAccountId));
-    idCell.append(selectButton);
+    const idCell = node("td", "account-id", account.id);
     const nicknameCell = node("td");
     const editForm = resourceEditForm("account.nickname", { accountId: account.id }, "account.clearNickname");
     nicknameCell.append(resourceEditInput(editForm.id, "nickname", account.nickname, "Nickname", { maxLength: 32 }));
+    const createdCell = node("td");
+    const createdAt = new Date(account.createdAt);
+    const createdTime = node("time", "", Number.isNaN(createdAt.getTime()) ? "Unknown" : createdAt.toLocaleDateString());
+    if (!Number.isNaN(createdAt.getTime())) {
+      createdTime.dateTime = createdAt.toISOString();
+      createdTime.title = createdAt.toLocaleString();
+    }
+    createdCell.append(createdTime);
     const rolesCell = node("td");
     renderAccountAssociations(rolesCell, account.roles, account.id);
-    if (account.id === state.selectedAccountId) row.classList.add("selected-row");
     const actionCell = node("td");
     const actionGroup = node("div", "resource-actions");
-    actionGroup.append(editForm, recordActionButton("Delete", "account.delete", { accountId: account.id },
+    const mergeButton = node("button", "quiet-button small-button", "Merge");
+    mergeButton.type = "button";
+    mergeButton.dataset.mergeAccountId = account.id;
+    mergeButton.disabled = state.accountRows.length < 2;
+    if (mergeButton.disabled) mergeButton.title = "At least two users are required to merge.";
+    actionGroup.append(editForm, mergeButton, recordActionButton("Delete", "account.delete", { accountId: account.id },
       `Permanently delete account ${account.nickname || account.id}? Its linked identities and roles will be removed.`,
       "quiet-button small-button destructive-button"));
     actionCell.append(actionGroup);
-    row.append(idCell, nicknameCell, rolesCell, actionCell);
+    row.append(idCell, nicknameCell, createdCell, rolesCell, actionCell);
     return row;
   }));
   if (state.resourceDrafts.has("account")) accountsElement.append(createAccountDraftRow());
-  renderAccountDetail(state.accountRows.find(account => account.id === state.selectedAccountId));
 }
 
 function renderAccountAssociations(container, associations, accountId) {
@@ -80,8 +81,9 @@ function renderAccountAssociations(container, associations, accountId) {
 
 function createAccountDraftRow() {
   const row = node("tr", "draft-row");
-  const idCell = node("td", "muted", "New account");
+  const idCell = node("td", "muted", "New user");
   const nicknameCell = node("td");
+  const createdCell = node("td", "muted", "—");
   const rolesCell = node("td", "muted", "Add after creating");
   const actionCell = node("td");
   const actionGroup = node("div", "resource-actions");
@@ -91,7 +93,7 @@ function createAccountDraftRow() {
   nicknameCell.append(resourceEditInput(form.id, "nickname", "", "Nickname", { maxLength: 32 }));
   actionGroup.append(form, draftCancelButton("account"));
   actionCell.append(actionGroup);
-  row.append(idCell, nicknameCell, rolesCell, actionCell);
+  row.append(idCell, nicknameCell, createdCell, rolesCell, actionCell);
   return row;
 }
 
@@ -209,32 +211,4 @@ export function updateMinecraftLinkRequirements(usernameInput, uuidInput) {
   usernameInput.setCustomValidity(hasUsername && hasUuid
     ? "Enter either a Minecraft username or UUID, not both." : "");
   uuidInput.setCustomValidity("");
-}
-
-export function renderAccountDetail(account) {
-  const container = document.querySelector("#account-detail");
-  if (!account) {
-    container.replaceChildren(node("p", "empty-state", "Choose an account from the directory to view its record."));
-    return;
-  }
-  const createdAt = new Date(account.createdAt);
-  const createdText = Number.isNaN(createdAt.getTime()) ? "Unknown" : createdAt.toLocaleString();
-  const header = node("div", "record-header");
-  header.append(node("h3", "account-id", account.nickname || account.id), node("p", "muted", account.id));
-  const facts = node("div", "record-facts");
-  facts.append(
-    fact("Created", createdText),
-    fact("Linked identities", String(account.links.length)),
-    fact("Assigned roles", String(account.roles.length))
-  );
-  const mergeForm = createActionForm("account.merge", "Merge another account", [
-    { name: "otherAccountId", label: "Account ID to merge", required: true, list: "account-options" }
-  ], "Merge accounts", { accountId: account.id });
-  container.replaceChildren(header, facts, mergeForm);
-}
-
-function fact(label, value) {
-  const item = node("div", "fact");
-  item.append(node("span", "muted", label), node("strong", "", value));
-  return item;
 }

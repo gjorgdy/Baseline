@@ -72,7 +72,6 @@ function renderActionChoices(data) {
   const globalChannel = data.globalChannel || "baseline/general";
   const generalName = globalChannel.substring(globalChannel.indexOf("/") + 1);
   populateDatalist("server-options", serverIds);
-  populateDatalist("account-options", data.accounts.map(account => account.id));
   populateDatalist("scope-options", ["*", ...serverIds]);
   populateSelectOptions("#view-operations select[name=channel]", ["global", globalChannel,
     ...connectedServerIds.flatMap(serverId => [serverId, `${serverId}/${generalName}`]), ...connectedServerNames], "global");

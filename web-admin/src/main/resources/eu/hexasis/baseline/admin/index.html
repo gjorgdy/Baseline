@@ -47,7 +47,7 @@
     <div class="workspace">
       <nav class="sidebar" aria-label="Administration sections">
         <button class="nav-button active" type="button" data-view-target="overview">Overview</button>
-        <button class="nav-button" type="button" data-view-target="accounts">Accounts <span id="account-count" class="nav-count">0</span></button>
+        <button class="nav-button" type="button" data-view-target="accounts">Users <span id="account-count" class="nav-count">0</span></button>
         <button class="nav-button" type="button" data-view-target="links">Links <span id="account-link-count" class="nav-count">0</span></button>
         <button class="nav-button" type="button" data-view-target="servers">Servers <span id="server-count" class="nav-count">0</span></button>
         <button class="nav-button" type="button" data-view-target="roles">Roles <span id="role-count" class="nav-count">0</span></button>
@@ -70,19 +70,15 @@
           </div>
         </section>
 
-        <section id="view-accounts" class="view" aria-labelledby="accounts-title" hidden>
-          <div class="view-heading"><div><h2 id="accounts-title">Account directory</h2></div></div>
-          <div class="resource-grid accounts-layout">
+        <section id="view-accounts" class="view" aria-labelledby="users-title" hidden>
+          <div class="view-heading"><div><h2 id="users-title">Users</h2></div></div>
+          <div class="resource-grid single-resource-grid">
             <section class="card">
-              <div class="card-heading"><div><h2>Accounts</h2></div><div class="heading-actions"><input id="account-filter" type="search" placeholder="Search accounts" aria-label="Search accounts"><button class="quiet-button" type="button" data-create-resource="account">Create account</button></div></div>
+              <div class="card-heading"><div><h2>Users</h2></div><div class="heading-actions"><input id="account-filter" type="search" placeholder="Search users" aria-label="Search users"><button class="quiet-button" type="button" data-create-resource="account">Create user</button></div></div>
               <div class="table-scroll"><table class="account-identity-table">
-                <thead><tr><th>Account</th><th>Nickname</th><th>Roles</th><th>Actions</th></tr></thead>
-                <tbody id="accounts"><tr><td colspan="4" class="muted">Loading accounts…</td></tr></tbody>
+                <thead><tr><th>Baseline ID</th><th>Nickname</th><th>Created</th><th>Roles</th><th>Actions</th></tr></thead>
+                <tbody id="accounts"><tr><td colspan="5" class="muted">Loading users…</td></tr></tbody>
               </table></div>
-            </section>
-            <section class="card account-detail-card" aria-live="polite">
-              <div class="card-heading"><div><h2>Account details</h2></div></div>
-              <div id="account-detail"><p class="empty-state">Choose an account from the directory to view its record.</p></div>
             </section>
           </div>
         </section>
@@ -164,13 +160,13 @@
       </div>
     </div>
     <datalist id="server-options"></datalist>
-    <datalist id="account-options"></datalist>
     <datalist id="scope-options"><option value="*"></datalist>
     <datalist id="channel-options"></datalist>
     <datalist id="role-options"></datalist>
     <footer>Admin HTTP is bound to loopback. Use a trusted local browser or an SSH tunnel for remote access.</footer>
   </main>
   <dialog id="association-dialog" class="association-dialog" aria-label="Add account association"></dialog>
+  <dialog id="account-merge-dialog" class="association-dialog" aria-labelledby="account-merge-title"></dialog>
   <dialog id="server-token-dialog" class="association-dialog" aria-labelledby="server-token-title">
     <form method="dialog" class="token-dialog-content">
       <h2 id="server-token-title">Server token reset</h2>

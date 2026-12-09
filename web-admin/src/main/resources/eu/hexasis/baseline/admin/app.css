@@ -146,7 +146,6 @@ footer { padding: 18px 4px; color: var(--footer-color); font-size: 9px; letter-s
 .overview-grid, .management-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
 .resource-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(330px, .85fr); gap: 12px; align-items: start; }
 .single-resource-grid { grid-template-columns: minmax(0, 1fr); }
-.accounts-layout { grid-template-columns: minmax(0, 1.2fr) minmax(330px, .8fr); }
 .discord-inventory { align-items: start; }
 .discord-mapping-list { display: grid; gap: 12px; min-width: 0; }
 .empty-state { padding: 20px 4px; color: var(--muted); font-size: 11px; line-height: 1.7; }
@@ -185,19 +184,6 @@ footer { padding: 18px 4px; color: var(--footer-color); font-size: 9px; letter-s
 .status::before { width: 6px; height: 6px; content: ""; background: currentColor; }
 .status.online { color: var(--accent); }
 .status.offline { color: var(--danger); }
-.account-detail-card { min-height: 260px; }
-.record-header { padding: 2px 0 13px; border-bottom: 1px solid var(--border); }
-.record-header h3 { margin: 0; color: var(--accent); font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
-.record-header p { margin: 5px 0 0; font-size: 10px; overflow-wrap: anywhere; }
-.record-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 13px 0; border-bottom: 1px solid var(--border); }
-.fact { display: grid; gap: 5px; min-width: 0; }
-.fact span { font-size: 9px; }
-.fact strong { color: var(--text); font-size: 10px; font-weight: 500; overflow-wrap: anywhere; }
-.detail-section { padding: 12px 0; border-bottom: 1px solid var(--table-rule); }
-.section-title { margin: 0 0 8px; color: var(--muted); font-size: 10px; font-weight: 500; letter-spacing: .1em; text-transform: uppercase; }
-.detail-section > .muted { margin: 0; font-size: 10px; }
-.detail-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 30px; }
-.detail-row .identity, .detail-row .role-chip { overflow-wrap: anywhere; white-space: normal; }
 .small-button { flex: none; padding: 5px 7px; font-size: 9px; }
 .detail-form { gap: 8px; padding: 10px; }
 .detail-form h3 { font-size: 10px; }
@@ -206,7 +192,7 @@ footer { padding: 18px 4px; color: var(--footer-color); font-size: 9px; letter-s
 .action-group:first-child { margin-top: 0; }
 @media (max-width: 850px) {
   .workspace { grid-template-columns: 158px minmax(0, 1fr); }
-  .accounts-layout, .resource-grid { grid-template-columns: minmax(0, 1fr); }
+  .resource-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
   .workspace { grid-template-columns: 1fr; }
@@ -220,7 +206,4 @@ footer { padding: 18px 4px; color: var(--footer-color); font-size: 9px; letter-s
   .topbar { flex-wrap: wrap; padding-top: 12px; padding-bottom: 12px; }
   .topbar-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
   .sidebar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .record-facts { grid-template-columns: 1fr; }
-  .record-facts .fact { grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); }
-  .account-detail-card { min-height: 0; }
 }

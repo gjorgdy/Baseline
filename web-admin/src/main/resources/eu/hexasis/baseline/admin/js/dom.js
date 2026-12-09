@@ -104,8 +104,8 @@ export function createActionForm(action, title, definitions, submitText, hiddenF
       }
       definition.options.forEach(value => {
         const option = document.createElement("option");
-        option.value = value;
-        option.textContent = value;
+        option.value = typeof value === "string" ? value : value.value;
+        option.textContent = typeof value === "string" ? value : value.label;
         input.append(option);
       });
     } else {

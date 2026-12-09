@@ -1,6 +1,6 @@
 import { state } from "./state.js";
 import { renderAccounts, updateMinecraftLinkRequirements } from "./accounts.js";
-import { openAssociationDialog, performAction } from "./actions.js";
+import { openAssociationDialog, openMergeDialog, performAction } from "./actions.js";
 import { showToast } from "./dom.js";
 import { connectOverviewEvents } from "./overview.js";
 import { cancelResourceDraft, addResourceDraft } from "./resource-drafts.js";
@@ -31,12 +31,7 @@ accountsElement.addEventListener("click", event => {
   const addButton = event.target.closest("[data-add-association]");
   if (addButton) {
     openAssociationDialog(addButton.dataset.addAssociation, addButton.dataset.accountId);
-    return;
   }
-  const button = event.target.closest("[data-account-id]");
-  if (!button) return;
-  state.selectedAccountId = button.dataset.accountId;
-  renderAccounts();
 });
 serversElement.addEventListener("click", event => {
   const button = event.target.closest("[data-server-id]");
@@ -58,6 +53,11 @@ document.addEventListener("click", event => {
   const closeDialog = event.target.closest("[data-close-dialog]");
   if (closeDialog) {
     closeDialog.closest("dialog").close();
+    return;
+  }
+  const mergeButton = event.target.closest("[data-merge-account-id]");
+  if (mergeButton) {
+    openMergeDialog(mergeButton.dataset.mergeAccountId);
     return;
   }
   const button = event.target.closest(".record-action");
@@ -112,7 +112,7 @@ document.addEventListener("submit", async event => {
     fields.roleId = fields.roleReference.slice(separator + 1);
     delete fields.roleReference;
   }
-  const confirmation = action === "account.merge" ? "Merge the selected account with the entered account? This cannot be undone." : null;
+  const confirmation = action === "account.merge" ? "Merge the selected users? The oldest account will be retained. This cannot be undone." : null;
   submitButton.disabled = true;
   try {
     const completed = await performAction(action, fields, confirmation, form.dataset.draftKind);

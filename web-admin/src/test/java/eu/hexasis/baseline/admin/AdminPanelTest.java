@@ -76,6 +76,9 @@ final class AdminPanelTest {
 			assertFalse(page.body().contains("name=\"childRole\""));
 			assertTrue(page.body().contains("<th>Profile picture URL</th>"));
 			assertTrue(page.body().contains("data-view-target=\"accounts\""));
+			assertTrue(page.body().contains("data-view-target=\"accounts\">Users <span id=\"account-count\""));
+			assertTrue(page.body().contains("<h2 id=\"users-title\">Users</h2>"));
+			assertTrue(page.body().contains("<th>Baseline ID</th><th>Nickname</th><th>Created</th><th>Roles</th><th>Actions</th>"));
 			assertTrue(page.body().contains("data-view-target=\"links\""));
 			assertTrue(page.body().contains("id=\"view-links\""));
 			assertEquals(4, page.body().split("<table class=\"account-identity-table\">", -1).length - 1);
@@ -93,7 +96,8 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("id=\"discord-mapping-count\""));
 			assertFalse(page.body().contains("Connect Discord resources"));
 			assertFalse(page.body().contains("data-action=\"discord.account.link\""));
-			assertTrue(page.body().contains("id=\"account-detail\""));
+			assertFalse(page.body().contains("id=\"account-detail\""));
+			assertTrue(page.body().contains("id=\"account-merge-dialog\""));
 			assertTrue(page.body().contains("data-create-resource=\"account\""));
 			assertTrue(page.body().contains("data-create-resource=\"server\""));
 			assertTrue(page.body().contains("data-create-resource=\"role\""));
@@ -136,6 +140,9 @@ final class AdminPanelTest {
 			Map<String, String> scripts = fetchJavaScriptModules(client, baseUri);
 			assertTrue(scripts.get("app.js").contains("connectOverviewEvents()"));
 			assertTrue(scripts.get("accounts.js").contains("account.delete"));
+			assertTrue(scripts.get("accounts.js").contains("createdAt.toLocaleDateString()"));
+			assertTrue(scripts.get("accounts.js").contains("createdTime.title = createdAt.toLocaleString();"));
+			assertTrue(scripts.get("accounts.js").contains("mergeButton.dataset.mergeAccountId = account.id;"));
 			assertTrue(scripts.get("accounts.js").contains("function updateMinecraftLinkRequirements(usernameInput, uuidInput)"));
 			assertTrue(scripts.get("accounts.js").contains("identityCell.append(node(\"span\", \"identity\", link.externalId));"));
 			assertTrue(scripts.get("servers.js").contains("server.delete"));
@@ -144,6 +151,7 @@ final class AdminPanelTest {
 			assertTrue(scripts.get("overview.js").contains("data.discordChannels.length + data.discordRoles.length"));
 			assertTrue(scripts.get("overview.js").contains("new EventSource(\"/api/events\")"));
 			assertTrue(scripts.get("actions.js").contains("window.confirm(confirmation)"));
+			assertTrue(scripts.get("actions.js").contains("export function openMergeDialog(accountId)"));
 			assertTrue(scripts.get("actions.js").contains("Token reset. Save the new credential from the dialog."));
 			assertTrue(scripts.get("theme.js").contains("const themeCookieName = \"baseline-admin-theme\";"));
 			assertTrue(scripts.get("theme.js").contains("/themes/${selectedTheme}.css"));

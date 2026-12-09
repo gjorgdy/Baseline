@@ -105,10 +105,6 @@ footer { font-size: 11px; letter-spacing: .02em; text-transform: none; }
 .resource-edit-input { font-size: 12px; }
 .association-chip { border-radius: 4px; font-size: 11px; }
 .status { font-size: 11px; }
-.record-header h3 { font-size: 15px; font-weight: 600; }
-.record-header p, .fact span, .detail-section > .muted { font-size: 11px; }
-.fact strong { font-size: 12px; }
-.section-title { font-size: 11px; letter-spacing: .04em; }
 .form-help { font-size: 12px; }
 #toast { border-radius: 6px; font-size: 12px; }
 
