@@ -77,6 +77,7 @@ textarea { resize: vertical; }
 button:focus-visible, summary:focus-visible { outline: 1px solid var(--accent); outline-offset: 3px; }
 .table-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; font-size: 11px; }
+th:last-child, td:last-child:not([colspan]) { width: 1%; white-space: nowrap; text-align: right; }
 table.account-identity-table { table-layout: auto; }
 table.account-identity-table th:nth-child(1), table.account-identity-table td:nth-child(1) { width: 180px; }
 table.account-identity-table th:nth-child(2), table.account-identity-table td:nth-child(2) { width: 150px; }
@@ -152,6 +153,7 @@ footer { padding: 18px 4px; color: var(--footer-color); font-size: 9px; letter-s
 .resource-edit-form { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 0; }
 .resource-edit-form button { margin: 0; }
 .resource-actions, .server-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+td:last-child:not([colspan]) > .resource-actions, td:last-child:not([colspan]) > .server-actions { justify-content: flex-end; }
 .resource-edit-input { min-width: 100px; padding: 7px; font-size: 11px; }
 .resource-edit-input[type="number"] { min-width: 78px; }
 .draft-row { background: var(--selected-row-background); }
