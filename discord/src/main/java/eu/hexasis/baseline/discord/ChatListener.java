@@ -127,11 +127,6 @@ final class ChatListener extends ListenerAdapter {
 			replyToNickname = replyNickname(baselineNickname, discordReplyName);
 			replyToMessage = replyPreview(referencedMessage.getContentDisplay());
 		}
-		if (message.length() > BaselineProtocol.MAX_MESSAGE_LENGTH) {
-			context.warnings().warn("Ignored message from " + event.getAuthor().getId()
-					+ ": mapped Discord messages must be at most 2000 characters");
-			return;
-		}
 		String discordId = event.getAuthor().getId();
 		String displayName = event.getMember() == null
 				? event.getAuthor().getName() : event.getMember().getEffectiveName();
@@ -141,9 +136,14 @@ final class ChatListener extends ListenerAdapter {
 		if (resolvedUser.id().equals(stableId)) {
 			resolvedUser = new BaselineUser(stableId, displayName, Map.of(), "#FFFFFF");
 		}
-		inboundFrames.accept(BaselineProtocol.encodeChat(new BaselineChatMessage(
-				SOURCE_ID, SOURCE_NAME, baselineChannel, resolvedUser, message,
-				"Discord", event.getAuthor().getName(), replyToNickname, replyToMessage)));
+		List<String> messageChunks = MessageChunker.split(message, BaselineProtocol.MAX_MESSAGE_LENGTH);
+		for (int index = 0; index < messageChunks.size(); index++) {
+			String chunkReplyNickname = index == 0 ? replyToNickname : null;
+			String chunkReplyPreview = index == 0 ? replyToMessage : null;
+			inboundFrames.accept(BaselineProtocol.encodeChat(new BaselineChatMessage(
+					SOURCE_ID, SOURCE_NAME, baselineChannel, resolvedUser, messageChunks.get(index),
+					"Discord", event.getAuthor().getName(), chunkReplyNickname, chunkReplyPreview)));
+		}
 	}
 
 	static String replyNickname(String baselineNickname, String discordName) {

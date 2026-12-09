@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class ChatListenerTest {
 	@Test
@@ -184,5 +185,22 @@ final class ChatListenerTest {
 
 		assertEquals("alex_discord", ChatListener.replyNickname(" ", "alex_discord"));
 		assertEquals(preview + "...", ChatListener.replyPreview(preview + " more text"));
+	}
+
+	@Test
+	@Tag("TestID:VCS-UT-DIS-023")
+	void splitsLongMessageWithinLimitWithoutLosingWhitespace() {
+		String message = "one two three four five six";
+		List<String> chunks = MessageChunker.split(message, 10);
+
+		assertTrue(chunks.size() > 1);
+		assertTrue(chunks.stream().allMatch(chunk -> chunk.length() <= 10));
+		assertEquals(message, String.join("", chunks));
+	}
+
+	@Test
+	@Tag("TestID:VCS-UT-DIS-024")
+	void doesNotSplitSurrogatePairsAcrossChunks() {
+		assertEquals(List.of("a", "😀", "b"), MessageChunker.split("a😀b", 2));
 	}
 }
