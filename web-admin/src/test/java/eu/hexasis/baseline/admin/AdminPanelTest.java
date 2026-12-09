@@ -64,6 +64,11 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("data-action=\"discord.role.parent\""));
 			assertTrue(page.body().contains("id=\"role-hierarchy\""));
 			assertTrue(page.body().contains("<h2>Role tree</h2>"));
+			assertTrue(page.body().contains("<div class=\"role-hierarchy-layout\">"));
+			assertEquals(2, page.body().split("<select name=\"childRole\" required>", -1).length - 1);
+			assertTrue(page.body().contains("<select name=\"parentRole\" required><option value=\"\">Select a role</option></select>"));
+			assertFalse(page.body().contains("name=\"childRole\" list=\"role-options\""));
+			assertFalse(page.body().contains("name=\"parentRole\" list=\"role-options\""));
 			assertTrue(page.body().indexOf("id=\"view-roles\"")
 					< page.body().indexOf("data-action=\"discord.role.parent\""));
 			assertTrue(page.body().contains("<th>Profile picture URL</th>"));
@@ -160,6 +165,7 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains(".topbar { position: sticky; top: 0;"));
 			assertTrue(styles.body().contains(".action-log {"));
 			assertTrue(styles.body().contains(".role-tree-children {"));
+			assertTrue(styles.body().contains(".role-hierarchy-layout {"));
 			assertTrue(styles.body().contains("body::before { z-index: var(--overlay-z-index, 20);"));
 
 			HttpResponse<String> bladeRunnerStyles = client.send(

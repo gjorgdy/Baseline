@@ -523,16 +523,23 @@ function populateDatalist(id, values) {
   }));
 }
 
-function populateSelectOptions(selector, values, defaultValue) {
+function populateSelectOptions(selector, values, defaultValue, placeholder = null) {
   const options = [...new Set(values)];
   document.querySelectorAll(selector).forEach(select => {
     const selectedValue = options.includes(select.value) ? select.value : defaultValue;
-    select.replaceChildren(...options.map(value => {
+    const optionElements = options.map(value => {
       const option = document.createElement("option");
       option.value = value;
       option.textContent = value;
       return option;
-    }));
+    });
+    if (placeholder !== null) {
+      const placeholderOption = document.createElement("option");
+      placeholderOption.value = "";
+      placeholderOption.textContent = placeholder;
+      optionElements.unshift(placeholderOption);
+    }
+    select.replaceChildren(...optionElements);
     select.value = selectedValue;
   });
 }
@@ -549,6 +556,7 @@ function renderActionChoices(data) {
   populateDatalist("scope-options", ["*", ...serverIds]);
   populateSelectOptions("#view-operations select[name=channel]", ["global", globalChannel,
     ...connectedServerIds.flatMap(serverId => [serverId, `${serverId}/${generalName}`]), ...connectedServerNames], "global");
+  populateSelectOptions(".role-parent-actions-card select", data.roles || [], "", "Select a role");
   populateDatalist("channel-options", [globalChannel,
     ...serverIds.map(serverId => `${serverId}/${generalName}`)]);
   populateDatalist("role-options", data.roles || []);

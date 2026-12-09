@@ -147,6 +147,7 @@ footer { padding: 18px 4px; color: var(--footer-color); font-size: 9px; letter-s
 .resource-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(330px, .85fr); gap: 12px; align-items: start; }
 .single-resource-grid { grid-template-columns: minmax(0, 1fr); }
 .accounts-layout { grid-template-columns: minmax(0, 1.2fr) minmax(330px, .8fr); }
+.role-hierarchy-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(280px, .8fr); gap: 12px; align-items: start; }
 .discord-inventory { align-items: start; }
 .action-column { display: grid; gap: 12px; min-width: 0; }
 .empty-state { padding: 20px 4px; color: var(--muted); font-size: 11px; line-height: 1.7; }
@@ -209,6 +210,7 @@ footer { padding: 18px 4px; color: var(--footer-color); font-size: 9px; letter-s
 @media (max-width: 850px) {
   .workspace { grid-template-columns: 158px minmax(0, 1fr); }
   .accounts-layout, .resource-grid { grid-template-columns: minmax(0, 1fr); }
+  .role-hierarchy-layout { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
   .workspace { grid-template-columns: 1fr; }
