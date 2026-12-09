@@ -20,14 +20,17 @@ final class NicknameListener extends ListenerAdapter {
 
 	void synchronizeGuildMembers(Consumer<Boolean> onComplete) {
 		context.guild().loadMembers()
-				.onSuccess(members -> onComplete.accept(synchronizeMembers(members)))
+				.onSuccess(members -> context.eventTasks().execute(
+						"synchronize nicknames for loaded guild members",
+						() -> onComplete.accept(synchronizeMembers(members)),
+						failure -> onComplete.accept(false)))
 				.onError(failure -> {
 					context.warnings().warnDiscordFailure("load guild members for nickname sync", failure);
 					onComplete.accept(false);
 				});
 	}
 
-	private boolean synchronizeMembers(List<Member> members) {
+	private boolean synchronizeMembers(List<Member> members) throws SQLException {
 		boolean complete = true;
 		for (Member member : members) {
 			if (member.getUser().isBot()) {
@@ -38,7 +41,7 @@ final class NicknameListener extends ListenerAdapter {
 					: member.getNickname();
 			try {
 				context.accounts().updateDiscordNickname(member.getId(), nickname);
-			} catch (SQLException | IllegalArgumentException e) {
+			} catch (IllegalArgumentException e) {
 				complete = false;
 				context.warnings().warn("Could not sync Discord nickname for "
 						+ member.getId() + ": " + e.getMessage());
@@ -54,17 +57,15 @@ final class NicknameListener extends ListenerAdapter {
 				|| java.util.Objects.equals(event.getOldNickname(), event.getNewNickname())) {
 			return;
 		}
-		try {
+		String discordId = event.getUser().getId();
+		context.eventTasks().execute("save Discord nickname for user " + discordId, () -> {
 			String nickname = event.getNewNickname() == null
 					? event.getUser().getEffectiveName()
 					: event.getNewNickname();
-			if (context.accounts().updateDiscordNickname(event.getUser().getId(), nickname)) {
-				System.out.printf("Updated Baseline nickname from Discord for user %s%n", event.getUser().getId());
+			if (context.accounts().updateDiscordNickname(discordId, nickname)) {
+				System.out.printf("Updated Baseline nickname from Discord for user %s%n", discordId);
 			}
-		} catch (SQLException | IllegalArgumentException e) {
-			context.warnings().warn("Could not save Discord nickname for "
-					+ event.getUser().getId() + ": " + e.getMessage());
-		}
+		});
 	}
 
 	@Override
@@ -81,15 +82,14 @@ final class NicknameListener extends ListenerAdapter {
 		if (user.isBot()) {
 			return;
 		}
-		try {
+		String discordId = user.getId();
+		context.eventTasks().execute("save Discord display name for user " + discordId, () -> {
 			Member member = context.guild().getMemberById(user.getId());
 			String nickname = member != null && member.getNickname() != null
 					? member.getNickname() : user.getEffectiveName();
-			if (context.accounts().updateDiscordNickname(user.getId(), nickname)) {
-				System.out.printf("Updated Baseline nickname from Discord for user %s%n", user.getId());
+			if (context.accounts().updateDiscordNickname(discordId, nickname)) {
+				System.out.printf("Updated Baseline nickname from Discord for user %s%n", discordId);
 			}
-		} catch (SQLException | IllegalArgumentException e) {
-			context.warnings().warn("Could not save Discord display name for " + user.getId() + ": " + e.getMessage());
-		}
+		});
 	}
 }

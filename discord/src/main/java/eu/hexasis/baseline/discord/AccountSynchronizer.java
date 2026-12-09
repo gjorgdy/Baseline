@@ -39,13 +39,16 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 			context.warnings().warn("Bot lacks Manage Nicknames; Baseline account nicknames cannot be synchronized.");
 		}
 		warnMappedPermissions();
-		reconcile();
+		context.eventTasks().execute("reconcile Discord account roles and nicknames", this::reconcileAccounts);
 		reconciler = Executors.newSingleThreadScheduledExecutor(task -> {
 			Thread thread = new Thread(task, "baseline-discord-reconcile");
 			thread.setDaemon(true);
 			return thread;
 		});
-		reconciler.scheduleWithFixedDelay(this::reconcile, 5, 5, TimeUnit.MINUTES);
+		reconciler.scheduleWithFixedDelay(
+				() -> context.eventTasks().execute(
+						"reconcile Discord account roles and nicknames", this::reconcileAccounts),
+				5, 5, TimeUnit.MINUTES);
 	}
 
 	private void synchronizeMappedRoleDefinitions() {
@@ -87,20 +90,20 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 	}
 
 	void synchronize(UUID accountId) {
+		context.eventTasks().execute("synchronize Baseline account " + accountId + " with Discord",
+				() -> synchronizeAccount(accountId));
+	}
+
+	private void synchronizeAccount(UUID accountId) throws SQLException {
 		synchronized (this) {
 			if (synchronizationBatchDepth > 0) {
 				deferredAccountSyncs.add(accountId);
 				return;
 			}
 		}
-		try {
-			AccountStore.LinkedAccount account = context.accounts().find(accountId);
-			if (account != null) {
-				synchronize(account);
-			}
-		} catch (SQLException e) {
-			context.warnings().warn("Could not load Baseline account " + accountId
-					+ " for Discord sync: " + e.getMessage());
+		AccountStore.LinkedAccount account = context.accounts().find(accountId);
+		if (account != null) {
+			synchronize(account);
 		}
 	}
 
@@ -127,8 +130,7 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 	void synchronizeLinkedAccount(String discordId) {
 		try {
 			context.guild().retrieveMemberById(discordId).queue(
-					member -> {
-						try {
+					member -> context.eventTasks().execute("synchronize linked Discord member " + discordId, () -> {
 							String nickname = member.getNickname() == null
 									? member.getUser().getEffectiveName() : member.getNickname();
 							context.accounts().updateDiscordNickname(discordId, nickname);
@@ -137,13 +139,8 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 							if (account != null) {
 								synchronizeMember(account, member);
 							}
-						} catch (SQLException | RuntimeException e) {
-							context.warnings().warn("Could not synchronize linked Discord member "
-									+ discordId + ": " + e.getMessage());
-						} finally {
 							endSynchronizationBatch();
-						}
-					},
+						}, failure -> endSynchronizationBatch()),
 					failure -> {
 						context.warnings().warnDiscordFailure("find linked Discord member " + discordId, failure);
 						endSynchronizationBatch();
@@ -155,33 +152,35 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 	}
 
 	void synchronizeMappedRole(String discordRoleId) {
-		try {
-			for (AccountStore.LinkedAccount account : context.accounts().list()) {
-				String discordId = account.identities().stream()
-						.filter(identity -> identity.platform().equals("discord"))
-						.map(AccountStore.Identity::externalId)
-						.findFirst().orElse(null);
-				if (discordId == null) {
-					continue;
-				}
-				context.guild().retrieveMemberById(discordId).queue(member -> {
-					if (member.getRoles().stream().anyMatch(role -> role.getId().equals(discordRoleId))) {
-						synchronizeNewDiscordRoles(discordId, List.of(context.guild().getRoleById(discordRoleId)));
-					}
-					try {
-						AccountStore.LinkedAccount refreshed = context.accounts().find(account.id());
-						if (refreshed != null) {
-							synchronizeMember(refreshed, member);
-						}
-					} catch (SQLException e) {
-						context.warnings().warn("Could not reload Baseline account "
-								+ account.id() + ": " + e.getMessage());
-					}
-				}, failure -> context.warnings().warnDiscordFailure(
-						"find linked Discord member " + discordId, failure));
+		context.eventTasks().execute("synchronize accounts for mapped Discord role " + discordRoleId,
+				() -> synchronizeAccountsForMappedRole(discordRoleId));
+	}
+
+	private void synchronizeAccountsForMappedRole(String discordRoleId) throws SQLException {
+		for (AccountStore.LinkedAccount account : context.accounts().list()) {
+			String discordId = account.identities().stream()
+					.filter(identity -> identity.platform().equals("discord"))
+					.map(AccountStore.Identity::externalId)
+					.findFirst().orElse(null);
+			if (discordId == null) {
+				continue;
 			}
-		} catch (SQLException e) {
-			context.warnings().warn("Could not list linked Baseline accounts: " + e.getMessage());
+			context.guild().retrieveMemberById(discordId).queue(member -> context.eventTasks().execute(
+					"synchronize Baseline account " + account.id() + " with Discord", () -> {
+					if (member.getRoles().stream().anyMatch(role -> role.getId().equals(discordRoleId))) {
+						Role role = context.guild().getRoleById(discordRoleId);
+						if (role != null) {
+							synchronizeNewDiscordRoles(discordId, List.of(role));
+						} else {
+							context.warnings().warn("Mapped Discord role " + discordRoleId + " no longer exists.");
+						}
+					}
+					AccountStore.LinkedAccount refreshed = context.accounts().find(account.id());
+					if (refreshed != null) {
+						synchronizeMember(refreshed, member);
+					}
+				}), failure -> context.warnings().warnDiscordFailure(
+						"find linked Discord member " + discordId, failure));
 		}
 	}
 
@@ -190,7 +189,9 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 		if (!event.getGuild().getId().equals(context.configuration().guildId()) || event.getUser().isBot()) {
 			return;
 		}
-		synchronizeNewDiscordRoles(event.getUser().getId(), event.getRoles());
+		String discordId = event.getUser().getId();
+		context.eventTasks().execute("synchronize Discord role grants for user " + discordId,
+				() -> synchronizeNewDiscordRoles(discordId, event.getRoles()));
 	}
 
 	@Override
@@ -198,8 +199,9 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 		if (!event.getGuild().getId().equals(context.configuration().guildId()) || event.getUser().isBot()) {
 			return;
 		}
-		try {
-			AccountStore.LinkedAccount account = context.accounts().find("discord", event.getUser().getId());
+		String discordId = event.getUser().getId();
+		context.eventTasks().execute("synchronize Discord role removals for user " + discordId, () -> {
+			AccountStore.LinkedAccount account = context.accounts().find("discord", discordId);
 			if (account == null) {
 				return;
 			}
@@ -209,15 +211,18 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 				if (!removedRoleIds.contains(mapping.getValue())) {
 					continue;
 				}
-				BaselineRoleReference baselineRole = BaselineRoleReference.parse(mapping.getKey());
+				BaselineRoleReference baselineRole;
+				try {
+					baselineRole = BaselineRoleReference.parse(mapping.getKey());
+				} catch (IllegalArgumentException failure) {
+					context.warnings().warn("Ignoring invalid Baseline role mapping key: " + mapping.getKey());
+					continue;
+				}
 				context.accounts().revokeRoleIfPresent(
 						account.id(), baselineRole.serverId(), baselineRole.roleId());
 			}
 			synchronize(account.id());
-		} catch (SQLException | IllegalArgumentException e) {
-			context.warnings().warn("Could not synchronize Discord role removals for user "
-					+ event.getUser().getId() + ": " + e.getMessage());
-		}
+		});
 	}
 
 	@Override
@@ -226,57 +231,43 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 			return;
 		}
 		String discordId = event.getUser().getId();
-		try {
-			AccountStore.LinkedAccount account = context.accounts().find("discord", discordId);
-			if (account != null) {
-				context.accounts().unlink(account.id(), "discord", discordId);
-				System.out.printf("Unlinked Discord user %s from Baseline account %s after guild departure%n",
-						discordId, account.id());
+		context.eventTasks().execute("remove Baseline account for departing Discord user " + discordId, () -> {
+			if (context.accounts().deleteDiscordAccount(discordId)) {
+				System.out.printf("Removed Baseline account linked to departing Discord user %s%n", discordId);
 			}
-		} catch (SQLException | IllegalArgumentException e) {
-			context.warnings().warn("Could not unlink departing Discord user " + discordId + ": " + e.getMessage());
+		});
+	}
+
+	private void synchronizeNewDiscordRoles(String discordId, List<Role> addedRoles) throws SQLException {
+		AccountStore.LinkedAccount account = context.accounts().find("discord", discordId);
+		if (account == null) {
+			return;
+		}
+		Set<String> addedRoleIds = addedRoles.stream()
+				.map(Role::getId)
+				.collect(java.util.stream.Collectors.toSet());
+		for (Map.Entry<String, String> mapping : context.accounts().discordRoleMappings().entrySet()) {
+			if (!addedRoleIds.contains(mapping.getValue())) {
+				continue;
+			}
+			BaselineRoleReference baselineRole;
+			try {
+				baselineRole = BaselineRoleReference.parse(mapping.getKey());
+			} catch (IllegalArgumentException e) {
+				context.warnings().warn("Ignoring invalid Baseline role mapping key: " + mapping.getKey());
+				continue;
+			}
+			if (context.accounts().grantRoleIfAbsent(
+					account.id(), baselineRole.serverId(), baselineRole.roleId())) {
+				System.out.printf("Granted Baseline role %s to account %s from Discord role %s%n",
+						mapping.getKey(), account.id(), mapping.getValue());
+			}
 		}
 	}
 
-	private void synchronizeNewDiscordRoles(String discordId, List<Role> addedRoles) {
-		try {
-			AccountStore.LinkedAccount account = context.accounts().find("discord", discordId);
-			if (account == null) {
-				return;
-			}
-			Set<String> addedRoleIds = addedRoles.stream()
-					.map(Role::getId)
-					.collect(java.util.stream.Collectors.toSet());
-			for (Map.Entry<String, String> mapping : context.accounts().discordRoleMappings().entrySet()) {
-				if (!addedRoleIds.contains(mapping.getValue())) {
-					continue;
-				}
-				BaselineRoleReference baselineRole;
-				try {
-					baselineRole = BaselineRoleReference.parse(mapping.getKey());
-				} catch (IllegalArgumentException e) {
-					context.warnings().warn("Ignoring invalid Baseline role mapping key: " + mapping.getKey());
-					continue;
-				}
-				if (context.accounts().grantRoleIfAbsent(
-						account.id(), baselineRole.serverId(), baselineRole.roleId())) {
-					System.out.printf("Granted Baseline role %s to account %s from Discord role %s%n",
-							mapping.getKey(), account.id(), mapping.getValue());
-				}
-			}
-		} catch (SQLException | IllegalArgumentException e) {
-			context.warnings().warn("Could not synchronize Discord role grants for user "
-					+ discordId + ": " + e.getMessage());
-		}
-	}
-
-	private void reconcile() {
-		try {
-			for (AccountStore.LinkedAccount account : context.accounts().list()) {
-				synchronize(account);
-			}
-		} catch (SQLException e) {
-			context.warnings().warn("Could not reconcile Discord account roles and nicknames: " + e.getMessage());
+	private void reconcileAccounts() throws SQLException {
+		for (AccountStore.LinkedAccount account : context.accounts().list()) {
+			synchronize(account);
 		}
 	}
 
@@ -288,19 +279,15 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 			return;
 		}
 		context.guild().retrieveMemberById(discordIdentity.externalId()).queue(
-				member -> synchronizeMember(account, member),
+				member -> context.eventTasks().execute(
+						"synchronize Baseline account " + account.id() + " with Discord",
+						() -> synchronizeMember(account, member)),
 				failure -> context.warnings().warnDiscordFailure(
 						"find linked Discord member " + discordIdentity.externalId(), failure));
 	}
 
-	private void synchronizeMember(AccountStore.LinkedAccount account, Member member) {
-		Map<String, String> mappings;
-		try {
-			mappings = context.accounts().discordRoleMappings();
-		} catch (SQLException e) {
-			context.warnings().warn("Could not load Discord role mappings: " + e.getMessage());
-			return;
-		}
+	private void synchronizeMember(AccountStore.LinkedAccount account, Member member) throws SQLException {
+		Map<String, String> mappings = context.accounts().discordRoleMappings();
 		Set<String> desiredRoleIds = account.roles().stream()
 				.map(role -> mappings.get(BaselineRoleReference.format(role.serverId(), role.roleId())))
 				.filter(Objects::nonNull)

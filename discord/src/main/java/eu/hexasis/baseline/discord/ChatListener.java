@@ -48,102 +48,102 @@ final class ChatListener extends ListenerAdapter {
 				|| event.getAuthor().isBot()) {
 			return;
 		}
-		try {
-			String baselineChannel = baselineChannelFor(event.getChannel().getId());
-			if (baselineChannel == null) {
-				return;
-			}
-			var discordMessage = event.getMessage();
-			if (discordMessage.getType() != MessageType.INLINE_REPLY) {
-				relayMessage(event, baselineChannel, null);
-				return;
-			}
-			Message referencedMessage = discordMessage.getReferencedMessage();
-			if (referencedMessage != null) {
-				relayMessage(event, baselineChannel, referencedMessage);
-				return;
-			}
-			var messageReference = discordMessage.getMessageReference();
-			if (messageReference != null) {
-				messageReference.resolve().queue(
-						reply -> relayMessage(event, baselineChannel, reply),
-						failure -> relayMessage(event, baselineChannel, null));
-				return;
-			}
-			relayMessage(event, baselineChannel, null);
-		} catch (SQLException | IllegalArgumentException e) {
-			context.warnings().warn("Could not relay Discord message: " + e.getMessage());
-		} catch (RuntimeException e) {
-			context.warnings().warn("Could not deliver Discord message to Baseline: " + e.getMessage());
-		}
+		context.eventTasks().execute("relay Discord message from user " + event.getAuthor().getId(),
+				() -> relayReceivedMessage(event));
 	}
 
-	private void relayMessage(MessageReceivedEvent event, String baselineChannel, Message referencedMessage) {
-		try {
-			var discordMessage = event.getMessage();
-			AttachmentRefreshResult refreshedMessage =
-					attachmentUrlRefresher.refreshRawGifLinks(replaceCustomEmojiMentions(
-							discordMessage.getContentDisplay(), discordMessage.getContentRaw()));
-			String message = appendStickers(refreshedMessage.message(), discordMessage.getStickers());
-			List<String> mediaUrls = new ArrayList<>(refreshedMessage.mediaUrls());
-			discordMessage.getAttachments().stream()
-					.filter(ChatListener::isPreviewAttachment)
-					.map(attachment -> attachmentMediaUrl(attachment.getProxyUrl(), attachment.getUrl(),
-							attachment.getFileName(), attachment.getContentType()))
-					.filter(ChatListener::isPreviewMediaUrl)
-					.forEach(mediaUrls::add);
-			message = collectEmbedMediaAndRemoveSourceLinks(message, discordMessage.getEmbeds(), mediaUrls);
-			if (!mediaUrls.isEmpty()) {
-				List<String> embeds = new ArrayList<>(mediaUrls.size());
-				for (int index = 0; index < mediaUrls.size(); index++) {
-					embeds.add("[[embed_" + index + "]](" + mediaUrls.get(index) + ")");
-				}
-				if (!message.isBlank()) {
-					message += "\n";
-				}
-				message += String.join(" ", embeds);
-			}
-			if (message.isBlank()) {
-				context.warnings().warn("Could not relay message from "
-						+ event.getAuthor().getId()
-						+ ": Discord provided no message content. Enable the Message Content Intent "
-						+ "for the bot in the Discord Developer Portal.");
-				return;
-			}
-			String replyToNickname = null;
-			String replyToMessage = null;
-			if (referencedMessage != null) {
-				var replyAuthor = referencedMessage.getAuthor();
-				var replyMember = referencedMessage.getMember();
-				String discordReplyName = replyMember == null
-						? replyAuthor.getEffectiveName() : replyMember.getEffectiveName();
-				AccountStore.LinkedAccount replyAccount = context.accounts().find("discord", replyAuthor.getId());
-				String baselineNickname = replyAccount == null ? null : replyAccount.nickname();
-				replyToNickname = replyNickname(baselineNickname, discordReplyName);
-				replyToMessage = replyPreview(referencedMessage.getContentDisplay());
-			}
-			if (message.length() > BaselineProtocol.MAX_MESSAGE_LENGTH) {
-				context.warnings().warn("Ignored message from " + event.getAuthor().getId()
-						+ ": mapped Discord messages must be at most 2000 characters");
-				return;
-			}
-			String discordId = event.getAuthor().getId();
-			String displayName = event.getMember() == null
-					? event.getAuthor().getName() : event.getMember().getEffectiveName();
-			UUID stableId = UUID.nameUUIDFromBytes(("discord:" + discordId).getBytes(StandardCharsets.UTF_8));
-			BaselineUser suppliedUser = new BaselineUser(stableId, displayName, Map.of("discord", discordId));
-			BaselineUser resolvedUser = context.accounts().resolveChatUser(suppliedUser);
-			if (resolvedUser.id().equals(stableId)) {
-				resolvedUser = new BaselineUser(stableId, displayName, Map.of(), "#FFFFFF");
-			}
-			inboundFrames.accept(BaselineProtocol.encodeChat(new BaselineChatMessage(
-					SOURCE_ID, SOURCE_NAME, baselineChannel, resolvedUser, message,
-					"Discord", event.getAuthor().getName(), replyToNickname, replyToMessage)));
-		} catch (SQLException | IllegalArgumentException e) {
-			context.warnings().warn("Could not relay Discord message: " + e.getMessage());
-		} catch (RuntimeException e) {
-			context.warnings().warn("Could not deliver Discord message to Baseline: " + e.getMessage());
+	private void relayReceivedMessage(MessageReceivedEvent event) throws SQLException {
+		String baselineChannel = baselineChannelFor(event.getChannel().getId());
+		if (baselineChannel == null) {
+			return;
 		}
+		var discordMessage = event.getMessage();
+		if (discordMessage.getType() != MessageType.INLINE_REPLY) {
+			relayMessage(event, baselineChannel, null);
+			return;
+		}
+		Message referencedMessage = discordMessage.getReferencedMessage();
+		if (referencedMessage != null) {
+			relayMessage(event, baselineChannel, referencedMessage);
+			return;
+		}
+		var messageReference = discordMessage.getMessageReference();
+		if (messageReference != null) {
+			messageReference.resolve().queue(
+					reply -> context.eventTasks().execute(
+							"relay Discord reply from user " + event.getAuthor().getId(),
+							() -> relayMessage(event, baselineChannel, reply)),
+					failure -> {
+						context.warnings().warnDiscordFailure("resolve Discord message reply", failure);
+						context.eventTasks().execute("relay Discord reply without preview from user "
+								+ event.getAuthor().getId(), () -> relayMessage(event, baselineChannel, null));
+					});
+			return;
+		}
+		relayMessage(event, baselineChannel, null);
+	}
+
+	private void relayMessage(MessageReceivedEvent event, String baselineChannel, Message referencedMessage)
+			throws SQLException {
+		var discordMessage = event.getMessage();
+		AttachmentRefreshResult refreshedMessage =
+				attachmentUrlRefresher.refreshRawGifLinks(replaceCustomEmojiMentions(
+						discordMessage.getContentDisplay(), discordMessage.getContentRaw()));
+		String message = appendStickers(refreshedMessage.message(), discordMessage.getStickers());
+		List<String> mediaUrls = new ArrayList<>(refreshedMessage.mediaUrls());
+		discordMessage.getAttachments().stream()
+				.filter(ChatListener::isPreviewAttachment)
+				.map(attachment -> attachmentMediaUrl(attachment.getProxyUrl(), attachment.getUrl(),
+						attachment.getFileName(), attachment.getContentType()))
+				.filter(ChatListener::isPreviewMediaUrl)
+				.forEach(mediaUrls::add);
+		message = collectEmbedMediaAndRemoveSourceLinks(message, discordMessage.getEmbeds(), mediaUrls);
+		if (!mediaUrls.isEmpty()) {
+			List<String> embeds = new ArrayList<>(mediaUrls.size());
+			for (int index = 0; index < mediaUrls.size(); index++) {
+				embeds.add("[[embed_" + index + "]](" + mediaUrls.get(index) + ")");
+			}
+			if (!message.isBlank()) {
+				message += "\n";
+			}
+			message += String.join(" ", embeds);
+		}
+		if (message.isBlank()) {
+			context.warnings().warn("Could not relay message from "
+					+ event.getAuthor().getId()
+					+ ": Discord provided no message content. Enable the Message Content Intent "
+					+ "for the bot in the Discord Developer Portal.");
+			return;
+		}
+		String replyToNickname = null;
+		String replyToMessage = null;
+		if (referencedMessage != null) {
+			var replyAuthor = referencedMessage.getAuthor();
+			var replyMember = referencedMessage.getMember();
+			String discordReplyName = replyMember == null
+					? replyAuthor.getEffectiveName() : replyMember.getEffectiveName();
+			AccountStore.LinkedAccount replyAccount = context.accounts().find("discord", replyAuthor.getId());
+			String baselineNickname = replyAccount == null ? null : replyAccount.nickname();
+			replyToNickname = replyNickname(baselineNickname, discordReplyName);
+			replyToMessage = replyPreview(referencedMessage.getContentDisplay());
+		}
+		if (message.length() > BaselineProtocol.MAX_MESSAGE_LENGTH) {
+			context.warnings().warn("Ignored message from " + event.getAuthor().getId()
+					+ ": mapped Discord messages must be at most 2000 characters");
+			return;
+		}
+		String discordId = event.getAuthor().getId();
+		String displayName = event.getMember() == null
+				? event.getAuthor().getName() : event.getMember().getEffectiveName();
+		UUID stableId = UUID.nameUUIDFromBytes(("discord:" + discordId).getBytes(StandardCharsets.UTF_8));
+		BaselineUser suppliedUser = new BaselineUser(stableId, displayName, Map.of("discord", discordId));
+		BaselineUser resolvedUser = context.accounts().resolveChatUser(suppliedUser);
+		if (resolvedUser.id().equals(stableId)) {
+			resolvedUser = new BaselineUser(stableId, displayName, Map.of(), "#FFFFFF");
+		}
+		inboundFrames.accept(BaselineProtocol.encodeChat(new BaselineChatMessage(
+				SOURCE_ID, SOURCE_NAME, baselineChannel, resolvedUser, message,
+				"Discord", event.getAuthor().getName(), replyToNickname, replyToMessage)));
 	}
 
 	static String replyNickname(String baselineNickname, String discordName) {

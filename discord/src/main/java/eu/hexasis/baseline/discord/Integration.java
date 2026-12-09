@@ -23,6 +23,7 @@ public final class Integration implements AutoCloseable {
 	private final String globalChannel;
 	private final Consumer<String> inboundFrames;
 	private final Warnings warnings;
+	private final EventTaskExecutor eventTasks;
 	private JDA jda;
 	private AccountSynchronizer synchronizer;
 	private volatile AdminCommands adminCommands;
@@ -37,6 +38,7 @@ public final class Integration implements AutoCloseable {
 		this.globalChannel = globalChannel;
 		this.inboundFrames = inboundFrames;
 		this.warnings = new Warnings(configuration);
+		this.eventTasks = new EventTaskExecutor(warnings);
 	}
 
 	public void start() throws InterruptedException {
@@ -63,7 +65,7 @@ public final class Integration implements AutoCloseable {
 			statusManager = new StatusManager(accounts, warnings, guild, category);
 			statusManager.start();
 		}
-		Context context = new Context(configuration, accounts, globalChannel, guild, warnings);
+		Context context = new Context(configuration, accounts, globalChannel, guild, warnings, eventTasks);
 		chatListener = new ChatListener(context, inboundFrames);
 		NicknameListener nicknameListener = new NicknameListener(context);
 		webhookSender = new WebhookSender(context, jda);
@@ -213,5 +215,6 @@ public final class Integration implements AutoCloseable {
 		if (jda != null) {
 			jda.shutdown();
 		}
+		eventTasks.close();
 	}
 }

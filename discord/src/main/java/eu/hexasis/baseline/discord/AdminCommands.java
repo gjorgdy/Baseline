@@ -262,9 +262,8 @@ final class AdminCommands extends ListenerAdapter {
 			event.replyChoices(List.of()).queue();
 			return;
 		}
-		List<String> suggestions;
-		try {
-			suggestions = switch (event.getFocusedOption().getName()) {
+		context.eventTasks().execute("load Baseline autocomplete suggestions", () -> {
+			List<String> suggestions = switch (event.getFocusedOption().getName()) {
 				case "baseline-channel" -> matchingSuggestions(availableBaselineChannels(
 						context.accounts().serverDisplayNames(), context.globalChannel()),
 						event.getFocusedOption().getValue());
@@ -273,11 +272,12 @@ final class AdminCommands extends ListenerAdapter {
 						event.getFocusedOption().getValue());
 				default -> List.of();
 			};
-		} catch (SQLException e) {
-			context.warnings().warn("Could not load Baseline autocomplete suggestions: " + e.getMessage());
-			suggestions = List.of();
-		}
-		event.replyChoices(suggestions.stream().map(choice -> new Command.Choice(choice, choice)).toList()).queue();
+			event.replyChoices(suggestions.stream().map(choice -> new Command.Choice(choice, choice)).toList())
+					.queue(ignored -> { }, failure -> context.warnings().warnDiscordFailure(
+							"reply to Baseline autocomplete", failure));
+		}, failure -> event.replyChoices(List.of()).queue(
+				ignored -> { }, responseFailure -> context.warnings().warnDiscordFailure(
+						"reply to Baseline autocomplete", responseFailure)));
 	}
 
 	@Override
@@ -294,9 +294,19 @@ final class AdminCommands extends ListenerAdapter {
 			reply(event, "You are not authorized to administer Baseline's Discord integration.");
 			return;
 		}
+		event.deferReply(true).queue(ignored -> context.eventTasks().execute(
+				"process Discord admin command " + event.getName(),
+				() -> processSlashCommand(event, serverId),
+				failure -> event.getHook().editOriginal("Command failed: " + failure.getMessage()).queue(
+						ignoredReply -> { }, replyFailure -> context.warnings().warnDiscordFailure(
+								"report Discord command failure", replyFailure))),
+			failure -> context.warnings().warnDiscordFailure("acknowledge Discord admin command", failure));
+	}
+
+	private void processSlashCommand(SlashCommandInteractionEvent event, String serverId) throws SQLException {
 		try {
 			if (event.getName().equals("stats")) {
-				event.replyEmbeds(statisticsEmbed(context.accounts().statistics())).setEphemeral(true).queue();
+				event.getHook().editOriginalEmbeds(statisticsEmbed(context.accounts().statistics())).queue();
 				return;
 			}
 			String group = event.getSubcommandGroup();
@@ -321,7 +331,7 @@ final class AdminCommands extends ListenerAdapter {
 			} else {
 				reply(event, "Unknown Baseline command.");
 			}
-		} catch (SQLException | IllegalArgumentException e) {
+		} catch (IllegalArgumentException e) {
 			reply(event, "Command failed: " + e.getMessage());
 		}
 	}
@@ -362,8 +372,9 @@ final class AdminCommands extends ListenerAdapter {
 			TextChannel channel = context.guild().getTextChannelById(channelId);
 			return channel == null ? "`" + channelId + "` (unavailable)" : channel.getAsMention();
 		});
-		event.reply(pages.get(0)).setEphemeral(true).queue(hook -> pages.subList(1, pages.size())
-				.forEach(page -> hook.sendMessage(page).setEphemeral(true).queue()));
+		reply(event, pages.get(0));
+		pages.subList(1, pages.size())
+				.forEach(page -> event.getHook().sendMessage(page).setEphemeral(true).queue());
 	}
 
 	private void linkChannel(SlashCommandInteractionEvent event, String baselineChannel) throws SQLException {
@@ -381,7 +392,6 @@ final class AdminCommands extends ListenerAdapter {
 			webhookName = webhookName.substring(0, 100);
 		}
 		String configuredWebhookName = webhookName;
-		event.deferReply(true).queue();
 		target.createWebhook(configuredWebhookName).queue(
 				webhook -> persistChannelWebhook(event, baselineChannel, target, webhook),
 				failure -> {
@@ -447,7 +457,7 @@ final class AdminCommands extends ListenerAdapter {
 					.queue();
 			return;
 		}
-		try {
+		context.eventTasks().execute("save Discord webhook mapping for Baseline channel " + baselineChannel, () -> {
 			boolean replaced = context.accounts().linkDiscordChannel(
 					baselineChannel, channel.getId(), webhook.getId(), token);
 			System.out.printf("Discord admin %s linked %s to #%s using webhook %s%n",
@@ -455,15 +465,15 @@ final class AdminCommands extends ListenerAdapter {
 			String message = replaced ? "Replaced the existing Discord channel mapping for Baseline `"
 					+ baselineChannel + "` with " : "Linked Baseline `" + baselineChannel + "` to ";
 			event.getHook().editOriginal(message + channel.getAsMention() + " with a dedicated webhook.").queue();
-		} catch (SQLException | IllegalArgumentException e) {
-			context.warnings().warn("Could not save Discord webhook mapping for "
-					+ baselineChannel + ": " + e.getMessage());
+		}, failure -> {
 			webhook.delete().queue(
 					ignored -> { },
-					failure -> context.warnings().warnDiscordFailure(
-							"remove an unlinked webhook from #" + channel.getName(), failure));
-			event.getHook().editOriginal("Could not save the webhook mapping: " + e.getMessage()).queue();
-		}
+					deletionFailure -> context.warnings().warnDiscordFailure(
+							"remove an unlinked webhook from #" + channel.getName(), deletionFailure));
+			event.getHook().editOriginal("Could not save the webhook mapping: " + failure.getMessage()).queue(
+					ignored -> { }, responseFailure -> context.warnings().warnDiscordFailure(
+							"report Discord webhook mapping failure", responseFailure));
+		});
 	}
 
 	private void linkRole(SlashCommandInteractionEvent event) throws SQLException {
@@ -518,8 +528,9 @@ final class AdminCommands extends ListenerAdapter {
 			throw new IllegalArgumentException("A Discord bot user cannot be linked to a player account");
 		}
 		String minecraftUsername = event.getOption("minecraft-username").getAsString();
+		var hook = event.getHook();
 		var profileLookup = minecraftUsernameResolver.resolve(minecraftUsername);
-		event.deferReply(true).queue(hook -> profileLookup.whenComplete((minecraftId, failure) -> {
+		profileLookup.whenComplete((minecraftId, failure) -> {
 			if (failure != null) {
 				Throwable cause = rootCause(failure);
 				String detail = cause.getMessage() == null || cause.getMessage().isBlank()
@@ -534,7 +545,8 @@ final class AdminCommands extends ListenerAdapter {
 				return;
 			}
 			UUID resolvedMinecraftId = minecraftId.get();
-			try {
+			context.eventTasks().execute("link Discord user " + discordUser.getId()
+					+ " to Minecraft username " + minecraftUsername, () -> {
 				AccountStore.LinkResult result = linkDiscordUser(discordUser.getId(), resolvedMinecraftId);
 				System.out.printf("Discord admin %s linked Discord user %s to Minecraft username %s (%s; Baseline %s)%n",
 						event.getUser().getId(), discordUser.getId(), minecraftUsername,
@@ -542,10 +554,10 @@ final class AdminCommands extends ListenerAdapter {
 				String minecraftIdentity = "Minecraft username `" + minecraftUsername
 						+ "` (UUID `" + resolvedMinecraftId + "`)";
 				hook.editOriginal(accountLinkMessage(discordUser, minecraftIdentity, result)).queue();
-			} catch (SQLException | RuntimeException e) {
-				hook.editOriginal("Command failed: " + e.getMessage()).queue();
-			}
-		}));
+			}, taskFailure -> hook.editOriginal("Command failed: " + taskFailure.getMessage()).queue(
+					ignored -> { }, responseFailure -> context.warnings().warnDiscordFailure(
+							"report Discord account-link failure", responseFailure)));
+		});
 	}
 
 	private AccountStore.LinkResult linkDiscordUser(String discordId, UUID minecraftId) throws SQLException {
@@ -664,6 +676,10 @@ final class AdminCommands extends ListenerAdapter {
 	}
 
 	private static void reply(SlashCommandInteractionEvent event, String message) {
-		event.reply(message).setEphemeral(true).queue();
+		if (event.isAcknowledged()) {
+			event.getHook().editOriginal(message).queue();
+		} else {
+			event.reply(message).setEphemeral(true).queue();
+		}
 	}
 }
