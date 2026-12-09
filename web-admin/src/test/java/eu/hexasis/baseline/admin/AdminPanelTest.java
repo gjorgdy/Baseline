@@ -192,7 +192,7 @@ final class AdminPanelTest {
 			assertFalse(styles.body().contains(".action-log"));
 			assertFalse(styles.body().contains("footer {"));
 			assertTrue(styles.body().contains(".role-tree-children {"));
-			assertTrue(styles.body().contains(".resource-actions, .server-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }"));
+			assertTrue(styles.body().contains(".resource-actions, .server-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }"));
 			assertFalse(styles.body().contains(".role-hierarchy-layout {"));
 			assertTrue(styles.body().contains("body::before { z-index: var(--overlay-z-index, 20);"));
 
