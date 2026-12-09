@@ -74,7 +74,8 @@ table.account-identity-table th:nth-child(2), table.account-identity-table td:nt
 table.account-identity-table td:nth-child(-n+2) { overflow-wrap: anywhere; }
 .account-link-id-cell { vertical-align: middle; }
 th { padding: 9px 8px; color: var(--muted); font-size: 9px; font-weight: 500; letter-spacing: .11em; border-bottom: 1px solid var(--border); white-space: nowrap; text-transform: uppercase; }
-td { padding: 11px 8px; border-bottom: 1px solid var(--table-rule); vertical-align: top; }
+td { padding: 11px 8px; border-bottom: 1px solid var(--table-rule); vertical-align: middle; }
+#view-accounts table.account-identity-table td:nth-child(3) { vertical-align: top; }
 tbody tr:last-child td { border-bottom: 0; }
 .account-id { color: var(--account-id-color); font-family: inherit; font-size: 10px; }
 .identity, .role-chip { display: inline-block; margin: 2px 3px 2px 0; padding: 3px 5px; border: 1px solid var(--chip-border); background: var(--chip-background); color: var(--chip-color); font-size: 9px; white-space: nowrap; }
