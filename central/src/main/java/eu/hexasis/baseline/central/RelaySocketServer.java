@@ -6,6 +6,7 @@ import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
+import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import org.java_websocket.WebSocket;
 import org.java_websocket.drafts.Draft_6455;
 import org.java_websocket.handshake.ClientHandshake;
@@ -87,6 +88,17 @@ final class RelaySocketServer extends WebSocketServer {
 		Map<String, String> connected = new java.util.LinkedHashMap<>();
 		clients.forEach((serverId, client) -> connected.put(serverId, client.name));
 		return Map.copyOf(connected);
+	}
+
+	BaselineServerStatus connectedServerStatus(String serverId) {
+		RelayClientConnection client = clients.get(serverId);
+		return client == null ? null : client.latestStatus;
+	}
+
+	void refreshWhitelists() throws IOException {
+		for (RelayClientConnection client : List.copyOf(clients.values())) {
+			client.refreshWhitelistSnapshot();
+		}
 	}
 
 	boolean awaitStarted() throws InterruptedException {

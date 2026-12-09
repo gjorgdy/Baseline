@@ -566,6 +566,11 @@ final class AccountStore implements AutoCloseable {
 		return roleStore.revokeRole(userId, serverId, roleSlug);
 	}
 
+	/** Removes role assignments that grant the whitelist role in the requested server scope. */
+	synchronized boolean revokeWhitelistAssignments(UUID userId, String serverId) throws SQLException {
+		return roleStore.revokeWhitelistAssignments(userId, serverId);
+	}
+
 	/** Checks whether a user has the specified role directly or through a child role. */
 	synchronized boolean hasRole(UUID userId, String serverId, String roleSlug) throws SQLException {
 		return roleStore.hasRole(userId, serverId, roleSlug);

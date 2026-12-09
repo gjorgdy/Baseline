@@ -219,6 +219,12 @@ final class RelayClientConnection {
 		}
 	}
 
+	void refreshWhitelistSnapshot() throws IOException {
+		if (authenticated) {
+			sendWhitelistSnapshot();
+		}
+	}
+
 	void handleImageUpload(ByteBuffer binaryMessage) {
 		if (id == null || !socket.isOpen() || relay.clients.get(id) != this) {
 			return;

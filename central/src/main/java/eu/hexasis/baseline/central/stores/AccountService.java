@@ -638,6 +638,29 @@ public final class AccountService implements AutoCloseable {
 		return true;
 	}
 
+	/**
+	 * Removes the role assignments that grant an account whitelist access to a registered server.
+	 * Global whitelist assignments may also be removed because they grant access to this server.
+	 *
+	 * @param userId account UUID
+	 * @param serverId registered server identifier
+	 * @return {@code true} if any whitelist-granting assignments were removed
+	 * @throws IllegalArgumentException if the account or server does not exist
+	 * @throws SQLException if the assignments cannot be removed
+	 */
+	public synchronized boolean revokeWhitelistAccess(UUID userId, String serverId) throws SQLException {
+		requireUser(userId);
+		validateServerId(serverId);
+		if (!store.serverExists(serverId)) {
+			throw new IllegalArgumentException("Server is not registered: " + serverId);
+		}
+		if (!store.revokeWhitelistAssignments(userId, serverId)) {
+			return false;
+		}
+		accountChanged(userId);
+		return true;
+	}
+
 	/** Sets the single parent role inherited by a child role. */
 	public synchronized boolean setRoleParent(
 			String childServerId, String childRoleId, String parentServerId, String parentRoleId)

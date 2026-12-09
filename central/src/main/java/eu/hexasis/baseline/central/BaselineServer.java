@@ -8,6 +8,7 @@ import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineImageUploadMetadata;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.BaselineServerStatus;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -156,6 +157,16 @@ final class BaselineServer {
 
 	Map<String, String> connectedServerNames() {
 		return relay == null ? Map.of() : relay.connectedServerNames();
+	}
+
+	BaselineServerStatus connectedServerStatus(String serverId) {
+		return relay == null ? null : relay.connectedServerStatus(serverId);
+	}
+
+	void refreshWhitelists() throws IOException {
+		if (relay != null) {
+			relay.refreshWhitelists();
+		}
 	}
 
 }

@@ -83,22 +83,30 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("data-view-target=\"links\""));
 			assertTrue(page.body().contains("id=\"view-links\""));
 			assertEquals(4, page.body().split("<table class=\"account-identity-table\">", -1).length - 1);
-			assertEquals(8, page.body().split("<table", -1).length - 1);
-			assertEquals(8, page.body().split("data-table-search=", -1).length - 1);
+			assertEquals(9, page.body().split("<table", -1).length - 1);
+			assertEquals(9, page.body().split("data-table-search=", -1).length - 1);
 			assertTrue(page.body().contains("data-table-search=\"#discord-account-links\""));
 			assertTrue(page.body().contains("data-table-search=\"#minecraft-account-links\""));
 			assertTrue(page.body().contains("data-table-search=\"#hytale-account-links\""));
 			assertTrue(page.body().contains("data-table-search=\"#servers\""));
+			assertTrue(page.body().contains("data-table-search=\"#channels\""));
 			assertTrue(page.body().contains("data-table-search=\"#roles\""));
 			assertTrue(page.body().contains("data-table-search=\"#channel-mappings\""));
 			assertTrue(page.body().contains("data-table-search=\"#discord-role-mappings\""));
-			assertTrue(page.body().contains("<th>Baseline account</th><th>Nickname</th><th>Discord user ID</th><th>Actions</th>"));
-			assertTrue(page.body().contains("<th>Baseline account</th><th>Nickname</th><th>Minecraft username</th><th>Minecraft UUID</th><th>Actions</th>"));
-			assertTrue(page.body().contains("<th>Baseline account</th><th>Nickname</th><th>Hytale username</th><th>Hytale UUID</th><th>Actions</th>"));
-			assertTrue(page.body().contains("<th>Server</th><th>Profile picture URL</th><th>Identifier</th><th>Connection</th><th>Actions</th>"));
-			assertTrue(page.body().contains("<th>Scope / role</th><th>Display name</th><th>Color</th><th>Priority</th><th>Parent role</th><th>Actions</th>"));
+			assertTrue(page.body().contains("<th>Baseline ID</th><th>Nickname</th><th>Discord username</th><th>Discord user ID</th><th>Actions</th>"));
+			assertTrue(page.body().contains("<th>Baseline ID</th><th>Nickname</th><th>Minecraft username</th><th>Minecraft UUID</th><th>Actions</th>"));
+			assertTrue(page.body().contains("<th>Baseline ID</th><th>Nickname</th><th>Hytale username</th><th>Hytale UUID</th><th>Actions</th>"));
+			assertTrue(page.body().contains("<th>Server ID</th><th>Display Name</th><th>Profile picture URL</th><th>Connection</th><th>Actions</th>"));
+			assertTrue(page.body().contains("class=\"server-inventory-layout\""));
+			assertTrue(page.body().contains("id=\"server-online-count\""));
+			assertTrue(page.body().contains("id=\"server-uptime\""));
+			assertTrue(page.body().contains("id=\"server-whitelisted-players\""));
+			assertTrue(page.body().contains("<th>Scope</th><th>Channel ID</th><th>Display name</th><th>Actions</th>"));
+			assertTrue(page.body().contains("<th>Scope</th><th>Role ID</th><th>Display name</th><th>Color</th><th>Priority</th><th>Parent role</th><th>Actions</th>"));
+			assertEquals(2, page.body().split("class=\"scope-resource-table\"", -1).length - 1);
 			assertTrue(page.body().contains("<th>Baseline channel</th><th>Discord channel ID</th><th>Actions</th>"));
 			assertTrue(page.body().contains("<th>Baseline role</th><th>Discord role ID</th><th>Actions</th>"));
+			assertEquals(2, page.body().split("class=\"discord-mapping-table\"", -1).length - 1);
 			assertTrue(page.body().contains("id=\"hytale-account-links\""));
 			assertTrue(page.body().contains("Hytale links will be available in a future implementation."));
 			assertTrue(page.body().contains("id=\"discord-account-links\""));
@@ -114,6 +122,7 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("id=\"account-merge-dialog\""));
 			assertTrue(page.body().contains("data-create-resource=\"account\""));
 			assertTrue(page.body().contains("data-create-resource=\"server\""));
+			assertTrue(page.body().contains("data-create-resource=\"channel\">Create channel</button>"));
 			assertTrue(page.body().contains("data-create-resource=\"role\""));
 			assertTrue(page.body().contains("data-create-resource=\"channel-mapping\""));
 			assertTrue(page.body().contains("data-create-resource=\"role-mapping\""));
@@ -127,6 +136,10 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("id=\"association-dialog\""));
 			assertTrue(page.body().contains("id=\"server-token-dialog\""));
 			assertTrue(page.body().contains("id=\"channel-mappings\""));
+			assertTrue(page.body().contains("id=\"channels\""));
+			assertTrue(page.body().contains("data-view-target=\"channels\""));
+			assertTrue(page.body().indexOf("data-view-target=\"channels\"")
+					> page.body().indexOf("data-view-target=\"servers\""));
 			assertTrue(page.body().contains("id=\"theme-select\""));
 			int sidebarStart = page.body().indexOf("<nav class=\"sidebar\"");
 			int sidebarEnd = page.body().indexOf("</nav>", sidebarStart);
@@ -172,7 +185,13 @@ final class AdminPanelTest {
 			assertTrue(scripts.get("accounts.js").contains("function updateMinecraftLinkRequirements(usernameInput, uuidInput)"));
 			assertTrue(scripts.get("accounts.js").contains("identityCell.append(node(\"span\", \"identity\", link.externalId));"));
 			assertTrue(scripts.get("servers.js").contains("server.delete"));
+			assertEquals(2, scripts.get("servers.js").split(java.util.regex.Pattern.quote(
+					"row.append(serverIdCell, nameCell, profilePictureCell, statusCell, actionCell);"), -1).length - 1);
+			assertTrue(scripts.get("channels.js").contains("channel.create"));
+			assertTrue(scripts.get("channels.js").contains("channel.update"));
+			assertTrue(scripts.get("channels.js").contains("channel.delete"));
 			assertTrue(scripts.get("roles.js").contains("renderRoleHierarchy(roles, data.roleParents || [])"));
+			assertTrue(scripts.get("roles.js").contains("row.append(scopeCell, roleIdCell, nameCell, colorCell, priorityCell, parentCell, actionCell);"));
 			assertTrue(scripts.get("discord-mappings.js").contains("discord.channel.link"));
 			assertTrue(scripts.get("overview.js").contains("data.discordChannels.length + data.discordRoles.length"));
 			assertTrue(scripts.get("overview.js").contains("new EventSource(\"/api/events\")"));
@@ -185,6 +204,8 @@ final class AdminPanelTest {
 			assertTrue(scripts.get("table-search.js").contains("cell.querySelectorAll(\"input, select, textarea, button, time\")"));
 			assertTrue(scripts.get("table-search.js").contains("new MutationObserver(updateFilter)"));
 			assertTrue(scripts.get("table-search.js").contains("row.classList.contains(\"draft-row\")"));
+			assertTrue(scripts.get("accounts.js").contains("link.username || \"—\""));
+			assertFalse(scripts.get("accounts.js").contains("Not stored"));
 			assertTrue(scripts.get("table-search.js").contains("const table = target?.closest(\"table\");"));
 			assertTrue(scripts.get("table-search.js").contains("const body = target?.tagName === \"TBODY\" ? target : table?.tBodies[0];"));
 
@@ -193,6 +214,11 @@ final class AdminPanelTest {
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, styles.statusCode());
 			assertTrue(styles.body().contains("table.account-identity-table { table-layout: auto; }"));
+			assertTrue(styles.body().contains("table.scope-resource-table { table-layout: fixed; }"));
+			assertTrue(styles.body().contains("table.scope-resource-table th:nth-child(-n+2), table.scope-resource-table td:nth-child(-n+2) { width: 20%; }"));
+			assertTrue(styles.body().contains("table.discord-mapping-table { min-width: 520px; table-layout: fixed; }"));
+			assertTrue(styles.body().contains("table.discord-mapping-table th:nth-child(-n+2), table.discord-mapping-table td:nth-child(-n+2) { width: calc(50% - 58px); }"));
+			assertTrue(styles.body().contains("table.discord-mapping-table th:nth-child(3), table.discord-mapping-table td:nth-child(3) { width: 116px; }"));
 			assertTrue(styles.body().contains("th:last-child, td:last-child:not([colspan]) { width: 1%; white-space: nowrap; text-align: right; }"));
 			assertTrue(styles.body().contains("td:last-child:not([colspan]) > .resource-actions, td:last-child:not([colspan]) > .server-actions { justify-content: flex-end; }"));
 			assertTrue(styles.body().contains("button[data-create-resource] { padding: 6px 9px; color: var(--button-text); border-color: var(--button-border); background: var(--button-background); }"));
@@ -205,7 +231,7 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(1), table.account-identity-table td:nth-child(1) { width: 180px; }"));
 			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(2), table.account-identity-table td:nth-child(2) { width: 150px; }"));
 			assertTrue(styles.body().contains(".account-link-id-cell { vertical-align: middle; }"));
-			assertTrue(styles.body().contains("td { padding: 11px 8px; border-bottom: 1px solid var(--table-rule); vertical-align: top; }"));
+			assertTrue(styles.body().contains("td { padding: 11px 8px; border-bottom: 1px solid var(--table-rule); vertical-align: middle; }"));
 			assertFalse(styles.body().contains("minecraft-theme"));
 			assertTrue(styles.body().contains(".topbar { position: sticky; top: 0;"));
 			assertFalse(styles.body().contains(".action-log"));
@@ -490,7 +516,7 @@ final class AdminPanelTest {
 	private static Map<String, String> fetchJavaScriptModules(HttpClient client, URI baseUri) throws Exception {
 		Map<String, String> scripts = new LinkedHashMap<>();
 		for (String moduleName : List.of("app.js", "state.js", "dom.js", "theme.js", "table-search.js",
-				"accounts.js", "servers.js", "roles.js", "discord-mappings.js", "overview.js", "actions.js",
+				"accounts.js", "servers.js", "channels.js", "roles.js", "discord-mappings.js", "overview.js", "actions.js",
 				"resource-drafts.js")) {
 			HttpResponse<String> script = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/js/" + moduleName)).GET().build(),

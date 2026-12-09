@@ -5,6 +5,7 @@ const serversElement = document.querySelector("#servers");
 
 export function renderServers(servers) {
   if (!servers.some(server => server.id === state.selectedServerId)) state.selectedServerId = servers[0]?.id || null;
+  renderServerDetails(servers.find(server => server.id === state.selectedServerId));
   const rows = servers.map(server => {
     const row = node("tr");
     const nameCell = node("td");
@@ -15,13 +16,12 @@ export function renderServers(servers) {
     const profilePictureCell = node("td");
     profilePictureCell.append(resourceEditInput(editForm.id, "profilePictureUrl", server.profilePictureUrl,
       "Profile picture URL", { type: "url", maxLength: 2048 }));
-    const identifierCell = node("td", "account-id");
+    const serverIdCell = node("td", "account-id");
     const selectButton = node("button", "record-select", server.id);
     selectButton.type = "button";
     selectButton.dataset.serverId = server.id;
     selectButton.setAttribute("aria-pressed", String(server.id === state.selectedServerId));
-    identifierCell.append(selectButton);
-    row.append(nameCell, profilePictureCell, identifierCell);
+    serverIdCell.append(selectButton);
     const status = node("span", server.online ? "status online" : "status offline", server.online ? "Online" : "Offline");
     const statusCell = node("td");
     statusCell.append(status);
@@ -40,7 +40,7 @@ export function renderServers(servers) {
     }
     actionGroup.append(deleteButton);
     actionCell.append(actionGroup);
-    row.append(statusCell, actionCell);
+    row.append(serverIdCell, nameCell, profilePictureCell, statusCell, actionCell);
     if (server.id === state.selectedServerId) row.classList.add("selected-row");
     return row;
   });
@@ -55,17 +55,86 @@ export function renderServers(servers) {
   serversElement.replaceChildren(...rows);
 }
 
+function renderServerDetails(server) {
+  const title = document.querySelector("#server-details-title");
+  const subtitle = document.querySelector("#server-details-subtitle");
+  const emptyState = document.querySelector("#server-details-empty");
+  const content = document.querySelector("#server-details-content");
+  if (!server) {
+    title.textContent = "Selected server";
+    subtitle.textContent = "Select a server to view its live details.";
+    emptyState.hidden = false;
+    content.hidden = true;
+    return;
+  }
+
+  title.textContent = server.name;
+  subtitle.textContent = server.id;
+  emptyState.hidden = true;
+  content.hidden = false;
+
+  const liveStatus = server.liveStatus;
+  const onlinePlayers = liveStatus?.players || [];
+  document.querySelector("#server-online-count").textContent = liveStatus
+    ? String(onlinePlayers.length)
+    : server.online ? "—" : "0";
+  document.querySelector("#server-uptime").textContent = liveStatus
+    ? formatUptime(liveStatus.uptimeSeconds)
+    : server.online ? "Waiting for telemetry" : "Offline";
+  const onlinePlayerList = document.querySelector("#server-online-players");
+  if (liveStatus) {
+    onlinePlayerList.replaceChildren(...(onlinePlayers.length
+      ? onlinePlayers.map(player => node("div", "server-player-row", player.username))
+      : [node("p", "muted", "No players are online.")]));
+  } else {
+    onlinePlayerList.replaceChildren(node("p", "muted", server.online
+      ? "Waiting for live player data…" : "Server is offline."));
+  }
+
+  const whitelistedPlayers = server.whitelistedPlayers || [];
+  document.querySelector("#server-whitelist-count").textContent = `(${whitelistedPlayers.length})`;
+  const whitelistList = document.querySelector("#server-whitelisted-players");
+  if (!whitelistedPlayers.length) {
+    whitelistList.replaceChildren(node("p", "muted", "No whitelisted players."));
+    return;
+  }
+  whitelistList.replaceChildren(...whitelistedPlayers.map(player => {
+    const row = node("div", "server-player-row server-whitelist-row");
+    row.append(node("span", "", player.username));
+    const removeButton = recordActionButton("Remove", "server.whitelist.remove", {
+      serverId: server.id,
+      playerUuid: player.id
+    }, `Remove ${player.username} from ${server.name}'s whitelist? This also revokes roles granting that access, which may remove other permissions.`,
+    "quiet-button small-button destructive-button");
+    removeButton.setAttribute("aria-label", `Remove ${player.username} from the ${server.name} whitelist`);
+    row.append(removeButton);
+    return row;
+  }));
+}
+
+function formatUptime(uptimeSeconds) {
+  const totalSeconds = Math.max(0, Math.floor(uptimeSeconds));
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const parts = [];
+  if (days) parts.push(`${days}d`);
+  if (hours || days) parts.push(`${hours}h`);
+  parts.push(`${minutes}m`);
+  return parts.join(" ");
+}
+
 function createServerDraftRow() {
   const row = node("tr", "draft-row");
   const nameCell = node("td");
-  const identifierCell = node("td");
+  const serverIdCell = node("td");
   const statusCell = node("td", "muted", "Not connected");
   const actionCell = node("td");
   const actionGroup = node("div", "server-actions");
   const form = resourceEditForm("server.register", {});
   form.dataset.draftKind = "server";
   form.querySelector("button[type=submit]").textContent = "Create";
-  identifierCell.append(resourceEditInput(form.id, "serverId", "", "Server ID", { required: true }));
+  serverIdCell.append(resourceEditInput(form.id, "serverId", "", "Server ID", { required: true }));
   nameCell.append(resourceEditInput(form.id, "displayName", "", "Server display name", {
     maxLength: 128, required: true
   }));
@@ -75,6 +144,6 @@ function createServerDraftRow() {
   profilePictureCell.append(resourceEditInput(form.id, "profilePictureUrl", "", "Profile picture URL", {
     type: "url", maxLength: 2048
   }));
-  row.append(nameCell, profilePictureCell, identifierCell, statusCell, actionCell);
+  row.append(serverIdCell, nameCell, profilePictureCell, statusCell, actionCell);
   return row;
 }

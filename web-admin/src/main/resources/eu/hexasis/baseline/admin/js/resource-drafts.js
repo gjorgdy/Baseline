@@ -1,5 +1,6 @@
 import { state } from "./state.js";
 import { renderAccountLinks, renderAccounts } from "./accounts.js";
+import { renderChannels } from "./channels.js";
 import { renderDiscordMappings } from "./discord-mappings.js";
 import { showToast } from "./dom.js";
 import { renderRoles } from "./roles.js";
@@ -18,6 +19,7 @@ export function addResourceDraft(kind) {
   if (kind === "account") renderAccounts();
   if (kind.startsWith("account-link-")) renderAccountLinks(state.overviewData);
   if (kind === "server") renderServers(state.overviewData.servers);
+  if (kind === "channel") renderChannels(state.overviewData.channels, state.overviewData.servers);
   if (kind === "role") renderRoles(state.overviewData);
   if (kind === "channel-mapping" || kind === "role-mapping") renderDiscordMappings(state.overviewData);
   document.querySelector(`[data-draft-kind="${kind}"] input:not([type=hidden]), [data-draft-kind="${kind}"] select`)?.focus();
@@ -28,6 +30,7 @@ export function cancelResourceDraft(kind) {
   if (kind === "account") renderAccounts();
   if (kind.startsWith("account-link-")) renderAccountLinks(state.overviewData);
   if (kind === "server") renderServers(state.overviewData.servers);
+  if (kind === "channel") renderChannels(state.overviewData.channels, state.overviewData.servers);
   if (kind === "role") renderRoles(state.overviewData);
   if (kind === "channel-mapping" || kind === "role-mapping") renderDiscordMappings(state.overviewData);
 }

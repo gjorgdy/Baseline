@@ -3,6 +3,7 @@ package eu.hexasis.baseline.central;
 import com.google.gson.JsonObject;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.discord.Configuration;
+import eu.hexasis.baseline.discord.MinecraftProfileNameResolver;
 import eu.hexasis.baseline.discord.MinecraftUsernameResolver;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -241,6 +244,35 @@ final class CentralAdminPanelServiceTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-WEB-CHN-001")
+	void channelActionsCreateUpdateAndDeleteServerScopedChannels() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("admin-channels.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+			CentralAdminPanelService service = createService(accounts);
+			JsonObject createFields = new JsonObject();
+			createFields.addProperty("serverId", "survival");
+			createFields.addProperty("channelId", "staff_chat");
+
+			service.perform("channel.create", createFields);
+			JsonObject channel = service.overview().getAsJsonArray("channels").asList().stream()
+					.map(element -> element.getAsJsonObject())
+					.filter(element -> element.get("channelId").getAsString().equals("staff_chat"))
+					.findFirst().orElseThrow();
+			assertEquals("Survival Staff chat", channel.get("displayName").getAsString());
+
+			JsonObject updateFields = new JsonObject();
+			updateFields.addProperty("serverId", "survival");
+			updateFields.addProperty("channelId", "staff_chat");
+			updateFields.addProperty("displayName", "Staff Room");
+			service.perform("channel.update", updateFields);
+			assertTrue(service.overview().toString().contains("Staff Room"));
+
+			service.perform("channel.delete", updateFields);
+			assertFalse(service.overview().toString().contains("staff_chat"));
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-EVT-001")
 	void connectedServerDestinationsAcceptIdsAndDisplayNames() {
 		Map<String, String> connectedServers = Map.of("vanilla", "Vanilla Survival");
@@ -300,11 +332,87 @@ final class CentralAdminPanelServiceTest {
 
 			JsonObject overview = service.overview();
 			String response = overview.toString();
-			assertTrue(response.contains("baseline/general"));
+			assertTrue(response.contains("*/general"));
 			assertTrue(response.contains("123456"));
 			assertTrue(response.contains("survival"));
 			assertFalse(response.contains("webhook-secret"));
 		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WEB-013")
+	void serverOverviewShowsWhitelistAndRemoveActionRevokesAccess() throws Exception {
+		UUID minecraftId = UUID.fromString("123e4567-e89b-12d3-a456-426614174001");
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("admin-server-details.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+			accounts.registerRole("survival", "whitelist", "Whitelist", null);
+			UUID accountId = accounts.create("Player");
+			accounts.link(accountId, "minecraft", minecraftId.toString());
+			accounts.grantRole(accountId, "survival", "whitelist");
+			CentralAdminPanelService service = createService(accounts);
+
+			JsonObject serverJson = service.overview().getAsJsonArray("servers").get(0).getAsJsonObject();
+			assertFalse(serverJson.get("online").getAsBoolean());
+			assertTrue(serverJson.get("liveStatus").isJsonNull());
+			JsonObject whitelistedPlayer = serverJson.getAsJsonArray("whitelistedPlayers").get(0).getAsJsonObject();
+			assertEquals(minecraftId.toString(), whitelistedPlayer.get("id").getAsString());
+			assertEquals("Player", whitelistedPlayer.get("username").getAsString());
+
+			JsonObject fields = new JsonObject();
+			fields.addProperty("serverId", "survival");
+			fields.addProperty("playerUuid", minecraftId.toString());
+			assertTrue(service.perform("server.whitelist.remove", fields).contains("Removed"));
+			assertTrue(accounts.whitelistedMinecraftPlayers("survival").isEmpty());
+			assertThrows(IllegalArgumentException.class, () -> service.perform("server.whitelist.remove", fields));
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WEB-012")
+	void overviewResolvesAndCachesLinkedExternalUsernames() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("admin-usernames.sqlite"))) {
+			UUID accountId = accounts.create("Player");
+			String discordId = "123456789012345678";
+			UUID minecraftId = UUID.fromString("123e4567-e89b-12d3-a456-426614174000");
+			accounts.link(accountId, "discord", discordId);
+			accounts.link(accountId, "minecraft", minecraftId.toString());
+			AtomicInteger discordLookups = new AtomicInteger();
+			AtomicInteger minecraftLookups = new AtomicInteger();
+			CompletableFuture<Optional<String>> discordUsernameLookup = new CompletableFuture<>();
+			CompletableFuture<Optional<String>> minecraftUsernameLookup = new CompletableFuture<>();
+			CentralAdminPanelService service = createService(accounts,
+					username -> CompletableFuture.completedFuture(Optional.empty()),
+					profileId -> {
+						assertEquals(minecraftId, profileId);
+						minecraftLookups.incrementAndGet();
+						return minecraftUsernameLookup;
+					},
+					userId -> {
+						assertEquals(discordId, userId);
+						discordLookups.incrementAndGet();
+						return discordUsernameLookup;
+					});
+
+			JsonObject initialAccount = service.overview().getAsJsonArray("accounts").get(0).getAsJsonObject();
+			assertTrue(linkFor(initialAccount, "discord").get("username").isJsonNull());
+			assertFalse(discordUsernameLookup.isDone());
+			assertFalse(minecraftUsernameLookup.isDone());
+			discordUsernameLookup.complete(Optional.of("DiscordPlayer"));
+			minecraftUsernameLookup.complete(Optional.of("MinecraftPlayer"));
+			JsonObject resolvedAccount = service.overview().getAsJsonArray("accounts").get(0).getAsJsonObject();
+			assertEquals("DiscordPlayer", linkFor(resolvedAccount, "discord").get("username").getAsString());
+			assertEquals("MinecraftPlayer", linkFor(resolvedAccount, "minecraft").get("username").getAsString());
+			service.overview();
+			assertEquals(1, discordLookups.get());
+			assertEquals(1, minecraftLookups.get());
+		}
+	}
+
+	private static JsonObject linkFor(JsonObject account, String platform) {
+		return account.getAsJsonArray("links").asList().stream()
+				.map(link -> link.getAsJsonObject())
+				.filter(link -> link.get("platform").getAsString().equals(platform))
+				.findFirst().orElseThrow();
 	}
 
 	private CentralAdminPanelService createService(AccountService accounts) {
@@ -319,5 +427,15 @@ final class CentralAdminPanelServiceTest {
 				new ChatScopeConfiguration("baseline", "general"), accounts,
 				new Configuration(false, null, null, Set.of(), null, null));
 		return new CentralAdminPanelService(accounts, server, () -> null, resolver);
+	}
+
+	private CentralAdminPanelService createService(AccountService accounts, MinecraftUsernameResolver resolver,
+			MinecraftProfileNameResolver profileNameResolver,
+			Function<String, CompletableFuture<Optional<String>>> discordUsernameResolver) {
+		BaselineServer server = new BaselineServer("127.0.0.1", 25579, 25580,
+				new ChatScopeConfiguration("baseline", "general"), accounts,
+				new Configuration(false, null, null, Set.of(), null, null));
+		return new CentralAdminPanelService(accounts, server, () -> null, resolver,
+				profileNameResolver, discordUsernameResolver);
 	}
 }

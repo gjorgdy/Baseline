@@ -60,6 +60,31 @@ final class MojangProfileResolverTest {
 		}
 	}
 
+	@Test
+	@Tag("TestID=VCS-UT-MCR-005")
+	void resolvesMinecraftUuidToCurrentUsername() throws IOException {
+		HttpServer server = profileServer(200,
+				"{\"id\":\"0123456789abcdef0123456789abcdef\",\"name\":\"ExamplePlayer\"}");
+		try {
+			assertEquals(Optional.of("ExamplePlayer"), resolver(server).resolveUsername(
+					UUID.fromString("01234567-89ab-cdef-0123-456789abcdef")).join());
+		} finally {
+			server.stop(0);
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-MCR-006")
+	void returnsEmptyWhenMinecraftUuidHasNoProfile() throws IOException {
+		HttpServer server = profileServer(404, "");
+		try {
+			assertEquals(Optional.empty(), resolver(server).resolveUsername(
+					UUID.fromString("01234567-89ab-cdef-0123-456789abcdef")).join());
+		} finally {
+			server.stop(0);
+		}
+	}
+
 	private static HttpServer profileServer(int status, String body) throws IOException {
 		HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 		server.createContext("/profiles/", exchange -> {

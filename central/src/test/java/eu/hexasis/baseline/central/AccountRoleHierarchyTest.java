@@ -50,6 +50,37 @@ final class AccountRoleHierarchyTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-WLS-001")
+	void removingWhitelistAccessPreservesUnrelatedAndOtherServerRoles() throws Exception {
+		UUID minecraftId = UUID.fromString("00000000-0000-0000-0000-000000000003");
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("whitelist-removal.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+			accounts.registerServer("creative", "Creative");
+			accounts.registerRole(null, "whitelist", "Global Whitelist", null);
+			accounts.registerRole("survival", "member", "Member", null);
+			accounts.registerRole("survival", "chat", "Chat", null);
+			accounts.registerRole("creative", "whitelist", "Creative Whitelist", null);
+			accounts.setRoleParent("survival", "member", null, "whitelist");
+			UUID accountId = accounts.create("Player");
+			accounts.link(accountId, "minecraft", minecraftId.toString());
+			accounts.grantRole(accountId, "survival", "member");
+			accounts.grantRole(accountId, "survival", "chat");
+			accounts.grantRole(accountId, "creative", "whitelist");
+
+			assertEquals(java.util.List.of(minecraftId), accounts.whitelistedMinecraftPlayers("survival"));
+			assertTrue(accounts.revokeWhitelistAccess(accountId, "survival"));
+
+			Account account = accounts.find(accountId);
+			assertFalse(account.hasRole("survival", "whitelist"));
+			assertTrue(account.hasRole("survival", "chat"));
+			assertTrue(account.hasRole("creative", "whitelist"));
+			assertTrue(accounts.whitelistedMinecraftPlayers("survival").isEmpty());
+			assertEquals(java.util.List.of(minecraftId), accounts.whitelistedMinecraftPlayers("creative"));
+			assertFalse(accounts.revokeWhitelistAccess(accountId, "survival"));
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-PRL-002")
 	void parentRoleRelationsRejectCyclesAndCrossScopeParents() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("role-parent-validation.sqlite"))) {

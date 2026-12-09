@@ -1,9 +1,12 @@
 package eu.hexasis.baseline.central;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import eu.hexasis.baseline.admin.AdminPanelService;
 import eu.hexasis.baseline.central.objects.Account;
+import eu.hexasis.baseline.central.objects.Channel;
 import eu.hexasis.baseline.central.objects.Link;
 import eu.hexasis.baseline.central.objects.RoleDefinition;
 import eu.hexasis.baseline.central.objects.RoleDetails;
@@ -11,10 +14,13 @@ import eu.hexasis.baseline.central.objects.UserRole;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.discord.AccountStore.ChannelMapping;
 import eu.hexasis.baseline.discord.AccountStore.LinkResult;
+import eu.hexasis.baseline.discord.BaselineChannelReference;
 import eu.hexasis.baseline.discord.BaselineRoleReference;
 import eu.hexasis.baseline.discord.Integration;
+import eu.hexasis.baseline.discord.MinecraftProfileNameResolver;
 import eu.hexasis.baseline.discord.MinecraftUsernameResolver;
 import eu.hexasis.baseline.discord.MojangProfileResolver;
+import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.stats.BaselineStatistics;
 
 import java.io.ByteArrayOutputStream;
@@ -22,14 +28,17 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** Adapts the central account, relay, and Discord services to the web admin module. */
@@ -38,18 +47,32 @@ final class CentralAdminPanelService implements AdminPanelService {
 	private final BaselineServer server;
 	private final Supplier<Integration> discordIntegration;
 	private final MinecraftUsernameResolver profileResolver;
+	private final ExternalUsernameCache discordUsernameCache;
+	private final ExternalUsernameCache minecraftUsernameCache;
 
 	CentralAdminPanelService(AccountService accounts, BaselineServer server,
 			Supplier<Integration> discordIntegration) {
-		this(accounts, server, discordIntegration, new MojangProfileResolver());
+		this(accounts, server, discordIntegration, new MojangProfileResolver(), new MojangProfileResolver(),
+			discordUsernameResolver(discordIntegration));
 	}
 
 	CentralAdminPanelService(AccountService accounts, BaselineServer server,
 			Supplier<Integration> discordIntegration, MinecraftUsernameResolver profileResolver) {
+		this(accounts, server, discordIntegration, profileResolver, new MojangProfileResolver(),
+			discordUsernameResolver(discordIntegration));
+	}
+
+	CentralAdminPanelService(AccountService accounts, BaselineServer server,
+			Supplier<Integration> discordIntegration, MinecraftUsernameResolver profileResolver,
+			MinecraftProfileNameResolver profileNameResolver,
+			Function<String, CompletableFuture<Optional<String>>> discordUsernameResolver) {
 		this.accounts = accounts;
 		this.server = server;
 		this.discordIntegration = discordIntegration;
 		this.profileResolver = profileResolver;
+		discordUsernameCache = new ExternalUsernameCache(discordUsernameResolver);
+		minecraftUsernameCache = new ExternalUsernameCache(
+				profileId -> profileNameResolver.resolveUsername(UUID.fromString(profileId)));
 	}
 
 	@Override
@@ -65,9 +88,15 @@ final class CentralAdminPanelService implements AdminPanelService {
 		overview.addProperty("globalChannel", server.adminGlobalChannel());
 
 		List<Account> accountList = accounts.list();
+		Map<UUID, Account> minecraftAccounts = new HashMap<>();
 		JsonArray accountJson = new JsonArray();
 		for (Account account : accountList) {
 			accountJson.add(accountJson(account));
+			for (Link link : account.links()) {
+				if (link.platform().equals("minecraft")) {
+					minecraftAccounts.put(UUID.fromString(link.externalId()), account);
+				}
+			}
 		}
 		overview.add("accounts", accountJson);
 		JsonArray roles = new JsonArray();
@@ -107,9 +136,22 @@ final class CentralAdminPanelService implements AdminPanelService {
 			serverJson.addProperty("name", entry.getValue());
 			serverJson.addProperty("profilePictureUrl", accounts.serverProfilePictureUrl(entry.getKey()));
 			serverJson.addProperty("online", connectedServers.containsKey(entry.getKey()));
+			serverJson.add("liveStatus", liveStatusJson(server.connectedServerStatus(entry.getKey())));
+			serverJson.add("whitelistedPlayers", whitelistedPlayersJson(entry.getKey(), minecraftAccounts));
 			servers.add(serverJson);
 		}
 		overview.add("servers", servers);
+		JsonArray channels = new JsonArray();
+		for (Channel channel : accounts.channels()) {
+			JsonObject channelJson = new JsonObject();
+			channelJson.addProperty("serverId", channel.serverId());
+			channelJson.addProperty("channelId", channel.channelId());
+			channelJson.addProperty("displayName", channel.displayName());
+			channelJson.addProperty("reference",
+					new BaselineChannelReference(channel.serverId(), channel.channelId()).format());
+			channels.add(channelJson);
+		}
+		overview.add("channels", channels);
 
 		JsonArray channelMappings = new JsonArray();
 		accounts.discordChannelMappings().entrySet().stream()
@@ -164,6 +206,10 @@ final class CentralAdminPanelService implements AdminPanelService {
 			case "server.register" -> registerServer(fields);
 			case "server.update" -> updateServer(fields);
 			case "server.delete" -> deleteServer(fields);
+			case "server.whitelist.remove" -> removeWhitelistPlayer(fields);
+			case "channel.create" -> createChannel(fields);
+			case "channel.update" -> updateChannel(fields);
+			case "channel.delete" -> deleteChannel(fields);
 			case "server.token" -> runAccountCommand(new String[] {
 					"server", "token", requiredField(fields, "serverId")});
 			case "role.define" -> defineRole(fields);
@@ -246,6 +292,49 @@ final class CentralAdminPanelService implements AdminPanelService {
 		return "Updated server " + serverId;
 	}
 
+	private String removeWhitelistPlayer(JsonObject fields) throws Exception {
+		String serverId = requiredField(fields, "serverId");
+		UUID minecraftId = parseCanonicalUuid(requiredField(fields, "playerUuid"), "Minecraft UUID");
+		if (!accounts.whitelistedMinecraftPlayers(serverId).contains(minecraftId)) {
+			throw new IllegalArgumentException("Player is no longer whitelisted on " + serverId);
+		}
+		Account account = accounts.find("minecraft", minecraftId.toString());
+		if (account == null || !accounts.revokeWhitelistAccess(account.id(), serverId)) {
+			throw new IllegalArgumentException("Could not find whitelist access for player " + minecraftId);
+		}
+		server.refreshWhitelists();
+		return "Removed " + minecraftId + " from the " + serverId + " whitelist";
+	}
+
+	private String createChannel(JsonObject fields) throws SQLException {
+		String scope = requiredField(fields, "serverId");
+		String serverId = scope.equals("*") ? null : scope;
+		String channelId = requiredField(fields, "channelId");
+		Channel channel = accounts.createChannel(serverId, channelId, optionalField(fields, "displayName"));
+		return "Created channel " + new BaselineChannelReference(channel.serverId(), channel.channelId()).format()
+				+ " (" + channel.displayName() + ")";
+	}
+
+	private String updateChannel(JsonObject fields) throws SQLException {
+		String scope = requiredField(fields, "serverId");
+		String serverId = scope.equals("*") ? null : scope;
+		String channelId = requiredField(fields, "channelId");
+		String displayName = requiredField(fields, "displayName");
+		accounts.updateChannelDisplayName(serverId, channelId, displayName);
+		return "Updated channel " + new BaselineChannelReference(serverId, channelId).format();
+	}
+
+	private String deleteChannel(JsonObject fields) throws SQLException {
+		String scope = requiredField(fields, "serverId");
+		String serverId = scope.equals("*") ? null : scope;
+		String channelId = requiredField(fields, "channelId");
+		if (!accounts.deleteChannel(serverId, channelId)) {
+			throw new IllegalArgumentException("Channel is not registered: "
+					+ new BaselineChannelReference(serverId, channelId).format());
+		}
+		return "Deleted channel " + new BaselineChannelReference(serverId, channelId).format();
+	}
+
 	private String defineRole(JsonObject fields) throws SQLException {
 		List<String> arguments = new ArrayList<>(List.of(
 				"role", "define", requiredField(fields, "scope"), requiredField(fields, "roleId"),
@@ -300,8 +389,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 		return switch (action) {
 			case "discord.stats" -> executeDiscordCommand(List.of("discord", "stats"));
 			case "discord.channel.list" -> executeDiscordCommand(List.of("discord", "channel", "list"));
-			case "discord.channel.link" -> executeDiscordCommand(List.of("discord", "channel", "link",
-					requiredField(fields, "baselineChannel"), requiredField(fields, "discordChannelId")));
+			case "discord.channel.link" -> linkDiscordChannel(fields);
 			case "discord.channel.unlink" -> executeDiscordCommand(List.of("discord", "channel", "unlink",
 					requiredField(fields, "baselineChannel")));
 			case "discord.account.link" -> executeDiscordCommand(List.of("discord", "account", "link",
@@ -336,6 +424,16 @@ final class CentralAdminPanelService implements AdminPanelService {
 		return executeDiscordCommand(arguments);
 	}
 
+	private String linkDiscordChannel(JsonObject fields) throws Exception {
+		List<String> arguments = new ArrayList<>(List.of("discord", "channel", "link",
+				requiredField(fields, "baselineChannel"), requiredField(fields, "discordChannelId")));
+		String displayName = optionalField(fields, "displayName");
+		if (displayName != null) {
+			arguments.add(displayName);
+		}
+		return executeDiscordCommand(arguments);
+	}
+
 	private static String requiredField(JsonObject fields, String name) {
 		if (!fields.has(name) || !fields.get(name).isJsonPrimitive()
 				|| !fields.getAsJsonPrimitive(name).isString()) {
@@ -359,6 +457,37 @@ final class CentralAdminPanelService implements AdminPanelService {
 		return value.isBlank() ? null : value;
 	}
 
+	private static JsonElement liveStatusJson(BaselineServerStatus status) {
+		if (status == null) {
+			return JsonNull.INSTANCE;
+		}
+		JsonObject statusJson = new JsonObject();
+		statusJson.addProperty("uptimeSeconds", status.uptimeSeconds());
+		JsonArray players = new JsonArray();
+		for (BaselineServerStatus.Player player : status.players()) {
+			JsonObject playerJson = new JsonObject();
+			playerJson.addProperty("id", player.id().toString());
+			playerJson.addProperty("username", player.username());
+			players.add(playerJson);
+		}
+		statusJson.add("players", players);
+		return statusJson;
+	}
+
+	private JsonArray whitelistedPlayersJson(String serverId, Map<UUID, Account> minecraftAccounts)
+			throws SQLException {
+		JsonArray players = new JsonArray();
+		for (UUID playerId : accounts.whitelistedMinecraftPlayers(serverId)) {
+			JsonObject playerJson = new JsonObject();
+			playerJson.addProperty("id", playerId.toString());
+			Account account = minecraftAccounts.get(playerId);
+			String username = account == null || account.nickname() == null ? playerId.toString() : account.nickname();
+			playerJson.addProperty("username", username);
+			players.add(playerJson);
+		}
+		return players;
+	}
+
 	private JsonObject accountJson(Account account) {
 		JsonObject accountJson = new JsonObject();
 		accountJson.addProperty("id", account.id().toString());
@@ -369,6 +498,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 			JsonObject linkJson = new JsonObject();
 			linkJson.addProperty("platform", link.platform());
 			linkJson.addProperty("externalId", link.externalId());
+			linkJson.addProperty("username", usernameFor(link));
 			links.add(linkJson);
 		}
 		accountJson.add("links", links);
@@ -384,6 +514,24 @@ final class CentralAdminPanelService implements AdminPanelService {
 		}
 		accountJson.add("roles", roles);
 		return accountJson;
+	}
+
+	private String usernameFor(Link link) {
+		return switch (link.platform()) {
+			case "discord" -> discordUsernameCache.cachedOrResolve(link.externalId());
+			case "minecraft" -> minecraftUsernameCache.cachedOrResolve(link.externalId());
+			default -> null;
+		};
+	}
+
+	private static Function<String, CompletableFuture<Optional<String>>> discordUsernameResolver(
+			Supplier<Integration> discordIntegration) {
+		return discordUserId -> {
+			Integration integration = discordIntegration.get();
+			return integration == null
+					? CompletableFuture.completedFuture(Optional.empty())
+					: integration.resolveDiscordUsername(discordUserId);
+		};
 	}
 
 	private String runAccountCommand(String[] command) throws SQLException {
@@ -440,11 +588,13 @@ final class CentralAdminPanelService implements AdminPanelService {
 	}
 
 	private String linkDiscordChannel(List<String> arguments) throws Exception {
-		if (arguments.size() != 5) {
-			throw new IllegalArgumentException("Usage: discord channel link <baseline-channel> <discord-channel-id>");
+		if (arguments.size() < 5 || arguments.size() > 6) {
+			throw new IllegalArgumentException(
+					"Usage: discord channel link <baseline-channel> <discord-channel-id> [display-name]");
 		}
 		Integration integration = requireDiscordIntegration();
-		boolean replaced = awaitDiscord(integration.linkDiscordChannel(arguments.get(3), arguments.get(4)));
+		String displayName = arguments.size() == 6 ? arguments.get(5) : null;
+		boolean replaced = awaitDiscord(integration.linkDiscordChannel(arguments.get(3), arguments.get(4), displayName));
 		return (replaced ? "Replaced" : "Linked") + " Discord channel for " + arguments.get(3);
 	}
 

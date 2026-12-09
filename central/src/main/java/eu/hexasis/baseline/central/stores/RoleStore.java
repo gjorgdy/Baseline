@@ -284,6 +284,36 @@ final class RoleStore {
 		}
 	}
 
+	boolean revokeWhitelistAssignments(UUID userId, String serverId) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement("""
+				WITH RECURSIVE whitelist_sources(assigned_server_id, assigned_role_id,
+						effective_server_id, effective_role_id) AS (
+					SELECT server_id, role_id, server_id, role_id
+					FROM user_roles WHERE user_id = ?
+					UNION
+					SELECT source.assigned_server_id, source.assigned_role_id,
+						parent.parent_server_id, parent.parent_role_id
+					FROM whitelist_sources source
+					JOIN role_parents parent
+						ON parent.child_server_id IS source.effective_server_id
+						AND parent.child_role_id = source.effective_role_id
+				)
+				DELETE FROM user_roles
+				WHERE user_id = ? AND EXISTS (
+					SELECT 1 FROM whitelist_sources source
+					WHERE source.assigned_server_id IS user_roles.server_id
+						AND source.assigned_role_id = user_roles.role_id
+						AND source.effective_role_id = 'whitelist'
+						AND (source.effective_server_id IS NULL OR source.effective_server_id = ?)
+				)
+				""")) {
+			statement.setString(1, userId.toString());
+			statement.setString(2, userId.toString());
+			statement.setString(3, serverId);
+			return statement.executeUpdate() != 0;
+		}
+	}
+
 	boolean hasRole(UUID userId, String serverId, String roleId) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("""
 				WITH RECURSIVE effective_roles(server_id, role_id) AS (

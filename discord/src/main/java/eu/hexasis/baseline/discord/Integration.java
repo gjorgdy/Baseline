@@ -13,6 +13,7 @@ import net.dv8tion.jda.api.requests.GatewayIntent;
 import net.dv8tion.jda.api.utils.MemberCachePolicy;
 
 import java.sql.SQLException;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
@@ -24,7 +25,7 @@ public final class Integration implements AutoCloseable {
 	private final Consumer<String> inboundFrames;
 	private final Warnings warnings;
 	private final EventTaskExecutor eventTasks;
-	private JDA jda;
+	private volatile JDA jda;
 	private AccountSynchronizer synchronizer;
 	private volatile AdminCommands adminCommands;
 	private ChatListener chatListener;
@@ -138,11 +139,24 @@ public final class Integration implements AutoCloseable {
 	 */
 	public CompletableFuture<Boolean> linkDiscordChannel(String baselineChannel, String discordChannelId)
 			throws SQLException {
+		return linkDiscordChannel(baselineChannel, discordChannelId, null);
+	}
+
+	/** Creates a dedicated Discord webhook and links its text channel with an optional Baseline display name.
+	 *
+	 * @param baselineChannel Baseline channel identifier
+	 * @param discordChannelId text-channel ID in the configured guild
+	 * @param displayName optional Baseline channel display name
+	 * @return a future with whether the operation replaced an existing mapping
+	 * @throws SQLException if the Baseline channel or server cannot be validated
+	 */
+	public CompletableFuture<Boolean> linkDiscordChannel(
+			String baselineChannel, String discordChannelId, String displayName) throws SQLException {
 		AdminCommands commands = adminCommands;
 		if (commands == null) {
 			return CompletableFuture.failedFuture(new IllegalStateException("Discord admin commands are not ready"));
 		}
-		return commands.linkChannelFromAdminPanel(baselineChannel, discordChannelId);
+		return commands.linkChannelFromAdminPanel(baselineChannel, discordChannelId, displayName);
 	}
 
 	/**
@@ -160,6 +174,22 @@ public final class Integration implements AutoCloseable {
 			return CompletableFuture.failedFuture(new IllegalStateException("Discord admin commands are not ready"));
 		}
 		return commands.linkAccountFromAdminPanel(discordUserId, minecraftId);
+	}
+
+	/**
+	 * Retrieves a Discord user's current username through the active JDA session.
+	 *
+	 * @param discordUserId Discord user ID
+	 * @return a future containing the username, or empty when Discord is unavailable or the user was not found
+	 */
+	public CompletableFuture<Optional<String>> resolveDiscordUsername(String discordUserId) {
+		JDA activeJda = jda;
+		if (activeJda == null) {
+			return CompletableFuture.completedFuture(Optional.empty());
+		}
+		return activeJda.retrieveUserById(discordUserId).submit()
+				.thenApply(user -> Optional.of(user.getName()))
+				.exceptionally(failure -> Optional.empty());
 	}
 
 	/**

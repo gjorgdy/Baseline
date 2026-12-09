@@ -1,5 +1,6 @@
 import { state } from "./state.js";
 import { renderAccountLinks, renderAccounts } from "./accounts.js";
+import { renderChannels } from "./channels.js";
 import { renderDiscordMappings } from "./discord-mappings.js";
 import { node, showToast } from "./dom.js";
 import { renderRoles } from "./roles.js";
@@ -75,8 +76,7 @@ function renderActionChoices(data) {
   populateDatalist("scope-options", ["*", ...serverIds]);
   populateSelectOptions("#view-operations select[name=channel]", ["global", globalChannel,
     ...connectedServerIds.flatMap(serverId => [serverId, `${serverId}/${generalName}`]), ...connectedServerNames], "global");
-  populateDatalist("channel-options", [globalChannel,
-    ...serverIds.map(serverId => `${serverId}/${generalName}`)]);
+  populateDatalist("channel-options", (data.channels || []).map(channel => channel.reference));
   populateDatalist("role-options", data.roles || []);
 }
 
@@ -87,6 +87,7 @@ export function renderOverview(data) {
   document.querySelector("#account-link-count").textContent = String(data.accounts.reduce(
     (total, account) => total + account.links.length, 0));
   document.querySelector("#server-count").textContent = String(data.servers.length);
+  document.querySelector("#channel-count").textContent = String((data.channels || []).length);
   document.querySelector("#role-count").textContent = String((data.roles || []).length);
   document.querySelector("#discord-mapping-count").textContent = String(data.discordChannels.length + data.discordRoles.length);
   renderStats(data.statistics, { accounts: state.accountRows.length });
@@ -94,6 +95,7 @@ export function renderOverview(data) {
   renderAccountLinks(data);
   renderActionChoices(data);
   renderServers(data.servers);
+  renderChannels(data.channels || [], data.servers);
   renderRoles(data);
   renderList(document.querySelector("#overview-servers"), data.servers.map(server => [server.name, server.online ? "Online" : "Offline"]), "No servers registered.");
   const mappings = [

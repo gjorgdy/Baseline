@@ -21,7 +21,7 @@ export function renderRoles(data) {
     if (!state.resourceDrafts.has("role")) {
       const row = node("tr");
       const cell = node("td", "muted", "No roles have been defined.");
-      cell.colSpan = 6;
+      cell.colSpan = 7;
       row.append(cell);
       rolesElement.replaceChildren(row);
       return;
@@ -29,8 +29,9 @@ export function renderRoles(data) {
   }
   const rows = roles.map(role => {
     const row = node("tr");
-    const referenceCell = node("td", "", role.reference);
     const [scope, roleId] = role.reference.split("/");
+    const scopeCell = node("td", "account-id", scope);
+    const roleIdCell = node("td", "account-id", roleId);
     const details = role.details || {};
     const editForm = resourceEditForm("role.update", { scope, roleId });
     const nameCell = node("td");
@@ -56,7 +57,7 @@ export function renderRoles(data) {
       `Permanently delete role ${role.reference}? Its assignments, mappings, and inheritance links will be removed.`,
       "quiet-button small-button destructive-button"));
     actionCell.append(actionGroup);
-    row.append(referenceCell, nameCell, colorCell, priorityCell, parentCell, actionCell);
+    row.append(scopeCell, roleIdCell, nameCell, colorCell, priorityCell, parentCell, actionCell);
     return row;
   });
   if (state.resourceDrafts.has("role")) rows.push(createRoleDraftRow());
@@ -122,7 +123,8 @@ function renderRoleHierarchy(roles, relations) {
 
 function createRoleDraftRow() {
   const row = node("tr", "draft-row");
-  const referenceCell = node("td");
+  const scopeCell = node("td");
+  const roleIdCell = node("td");
   const nameCell = node("td");
   const colorCell = node("td");
   const priorityCell = node("td");
@@ -131,10 +133,8 @@ function createRoleDraftRow() {
   const form = resourceEditForm("role.define", {});
   form.dataset.draftKind = "role";
   form.querySelector("button[type=submit]").textContent = "Create";
-  referenceCell.append(
-    resourceEditInput(form.id, "scope", "*", "Scope", { required: true, list: "scope-options" }),
-    resourceEditInput(form.id, "roleId", "", "Role ID", { required: true })
-  );
+  scopeCell.append(resourceEditInput(form.id, "scope", "*", "Scope", { required: true, list: "scope-options" }));
+  roleIdCell.append(resourceEditInput(form.id, "roleId", "", "Role ID", { required: true }));
   nameCell.append(resourceEditInput(form.id, "displayName", "", "Role display name", {
     maxLength: 100, required: true
   }));
@@ -144,6 +144,6 @@ function createRoleDraftRow() {
   }));
   actionGroup.append(form, draftCancelButton("role"));
   actionCell.append(actionGroup);
-  row.append(referenceCell, nameCell, colorCell, priorityCell, node("td", "muted", "None"), actionCell);
+  row.append(scopeCell, roleIdCell, nameCell, colorCell, priorityCell, node("td", "muted", "None"), actionCell);
   return row;
 }

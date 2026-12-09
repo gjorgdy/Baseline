@@ -106,13 +106,10 @@ function renderPlatformAccountLinks(container, accounts, platform) {
   const rows = linkedAccounts.map(({ account, link }) => {
     const row = node("tr");
     row.append(node("td", "account-id", account.id), node("td", "", account.nickname || "—"));
+    const usernameCell = node("td", link.username ? "" : "muted", link.username || "—");
     const identityCell = node("td", "account-link-id-cell");
     identityCell.append(node("span", "identity", link.externalId));
-    if (platform === "discord") {
-      row.append(identityCell);
-    } else {
-      row.append(node("td", "muted", "Not stored"), identityCell);
-    }
+    row.append(usernameCell, identityCell);
     const actionCell = node("td");
     const actionGroup = node("div", "resource-actions");
     actionGroup.append(recordActionButton("Unlink", "account.unlink", {
@@ -126,7 +123,7 @@ function renderPlatformAccountLinks(container, accounts, platform) {
   if (!linkedAccounts.length && !state.resourceDrafts.has(draftKind)) {
     const row = node("tr");
     const cell = node("td", "muted", `No ${platformName} links configured.`);
-    cell.colSpan = platform === "discord" ? 4 : 5;
+    cell.colSpan = 5;
     row.append(cell);
     rows.push(row);
   }
@@ -138,6 +135,7 @@ function createAccountLinkDraftRow(accounts, platform) {
   const row = node("tr", "draft-row");
   const accountCell = node("td");
   const nicknameCell = node("td", "muted", "—");
+  const usernameCell = node("td", "muted", "—");
   const form = resourceEditForm("account.link", { platform });
   const draftKind = `account-link-${platform}`;
   form.dataset.draftKind = draftKind;
@@ -182,13 +180,13 @@ function createAccountLinkDraftRow(accounts, platform) {
   actionCell.append(actionGroup);
   if (platform === "discord") {
     externalIdInput.required = true;
-    row.append(accountCell, nicknameCell, externalIdCell, actionCell);
+    row.append(accountCell, nicknameCell, usernameCell, externalIdCell, actionCell);
   } else {
-    const usernameCell = node("td");
     const usernameInput = resourceEditInput(form.id, "minecraftUsername", "", "Minecraft username", {
       minLength: 3, maxLength: 16, pattern: "[A-Za-z0-9_]{3,16}"
     });
-    usernameCell.append(usernameInput);
+    usernameCell.className = "";
+    usernameCell.replaceChildren(usernameInput);
     const updateRequirements = () => updateMinecraftLinkRequirements(usernameInput, externalIdInput);
     usernameInput.addEventListener("input", updateRequirements);
     externalIdInput.addEventListener("input", updateRequirements);
