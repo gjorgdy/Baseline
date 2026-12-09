@@ -1,20 +1,14 @@
 package eu.hexasis.baseline.central;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonArray;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.admin.AdminPanel;
 import eu.hexasis.baseline.discord.Configuration;
 import eu.hexasis.baseline.discord.Integration;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
-import eu.hexasis.baseline.protocol.BaselineImageUpload;
-import eu.hexasis.baseline.protocol.BaselineImageUploadCodec;
 import eu.hexasis.baseline.protocol.BaselineImageUploadMetadata;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
-import eu.hexasis.baseline.protocol.BaselineServerStatus;
-import eu.hexasis.baseline.protocol.BaselineUser;
 import org.java_websocket.WebSocket;
 import org.java_websocket.drafts.Draft_6455;
 import org.java_websocket.handshake.ClientHandshake;
@@ -23,12 +17,10 @@ import org.java_websocket.server.WebSocketServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
-import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -45,7 +37,7 @@ final class BaselineServer {
 	private static final int MAX_RELAY_CONNECTIONS = 100;
 	private static final Duration REGISTRATION_TIMEOUT = Duration.ofSeconds(10);
 	private static final int CONNECTION_LIMIT_CLOSE_CODE = 1013;
-	private static final int REGISTRATION_TIMEOUT_CLOSE_CODE = 1008;
+	static final int REGISTRATION_TIMEOUT_CLOSE_CODE = 1008;
 
 	private final String host;
 	private final int port;
@@ -195,8 +187,8 @@ final class BaselineServer {
 	}
 
 	final class RelaySocketServer extends WebSocketServer {
-		private final Map<String, ClientConnection> clients = new ConcurrentHashMap<>();
-		private final Map<WebSocket, ClientConnection> connections = new ConcurrentHashMap<>();
+		final Map<String, RelayClientConnection> clients = new ConcurrentHashMap<>();
+		final Map<WebSocket, RelayClientConnection> connections = new ConcurrentHashMap<>();
 		private final CountDownLatch started = new CountDownLatch(1);
 		private final Semaphore connectionPermits;
 		private final ScheduledExecutorService registrationTimeoutExecutor;
@@ -241,11 +233,12 @@ final class BaselineServer {
 				return;
 			}
 
-			ClientConnection client = new ClientConnection(socket);
+			RelayClientConnection client = new RelayClientConnection(
+					socket, this, chatScopes, accountService, () -> discordModule);
 			connections.put(socket, client);
 			try {
 				ScheduledFuture<?> deadline = registrationTimeoutExecutor.schedule(
-						() -> expireUnregisteredConnection(client), registrationTimeout.toMillis(), TimeUnit.MILLISECONDS);
+						client::expireRegistration, registrationTimeout.toMillis(), TimeUnit.MILLISECONDS);
 				client.setRegistrationDeadline(deadline);
 			} catch (RejectedExecutionException e) {
 				if (connections.remove(socket, client)) {
@@ -257,7 +250,7 @@ final class BaselineServer {
 
 		@Override
 		public void onClose(WebSocket socket, int code, String reason, boolean remote) {
-			ClientConnection client = connections.remove(socket);
+			RelayClientConnection client = connections.remove(socket);
 			if (client != null) {
 				client.cancelRegistrationDeadline();
 				connectionPermits.release();
@@ -273,20 +266,9 @@ final class BaselineServer {
 			}
 		}
 
-		private void expireUnregisteredConnection(ClientConnection client) {
-			synchronized (client) {
-				if (!client.registrationStarted && connections.get(client.socket) == client) {
-					client.registrationExpired = true;
-					System.err.printf("Closing WebSocket connection from %s: HELLO registration timed out%n",
-							client.socket.getRemoteSocketAddress());
-					client.socket.close(REGISTRATION_TIMEOUT_CLOSE_CODE, "HELLO registration timed out");
-				}
-			}
-		}
-
 		@Override
 		public void onMessage(WebSocket socket, String json) {
-			ClientConnection client = connections.get(socket);
+			RelayClientConnection client = connections.get(socket);
 			if (client == null) {
 				socket.close();
 				return;
@@ -321,7 +303,7 @@ final class BaselineServer {
 
 		@Override
 		public void onMessage(WebSocket socket, ByteBuffer binaryMessage) {
-			ClientConnection client = connections.get(socket);
+			RelayClientConnection client = connections.get(socket);
 			if (client == null) {
 				socket.close();
 				return;
@@ -367,7 +349,7 @@ final class BaselineServer {
 			return started.await(10, TimeUnit.SECONDS);
 		}
 
-		private void broadcastFrame(String json) {
+		void broadcastFrame(String json) {
 			Frame frame = BaselineProtocol.parseFrame(json);
 			if (frame.type().equals("CHAT")) {
 				broadcastChat(BaselineProtocol.decodeChat(frame), true);
@@ -377,11 +359,11 @@ final class BaselineServer {
 				broadcastEvent(BaselineProtocol.decodeEvent(frame));
 				return;
 			}
-			ArrayList<ClientConnection> recipients;
+			ArrayList<RelayClientConnection> recipients;
 			synchronized (clients) {
 				recipients = new ArrayList<>(clients.values());
 			}
-			for (ClientConnection client : recipients) {
+			for (RelayClientConnection client : recipients) {
 				try {
 					client.send(json);
 				} catch (RuntimeException e) {
@@ -390,13 +372,13 @@ final class BaselineServer {
 			}
 		}
 
-		private void broadcastChat(BaselineChatMessage message, boolean publishToDiscord) {
+		void broadcastChat(BaselineChatMessage message, boolean publishToDiscord) {
 			String json = BaselineProtocol.encodeChat(message);
-			ArrayList<ClientConnection> recipients;
+			ArrayList<RelayClientConnection> recipients;
 			synchronized (clients) {
 				recipients = new ArrayList<>(clients.values());
 			}
-			for (ClientConnection client : recipients) {
+			for (RelayClientConnection client : recipients) {
 				if (!chatScopes.canReceive(client.id, message.channel())) {
 					continue;
 				}
@@ -414,11 +396,11 @@ final class BaselineServer {
 
 		private void broadcastEvent(BaselineEvent event) {
 			String json = BaselineProtocol.encodeEvent(event);
-			ArrayList<ClientConnection> recipients;
+			ArrayList<RelayClientConnection> recipients;
 			synchronized (clients) {
 				recipients = new ArrayList<>(clients.values());
 			}
-			for (ClientConnection client : recipients) {
+			for (RelayClientConnection client : recipients) {
 				if (!chatScopes.canReceive(client.id, event.channel())) {
 					continue;
 				}
@@ -462,11 +444,11 @@ final class BaselineServer {
 		}
 
 		private void publishConnectedStatuses() throws IOException {
-			ArrayList<ClientConnection> connectedClients;
+			ArrayList<RelayClientConnection> connectedClients;
 			synchronized (clients) {
 				connectedClients = new ArrayList<>(clients.values());
 			}
-			for (ClientConnection client : connectedClients) {
+			for (RelayClientConnection client : connectedClients) {
 				if (client.latestStatus == null) {
 					Integration discord = discordModule;
 					if (discord != null) {
@@ -479,383 +461,4 @@ final class BaselineServer {
 		}
 	}
 
-	private final class ClientConnection {
-		private final WebSocket socket;
-		private volatile String id;
-		private String name;
-		private boolean authenticated;
-		private volatile BaselineServerStatus latestStatus;
-		private boolean registrationStarted;
-		private boolean registrationExpired;
-		private ScheduledFuture<?> registrationDeadline;
-
-		private ClientConnection(WebSocket socket) {
-			this.socket = socket;
-		}
-
-		private synchronized boolean beginRegistration() {
-			if (registrationStarted || registrationExpired || !socket.isOpen()) {
-				return false;
-			}
-			registrationStarted = true;
-			cancelRegistrationDeadline();
-			return true;
-		}
-
-		private synchronized void setRegistrationDeadline(ScheduledFuture<?> deadline) {
-			registrationDeadline = deadline;
-			if (registrationStarted || registrationExpired || !socket.isOpen()) {
-				deadline.cancel(false);
-			}
-		}
-
-		private synchronized void cancelRegistrationDeadline() {
-			if (registrationDeadline != null) {
-				registrationDeadline.cancel(false);
-				registrationDeadline = null;
-			}
-		}
-
-		private void register(Frame frame) throws IOException {
-			id = BaselineProtocol.requireString(frame.data(), "server_id");
-			name = BaselineProtocol.requireString(frame.data(), "server_name");
-			String profilePictureUrl = optionalString(frame.data(), "profile_picture_url");
-			String serverToken = optionalString(frame.data(), "server_token");
-			if (!BaselineProtocol.isValidServerId(id)) {
-				sendError("Server ID must be kebab case (lowercase letters, numbers, and single hyphens)");
-				socket.close();
-				return;
-			}
-			if (id.equals(chatScopes.networkScope())) {
-				sendError("Server local scope cannot equal the network scope");
-				socket.close();
-				return;
-			}
-			if (name.isBlank() || name.length() > 128) {
-				sendError("Server name must be 1-128 characters");
-				socket.close();
-				return;
-			}
-			try {
-				authenticated = accountService.authenticateServer(id, serverToken);
-				if (!authenticated) {
-					id = null;
-					sendError("Server authentication failed");
-					socket.close();
-					return;
-				}
-				if (profilePictureUrl != null) {
-					BaselineProtocol.validateImageUrl(profilePictureUrl, "server profile picture");
-				}
-				accountService.registerConnectedServer(id, name, profilePictureUrl);
-			} catch (IllegalArgumentException e) {
-				sendError(e.getMessage());
-				socket.close();
-				return;
-			} catch (SQLException e) {
-				throw new IOException("Could not save server registration: " + e.getMessage(), e);
-			}
-
-			synchronized (relay.clients) {
-				if (relay.clients.putIfAbsent(id, this) != null) {
-					id = null;
-					sendError("Server ID is already connected");
-					socket.close();
-					return;
-				}
-				send(BaselineProtocol.frame("WELCOME", Map.of(
-						"network_scope", chatScopes.networkScope(),
-						"server_scope", id,
-						"general_channel_name", chatScopes.generalChannelName())));
-				Map<UUID, String> nicknames;
-				Map<UUID, String> roleColors;
-				try {
-					nicknames = accountService.minecraftNicknames();
-					roleColors = accountService.minecraftRoleColors();
-				} catch (SQLException e) {
-					throw new IOException("Could not load account display data", e);
-				}
-				Map<String, String> nicknameDictionary = new java.util.LinkedHashMap<>();
-				nicknames.forEach((playerId, nickname) -> nicknameDictionary.put(playerId.toString(), nickname));
-				Map<String, String> roleColorDictionary = new java.util.LinkedHashMap<>();
-				roleColors.forEach((playerId, color) -> roleColorDictionary.put(playerId.toString(), color));
-				send(BaselineProtocol.frame("NICK_SYNC", Map.of(
-						"nicknames", nicknameDictionary,
-						"role_colors", roleColorDictionary)));
-			}
-			if (authenticated) {
-				sendWhitelistSnapshot();
-			}
-			System.out.printf("Connected: %s (%s)%n", name, id);
-			Integration discord = discordModule;
-			if (discord != null) {
-				discord.markServerOnline(id, name);
-			}
-		}
-
-		private String optionalString(JsonObject data, String key) {
-			var value = data.get(key);
-			if (value == null || value.isJsonNull()) {
-				return null;
-			}
-			if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
-				throw new IllegalArgumentException("Frame field '" + key + "' must be a string or null");
-			}
-			return value.getAsString();
-		}
-
-		private void handleFrame(Frame frame) throws IOException {
-			switch (frame.type()) {
-				case "QUIT" -> socket.close();
-				case "WHITELIST_REQUEST" -> sendWhitelistSnapshot();
-				case "NICK_REQUEST" -> handleNicknameRequest(
-						BaselineProtocol.requireString(frame.data(), "player_uuid"));
-				case "MESSAGE" -> handleMessage(frame);
-				case "EVENT" -> handleEvent(frame);
-				case "STATUS" -> handleStatus(frame);
-				default -> sendError("Expected MESSAGE, EVENT, STATUS, NICK_REQUEST, WHITELIST_REQUEST, or QUIT");
-			}
-		}
-
-		private void sendWhitelistSnapshot() throws IOException {
-			if (!authenticated) {
-				sendError("Whitelist sync requires an authenticated Minecraft server");
-				return;
-			}
-			List<UUID> allowedPlayers;
-			try {
-				allowedPlayers = accountService.whitelistedMinecraftPlayers(id);
-			} catch (SQLException e) {
-				throw new IOException("Could not load whitelist roles for " + id, e);
-			}
-			int chunkSize = 200;
-			int chunkCount = Math.max(1, (allowedPlayers.size() + chunkSize - 1) / chunkSize);
-			if (chunkCount > 1_000) {
-				throw new IOException("Whitelist for " + id + " exceeds the supported snapshot size");
-			}
-			String snapshotId = UUID.randomUUID().toString();
-			for (int chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++) {
-				int fromIndex = chunkIndex * chunkSize;
-				int toIndex = Math.min(fromIndex + chunkSize, allowedPlayers.size());
-				List<String> playerUuids = allowedPlayers.subList(fromIndex, toIndex).stream()
-						.map(UUID::toString).toList();
-				JsonArray playerArray = new JsonArray();
-				playerUuids.forEach(playerArray::add);
-				JsonObject data = new JsonObject();
-				data.addProperty("server_id", id);
-				data.addProperty("snapshot_id", snapshotId);
-				data.addProperty("chunk_index", chunkIndex);
-				data.addProperty("chunk_count", chunkCount);
-				data.add("player_uuids", playerArray);
-				send(BaselineProtocol.frame("WHITELIST_SYNC", data));
-			}
-		}
-
-		private void handleImageUpload(ByteBuffer binaryMessage) {
-			if (id == null || !socket.isOpen() || relay.clients.get(id) != this) {
-				return;
-			}
-			try {
-				BaselineImageUpload upload = BaselineImageUploadCodec.decode(binaryMessage);
-				BaselineImageUploadMetadata metadata = upload.metadata();
-				if (!isAllowedImageUploadChannel(metadata.channel(), chatScopes, id)) {
-					sendError("Channel is not available to this server");
-					return;
-				}
-				BaselineUser suppliedUser = metadata.user();
-				if (suppliedUser.nickname() != null
-						&& (suppliedUser.nickname().isBlank() || suppliedUser.nickname().length() > 128)) {
-					sendError("User nickname must be 1-128 non-blank characters when present");
-					return;
-				}
-				UUID playerUuid = suppliedUser.minecraftUuid();
-				BaselineUser resolvedUser = resolveUser(suppliedUser);
-				if (playerUuid == null || !playerUuid.equals(resolvedUser.minecraftUuid())) {
-					sendError("Resolved image user does not match the Minecraft player");
-					return;
-				}
-				BaselineImageUploadMetadata resolvedMetadata = new BaselineImageUploadMetadata(
-						metadata.channel(), resolvedUser, metadata.fileName(), metadata.contentType(),
-						metadata.caption(), metadata.byteLength());
-				BaselineImageUpload resolvedUpload = new BaselineImageUpload(resolvedMetadata, upload.imageBytes());
-				Integration discord = discordModule;
-				if (discord == null) {
-					sendError("Discord integration is disabled");
-					return;
-				}
-				String sourceServerId = id;
-				String sourceServerName = name;
-				discord.publishImage(resolvedUpload, published -> {
-					if (!published) {
-						return;
-					}
-					BaselineChatMessage shareMessage = imageShareMessage(
-							sourceServerId, sourceServerName, resolvedMetadata);
-					relay.broadcastChat(shareMessage, false);
-					System.out.printf("[%s] %s shared an image%n",
-							metadata.channel(), resolvedUser.displayName());
-				});
-			} catch (IllegalArgumentException e) {
-				sendError(e.getMessage());
-			} catch (IOException e) {
-				System.err.println("Could not process Baseline image upload: " + e.getMessage());
-				sendError("Could not process image upload");
-			}
-		}
-
-		private void handleStatus(Frame frame) throws IOException {
-			try {
-				BaselineServerStatus status = BaselineProtocol.decodeServerStatus(frame);
-				if (!id.equals(status.serverId())) {
-					sendError("Status server ID does not match this connection");
-					return;
-				}
-				latestStatus = status;
-				publishStatus(status);
-			} catch (IllegalArgumentException e) {
-				sendError(e.getMessage());
-			}
-		}
-
-		private void publishLastStatus() throws IOException {
-			BaselineServerStatus status = latestStatus;
-			if (status != null) {
-				publishStatus(status);
-			}
-		}
-
-		private void publishStatus(BaselineServerStatus status) throws IOException {
-			Integration discord = discordModule;
-			if (discord == null) {
-				return;
-			}
-			discord.updateServerStatus(status.serverId(), status.serverName(), status.uptimeSeconds(),
-					status.players().size(), status.maxPlayers());
-		}
-
-		private void handleEvent(Frame frame) {
-			try {
-				BaselineEvent event = BaselineProtocol.decodeEvent(frame);
-				if (!id.equals(event.sourceServerId())) {
-					sendError("Event source server ID does not match this connection");
-					return;
-				}
-				if (!chatScopes.canPublish(id, event.channel())) {
-					sendError("Channel is not available to this server");
-					return;
-				}
-				BaselineEvent broadcastEvent = new BaselineEvent(
-						id, name, event.channel(), event.color(), event.title(),
-						event.icon(), event.image(), event.content(), event.author(), event.authorColor());
-				Integration discord = discordModule;
-				if (discord != null) {
-					if (event.title().equals("server_started")) {
-						discord.markServerOnline(id, name);
-					} else if (event.title().equals("server_closed")) {
-						discord.markServerOffline(id, name);
-					}
-				}
-				System.out.printf("[%s] %s%s%n", event.channel(), event.title(),
-						event.content() == null || event.content().isBlank()
-								? "" : ": " + consoleText(event.content()));
-				relay.broadcastFrame(BaselineProtocol.encodeEvent(broadcastEvent));
-			} catch (IllegalArgumentException e) {
-				sendError(e.getMessage());
-			}
-		}
-
-		private void handleMessage(Frame frame) throws IOException {
-			try {
-				String channel = BaselineProtocol.requireString(frame.data(), "channel");
-				BaselineUser suppliedUser = BaselineProtocol.decodeUser(
-						requireObject(frame.data(), "user"));
-				String message = BaselineProtocol.requireString(frame.data(), "message");
-				String sourceUsername = BaselineProtocol.optionalString(frame.data(), "source_username");
-				if (!chatScopes.canPublish(id, channel)) {
-					sendError("Channel is not available to this server");
-					return;
-				}
-				if (suppliedUser.nickname() != null
-						&& (suppliedUser.nickname().isBlank() || suppliedUser.nickname().length() > 128)) {
-					sendError("User nickname must be 1-128 non-blank characters when present");
-					return;
-				}
-				if (message.isBlank() || message.length() > BaselineProtocol.MAX_MESSAGE_LENGTH) {
-					sendError("Message must be 1-2000 characters");
-					return;
-				}
-				if (sourceUsername != null && (sourceUsername.isBlank() || sourceUsername.length() > 128)) {
-					sendError("Original username must be 1-128 non-blank characters when present");
-					return;
-				}
-				BaselineUser user = resolveUser(suppliedUser);
-				System.out.printf("[%s] %s: %s%n", channel, user.displayName(), consoleText(message));
-				relay.broadcastFrame(BaselineProtocol.encodeChat(new BaselineChatMessage(
-						id, name, channel, user, message, "Minecraft",
-						sourceUsername == null ? suppliedUser.displayName() : sourceUsername)));
-			} catch (IllegalArgumentException e) {
-				sendError(e.getMessage());
-			}
-		}
-
-		private JsonObject requireObject(JsonObject data, String key) {
-			var value = data.get(key);
-			if (value == null || !value.isJsonObject()) {
-				throw new IllegalArgumentException("Frame field '" + key + "' must be an object");
-			}
-			return value.getAsJsonObject();
-		}
-
-		private BaselineUser resolveUser(BaselineUser suppliedUser) throws IOException {
-			try {
-				return accountService.resolveChatUser(suppliedUser);
-			} catch (SQLException e) {
-				throw new IOException("Could not resolve chat user " + suppliedUser.id(), e);
-			}
-		}
-
-		private void handleNicknameRequest(String playerUuid) throws IOException {
-			try {
-				UUID uuid = UUID.fromString(playerUuid);
-				if (!uuid.toString().equalsIgnoreCase(playerUuid)) {
-					sendError("Player UUID must be canonical");
-					return;
-				}
-				String nickname = resolveNickname(uuid, "");
-				String roleColor = resolveRoleColor(uuid);
-				send(BaselineProtocol.frame("NICK", Map.of(
-						"player_uuid", uuid.toString(),
-						"nickname", nickname,
-						"role_color", roleColor == null ? "#FFFFFF" : roleColor)));
-			} catch (IllegalArgumentException e) {
-				sendError("Nickname request must contain a valid player UUID");
-			}
-		}
-
-		private synchronized void send(String json) {
-			if (socket.isOpen()) {
-				socket.send(json);
-			}
-		}
-
-		private void sendError(String message) {
-			send(BaselineProtocol.frame("ERROR", Map.of("message", message)));
-		}
-	}
-
-	private String resolveNickname(UUID playerId, String fallback) throws IOException {
-		try {
-			return accountService.nicknameForMinecraft(playerId, fallback);
-		} catch (SQLException e) {
-			throw new IOException("Could not look up account nickname for " + playerId, e);
-		}
-	}
-
-	private String resolveRoleColor(UUID playerId) throws IOException {
-		try {
-			return accountService.roleColorForMinecraft(playerId);
-		} catch (SQLException e) {
-			throw new IOException("Could not look up account role color for " + playerId, e);
-		}
-	}
 }
