@@ -12,7 +12,7 @@ This backlog is based on a repository-wide review of the relay, protocol, accoun
 - [x] **Protect state-changing admin requests against browser-origin attacks.** `/api/action` now requires one HTTP `Origin` matching the request `Host` and the loopback admin origin; foreign origins and forged external hosts are rejected with HTTP 403 before actions execute.
 - [x] **Complete and normalize the `STATUS` wire contract.** `STATUS` now emits lower snake-case fields, while central accepts the previous camelCase fields for compatibility; `PROTOCOL.md` documents the frame direction, fields, constraints, and compatibility behavior, with contract tests for both wire shapes.
 - [x] **Validate preview downloads against the address actually contacted.** Preview requests now connect directly to a resolved, validated public address, retain TLS hostname verification, and re-resolve/revalidate each redirect before connecting; tests cover reserved ranges, pinned hosts, redirects, and chunked responses.
-- [ ] **Exercise the relay through real WebSocket integration tests.** Current central tests cover protocol helpers and selected image-routing behavior, but there is no test of `BaselineServer` socket registration and routing. Add deterministic tests for missing/invalid credentials, duplicate server IDs, allowed and rejected channels, disconnect cleanup, and malformed/oversized frames.
+- [x] **Exercise the relay through real WebSocket integration tests.** Real WebSocket tests cover missing/invalid credentials, duplicate server IDs, server/global channel routing, disconnect cleanup, and malformed/oversized frames.
 
 ## P2 — Build, compatibility, and scale
 

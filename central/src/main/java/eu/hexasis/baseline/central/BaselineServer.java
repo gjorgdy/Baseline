@@ -460,6 +460,7 @@ final class BaselineServer {
 				thread.setDaemon(true);
 				return thread;
 			});
+			BaselineServer.this.relay = this;
 		}
 
 		@Override
