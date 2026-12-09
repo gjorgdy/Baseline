@@ -14,10 +14,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.InetAddress;
 import java.net.URI;
-import java.net.URLConnection;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -39,7 +36,7 @@ import org.jcodec.scale.AWTUtil;
 
 final class ImageCache {
 	private static final System.Logger LOGGER = System.getLogger(ImageCache.class.getName());
-	private static final int MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024;
+	static final int MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024;
 	private static final int MAX_SOURCE_DIMENSION = 4096;
 	private static final long MAX_SOURCE_PIXELS = 8_000_000L;
 	private static final int MAX_ANIMATION_FRAMES = 24;
@@ -187,6 +184,10 @@ final class ImageCache {
 	}
 
 	private static ImageData download(String value) throws IOException {
+		return download(value, PinnedHttpClient.DEFAULT);
+	}
+
+	static ImageData download(String value, PinnedHttpClient httpClient) throws IOException {
 		URI uri;
 		try {
 			uri = URI.create(value);
@@ -195,64 +196,46 @@ final class ImageCache {
 		}
 		byte[] body = null;
 		for (int redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
-			validateRemoteUri(uri);
-			URLConnection connection = uri.toURL().openConnection();
-			if (!(connection instanceof HttpURLConnection http)) {
-				throw new IOException("Unsupported image URL protocol.");
-			}
-			http.setInstanceFollowRedirects(false);
-			http.setUseCaches(false);
-			http.setConnectTimeout(8_000);
-			http.setReadTimeout(8_000);
-			http.setRequestProperty("User-Agent",
-					"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-							+ "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
-			http.setRequestProperty("Accept", "image/*,*/*;q=0.8");
-			try {
-				int status = http.getResponseCode();
-				if (status >= 300 && status < 400) {
-					String location = http.getHeaderField("Location");
-					if (location == null || redirect == MAX_REDIRECTS) {
-						throw new IOException("Media URL redirected too many times.");
-					}
+			PinnedHttpResponse response = httpClient.get(uri);
+			int status = response.statusCode();
+			if (status >= 300 && status < 400) {
+				String location = response.location();
+				if (location == null || redirect == MAX_REDIRECTS) {
+					throw new IOException("Media URL redirected too many times.");
+				}
+				try {
 					uri = uri.resolve(location);
-					continue;
+				} catch (IllegalArgumentException exception) {
+					throw new IOException("Media server returned an invalid redirect.", exception);
 				}
-				if (status < 200 || status >= 300) {
-					if (status == HttpURLConnection.HTTP_NOT_FOUND && isDiscordMediaHost(uri.getHost())) {
-						throw new IOException("Discord reports this attachment is no longer available. "
-								+ "It may have been deleted or its signed URL expired; copy a fresh image URL "
-								+ "and keep its query parameters. Requested " + safeRequestTarget(uri) + ".");
-					}
-					throw new IOException("Image server returned HTTP " + status + " for "
-							+ safeRequestTarget(uri) + ".");
-				}
-				String contentType = http.getContentType();
-				if (contentType == null) {
-					return null;
-				}
-				contentType = contentType.toLowerCase(java.util.Locale.ROOT);
-				boolean video = contentType.startsWith("video/mp4");
-				if (video && (isKlipyHost(uri.getHost()) || isDiscordProxyVideo(uri))) {
-					throw new IOException("This video source requires an approved direct-delivery method.");
-				}
-				if (!video && !contentType.startsWith("image/")) {
-					return null;
-				}
-				int contentLength = http.getContentLength();
-				if (contentLength > MAX_DOWNLOAD_BYTES) {
-					throw new IOException("Chat media exceeds the download size limit.");
-				}
-				try (InputStream input = http.getInputStream()) {
-					body = readLimited(input);
-				}
-				if (video) {
-					return decodeMp4(body);
-				}
-				break;
-			} finally {
-				http.disconnect();
+				continue;
 			}
+			if (status < 200 || status >= 300) {
+				if (status == 404 && isDiscordMediaHost(uri.getHost())) {
+					throw new IOException("Discord reports this attachment is no longer available. "
+							+ "It may have been deleted or its signed URL expired; copy a fresh image URL "
+							+ "and keep its query parameters. Requested " + safeRequestTarget(uri) + ".");
+				}
+				throw new IOException("Image server returned HTTP " + status + " for "
+						+ safeRequestTarget(uri) + ".");
+			}
+			String contentType = response.contentType();
+			if (contentType == null) {
+				return null;
+			}
+			contentType = contentType.toLowerCase(java.util.Locale.ROOT);
+			boolean video = contentType.startsWith("video/mp4");
+			if (video && (isKlipyHost(uri.getHost()) || isDiscordProxyVideo(uri))) {
+				throw new IOException("This video source requires an approved direct-delivery method.");
+			}
+			if (!video && !contentType.startsWith("image/")) {
+				return null;
+			}
+			body = response.body();
+			if (video) {
+				return decodeMp4(body);
+			}
+			break;
 		}
 		if (body == null) {
 			throw new IOException("Image download did not return content.");
@@ -282,23 +265,7 @@ final class ImageCache {
 	}
 
 	static void validateRemoteUri(URI uri) throws IOException {
-		String scheme = uri.getScheme();
-		String host = uri.getHost();
-		if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
-				|| host == null || uri.getUserInfo() != null) {
-			throw new IOException("Only public HTTP(S) media URLs are supported.");
-		}
-		for (InetAddress address : InetAddress.getAllByName(host)) {
-			if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress()
-					|| address.isSiteLocalAddress() || address.isMulticastAddress() || isUniqueLocal(address)) {
-				throw new IOException("Private network image URLs are not supported.");
-			}
-		}
-	}
-
-	private static boolean isUniqueLocal(InetAddress address) {
-		byte[] bytes = address.getAddress();
-		return bytes.length == 16 && (bytes[0] & 0xfe) == 0xfc;
+		PinnedHttpClient.DEFAULT.validateRemoteUri(uri);
 	}
 
 	private static byte[] readLimited(InputStream input) throws IOException {

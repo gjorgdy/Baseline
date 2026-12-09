@@ -1,5 +1,6 @@
 package eu.hexasis.baseline.client.chat;
 
+import com.sun.net.httpserver.HttpServer;
 import org.jcodec.api.awt.AWTSequenceEncoder;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -15,10 +16,15 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Iterator;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -59,6 +65,70 @@ class ImageCacheTest {
 		}));
 
 		assertEquals(3, attempts.get());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-MVW-012")
+	void rejectsReservedAddressRangesForRemoteMedia() {
+		for (String address : List.of(
+				"http://100.64.0.1/image.png",
+				"http://192.0.2.1/image.png",
+				"http://198.51.100.1/image.png",
+				"http://[2001:db8::1]/image.png")) {
+			assertThrows(IOException.class, () -> ImageCache.validateRemoteUri(URI.create(address)), address);
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-MVW-013")
+	void pinsRedirectRequestsToEachValidatedAddress() throws Exception {
+		byte[] imageBytes = onePixelPng();
+		List<String> resolvedHosts = new CopyOnWriteArrayList<>();
+		List<String> requestHosts = new CopyOnWriteArrayList<>();
+		HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
+		int port = server.getAddress().getPort();
+		server.createContext("/redirect", exchange -> {
+			requestHosts.add(exchange.getRequestHeaders().getFirst("Host"));
+			exchange.getResponseHeaders().add("Location", "http://cdn.test:" + port + "/image.png");
+			exchange.sendResponseHeaders(302, -1);
+			exchange.close();
+		});
+		server.createContext("/redirect-private", exchange -> {
+			requestHosts.add(exchange.getRequestHeaders().getFirst("Host"));
+			exchange.getResponseHeaders().add("Location", "http://reserved.test:" + port + "/image.png");
+			exchange.sendResponseHeaders(302, -1);
+			exchange.close();
+		});
+		server.createContext("/image.png", exchange -> {
+			requestHosts.add(exchange.getRequestHeaders().getFirst("Host"));
+			exchange.getResponseHeaders().add("Content-Type", "image/png");
+			exchange.sendResponseHeaders(200, 0);
+			exchange.getResponseBody().write(imageBytes);
+			exchange.close();
+		});
+		server.start();
+		try {
+			InetAddress loopbackAddress = InetAddress.getByName("127.0.0.1");
+			InetAddress reservedAddress = InetAddress.getByName("192.0.2.1");
+			PinnedHttpClient httpClient = new PinnedHttpClient(host -> {
+				resolvedHosts.add(host);
+				return new InetAddress[]{host.equals("reserved.test") ? reservedAddress : loopbackAddress};
+			}, address -> address.isLoopbackAddress() || PinnedHttpClient.isPublicAddress(address));
+
+			ImageData downloaded = ImageCache.download("http://origin.test:" + port + "/redirect", httpClient);
+			assertNotNull(downloaded);
+			assertEquals(List.of("origin.test", "cdn.test"), resolvedHosts);
+			assertEquals(List.of("origin.test:" + port, "cdn.test:" + port), requestHosts);
+
+			resolvedHosts.clear();
+			requestHosts.clear();
+			assertThrows(IOException.class, () -> ImageCache.download(
+					"http://origin.test:" + port + "/redirect-private", httpClient));
+			assertEquals(List.of("origin.test", "reserved.test"), resolvedHosts);
+			assertEquals(List.of("origin.test:" + port), requestHosts);
+		} finally {
+			server.stop(0);
+		}
 	}
 
 	@Test
@@ -175,5 +245,12 @@ class ImageCacheTest {
 		assertEquals(2, image.frameCount());
 		assertEquals(600, fullFrame.getWidth());
 		assertEquals(400, fullFrame.getHeight());
+	}
+
+	private static byte[] onePixelPng() throws IOException {
+		BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+		ByteArrayOutputStream output = new ByteArrayOutputStream();
+		ImageIO.write(image, "png", output);
+		return output.toByteArray();
 	}
 }
