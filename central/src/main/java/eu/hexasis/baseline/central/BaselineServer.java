@@ -40,6 +40,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 
 final class BaselineServer {
 	private static final int MAX_RELAY_CONNECTIONS = 100;
@@ -282,28 +283,38 @@ final class BaselineServer {
 		return event;
 	}
 
-	private String resolveEventChannel(String channelOrServer) {
+	private String resolveAdminChannel(String channelOrServer) {
+		return resolveAdminChannel(
+				channelOrServer, chatScopes, relay.connectedServerNames(), relay::hasChatAudience);
+	}
+
+	static String resolveAdminChannel(String channelOrServer, ChatScopeConfiguration chatScopes,
+			Map<String, String> connectedServers, Predicate<String> hasChatAudience) {
 		if (channelOrServer.equalsIgnoreCase("global")
 				|| channelOrServer.equalsIgnoreCase(chatScopes.generalChannelName())
-				|| channelOrServer.equalsIgnoreCase(globalChannel())) {
-			return globalChannel();
+				|| channelOrServer.equalsIgnoreCase(chatScopes.globalChannel())) {
+			return chatScopes.globalChannel();
 		}
 		if (channelOrServer.contains("/")) {
-			if (relay.hasChatAudience(channelOrServer)) {
+			if (hasChatAudience.test(channelOrServer)) {
 				return channelOrServer;
 			}
 			throw new IllegalArgumentException("Channel must have a network or connected server audience");
 		}
 
-		String serverId = resolveConnectedServerId(channelOrServer, relay.connectedServerNames());
+		String serverId = resolveConnectedServerId(channelOrServer, connectedServers);
 		if (serverId != null) {
-			return serverChannel(serverId);
+			return chatScopes.serverChannel(serverId);
 		}
 		if (chatScopes.isNetworkScope(channelOrServer)) {
-			return BaselineProtocol.channelForScope(channelOrServer, chatScopes.generalChannelName());
+			return chatScopes.globalChannel();
 		}
 		throw new IllegalArgumentException(
 				"Value must be a network channel, a channel with a connected audience, or a connected server ID or name");
+	}
+
+	private String resolveEventChannel(String channelOrServer) {
+		return resolveAdminChannel(channelOrServer);
 	}
 
 	static String resolveConnectedServerId(String destination, Map<String, String> connectedServers) {
@@ -392,7 +403,7 @@ final class BaselineServer {
 		if (message == null || message.isBlank() || message.length() > BaselineProtocol.MAX_MESSAGE_LENGTH) {
 			throw new IllegalArgumentException("Message must be 1-2000 characters");
 		}
-		String channel = resolveConsoleChannel(channelName);
+		String channel = resolveAdminChannel(channelName);
 		BaselineChatMessage chatMessage = new BaselineChatMessage(
 				CONSOLE_SERVER_ID, CONSOLE_SERVER_NAME, channel,
 				new BaselineUser(CONSOLE_PLAYER_UUID, CONSOLE_SERVER_NAME, Map.of()), message);
@@ -404,7 +415,7 @@ final class BaselineServer {
 		if (relay == null) {
 			throw new IllegalStateException("The central relay is not running");
 		}
-		String channel = resolveEventChannel(channelOrServer);
+		String channel = resolveAdminChannel(channelOrServer);
 		BaselineEvent event = consoleEvent(type, channel, details);
 		relay.broadcastFrame(BaselineProtocol.encodeEvent(event));
 		return "Broadcast " + type + " event to " + channel;

@@ -539,14 +539,16 @@ function populateSelectOptions(selector, values, defaultValue) {
 
 function renderActionChoices(data) {
   const serverIds = data.servers.map(server => server.id);
-  const connectedServerNames = data.servers.filter(server => server.online).map(server => server.name);
+  const connectedServers = data.servers.filter(server => server.online);
+  const connectedServerIds = connectedServers.map(server => server.id);
+  const connectedServerNames = connectedServers.map(server => server.name);
   const globalChannel = data.globalChannel || "baseline/general";
   const generalName = globalChannel.substring(globalChannel.indexOf("/") + 1);
   populateDatalist("server-options", serverIds);
   populateDatalist("account-options", data.accounts.map(account => account.id));
   populateDatalist("scope-options", ["*", ...serverIds]);
   populateSelectOptions("#view-operations select[name=channel]", ["global", globalChannel,
-    ...serverIds.flatMap(serverId => [serverId, `${serverId}/${generalName}`]), ...connectedServerNames], "global");
+    ...connectedServerIds.flatMap(serverId => [serverId, `${serverId}/${generalName}`]), ...connectedServerNames], "global");
   populateDatalist("channel-options", [globalChannel,
     ...serverIds.map(serverId => `${serverId}/${generalName}`)]);
   populateDatalist("role-options", data.roles || []);
@@ -747,7 +749,9 @@ async function performAction(action, fields, confirmation, draftKind = null) {
     }
     if (action === "server.register") selectedServerId = fields.serverId;
     if (draftKind) resourceDrafts.delete(draftKind);
-    showToast("Changes saved");
+    const successMessage = action === "chat.say" ? "Message sent"
+      : action === "event.broadcast" ? "Event sent" : "Changes saved";
+    showToast(successMessage);
     await refreshOverview();
     if (action === "server.token") showServerToken(result.message || "");
     return true;
