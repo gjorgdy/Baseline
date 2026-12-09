@@ -38,6 +38,14 @@ public interface AccountStore {
 	 */
 	List<LinkedAccount> list() throws SQLException;
 
+	/** Ensures a Discord identity has a Baseline account, creating one when it is not linked yet.
+	 *
+	 * @param discordId Discord user ID
+	 * @return the Baseline account UUID linked to the Discord identity
+	 * @throws SQLException if the account cannot be created or read
+	 */
+	UUID ensureDiscordAccount(String discordId) throws SQLException;
+
 	/** Resolves linked identities in a chat user to their Baseline account details.
 	 *
 	 * @param suppliedUser user identity received with the chat message

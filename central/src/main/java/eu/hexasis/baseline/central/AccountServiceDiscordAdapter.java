@@ -36,6 +36,11 @@ final class AccountServiceDiscordAdapter implements AccountStore {
 	}
 
 	@Override
+	public UUID ensureDiscordAccount(String discordId) throws SQLException {
+		return accounts.ensureDiscordAccount(discordId);
+	}
+
+	@Override
 	public BaselineUser resolveChatUser(BaselineUser suppliedUser) throws SQLException {
 		return accounts.resolveChatUser(suppliedUser);
 	}

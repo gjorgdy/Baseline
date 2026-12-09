@@ -132,6 +132,20 @@ final class AccountServiceTest {
 	}
 
 	@Test
+	@Tag("TestID:VCS-UT-ACC-002")
+	void ensuresDiscordOnlyAccountCreationIsIdempotent() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("discord-import.sqlite"))) {
+			String discordId = "123456789012345692";
+
+			UUID accountId = accounts.ensureDiscordAccount(discordId);
+
+			assertEquals(accountId, accounts.ensureDiscordAccount(discordId));
+			assertEquals(accountId, accounts.find("discord", discordId).id());
+			assertEquals(1, accounts.list().size());
+		}
+	}
+
+	@Test
 	void registeredServerNamesAndDiscordStatusChannelMappingsAreAvailable() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("status-servers.sqlite"))) {
 			accounts.registerServer("survival", "Survival Server");

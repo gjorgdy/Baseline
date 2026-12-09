@@ -3,6 +3,7 @@ package eu.hexasis.baseline.discord;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.stats.BaselineStatistics;
 import net.dv8tion.jda.api.EmbedBuilder;
+import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.entities.User;
@@ -141,8 +142,13 @@ final class AdminCommands extends ListenerAdapter {
 								.setMinLength(3).setMaxLength(16));
 		SubcommandData unlink = new SubcommandData("unlink", "Unlink a Discord user from Baseline")
 				.addOption(OptionType.USER, "discord-user", "Discord user", true);
+		SubcommandData importMembers = new SubcommandData("import", "Import Discord guild members as Baseline accounts")
+				.addOptions(
+						new OptionData(OptionType.ROLE, "role", "Only import members with this Discord role", false),
+						new OptionData(OptionType.BOOLEAN, "link-minecraft",
+								"Link Minecraft accounts matching Discord nicknames", false));
 		return new SubcommandGroupData("account", "Manage linked Baseline accounts")
-				.addSubcommands(link, linkUsername, unlink);
+				.addSubcommands(link, linkUsername, unlink, importMembers);
 	}
 
 	private static SubcommandGroupData roleCommands() {
@@ -321,10 +327,11 @@ final class AdminCommands extends ListenerAdapter {
 			if ("channel".equals(group)) {
 				handleChannelCommand(event, serverId, command);
 			} else if (event.getName().equals("baseline") && "account".equals(group)) {
-				switch (command) {
+					switch (command) {
 					case "link" -> linkAccount(event);
 					case "link-username" -> linkAccountByUsername(event);
 					case "unlink" -> unlinkAccount(event);
+					case "import" -> importGuildMembers(event);
 					default -> reply(event, "Unknown Baseline account command.");
 				}
 			} else if (event.getName().equals("baseline") && "role".equals(group)) {
@@ -565,6 +572,105 @@ final class AdminCommands extends ListenerAdapter {
 					ignored -> { }, responseFailure -> context.warnings().warnDiscordFailure(
 							"report Discord account-link failure", responseFailure)));
 		});
+	}
+
+	private void importGuildMembers(SlashCommandInteractionEvent event) {
+		var roleOption = event.getOption("role");
+		Role selectedRole = roleOption == null ? null : roleOption.getAsRole();
+		var linkMinecraftOption = event.getOption("link-minecraft");
+		boolean linkMinecraft = linkMinecraftOption != null && linkMinecraftOption.getAsBoolean();
+		context.guild().loadMembers().onSuccess(members -> context.eventTasks().execute(
+				"import Discord guild members",
+				() -> editImportReply(event, importGuildMembers(members, selectedRole, linkMinecraft)),
+				failure -> editImportReply(event, "Command failed: " + failure.getMessage())))
+				.onError(failure -> {
+					context.warnings().warnDiscordFailure("load guild members for import", failure);
+					editImportReply(event, "Could not load Discord guild members: " + failure.getMessage());
+				});
+	}
+
+	private String importGuildMembers(List<Member> members, Role selectedRole, boolean linkMinecraft)
+			throws SQLException {
+		int importedCount = 0;
+		int linkedMinecraftCount = 0;
+		int conflictingMinecraftCount = 0;
+		for (Member member : members) {
+			if (member.getUser().isBot() || (selectedRole != null && member.getRoles().stream()
+					.noneMatch(role -> role.getId().equals(selectedRole.getId())))) {
+				continue;
+			}
+			String discordId = member.getId();
+			String nickname = member.getEffectiveName();
+			if (linkMinecraft) {
+				UUID minecraftId = resolveMinecraftNickname(discordId, nickname);
+				if (minecraftId != null) {
+					AccountStore.LinkedAccount discordAccount = context.accounts().find("discord", discordId);
+					if (!hasIdentity(discordAccount, "minecraft", minecraftId.toString())) {
+						AccountStore.LinkedAccount minecraftAccount = context.accounts().find(
+								"minecraft", minecraftId.toString());
+						if (canAutomaticallyLinkMinecraft(discordId, discordAccount, minecraftAccount)) {
+							linkDiscordUser(discordId, minecraftId);
+							linkedMinecraftCount++;
+						} else {
+							conflictingMinecraftCount++;
+						}
+					}
+				}
+			}
+			context.accounts().ensureDiscordAccount(discordId);
+			try {
+				context.accounts().updateDiscordNickname(discordId, nickname);
+			} catch (IllegalArgumentException failure) {
+				context.warnings().warn("Could not import Discord nickname for " + discordId + ": "
+						+ failure.getMessage());
+			}
+			importedCount++;
+		}
+		String filter = selectedRole == null ? "guild" : "members with role **" + selectedRole.getName() + "**";
+		String summary = "Imported or updated " + importedCount + " " + filter + " Discord member account(s).";
+		if (linkMinecraft) {
+			summary += " Automatically linked " + linkedMinecraftCount + " Minecraft account(s) by nickname.";
+			if (conflictingMinecraftCount > 0) {
+				summary += " Skipped " + conflictingMinecraftCount
+						+ " nickname match(es) that conflicted with existing identity links.";
+			}
+		}
+		return summary;
+	}
+
+	private UUID resolveMinecraftNickname(String discordId, String nickname) {
+		try {
+			return minecraftUsernameResolver.resolve(nickname).join().orElse(null);
+		} catch (IllegalArgumentException invalidUsername) {
+			return null;
+		} catch (CompletionException failure) {
+			Throwable cause = rootCause(failure);
+			String detail = cause.getMessage() == null || cause.getMessage().isBlank()
+					? "Minecraft profile lookup failed" : cause.getMessage();
+			context.warnings().warn("Could not resolve Discord nickname for " + discordId + ": " + detail);
+			return null;
+		}
+	}
+
+	static boolean canAutomaticallyLinkMinecraft(String discordId,
+			AccountStore.LinkedAccount discordAccount, AccountStore.LinkedAccount minecraftAccount) {
+		if (discordAccount != null && discordAccount.identities().stream()
+				.anyMatch(identity -> identity.platform().equals("minecraft"))) {
+			return false;
+		}
+		return minecraftAccount == null || minecraftAccount.identities().stream()
+				.noneMatch(identity -> identity.platform().equals("discord")
+						&& !identity.externalId().equals(discordId));
+	}
+
+	private static boolean hasIdentity(AccountStore.LinkedAccount account, String platform, String externalId) {
+		return account != null && account.identities().stream()
+				.anyMatch(identity -> identity.platform().equals(platform) && identity.externalId().equals(externalId));
+	}
+
+	private void editImportReply(SlashCommandInteractionEvent event, String message) {
+		event.getHook().editOriginal(message).queue(ignored -> { },
+				failure -> context.warnings().warnDiscordFailure("reply to guild member import", failure));
 	}
 
 	private AccountStore.LinkResult linkDiscordUser(String discordId, UUID minecraftId) throws SQLException {

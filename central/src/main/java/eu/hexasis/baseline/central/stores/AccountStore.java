@@ -108,14 +108,22 @@ final class AccountStore implements AutoCloseable {
 	/** Inserts a user row and returns its generated UUID. */
 	synchronized UUID create(String nickname) throws SQLException {
 		UUID id = UUID.randomUUID();
-		try (PreparedStatement statement = connection.prepareStatement(
-				"INSERT INTO users(user_id, created_at, nickname) VALUES (?, ?, ?)")) {
-			statement.setString(1, id.toString());
-			statement.setLong(2, System.currentTimeMillis());
-			statement.setString(3, nickname);
-			statement.executeUpdate();
-		}
+		insertUser(id, nickname);
 		return id;
+	}
+
+	/** Creates a Discord-only account when the identity is not linked yet. */
+	synchronized UUID ensureDiscordAccount(String discordId) throws SQLException {
+		return inTransaction(() -> {
+			UUID existingAccountId = accountIdForLink("discord", discordId);
+			if (existingAccountId != null) {
+				return existingAccountId;
+			}
+			UUID accountId = UUID.randomUUID();
+			insertUser(accountId, null);
+			insertLink(accountId, "discord", discordId);
+			return accountId;
+		});
 	}
 
 	/** Finds one user row together with its links and roles. */
@@ -248,12 +256,7 @@ final class AccountStore implements AutoCloseable {
 			UUID accountId = discordAccount != null ? discordAccount : minecraftAccount;
 			if (accountId == null) {
 				accountId = UUID.randomUUID();
-				try (PreparedStatement statement = connection.prepareStatement(
-						"INSERT INTO users(user_id, created_at, nickname) VALUES (?, ?, NULL)")) {
-					statement.setString(1, accountId.toString());
-					statement.setLong(2, System.currentTimeMillis());
-					statement.executeUpdate();
-				}
+				insertUser(accountId, null);
 			}
 			if (discordAccount == null) {
 				insertLink(accountId, "discord", discordId);
@@ -311,6 +314,16 @@ final class AccountStore implements AutoCloseable {
 			statement.setString(2, externalId);
 			statement.setString(3, userId.toString());
 			statement.setLong(4, System.currentTimeMillis());
+			statement.executeUpdate();
+		}
+	}
+
+	private void insertUser(UUID userId, String nickname) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"INSERT INTO users(user_id, created_at, nickname) VALUES (?, ?, ?)")) {
+			statement.setString(1, userId.toString());
+			statement.setLong(2, System.currentTimeMillis());
+			statement.setString(3, nickname);
 			statement.executeUpdate();
 		}
 	}

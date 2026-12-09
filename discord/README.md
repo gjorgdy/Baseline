@@ -8,6 +8,8 @@ Allowlisted guild admins can use `/stats` to view Discord-linked account, channe
 
 Allowlisted guild admins can use `/baseline account link-username discord-user minecraft-username` to link a Discord user by Minecraft username. The bot resolves the username through Mojang; `/baseline account link discord-user minecraft-uuid` remains available for direct UUID linking.
 
+Allowlisted guild admins can use `/baseline account import` to import non-bot guild members as Baseline accounts. The optional `role` argument limits the import to members with that Discord role; enabling `link-minecraft` also links a Minecraft account when the member's effective Discord nickname resolves through Mojang. Existing links to a different Discord user are left unchanged.
+
 Run its unit tests from the repository root:
 
 ```powershell

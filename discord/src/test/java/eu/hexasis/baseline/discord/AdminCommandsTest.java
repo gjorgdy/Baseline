@@ -10,10 +10,12 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -81,10 +83,46 @@ final class AdminCommandsTest {
 		List<SubcommandData> accountCommands = AdminCommands.baselineCommand().getSubcommandGroups().get(1)
 				.getSubcommands();
 
-		assertEquals(List.of("link", "link-username", "unlink"),
+		assertEquals(List.of("link", "link-username", "unlink", "import"),
 				accountCommands.stream().map(SubcommandData::getName).toList());
 		assertEquals(List.of("discord-user", "minecraft-username"),
 				accountCommands.get(1).getOptions().stream().map(option -> option.getName()).toList());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-DCC-013")
+	void accountImportSupportsAnOptionalRoleFilterAndMinecraftLinking() {
+		SubcommandData importCommand = AdminCommands.baselineCommand().getSubcommandGroups().get(1)
+				.getSubcommands().get(3);
+
+		assertEquals(List.of("role", "link-minecraft"),
+				importCommand.getOptions().stream().map(option -> option.getName()).toList());
+		assertEquals(net.dv8tion.jda.api.interactions.commands.OptionType.ROLE,
+				importCommand.getOptions().get(0).getType());
+		assertEquals(net.dv8tion.jda.api.interactions.commands.OptionType.BOOLEAN,
+				importCommand.getOptions().get(1).getType());
+		assertTrue(importCommand.getOptions().stream().noneMatch(option -> option.isRequired()));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-DCC-014")
+	void automaticMinecraftLinkingDoesNotReplaceConflictingIdentities() {
+		String discordId = "123456789012345678";
+		String minecraftId = "00000000-0000-0000-0000-000000000001";
+		AccountStore.LinkedAccount discordAccount = new AccountStore.LinkedAccount(
+				UUID.randomUUID(), null, List.of(new AccountStore.Identity("discord", discordId)), List.of());
+		AccountStore.LinkedAccount minecraftAccount = new AccountStore.LinkedAccount(
+				UUID.randomUUID(), null, List.of(
+						new AccountStore.Identity("minecraft", minecraftId),
+						new AccountStore.Identity("discord", "123456789012345679")), List.of());
+		AccountStore.LinkedAccount alreadyLinkedDiscordAccount = new AccountStore.LinkedAccount(
+				UUID.randomUUID(), null, List.of(
+						new AccountStore.Identity("discord", discordId),
+						new AccountStore.Identity("minecraft", "00000000-0000-0000-0000-000000000002")), List.of());
+
+		assertTrue(AdminCommands.canAutomaticallyLinkMinecraft(discordId, discordAccount, null));
+		assertFalse(AdminCommands.canAutomaticallyLinkMinecraft(discordId, discordAccount, minecraftAccount));
+		assertFalse(AdminCommands.canAutomaticallyLinkMinecraft(discordId, alreadyLinkedDiscordAccount, null));
 	}
 
 	@Test

@@ -91,6 +91,24 @@ public final class AccountService implements AutoCloseable {
 		return store.find(normalizedPlatform, normalizedExternalId);
 	}
 
+	/** Ensures a Discord identity has a Baseline account, creating one when it is not linked yet.
+	 *
+	 * @param discordId Discord user ID
+	 * @return the Baseline account UUID linked to the Discord identity
+	 * @throws IllegalArgumentException if the Discord ID is invalid
+	 * @throws SQLException if the account cannot be created or read
+	 */
+	public synchronized UUID ensureDiscordAccount(String discordId) throws SQLException {
+		String normalizedDiscordId = normalizeExternalId("discord", discordId);
+		Account existingAccount = store.find("discord", normalizedDiscordId);
+		if (existingAccount != null) {
+			return existingAccount.id();
+		}
+		UUID accountId = store.ensureDiscordAccount(normalizedDiscordId);
+		accountChanged(accountId);
+		return accountId;
+	}
+
 	/**
 	 * Finds an account by a linked Minecraft identity UUID.
 	 *
