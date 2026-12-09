@@ -115,6 +115,7 @@ final class AdminPanelTest {
 			assertFalse(page.body().contains("id=\"refresh\""));
 			assertTrue(page.body().contains("<option value=\"blade-runner\">Blade Runner</option>"));
 			assertTrue(page.body().contains("<option value=\"minecraft\">Minecraft</option>"));
+			assertTrue(page.body().contains("<option value=\"hytale\">Hytale</option>"));
 			assertTrue(page.body().contains("<option value=\"cyberpunk-2077\">Cyberpunk 2077</option>"));
 			assertTrue(page.body().contains("<option value=\"nineties\">90s Minimal</option>"));
 			assertTrue(page.body().contains("<link id=\"theme-stylesheet\" rel=\"stylesheet\" href=\"/clean-dark.css\">"));
@@ -155,7 +156,7 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("/${selectedTheme}.css"));
 			assertTrue(script.body().contains("const supportedThemes = new Set("));
 			assertTrue(script.body().contains("const defaultTheme = \"clean-dark\";"));
-			assertTrue(script.body().contains("\"nineties\", \"clean\", \"liquid-ass\", \"future-aero\", \"ice-cubes\", \"amoled\"]"));
+			assertTrue(script.body().contains("\"nineties\", \"clean\", \"liquid-ass\", \"future-aero\", \"ice-cubes\", \"amoled\", \"hytale\"]"));
 			assertTrue(script.body().contains("const supportedThemes = new Set([defaultTheme, \"blade-runner\""));
 			assertTrue(script.body().contains("supportedThemes.has(savedTheme)"));
 			assertTrue(script.body().contains("const maxActionLogEntries = 5;"));
@@ -228,6 +229,15 @@ final class AdminPanelTest {
 			assertTrue(minecraftStyles.body().contains("--background: #191817"));
 			assertTrue(minecraftStyles.body().contains("--overlay-z-index: 0"));
 			assertTrue(minecraftStyles.body().contains("Minecraft Ten"));
+
+			HttpResponse<String> hytaleStyles = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/hytale.css")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, hytaleStyles.statusCode());
+			assertTrue(hytaleStyles.body().contains("@import url(\"/clean-dark.css\")"));
+			assertTrue(hytaleStyles.body().contains("--background: #162039"));
+			assertTrue(hytaleStyles.body().contains("--accent: #d29f32"));
+			assertTrue(hytaleStyles.body().contains("--accent-strong: #fa9b36"));
 
 			HttpResponse<String> cyberpunkStyles = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/cyberpunk-2077.css")).GET().build(),

@@ -1,0 +1,61 @@
+@import url("/clean-dark.css");
+
+:root {
+  color-scheme: dark;
+  --background: #162039;
+  --surface: #1d3150;
+  --surface-raised: #243858;
+  --border: #473e26;
+  --text: #b7cedd;
+  --muted: #9eb2c0;
+  --accent: #d29f32;
+  --accent-strong: #fa9b36;
+  --danger: #ff6568;
+  --page-background: radial-gradient(ellipse at 50% -10%, #1d3150 0, transparent 54%), linear-gradient(180deg, #162039 0, #151e2c 56%, #0b1621 100%);
+  --overlay-opacity: .2;
+  --overlay-z-index: 0;
+  --overlay-pattern: repeating-linear-gradient(135deg, #d2e9f705 0, #d2e9f705 1px, transparent 1px, transparent 12px);
+  --frame-inset: 0;
+  --mobile-frame-inset: 0;
+  --frame-border: 0;
+  --frame-shadow: none;
+  --topbar-background: #0b1621f2;
+  --brand-border: 1px solid #816632;
+  --brand-background: #d29f3218;
+  --brand-color: #edb548;
+  --heading-color: #edb548;
+  --accent-shadow: 0 0 10px #d29f3240;
+  --stat-background: linear-gradient(135deg, #1d3150, #162039);
+  --card-background: linear-gradient(145deg, #1d3150, #151e2c 78%);
+  --card-shadow: 0 4px 16px #0b162188;
+  --card-accent: #d29f32;
+  --input-border: #36455c;
+  --input-background: #0b1621;
+  --input-placeholder: #9eb2c0;
+  --input-focus-shadow: 0 0 0 3px #d29f3240;
+  --table-rule: #36455c;
+  --account-id-color: #79b8ff;
+  --chip-border: #816632;
+  --chip-background: #d29f3218;
+  --chip-color: #d2e9f7;
+  --form-border: #473e26;
+  --form-background: #151e2c;
+  --action-heading-color: #edb548;
+  --button-text: #151e2c;
+  --button-border: #d29f32;
+  --button-background: #d29f32;
+  --button-hover-background: #edb548;
+  --quiet-button-background: #162039;
+  --quiet-button-hover-background: #1d3150;
+  --summary-color: #edb548;
+  --footer-color: #9eb2c0;
+  --toast-background: #151e2c;
+  --sidebar-background: #10161e;
+  --nav-border: #816632;
+  --nav-background: #1d3150;
+  --selected-row-background: #d29f3212;
+}
+
+h1 { font-weight: 700; letter-spacing: .02em; }
+button { border-radius: 3px; }
+.nav-button.active { border-left-color: var(--accent); }

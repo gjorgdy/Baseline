@@ -93,6 +93,7 @@ public final class AdminPanel implements AutoCloseable {
 				case "/app.css" -> serveAsset(exchange, "app.css", "text/css; charset=utf-8");
 				case "/blade-runner.css" -> serveAsset(exchange, "blade-runner.css", "text/css; charset=utf-8");
 				case "/minecraft.css" -> serveAsset(exchange, "minecraft.css", "text/css; charset=utf-8");
+				case "/hytale.css" -> serveAsset(exchange, "hytale.css", "text/css; charset=utf-8");
 				case "/cyberpunk-2077.css" -> serveAsset(exchange, "cyberpunk-2077.css", "text/css; charset=utf-8");
 				case "/nineties.css" -> serveAsset(exchange, "nineties.css", "text/css; charset=utf-8");
 				case "/clean.css" -> serveAsset(exchange, "clean.css", "text/css; charset=utf-8");
