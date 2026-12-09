@@ -47,6 +47,7 @@
       <nav class="sidebar" aria-label="Administration sections">
         <button class="nav-button active" type="button" data-view-target="overview">Overview</button>
         <button class="nav-button" type="button" data-view-target="accounts">Accounts <span id="account-count" class="nav-count">0</span></button>
+        <button class="nav-button" type="button" data-view-target="links">Links</button>
         <button class="nav-button" type="button" data-view-target="servers">Servers <span id="server-count" class="nav-count">0</span></button>
         <button class="nav-button" type="button" data-view-target="roles">Roles <span id="role-count" class="nav-count">0</span></button>
         <button class="nav-button" type="button" data-view-target="discord">Discord <span id="discord-mapping-count" class="nav-count">0</span></button>
@@ -74,8 +75,8 @@
             <section class="card">
               <div class="card-heading"><div><h2>Accounts</h2></div><div class="heading-actions"><input id="account-filter" type="search" placeholder="Search accounts" aria-label="Search accounts"><button class="quiet-button" type="button" data-create-resource="account">Create account</button></div></div>
               <div class="table-scroll"><table>
-                <thead><tr><th>Account</th><th>Nickname</th><th>Identities</th><th>Roles</th><th>Actions</th></tr></thead>
-                <tbody id="accounts"><tr><td colspan="5" class="muted">Loading accounts…</td></tr></tbody>
+                <thead><tr><th>Account</th><th>Nickname</th><th>Roles</th><th>Actions</th></tr></thead>
+                <tbody id="accounts"><tr><td colspan="4" class="muted">Loading accounts…</td></tr></tbody>
               </table></div>
             </section>
             <section class="card account-detail-card" aria-live="polite">
@@ -83,6 +84,17 @@
               <div id="account-detail"><p class="empty-state">Choose an account from the directory to view its record.</p></div>
             </section>
           </div>
+        </section>
+
+        <section id="view-links" class="view" aria-labelledby="links-title" hidden>
+          <div class="view-heading"><div><h2 id="links-title">Account links</h2></div></div>
+          <section class="card">
+            <div class="card-heading"><div><h2>Discord, Minecraft, and Baseline accounts</h2></div><button class="quiet-button" type="button" data-create-resource="account-link">Create link</button></div>
+            <div class="table-scroll"><table>
+              <thead><tr><th>Baseline account</th><th>Discord user ID</th><th>Minecraft username</th><th>Minecraft UUID</th><th>Actions</th></tr></thead>
+              <tbody id="account-links"><tr><td colspan="5" class="muted">Loading account links…</td></tr></tbody>
+            </table></div>
+          </section>
         </section>
 
         <section id="view-servers" class="view" aria-labelledby="servers-title" hidden>
@@ -109,8 +121,8 @@
 
         <section id="view-discord" class="view" aria-labelledby="discord-title" hidden>
           <div class="view-heading"><div><h2 id="discord-title">Discord connections</h2></div></div>
-          <div class="resource-grid discord-layout">
-            <div class="action-column">
+          <div class="resource-grid single-resource-grid">
+            <div class="discord-mapping-list">
               <section class="card"><div class="card-heading"><div><h2>Channel mappings</h2></div><button class="quiet-button" type="button" data-create-resource="channel-mapping">Create mapping</button></div>
                 <div class="table-scroll"><table><thead><tr><th>Baseline channel</th><th>Discord channel ID</th><th>Actions</th></tr></thead><tbody id="channel-mappings"><tr><td colspan="3" class="muted">Loading mappings…</td></tr></tbody></table></div>
               </section>
@@ -118,13 +130,6 @@
                 <div class="table-scroll"><table><thead><tr><th>Baseline role</th><th>Discord role ID</th><th>Actions</th></tr></thead><tbody id="discord-role-mappings"><tr><td colspan="3" class="muted">Loading mappings…</td></tr></tbody></table></div>
               </section>
             </div>
-            <section class="card"><div class="card-heading"><div><h2>Connect Discord resources</h2></div></div>
-              <details class="action-group" open><summary>Channels and accounts</summary><div class="action-grid">
-              <form class="action-form" data-action="discord.account.link"><h3>Link by Minecraft UUID</h3><label>Discord user ID<input name="discordUserId" required></label><label>Minecraft UUID<input name="minecraftUuid" required></label><button type="submit">Link accounts</button></form>
-              <form class="action-form" data-action="discord.account.linkUsername"><h3>Link by Minecraft username</h3><label>Discord user ID<input name="discordUserId" required></label><label>Minecraft username<input name="minecraftUsername" minlength="3" maxlength="16" required></label><button type="submit">Find and link</button></form>
-              <form class="action-form" data-action="discord.account.unlink"><h3>Unlink Discord user</h3><label>Discord user ID<input name="discordUserId" required></label><button type="submit">Unlink account</button></form>
-            </div></details>
-            </section>
           </div>
         </section>
 

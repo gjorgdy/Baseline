@@ -1,5 +1,6 @@
 const statsElement = document.querySelector("#stats");
 const accountsElement = document.querySelector("#accounts");
+const accountLinksElement = document.querySelector("#account-links");
 const serversElement = document.querySelector("#servers");
 const rolesElement = document.querySelector("#roles");
 const filterElement = document.querySelector("#account-filter");
@@ -55,7 +56,9 @@ function resourceEditInput(formId, name, value, label, options = {}) {
   input.setAttribute("aria-label", label);
   input.className = options.className || "resource-edit-input";
   if (options.list) input.setAttribute("list", options.list);
+  if (options.minLength) input.minLength = options.minLength;
   if (options.maxLength) input.maxLength = options.maxLength;
+  if (options.pattern) input.pattern = options.pattern;
   if (options.required) input.required = true;
   if (options.step) input.step = options.step;
   return input;
@@ -122,7 +125,7 @@ function renderAccounts() {
   if (!filtered.length) {
     const row = node("tr");
     const cell = node("td", "muted", accountRows.length ? "No matching accounts." : "No accounts have been created.");
-    cell.colSpan = 5;
+    cell.colSpan = 4;
     row.append(cell);
     const rows = [row];
     if (resourceDrafts.has("account")) rows.push(createAccountDraftRow());
@@ -144,42 +147,35 @@ function renderAccounts() {
     const nicknameCell = node("td");
     const editForm = resourceEditForm("account.nickname", { accountId: account.id }, "account.clearNickname");
     nicknameCell.append(resourceEditInput(editForm.id, "nickname", account.nickname, "Nickname", { maxLength: 32 }));
-    const linksCell = node("td");
-    renderAccountAssociations(linksCell, account.links, "identity", account.id);
     const rolesCell = node("td");
-    renderAccountAssociations(rolesCell, account.roles, "role", account.id);
+    renderAccountAssociations(rolesCell, account.roles, account.id);
     if (account.id === selectedAccountId) row.classList.add("selected-row");
     const actionCell = node("td", "resource-actions");
     actionCell.append(editForm, recordActionButton("Delete", "account.delete", { accountId: account.id },
       `Permanently delete account ${account.nickname || account.id}? Its linked identities and roles will be removed.`,
       "quiet-button small-button destructive-button"));
-    row.append(idCell, nicknameCell, linksCell, rolesCell, actionCell);
+    row.append(idCell, nicknameCell, rolesCell, actionCell);
     return row;
   }));
   if (resourceDrafts.has("account")) accountsElement.append(createAccountDraftRow());
   renderAccountDetail(accountRows.find(account => account.id === selectedAccountId));
 }
 
-function renderAccountAssociations(container, associations, kind, accountId) {
+function renderAccountAssociations(container, associations, accountId) {
   const list = node("div", "association-list");
   associations.forEach(association => {
-    const label = kind === "identity"
-      ? `${association.platform}: ${association.externalId}`
-      : `${association.scope}/${association.roleId}`;
-    const action = kind === "identity" ? "account.unlink" : "role.revoke";
-    const fields = kind === "identity"
-      ? { accountId, platform: association.platform, externalId: association.externalId }
-      : { accountId, scope: association.scope, roleId: association.roleId };
-    const removeButton = recordActionButton(label, action, fields, `Remove ${label} from this account?`,
-      `${kind === "identity" ? "identity" : "role-chip"} association-chip`);
+    const label = `${association.scope}/${association.roleId}`;
+    const fields = { accountId, scope: association.scope, roleId: association.roleId };
+    const removeButton = recordActionButton(label, "role.revoke", fields, `Remove ${label} from this account?`,
+      "role-chip association-chip");
     removeButton.setAttribute("aria-label", `Remove ${label}`);
     list.append(removeButton);
   });
   const addButton = node("button", "quiet-button association-add", "+");
   addButton.type = "button";
-  addButton.dataset.addAssociation = kind;
+  addButton.dataset.addAssociation = "role";
   addButton.dataset.accountId = accountId;
-  addButton.setAttribute("aria-label", `Add ${kind === "identity" ? "identity mapping" : "role"}`);
+  addButton.setAttribute("aria-label", "Add role");
   list.append(addButton);
   container.append(list);
 }
@@ -188,7 +184,6 @@ function createAccountDraftRow() {
   const row = node("tr", "draft-row");
   const idCell = node("td", "muted", "New account");
   const nicknameCell = node("td");
-  const linksCell = node("td", "muted", "Add after creating");
   const rolesCell = node("td", "muted", "Add after creating");
   const actionCell = node("td", "resource-actions");
   const form = resourceEditForm("account.create", {});
@@ -196,8 +191,92 @@ function createAccountDraftRow() {
   form.querySelector("button[type=submit]").textContent = "Create";
   nicknameCell.append(resourceEditInput(form.id, "nickname", "", "Nickname", { maxLength: 32 }));
   actionCell.append(form, draftCancelButton("account"));
-  row.append(idCell, nicknameCell, linksCell, rolesCell, actionCell);
+  row.append(idCell, nicknameCell, rolesCell, actionCell);
   return row;
+}
+
+function renderAccountLinks(data) {
+  const linkedAccounts = data.accounts.filter(account => account.links.some(link =>
+    link.platform === "discord" || link.platform === "minecraft"));
+  const rows = linkedAccounts.map(account => {
+    const discordLinks = account.links.filter(link => link.platform === "discord");
+    const minecraftLinks = account.links.filter(link => link.platform === "minecraft");
+    const row = node("tr");
+    row.append(node("td", "account-id", account.id));
+    const discordCell = node("td");
+    appendLinkValues(discordCell, discordLinks.map(link => link.externalId));
+    const usernameCell = node("td", "muted", minecraftLinks.length ? "Not stored" : "—");
+    const minecraftUuidCell = node("td");
+    appendLinkValues(minecraftUuidCell, minecraftLinks.map(link => link.externalId));
+    const actionCell = node("td", "resource-actions");
+    [...discordLinks, ...minecraftLinks].forEach(link => {
+      const platform = link.platform === "discord" ? "Discord" : "Minecraft";
+      actionCell.append(recordActionButton(`Unlink ${platform}`, "account.unlink", {
+        accountId: account.id, platform: link.platform, externalId: link.externalId
+      }, `Remove ${platform} identity ${link.externalId} from account ${account.id}?`,
+      "quiet-button small-button"));
+    });
+    row.append(discordCell, usernameCell, minecraftUuidCell, actionCell);
+    return row;
+  });
+  if (!linkedAccounts.length && !resourceDrafts.has("account-link")) {
+    const row = node("tr");
+    const cell = node("td", "muted", "No account links configured.");
+    cell.colSpan = 5;
+    row.append(cell);
+    rows.push(row);
+  }
+  if (resourceDrafts.has("account-link")) rows.push(createAccountLinkDraftRow());
+  accountLinksElement.replaceChildren(...rows);
+}
+
+function appendLinkValues(container, values) {
+  if (!values.length) {
+    container.append(node("span", "muted", "—"));
+    return;
+  }
+  const list = node("div", "link-values");
+  values.forEach(value => list.append(node("span", "identity", value)));
+  container.append(list);
+}
+
+function createAccountLinkDraftRow() {
+  const row = node("tr", "draft-row");
+  const baselineCell = node("td", "muted", "Assigned on save");
+  const discordCell = node("td");
+  const usernameCell = node("td");
+  const minecraftUuidCell = node("td");
+  const actionCell = node("td", "resource-actions");
+  const form = resourceEditForm("discord.account.link", {});
+  form.dataset.draftKind = "account-link";
+  form.dataset.discordLinkDraft = "true";
+  form.querySelector("button[type=submit]").textContent = "Create";
+  discordCell.append(resourceEditInput(form.id, "discordUserId", "", "Discord user ID", { required: true }));
+  const usernameInput = resourceEditInput(form.id, "minecraftUsername", "", "Minecraft username", {
+    minLength: 3, maxLength: 16
+  });
+  const minecraftUuidInput = resourceEditInput(form.id, "minecraftUuid", "", "Minecraft UUID", {
+    pattern: "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+  });
+  usernameInput.addEventListener("input", () => updateAccountLinkRequirements(form));
+  minecraftUuidInput.addEventListener("input", () => updateAccountLinkRequirements(form));
+  usernameCell.append(usernameInput);
+  minecraftUuidCell.append(minecraftUuidInput);
+  actionCell.append(form, draftCancelButton("account-link"));
+  row.append(baselineCell, discordCell, usernameCell, minecraftUuidCell, actionCell);
+  return row;
+}
+
+function updateAccountLinkRequirements(form) {
+  const usernameInput = form.elements.namedItem("minecraftUsername");
+  const minecraftUuidInput = form.elements.namedItem("minecraftUuid");
+  const hasUsername = Boolean(usernameInput.value.trim());
+  const hasMinecraftUuid = Boolean(minecraftUuidInput.value.trim());
+  usernameInput.required = !hasMinecraftUuid;
+  minecraftUuidInput.required = !hasUsername;
+  usernameInput.setCustomValidity(hasUsername && hasMinecraftUuid
+    ? "Enter either a Minecraft username or UUID, not both." : "");
+  minecraftUuidInput.setCustomValidity("");
 }
 
 function draftCancelButton(kind) {
@@ -601,6 +680,7 @@ function renderOverview(data) {
   document.querySelector("#discord-mapping-count").textContent = String(data.discordChannels.length + data.discordRoles.length);
   renderStats(data.statistics, { accounts: accountRows.length });
   renderAccounts();
+  renderAccountLinks(data);
   renderActionChoices(data);
   renderServers(data.servers);
   renderRoles(data);
@@ -714,6 +794,7 @@ function addResourceDraft(kind) {
   }
   resourceDrafts.add(kind);
   if (kind === "account") renderAccounts();
+  if (kind === "account-link") renderAccountLinks(overviewData);
   if (kind === "server") renderServers(overviewData.servers);
   if (kind === "role") renderRoles(overviewData);
   if (kind === "channel-mapping" || kind === "role-mapping") renderDiscordMappings(overviewData);
@@ -723,6 +804,7 @@ function addResourceDraft(kind) {
 function cancelResourceDraft(kind) {
   resourceDrafts.delete(kind);
   if (kind === "account") renderAccounts();
+  if (kind === "account-link") renderAccountLinks(overviewData);
   if (kind === "server") renderServers(overviewData.servers);
   if (kind === "role") renderRoles(overviewData);
   if (kind === "channel-mapping" || kind === "role-mapping") renderDiscordMappings(overviewData);
@@ -869,13 +951,28 @@ document.addEventListener("submit", async event => {
   event.preventDefault();
   const submitButton = form.querySelector("button[type=submit]");
   const fields = Object.fromEntries(new FormData(form).entries());
+  let action = form.dataset.emptyAction && !fields.nickname.trim() ? form.dataset.emptyAction : form.dataset.action;
+  if (form.dataset.discordLinkDraft) {
+    ["discordUserId", "minecraftUsername", "minecraftUuid"].forEach(name => {
+      fields[name] = fields[name].trim();
+      form.elements.namedItem(name).value = fields[name];
+    });
+    updateAccountLinkRequirements(form);
+    if (!form.reportValidity()) return;
+    if (fields.minecraftUsername) {
+      action = "discord.account.linkUsername";
+      delete fields.minecraftUuid;
+    } else {
+      action = "discord.account.link";
+      delete fields.minecraftUsername;
+    }
+  }
   if (form.dataset.roleSelection) {
     const separator = fields.roleReference.lastIndexOf("/");
     fields.scope = fields.roleReference.slice(0, separator);
     fields.roleId = fields.roleReference.slice(separator + 1);
     delete fields.roleReference;
   }
-  const action = form.dataset.emptyAction && !fields.nickname.trim() ? form.dataset.emptyAction : form.dataset.action;
   const confirmation = action === "account.merge" ? "Merge the selected account with the entered account? This cannot be undone." : null;
   submitButton.disabled = true;
   try {

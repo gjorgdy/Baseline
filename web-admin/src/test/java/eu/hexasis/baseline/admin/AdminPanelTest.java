@@ -74,7 +74,13 @@ final class AdminPanelTest {
 			assertFalse(page.body().contains("name=\"childRole\""));
 			assertTrue(page.body().contains("<th>Profile picture URL</th>"));
 			assertTrue(page.body().contains("data-view-target=\"accounts\""));
+			assertTrue(page.body().contains("data-view-target=\"links\""));
+			assertTrue(page.body().contains("id=\"view-links\""));
+			assertTrue(page.body().contains("<th>Discord user ID</th><th>Minecraft username</th><th>Minecraft UUID</th>"));
+			assertTrue(page.body().contains("id=\"account-links\""));
 			assertTrue(page.body().contains("id=\"discord-mapping-count\""));
+			assertFalse(page.body().contains("Connect Discord resources"));
+			assertFalse(page.body().contains("data-action=\"discord.account.link\""));
 			assertTrue(page.body().contains("id=\"account-detail\""));
 			assertTrue(page.body().contains("data-create-resource=\"account\""));
 			assertTrue(page.body().contains("data-create-resource=\"server\""));
@@ -121,6 +127,11 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("server.delete"));
 			assertTrue(script.body().contains("role.delete"));
 			assertTrue(script.body().contains("data.discordChannels.length + data.discordRoles.length"));
+			assertTrue(script.body().contains("function renderAccountLinks(data)"));
+			assertTrue(script.body().contains("function updateAccountLinkRequirements(form)"));
+			assertTrue(script.body().contains("action = \"discord.account.linkUsername\""));
+			assertTrue(script.body().contains("action = \"discord.account.link\""));
+			assertTrue(script.body().contains("accountId: account.id, platform: link.platform, externalId: link.externalId"));
 			assertTrue(script.body().contains("`Remove the mapping for ${mapping[sourceKey]}?`, \"quiet-button small-button\""));
 			assertTrue(script.body().contains("window.confirm(confirmation)"));
 			assertTrue(script.body().contains("const themeCookieName = \"baseline-admin-theme\";"));
