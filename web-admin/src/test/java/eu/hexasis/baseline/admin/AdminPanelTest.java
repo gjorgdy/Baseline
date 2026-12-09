@@ -203,9 +203,9 @@ final class AdminPanelTest {
 					HttpRequest.newBuilder(baseUri.resolve("/app.css")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, styles.statusCode());
-			assertTrue(styles.body().contains("table.account-identity-table { table-layout: fixed; }"));
-			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(1) { width: 180px; }"));
-			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(2) { width: 150px; }"));
+			assertTrue(styles.body().contains("table.account-identity-table { table-layout: auto; }"));
+			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(1), table.account-identity-table td:nth-child(1) { width: 180px; }"));
+			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(2), table.account-identity-table td:nth-child(2) { width: 150px; }"));
 			assertFalse(styles.body().contains("minecraft-theme"));
 			assertTrue(styles.body().contains(".topbar { position: sticky; top: 0;"));
 			assertTrue(styles.body().contains(".action-log {"));
