@@ -170,6 +170,8 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains("table.account-identity-table { table-layout: auto; }"));
 			assertTrue(styles.body().contains("th:last-child, td:last-child:not([colspan]) { width: 1%; white-space: nowrap; text-align: right; }"));
 			assertTrue(styles.body().contains("td:last-child:not([colspan]) > .resource-actions, td:last-child:not([colspan]) > .server-actions { justify-content: flex-end; }"));
+			assertTrue(styles.body().contains("button[data-create-resource] { padding: 6px 9px; color: var(--button-text); border-color: var(--button-border); background: var(--button-background); }"));
+			assertTrue(styles.body().contains("button[data-create-resource]:hover { color: var(--button-text); border-color: var(--button-border); background: var(--button-hover-background); }"));
 			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(1), table.account-identity-table td:nth-child(1) { width: 180px; }"));
 			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(2), table.account-identity-table td:nth-child(2) { width: 150px; }"));
 			assertTrue(styles.body().contains(".account-link-id-cell { vertical-align: middle; }"));
