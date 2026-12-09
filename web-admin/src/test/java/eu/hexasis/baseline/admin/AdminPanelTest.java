@@ -62,6 +62,8 @@ final class AdminPanelTest {
 			assertFalse(page.body().contains("name=\"channel\" value=\"global\" list=\"chat-channel-options\""));
 			assertFalse(page.body().contains("name=\"target\""));
 			assertTrue(page.body().contains("<th>Parent role</th>"));
+			assertFalse(page.body().contains("<th>Assignments</th>"));
+			assertFalse(page.body().contains("<th>Discord mapping</th>"));
 			assertFalse(page.body().contains("Parent role actions"));
 			assertFalse(page.body().contains("data-action=\"discord.role.parent\""));
 			assertTrue(page.body().contains("id=\"role-hierarchy\""));
@@ -132,6 +134,9 @@ final class AdminPanelTest {
 			assertTrue(script.body().contains("resourceEditForm(\"server.update\""));
 			assertTrue(script.body().contains("resourceEditForm(\"role.update\""));
 			assertTrue(script.body().contains("resourceEditSelect(editForm.id, \"parentRole\""));
+			assertFalse(script.body().contains("node(\"td\", \"muted\", \"Not linked\")"));
+			assertFalse(script.body().contains("role.discordId"));
+			assertTrue(script.body().contains("node(\"span\", \"role-tree-assignment-count\""));
 			assertTrue(script.body().contains("noneOption.textContent = \"None\";"));
 			assertFalse(script.body().contains("let selectedRole = null;"));
 			assertFalse(script.body().contains("data-role-reference"));

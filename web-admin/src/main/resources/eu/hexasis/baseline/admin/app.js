@@ -286,12 +286,10 @@ function renderRoles(data) {
     const reference = `${role.scope}/${role.roleId}`;
     assignments.set(reference, (assignments.get(reference) || 0) + 1);
   }));
-  const discordMappings = new Map(data.discordRoles.map(mapping => [mapping.baselineRole, mapping.discordRoleId]));
   const roleDetails = new Map((data.roleDetails || []).map(role => [`${role.scope}/${role.roleId}`, role]));
   const roles = (data.roles || []).map(reference => ({
     reference,
     assignmentCount: assignments.get(reference) || 0,
-    discordId: discordMappings.get(reference),
     details: roleDetails.get(reference)
   }));
   const parentByChild = new Map((data.roleParents || []).map(relation => [relation.childRole, relation.parentRole]));
@@ -300,7 +298,7 @@ function renderRoles(data) {
     if (!resourceDrafts.has("role")) {
       const row = node("tr");
       const cell = node("td", "muted", "No roles have been defined.");
-      cell.colSpan = 8;
+      cell.colSpan = 6;
       row.append(cell);
       rolesElement.replaceChildren(row);
       return;
@@ -331,8 +329,7 @@ function renderRoles(data) {
       "Parent role", parentOptions));
     const actionCell = node("td");
     actionCell.append(editForm);
-    row.append(referenceCell, nameCell, colorCell, priorityCell, node("td", "", String(role.assignmentCount)),
-      node("td", role.discordId ? "account-id" : "muted", role.discordId || "Not linked"), parentCell, actionCell);
+    row.append(referenceCell, nameCell, colorCell, priorityCell, parentCell, actionCell);
     return row;
   });
   if (resourceDrafts.has("role")) rows.push(createRoleDraftRow());
@@ -418,8 +415,7 @@ function createRoleDraftRow() {
     type: "number", step: "1", required: true
   }));
   actionCell.append(form, draftCancelButton("role"));
-  row.append(referenceCell, nameCell, colorCell, priorityCell, node("td", "muted", "0"),
-    node("td", "muted", "Not linked"), node("td", "muted", "None"), actionCell);
+  row.append(referenceCell, nameCell, colorCell, priorityCell, node("td", "muted", "None"), actionCell);
   return row;
 }
 
