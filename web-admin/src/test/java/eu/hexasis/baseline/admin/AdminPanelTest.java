@@ -76,6 +76,7 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("data-view-target=\"accounts\""));
 			assertTrue(page.body().contains("data-view-target=\"links\""));
 			assertTrue(page.body().contains("id=\"view-links\""));
+			assertEquals(4, page.body().split("<table class=\"account-identity-table\">", -1).length - 1);
 			assertTrue(page.body().contains("<th>Baseline account</th><th>Nickname</th><th>Discord user ID</th><th>Actions</th>"));
 			assertTrue(page.body().contains("<th>Baseline account</th><th>Nickname</th><th>Minecraft username</th><th>Minecraft UUID</th><th>Actions</th>"));
 			assertTrue(page.body().contains("<th>Baseline account</th><th>Nickname</th><th>Hytale username</th><th>Hytale UUID</th><th>Actions</th>"));
@@ -201,6 +202,9 @@ final class AdminPanelTest {
 					HttpRequest.newBuilder(baseUri.resolve("/app.css")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, styles.statusCode());
+			assertTrue(styles.body().contains("table.account-identity-table { table-layout: fixed; }"));
+			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(1) { width: 180px; }"));
+			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(2) { width: 150px; }"));
 			assertFalse(styles.body().contains("minecraft-theme"));
 			assertTrue(styles.body().contains(".topbar { position: sticky; top: 0;"));
 			assertTrue(styles.body().contains(".action-log {"));
