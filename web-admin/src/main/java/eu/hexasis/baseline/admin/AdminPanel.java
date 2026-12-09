@@ -9,7 +9,9 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -208,6 +210,10 @@ public final class AdminPanel implements AutoCloseable {
 			sendJson(exchange, 405, error("Use POST to perform an action"));
 			return;
 		}
+		if (!hasSameOrigin(exchange)) {
+			sendJson(exchange, 403, error("Action requests must come from this admin panel origin"));
+			return;
+		}
 		String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
 		if (contentType == null || !contentType.toLowerCase(java.util.Locale.ROOT)
 				.startsWith("application/json")) {
@@ -236,6 +242,74 @@ public final class AdminPanel implements AutoCloseable {
 		JsonObject response = new JsonObject();
 		response.addProperty("message", output);
 		sendJson(exchange, 200, response);
+	}
+
+	private boolean hasSameOrigin(HttpExchange exchange) {
+		var requestHeaders = exchange.getRequestHeaders();
+		var hostHeaders = requestHeaders.get("Host");
+		var originHeaders = requestHeaders.get("Origin");
+		if (hostHeaders == null || hostHeaders.size() != 1 || originHeaders == null || originHeaders.size() != 1) {
+			return false;
+		}
+		try {
+			URI hostUri = URI.create("http://" + hostHeaders.get(0));
+			URI originUri = URI.create(originHeaders.get(0));
+			String host = normalizedHost(hostUri.getHost());
+			String originHost = normalizedHost(originUri.getHost());
+			int localPort = server.getAddress().getPort();
+			return hostUri.getRawUserInfo() == null && hostUri.getRawPath().isEmpty()
+					&& hostUri.getRawQuery() == null && hostUri.getRawFragment() == null
+					&& originUri.getScheme() != null && originUri.getScheme().equalsIgnoreCase("http")
+					&& originUri.getRawUserInfo() == null && originUri.getRawPath().isEmpty()
+					&& originUri.getRawQuery() == null && originUri.getRawFragment() == null
+					&& host != null && host.equalsIgnoreCase(originHost)
+					&& hostUri.getPort() == localPort && originUri.getPort() == localPort
+					&& isLoopbackHost(host);
+		} catch (IllegalArgumentException exception) {
+			return false;
+		}
+	}
+
+	private static String normalizedHost(String host) {
+		if (host == null) {
+			return null;
+		}
+		if (host.startsWith("[") && host.endsWith("]")) {
+			return host.substring(1, host.length() - 1);
+		}
+		return host;
+	}
+
+	private static boolean isLoopbackHost(String host) {
+		if (host.equalsIgnoreCase("localhost")) {
+			return true;
+		}
+		if (host.indexOf(':') >= 0) {
+			if (!host.matches("[0-9a-fA-F:.]+")) {
+				return false;
+			}
+			try {
+				return InetAddress.getByName(host).isLoopbackAddress();
+			} catch (IOException exception) {
+				return false;
+			}
+		}
+		String[] octets = host.split("\\.", -1);
+		if (octets.length != 4) {
+			return false;
+		}
+		try {
+			int firstOctet = Integer.parseInt(octets[0]);
+			for (String octet : octets) {
+				int value = Integer.parseInt(octet);
+				if (value < 0 || value > 255) {
+					return false;
+				}
+			}
+			return firstOctet == 127;
+		} catch (NumberFormatException exception) {
+			return false;
+		}
 	}
 
 	private void serveAsset(HttpExchange exchange, String name, String contentType) throws IOException {

@@ -12,6 +12,7 @@ import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -254,6 +255,7 @@ final class AdminPanelTest {
 			HttpResponse<String> action = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/api/action"))
 							.header("Content-Type", "application/json")
+							.header("Origin", baseUri.getScheme() + "://" + baseUri.getAuthority())
 							.POST(HttpRequest.BodyPublishers.ofString(
 									"{\"action\":\"account.create\",\"fields\":{\"nickname\":\"Alice\"}}"))
 							.build(), HttpResponse.BodyHandlers.ofString());
@@ -282,12 +284,73 @@ final class AdminPanelTest {
 		try (AdminPanel panel = new AdminPanel(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0),
 				emptyAdminPanelService())) {
 			panel.start();
+			URI actionUri = URI.create("http://127.0.0.1:" + panel.port() + "/api/action");
 			HttpResponse<String> response = HttpClient.newHttpClient().send(
-					HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + panel.port() + "/api/action"))
+					HttpRequest.newBuilder(actionUri)
 							.header("Content-Type", "text/plain")
+							.header("Origin", "http://127.0.0.1:" + panel.port())
 							.POST(HttpRequest.BodyPublishers.ofString("account.create"))
 							.build(), HttpResponse.BodyHandlers.ofString());
 			assertEquals(415, response.statusCode());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WEB-006")
+	void rejectsActionRequestsFromForeignOrigins() throws Exception {
+		AtomicInteger performedActions = new AtomicInteger();
+		AdminPanelService service = new AdminPanelService() {
+			@Override
+			public JsonObject overview() {
+				return new JsonObject();
+			}
+
+			@Override
+			public String perform(String action, JsonObject fields) {
+				performedActions.incrementAndGet();
+				return "performed";
+			}
+		};
+		try (AdminPanel panel = new AdminPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
+			panel.start();
+			URI actionUri = URI.create("http://127.0.0.1:" + panel.port() + "/api/action");
+			HttpResponse<String> response = HttpClient.newHttpClient().send(
+					HttpRequest.newBuilder(actionUri)
+							.header("Content-Type", "application/json")
+							.header("Origin", "http://attacker.example")
+							.POST(HttpRequest.BodyPublishers.ofString("{\"action\":\"test\"}"))
+							.build(), HttpResponse.BodyHandlers.ofString());
+
+			assertEquals(403, response.statusCode());
+			assertEquals(0, performedActions.get());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WEB-007")
+	void rejectsActionRequestsWithUntrustedHostHeaders() throws Exception {
+		AtomicInteger performedActions = new AtomicInteger();
+		AdminPanelService service = new AdminPanelService() {
+			@Override
+			public JsonObject overview() {
+				return new JsonObject();
+			}
+
+			@Override
+			public String perform(String action, JsonObject fields) {
+				performedActions.incrementAndGet();
+				return "performed";
+			}
+		};
+		try (AdminPanel panel = new AdminPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
+			panel.start();
+			String authority = "attacker.example:" + panel.port();
+			String responseLine = sendActionWithHeaders(panel.port(), authority, "http://" + authority);
+
+			assertTrue(responseLine.contains(" 403 "), responseLine);
+			assertEquals(0, performedActions.get());
 		}
 	}
 
@@ -370,6 +433,25 @@ final class AdminPanelTest {
 			return eventData;
 		} catch (IOException exception) {
 			throw new UncheckedIOException(exception);
+		}
+	}
+
+	private static String sendActionWithHeaders(int port, String host, String origin) throws IOException {
+		String body = "{\"action\":\"test\"}";
+		byte[] bodyBytes = body.getBytes(StandardCharsets.UTF_8);
+		try (Socket socket = new Socket("127.0.0.1", port)) {
+			socket.setSoTimeout(2_000);
+			String requestHeaders = "POST /api/action HTTP/1.1\r\n"
+					+ "Host: " + host + "\r\n"
+					+ "Origin: " + origin + "\r\n"
+					+ "Content-Type: application/json\r\n"
+					+ "Content-Length: " + bodyBytes.length + "\r\n"
+					+ "Connection: close\r\n\r\n";
+			socket.getOutputStream().write(requestHeaders.getBytes(StandardCharsets.US_ASCII));
+			socket.getOutputStream().write(bodyBytes);
+			socket.getOutputStream().flush();
+			return new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))
+					.readLine();
 		}
 	}
 
