@@ -10,16 +10,11 @@ import {
 const accountsElement = document.querySelector("#accounts");
 const discordAccountLinksElement = document.querySelector("#discord-account-links");
 const minecraftAccountLinksElement = document.querySelector("#minecraft-account-links");
-const filterElement = document.querySelector("#account-filter");
 
 export function renderAccounts() {
-  const query = filterElement.value.trim().toLowerCase();
-  const filtered = state.accountRows.filter(account =>
-    [account.id, account.nickname ?? "", ...account.links.map(link => `${link.platform} ${link.externalId}`)]
-      .join(" ").toLowerCase().includes(query));
-  if (!filtered.length) {
+  if (!state.accountRows.length) {
     const row = node("tr");
-    const cell = node("td", "muted", state.accountRows.length ? "No matching users." : "No users have been created.");
+    const cell = node("td", "muted", "No users have been created.");
     cell.colSpan = 5;
     row.append(cell);
     const rows = [row];
@@ -27,7 +22,7 @@ export function renderAccounts() {
     accountsElement.replaceChildren(...rows);
     return;
   }
-  accountsElement.replaceChildren(...filtered.map(account => {
+  accountsElement.replaceChildren(...state.accountRows.map(account => {
     const row = node("tr");
     const idCell = node("td", "account-id", account.id);
     const nicknameCell = node("td");

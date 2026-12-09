@@ -5,11 +5,11 @@ import { showToast } from "./dom.js";
 import { connectOverviewEvents } from "./overview.js";
 import { cancelResourceDraft, addResourceDraft } from "./resource-drafts.js";
 import { renderServers } from "./servers.js";
+import { initializeTableSearch } from "./table-search.js";
 import { initializeTheme } from "./theme.js";
 
 const accountsElement = document.querySelector("#accounts");
 const serversElement = document.querySelector("#servers");
-const filterElement = document.querySelector("#account-filter");
 
 function setView(viewName) {
   document.querySelectorAll(".view").forEach(view => {
@@ -22,8 +22,8 @@ function setView(viewName) {
   });
 }
 
-filterElement.addEventListener("input", renderAccounts);
 initializeTheme();
+initializeTableSearch();
 connectOverviewEvents();
 document.querySelectorAll("[data-view-target]").forEach(button => button.addEventListener("click", () => setView(button.dataset.viewTarget)));
 document.querySelectorAll("[data-open-view]").forEach(button => button.addEventListener("click", () => setView(button.dataset.openView)));

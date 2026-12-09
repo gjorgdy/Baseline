@@ -79,9 +79,19 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("data-view-target=\"accounts\">Users <span id=\"account-count\""));
 			assertTrue(page.body().contains("<h2 id=\"users-title\">Users</h2>"));
 			assertTrue(page.body().contains("<th>Baseline ID</th><th>Nickname</th><th>Roles</th><th>Created</th><th>Actions</th>"));
+			assertTrue(page.body().contains("data-table-search=\"#accounts\""));
 			assertTrue(page.body().contains("data-view-target=\"links\""));
 			assertTrue(page.body().contains("id=\"view-links\""));
 			assertEquals(4, page.body().split("<table class=\"account-identity-table\">", -1).length - 1);
+			assertEquals(8, page.body().split("<table", -1).length - 1);
+			assertEquals(8, page.body().split("data-table-search=", -1).length - 1);
+			assertTrue(page.body().contains("data-table-search=\"#discord-account-links\""));
+			assertTrue(page.body().contains("data-table-search=\"#minecraft-account-links\""));
+			assertTrue(page.body().contains("data-table-search=\"#hytale-account-links\""));
+			assertTrue(page.body().contains("data-table-search=\"#servers\""));
+			assertTrue(page.body().contains("data-table-search=\"#roles\""));
+			assertTrue(page.body().contains("data-table-search=\"#channel-mappings\""));
+			assertTrue(page.body().contains("data-table-search=\"#discord-role-mappings\""));
 			assertTrue(page.body().contains("<th>Baseline account</th><th>Nickname</th><th>Discord user ID</th><th>Actions</th>"));
 			assertTrue(page.body().contains("<th>Baseline account</th><th>Nickname</th><th>Minecraft username</th><th>Minecraft UUID</th><th>Actions</th>"));
 			assertTrue(page.body().contains("<th>Baseline account</th><th>Nickname</th><th>Hytale username</th><th>Hytale UUID</th><th>Actions</th>"));
@@ -171,6 +181,10 @@ final class AdminPanelTest {
 			assertTrue(scripts.get("theme.js").contains("const themeCookieName = \"baseline-admin-theme\";"));
 			assertTrue(scripts.get("theme.js").contains("/themes/${selectedTheme}.css"));
 			assertTrue(scripts.get("theme.js").contains("Max-Age=31536000; Path=/; SameSite=Lax"));
+			assertTrue(scripts.get("table-search.js").contains("Array.from(row.cells, getCellSearchText)"));
+			assertTrue(scripts.get("table-search.js").contains("cell.querySelectorAll(\"input, select, textarea, button, time\")"));
+			assertTrue(scripts.get("table-search.js").contains("new MutationObserver(updateFilter)"));
+			assertTrue(scripts.get("table-search.js").contains("row.classList.contains(\"draft-row\")"));
 
 			HttpResponse<String> styles = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/app.css")).GET().build(),
@@ -183,6 +197,9 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains("button[data-create-resource]:hover { color: var(--button-text); border-color: var(--button-border); background: var(--button-hover-background); }"));
 			assertTrue(styles.body().contains(".sidebar-theme-selector { display: grid; grid-column: 1 / -1; gap: 7px; margin: 8px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }"));
 			assertTrue(styles.body().contains(".sidebar-theme-selector select { width: 100%; min-width: 0; }"));
+			assertTrue(styles.body().contains(".heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }"));
+			assertTrue(styles.body().contains(".heading-actions input[data-table-search] { width: 180px; height: 30px; max-width: 100%; flex: 0 1 180px; padding: 6px 9px; }"));
+			assertTrue(styles.body().contains(".heading-actions button[data-create-resource] { flex: 0 0 auto; height: 30px; white-space: nowrap; }"));
 			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(1), table.account-identity-table td:nth-child(1) { width: 180px; }"));
 			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(2), table.account-identity-table td:nth-child(2) { width: 150px; }"));
 			assertTrue(styles.body().contains(".account-link-id-cell { vertical-align: middle; }"));
@@ -470,7 +487,7 @@ final class AdminPanelTest {
 
 	private static Map<String, String> fetchJavaScriptModules(HttpClient client, URI baseUri) throws Exception {
 		Map<String, String> scripts = new LinkedHashMap<>();
-		for (String moduleName : List.of("app.js", "state.js", "dom.js", "theme.js",
+		for (String moduleName : List.of("app.js", "state.js", "dom.js", "theme.js", "table-search.js",
 				"accounts.js", "servers.js", "roles.js", "discord-mappings.js", "overview.js", "actions.js",
 				"resource-drafts.js")) {
 			HttpResponse<String> script = client.send(
