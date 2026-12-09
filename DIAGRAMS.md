@@ -2,6 +2,18 @@
 
 Only the Gradle module structure is shown as a C4 diagram. Sequence diagrams describe runtime communication and synchronization.
 
+## Project growth
+
+The chart counts lines in tracked `.java`, `.kt`, `.js`, `.html`, and `.css` files, including tests and blank lines. Each point is the last commit on that date; documentation, build files, assets, and uncommitted changes are excluded.
+
+```mermaid
+xychart-beta
+    title "Tracked source lines by date"
+    x-axis ["Nov 29", "Nov 30", "Dec 1", "Dec 2", "Dec 3", "Dec 4", "Dec 5", "Dec 6", "Dec 7", "Dec 8", "Dec 9"]
+    y-axis "Lines" 0 --> 30000
+    line [1003, 2911, 3409, 4345, 6137, 10895, 15042, 19650, 22646, 23774, 26718]
+```
+
 ## Gradle module structure
 
 ```mermaid

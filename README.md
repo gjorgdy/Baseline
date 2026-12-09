@@ -85,6 +85,8 @@ The central server also starts a local admin panel at `http://127.0.0.1:25580` b
 - [Minecraft Fabric](minecraft/fabric/README.md) — Fabric 26.3 mod.
 - [Minecraft NeoForge](minecraft/neoforge/README.md) — NeoForge 1.21.1 mod.
 
+See [DIAGRAMS.md](DIAGRAMS.md) for architecture diagrams and the project's historical source-size timeline.
+
 ## Protocol
 
 See [PROTOCOL.md](PROTOCOL.md) for wire-message formats, directions, fields, and validation rules.
