@@ -54,7 +54,7 @@ export function renderAccounts() {
       `Permanently delete account ${account.nickname || account.id}? Its linked identities and roles will be removed.`,
       "quiet-button small-button destructive-button"));
     actionCell.append(actionGroup);
-    row.append(idCell, nicknameCell, createdCell, rolesCell, actionCell);
+    row.append(idCell, nicknameCell, rolesCell, createdCell, actionCell);
     return row;
   }));
   if (state.resourceDrafts.has("account")) accountsElement.append(createAccountDraftRow());
@@ -93,7 +93,7 @@ function createAccountDraftRow() {
   nicknameCell.append(resourceEditInput(form.id, "nickname", "", "Nickname", { maxLength: 32 }));
   actionGroup.append(form, draftCancelButton("account"));
   actionCell.append(actionGroup);
-  row.append(idCell, nicknameCell, createdCell, rolesCell, actionCell);
+  row.append(idCell, nicknameCell, rolesCell, createdCell, actionCell);
   return row;
 }
 

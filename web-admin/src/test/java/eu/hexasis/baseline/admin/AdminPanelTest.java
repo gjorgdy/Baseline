@@ -78,13 +78,17 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("data-view-target=\"accounts\""));
 			assertTrue(page.body().contains("data-view-target=\"accounts\">Users <span id=\"account-count\""));
 			assertTrue(page.body().contains("<h2 id=\"users-title\">Users</h2>"));
-			assertTrue(page.body().contains("<th>Baseline ID</th><th>Nickname</th><th>Created</th><th>Roles</th><th>Actions</th>"));
+			assertTrue(page.body().contains("<th>Baseline ID</th><th>Nickname</th><th>Roles</th><th>Created</th><th>Actions</th>"));
 			assertTrue(page.body().contains("data-view-target=\"links\""));
 			assertTrue(page.body().contains("id=\"view-links\""));
 			assertEquals(4, page.body().split("<table class=\"account-identity-table\">", -1).length - 1);
 			assertTrue(page.body().contains("<th>Baseline account</th><th>Nickname</th><th>Discord user ID</th><th>Actions</th>"));
 			assertTrue(page.body().contains("<th>Baseline account</th><th>Nickname</th><th>Minecraft username</th><th>Minecraft UUID</th><th>Actions</th>"));
 			assertTrue(page.body().contains("<th>Baseline account</th><th>Nickname</th><th>Hytale username</th><th>Hytale UUID</th><th>Actions</th>"));
+			assertTrue(page.body().contains("<th>Server</th><th>Profile picture URL</th><th>Identifier</th><th>Connection</th><th>Actions</th>"));
+			assertTrue(page.body().contains("<th>Scope / role</th><th>Display name</th><th>Color</th><th>Priority</th><th>Parent role</th><th>Actions</th>"));
+			assertTrue(page.body().contains("<th>Baseline channel</th><th>Discord channel ID</th><th>Actions</th>"));
+			assertTrue(page.body().contains("<th>Baseline role</th><th>Discord role ID</th><th>Actions</th>"));
 			assertTrue(page.body().contains("id=\"hytale-account-links\""));
 			assertTrue(page.body().contains("Hytale links will be available in a future implementation."));
 			assertTrue(page.body().contains("id=\"discord-account-links\""));
@@ -143,6 +147,8 @@ final class AdminPanelTest {
 			assertTrue(scripts.get("accounts.js").contains("createdAt.toLocaleDateString()"));
 			assertTrue(scripts.get("accounts.js").contains("createdTime.title = createdAt.toLocaleString();"));
 			assertTrue(scripts.get("accounts.js").contains("mergeButton.dataset.mergeAccountId = account.id;"));
+			assertEquals(2, scripts.get("accounts.js").split(
+					java.util.regex.Pattern.quote("row.append(idCell, nicknameCell, rolesCell, createdCell, actionCell);"), -1).length - 1);
 			assertTrue(scripts.get("accounts.js").contains("function updateMinecraftLinkRequirements(usernameInput, uuidInput)"));
 			assertTrue(scripts.get("accounts.js").contains("identityCell.append(node(\"span\", \"identity\", link.externalId));"));
 			assertTrue(scripts.get("servers.js").contains("server.delete"));
