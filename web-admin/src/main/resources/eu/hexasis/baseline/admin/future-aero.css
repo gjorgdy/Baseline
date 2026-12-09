@@ -24,7 +24,6 @@
   --brand-color: #09243a;
   --brand-shadow: 0 1px #ffffffd9;
   --brand-box-shadow: inset 0 2px 3px #ffffffd9, inset 0 -4px 8px #0751816b, 0 5px 16px #43caff40;
-  --eyebrow-shadow: 0 0 12px #6ee7ff40;
   --heading-color: #f3fbff;
   --heading-font-family: var(--font-family);
   --heading-shadow: 0 2px 18px #65c9ff38;
@@ -67,7 +66,7 @@
 .topbar { border-bottom-color: #a9edff45; box-shadow: 0 8px 28px #030b1466; backdrop-filter: blur(20px) saturate(1.45); }
 .brand-mark { border-radius: 9px; }
 .brand-copy strong { color: #b5f3ff; text-shadow: 0 0 12px #6ee7ff4a; }
-.eyebrow, .stat-value { color: var(--accent); }
+.stat-value { color: var(--accent); }
 .stat, .card, .sidebar { border-radius: 16px; backdrop-filter: blur(20px) saturate(1.35); }
 .card::before, .card::after { width: 26px; height: 26px; border: 0; border-radius: 50%; background: radial-gradient(circle at 34% 30%, #ffffffa6, #a9edff30 38%, #6ee7ff00 74%); }
 .action-form { border-radius: 12px; box-shadow: inset 0 1px #ffffff24; }

@@ -25,7 +25,6 @@
   --brand-color: var(--hud-red);
   --brand-shadow: 0 0 10px #ff493855;
   --brand-box-shadow: inset 0 0 10px #ff493812;
-  --eyebrow-shadow: 0 0 9px #ff493830;
   --heading-color: #ff5745;
   --heading-shadow: 2px 0 #ff493840, -2px 0 #00eaff38;
   --accent-shadow: 0 0 10px #00eaff99;
@@ -66,12 +65,11 @@
 
 h1, h2, .action-form h3 { font-family: var(--heading-font-family); font-weight: 700; }
 h1 { letter-spacing: .04em; }
-.eyebrow, .stat-label, th { font-weight: 700; }
+.stat-label, th { font-weight: 700; }
 .topbar { border-bottom-color: #ff49384d; box-shadow: 0 5px 24px #0009; }
-.brand-copy strong, .eyebrow { color: var(--hud-red); }
+.brand-copy strong { color: var(--hud-red); }
 .brand-copy span { color: var(--accent); }
 .sidebar { border-color: #ff49384a; box-shadow: inset 0 0 28px #ff493808; }
-.sidebar > .eyebrow { color: var(--hud-red); }
 .nav-button { border-color: #00eaff20; background: linear-gradient(100deg, #06313a88, #0b1110c9 72%); }
 .nav-button:hover, .nav-button.active { color: var(--accent); border-color: var(--accent); background: linear-gradient(100deg, #00606a80, #0c1515 76%); box-shadow: inset 3px 0 var(--accent), 0 0 12px #00eaff18; }
 .nav-button.active { border-left-color: var(--hud-red); box-shadow: inset 3px 0 var(--hud-red), 0 0 12px #00eaff18; }

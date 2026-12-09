@@ -40,13 +40,11 @@
     <section class="intro">
       <div>
         <h1>Administration</h1>
-        <p class="muted">Browse central resources, inspect their current state, and manage connected services.</p>
       </div>
       <div class="local-badge"><span></span> Local access only</div>
     </section>
     <div class="workspace">
       <nav class="sidebar" aria-label="Administration sections">
-        <p class="eyebrow">MANAGEMENT</p>
         <button class="nav-button active" type="button" data-view-target="overview">Overview</button>
         <button class="nav-button" type="button" data-view-target="accounts">Accounts <span id="account-count" class="nav-count">0</span></button>
         <button class="nav-button" type="button" data-view-target="servers">Servers <span id="server-count" class="nav-count">0</span></button>
@@ -56,72 +54,71 @@
       </nav>
       <div class="workspace-content">
         <section id="view-overview" class="view active" aria-labelledby="overview-title">
-          <div class="view-heading"><div><h2 id="overview-title">Overview</h2></div><p class="muted">Live inventory and integration status</p></div>
+          <div class="view-heading"><div><h2 id="overview-title">Overview</h2></div></div>
           <section id="stats" class="stats-grid" aria-label="Integration statistics"></section>
           <div class="overview-grid">
             <section class="card">
-              <div class="card-heading"><div><p class="eyebrow">NETWORK</p><h2>Registered servers</h2></div><button class="quiet-button" type="button" data-open-view="servers">Manage servers</button></div>
+              <div class="card-heading"><div><h2>Registered servers</h2></div><button class="quiet-button" type="button" data-open-view="servers">Manage servers</button></div>
               <div id="overview-servers" class="item-list"></div>
             </section>
             <section class="card">
-              <div class="card-heading"><div><p class="eyebrow">INTEGRATIONS</p><h2>Discord mappings</h2></div><button class="quiet-button" type="button" data-open-view="discord">Manage Discord</button></div>
+              <div class="card-heading"><div><h2>Discord mappings</h2></div><button class="quiet-button" type="button" data-open-view="discord">Manage Discord</button></div>
               <div id="overview-mappings" class="item-list"></div>
             </section>
           </div>
         </section>
 
         <section id="view-accounts" class="view" aria-labelledby="accounts-title" hidden>
-          <div class="view-heading"><div><p class="eyebrow">IDENTITIES</p><h2 id="accounts-title">Account directory</h2></div><p class="muted">Select an account to inspect and manage its links and roles.</p></div>
+          <div class="view-heading"><div><h2 id="accounts-title">Account directory</h2></div></div>
           <div class="resource-grid accounts-layout">
             <section class="card">
-              <div class="card-heading"><div><p class="eyebrow">DIRECTORY</p><h2>Accounts</h2></div><div class="heading-actions"><input id="account-filter" type="search" placeholder="Search accounts" aria-label="Search accounts"><button class="quiet-button" type="button" data-create-resource="account">Create account</button></div></div>
+              <div class="card-heading"><div><h2>Accounts</h2></div><div class="heading-actions"><input id="account-filter" type="search" placeholder="Search accounts" aria-label="Search accounts"><button class="quiet-button" type="button" data-create-resource="account">Create account</button></div></div>
               <div class="table-scroll"><table>
                 <thead><tr><th>Account</th><th>Nickname</th><th>Identities</th><th>Roles</th><th>Actions</th></tr></thead>
                 <tbody id="accounts"><tr><td colspan="5" class="muted">Loading accounts…</td></tr></tbody>
               </table></div>
             </section>
             <section class="card account-detail-card" aria-live="polite">
-              <div class="card-heading"><div><p class="eyebrow">SELECTED RECORD</p><h2>Account details</h2></div></div>
+              <div class="card-heading"><div><h2>Account details</h2></div></div>
               <div id="account-detail"><p class="empty-state">Choose an account from the directory to view its record.</p></div>
             </section>
           </div>
         </section>
 
         <section id="view-servers" class="view" aria-labelledby="servers-title" hidden>
-          <div class="view-heading"><div><p class="eyebrow">NETWORK</p><h2 id="servers-title">Server inventory</h2></div><p class="muted">Review connection status and manage server credentials.</p></div>
+          <div class="view-heading"><div><h2 id="servers-title">Server inventory</h2></div></div>
           <div class="resource-grid single-resource-grid">
             <section class="card">
-              <div class="card-heading"><div><p class="eyebrow">REGISTERED RESOURCES</p><h2>Servers</h2></div><button class="quiet-button" type="button" data-create-resource="server">Create server</button></div>
+              <div class="card-heading"><div><h2>Servers</h2></div><button class="quiet-button" type="button" data-create-resource="server">Create server</button></div>
               <div class="table-scroll"><table><thead><tr><th>Server</th><th>Profile picture URL</th><th>Identifier</th><th>Connection</th><th>Actions</th></tr></thead><tbody id="servers"><tr><td colspan="5" class="muted">Loading servers…</td></tr></tbody></table></div>
             </section>
           </div>
         </section>
 
         <section id="view-roles" class="view" aria-labelledby="roles-title" hidden>
-          <div class="view-heading"><div><p class="eyebrow">ACCESS CONTROL</p><h2 id="roles-title">Role management</h2></div><p class="muted">Review defined roles and their inheritance.</p></div>
+          <div class="view-heading"><div><h2 id="roles-title">Role management</h2></div></div>
           <div class="resource-grid single-resource-grid">
-            <section class="card"><div class="card-heading"><div><p class="eyebrow">ROLE DIRECTORY</p><h2>Defined roles</h2></div><button class="quiet-button" type="button" data-create-resource="role">Create role</button></div>
+            <section class="card"><div class="card-heading"><div><h2>Defined roles</h2></div><button class="quiet-button" type="button" data-create-resource="role">Create role</button></div>
               <div class="table-scroll"><table><thead><tr><th>Scope / role</th><th>Display name</th><th>Color</th><th>Priority</th><th>Parent role</th><th>Actions</th></tr></thead><tbody id="roles"><tr><td colspan="6" class="muted">Loading roles…</td></tr></tbody></table></div>
             </section>
-            <section class="card role-hierarchy-card"><div class="card-heading"><div><p class="eyebrow">INHERITANCE</p><h2>Role tree</h2></div></div>
-              <p class="muted role-hierarchy-description">Each child appears beneath the parent role it inherits from. The tree follows the full hierarchy.</p>
+            <section class="card role-hierarchy-card"><div class="card-heading"><div><h2>Role tree</h2></div></div>
               <div id="role-hierarchy" class="role-tree-container" aria-live="polite"><p class="empty-state">Loading role hierarchy…</p></div>
             </section>
           </div>
         </section>
 
         <section id="view-discord" class="view" aria-labelledby="discord-title" hidden>
-          <div class="view-heading"><div><p class="eyebrow">INTEGRATION</p><h2 id="discord-title">Discord connections</h2></div><p class="muted">Manage channel, account, and role relationships.</p></div>
+          <div class="view-heading"><div><h2 id="discord-title">Discord connections</h2></div></div>
           <div class="resource-grid discord-layout">
             <div class="action-column">
-              <section class="card"><div class="card-heading"><div><p class="eyebrow">CHANNELS</p><h2>Channel mappings</h2></div><button class="quiet-button" type="button" data-create-resource="channel-mapping">Create mapping</button></div>
+              <section class="card"><div class="card-heading"><div><h2>Channel mappings</h2></div><button class="quiet-button" type="button" data-create-resource="channel-mapping">Create mapping</button></div>
                 <div class="table-scroll"><table><thead><tr><th>Baseline channel</th><th>Discord channel ID</th><th>Actions</th></tr></thead><tbody id="channel-mappings"><tr><td colspan="3" class="muted">Loading mappings…</td></tr></tbody></table></div>
               </section>
-              <section class="card"><div class="card-heading"><div><p class="eyebrow">ROLES</p><h2>Role mappings</h2></div><button class="quiet-button" type="button" data-create-resource="role-mapping">Create mapping</button></div>
+              <section class="card"><div class="card-heading"><div><h2>Role mappings</h2></div><button class="quiet-button" type="button" data-create-resource="role-mapping">Create mapping</button></div>
                 <div class="table-scroll"><table><thead><tr><th>Baseline role</th><th>Discord role ID</th><th>Actions</th></tr></thead><tbody id="discord-role-mappings"><tr><td colspan="3" class="muted">Loading mappings…</td></tr></tbody></table></div>
               </section>
             </div>
-            <section class="card"><div class="card-heading"><div><p class="eyebrow">LINK MANAGEMENT</p><h2>Connect Discord resources</h2></div></div>
+            <section class="card"><div class="card-heading"><div><h2>Connect Discord resources</h2></div></div>
               <details class="action-group" open><summary>Channels and accounts</summary><div class="action-grid">
               <form class="action-form" data-action="discord.account.link"><h3>Link by Minecraft UUID</h3><label>Discord user ID<input name="discordUserId" required></label><label>Minecraft UUID<input name="minecraftUuid" required></label><button type="submit">Link accounts</button></form>
               <form class="action-form" data-action="discord.account.linkUsername"><h3>Link by Minecraft username</h3><label>Discord user ID<input name="discordUserId" required></label><label>Minecraft username<input name="minecraftUsername" minlength="3" maxlength="16" required></label><button type="submit">Find and link</button></form>
@@ -132,12 +129,12 @@
         </section>
 
         <section id="view-operations" class="view" aria-labelledby="operations-title" hidden>
-          <div class="view-heading"><div><p class="eyebrow">LIVE SERVER</p><h2 id="operations-title">Chat and events</h2></div><p class="muted">Send a message or broadcast a server event to a channel or server.</p></div>
+          <div class="view-heading"><div><h2 id="operations-title">Chat and events</h2></div></div>
           <div class="management-grid">
-            <section class="card"><div class="card-heading"><div><p class="eyebrow">CHAT</p><h2>Send message</h2></div></div>
+            <section class="card"><div class="card-heading"><div><h2>Send message</h2></div></div>
               <form class="action-form" data-action="chat.say"><label>Channel or server<select name="channel" required><option value="global">global</option></select></label><label>Message<textarea name="message" rows="4" maxlength="2000" required></textarea></label><button type="submit">Send message</button></form>
             </section>
-            <section class="card"><div class="card-heading"><div><p class="eyebrow">EVENTS</p><h2>Broadcast event</h2></div></div>
+            <section class="card"><div class="card-heading"><div><h2>Broadcast event</h2></div></div>
               <form class="action-form" data-action="event.broadcast"><label>Event type<select name="type" required><option value="join">Join</option><option value="leave">Leave</option><option value="death">Death</option><option value="advancement">Advancement</option></select></label><label>Channel or server<select name="channel" required><option value="global">global</option></select></label><label>Event details<textarea name="details" rows="4" required></textarea></label><button type="submit">Broadcast event</button></form>
             </section>
           </div>
@@ -155,7 +152,6 @@
   <dialog id="server-token-dialog" class="association-dialog" aria-labelledby="server-token-title">
     <form method="dialog" class="token-dialog-content">
       <h2 id="server-token-title">Server token reset</h2>
-      <p class="muted">Save this one-time token in the Minecraft server configuration.</p>
       <input id="server-token-value" type="text" readonly aria-label="New server token">
       <div class="dialog-actions"><button id="copy-server-token" type="button">Copy token</button><button class="quiet-button">Close</button></div>
     </form>

@@ -30,7 +30,6 @@
   --brand-color: #07516a;
   --brand-shadow: 0 1px #ffffff;
   --brand-box-shadow: inset 0 2px 3px #ffffff, inset 0 -4px 8px #318ca738, 0 5px 15px #88cde52e, 0 0 18px #cbbaff24;
-  --eyebrow-shadow: 0 0 12px #67d9f533, 0 0 18px #cbbaff24;
   --heading-color: #153f53;
   --heading-font-family: var(--font-family);
   --heading-shadow: 0 2px 18px #9dddeb42, 0 0 22px #cbbaff24;
@@ -73,7 +72,7 @@
 .topbar { border-bottom-color: #a7cddca6; box-shadow: 0 8px 26px #477f931f, 0 3px 22px #cbbaff1a; backdrop-filter: blur(18px) saturate(1.35); }
 .brand-mark { border-radius: 8px; }
 .brand-copy strong { color: #315b77; text-shadow: 0 1px #ffffff; }
-.eyebrow, .stat-value { color: var(--accent); }
+.stat-value { color: var(--accent); }
 .stat, .card, .sidebar { border-radius: 13px; backdrop-filter: blur(18px) saturate(1.25); }
 .card::before, .card::after { width: 18px; height: 18px; border-color: #73c6d77d; border-radius: 6px; }
 .action-form { border-radius: 10px; box-shadow: inset 0 1px #ffffffa6; }

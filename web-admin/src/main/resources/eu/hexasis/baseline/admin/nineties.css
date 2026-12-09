@@ -24,7 +24,6 @@
   --brand-color: #000080;
   --brand-shadow: none;
   --brand-box-shadow: none;
-  --eyebrow-shadow: none;
   --heading-color: #000000;
   --heading-shadow: none;
   --accent-shadow: none;
@@ -68,7 +67,6 @@
 .theme-selector { color: #ffffff; }
 .brand-mark { font-family: Arial, sans-serif; }
 h1, h2, .action-form h3 { font-family: var(--heading-font-family); font-weight: 700; letter-spacing: normal; text-transform: none; }
-.eyebrow { color: #000080; font-weight: 700; letter-spacing: .04em; }
 .card { border: 2px solid; border-color: #ffffff #808080 #808080 #ffffff; }
 .card::before, .card::after { display: none; }
 .stat { border: 2px solid; border-color: #ffffff #808080 #808080 #ffffff; }

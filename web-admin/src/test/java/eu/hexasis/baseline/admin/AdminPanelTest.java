@@ -61,6 +61,8 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("<select name=\"channel\" required><option value=\"global\">global</option></select>"));
 			assertFalse(page.body().contains("name=\"channel\" value=\"global\" list=\"chat-channel-options\""));
 			assertFalse(page.body().contains("name=\"target\""));
+			assertFalse(page.body().contains("class=\"eyebrow\""));
+			assertFalse(page.body().contains("<p class=\"muted\">"));
 			assertTrue(page.body().contains("<th>Parent role</th>"));
 			assertFalse(page.body().contains("<th>Assignments</th>"));
 			assertFalse(page.body().contains("<th>Discord mapping</th>"));
