@@ -31,7 +31,7 @@ final class RelayClientConnection {
 	String name;
 	volatile BaselineServerStatus latestStatus;
 
-	private final BaselineServer.RelaySocketServer relay;
+	private final RelaySocketServer relay;
 	private final ChatScopeConfiguration chatScopes;
 	private final AccountService accountService;
 	private final Supplier<Integration> discordIntegration;
@@ -40,7 +40,7 @@ final class RelayClientConnection {
 	private boolean registrationExpired;
 	private ScheduledFuture<?> registrationDeadline;
 
-	RelayClientConnection(WebSocket socket, BaselineServer.RelaySocketServer relay,
+	RelayClientConnection(WebSocket socket, RelaySocketServer relay,
 			ChatScopeConfiguration chatScopes, AccountService accountService,
 			Supplier<Integration> discordIntegration) {
 		this.socket = socket;
@@ -79,7 +79,7 @@ final class RelayClientConnection {
 				registrationExpired = true;
 				System.err.printf("Closing WebSocket connection from %s: HELLO registration timed out%n",
 						socket.getRemoteSocketAddress());
-				socket.close(BaselineServer.REGISTRATION_TIMEOUT_CLOSE_CODE, "HELLO registration timed out");
+				socket.close(RelaySocketServer.REGISTRATION_TIMEOUT_CLOSE_CODE, "HELLO registration timed out");
 			}
 		}
 	}

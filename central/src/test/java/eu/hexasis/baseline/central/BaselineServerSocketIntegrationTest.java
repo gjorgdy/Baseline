@@ -35,16 +35,14 @@ final class BaselineServerSocketIntegrationTest {
 
 	private final List<TestWebSocketClient> clients = new ArrayList<>();
 	private AccountService accounts;
-	private BaselineServer owner;
-	private BaselineServer.RelaySocketServer relay;
+	private RelaySocketServer relay;
 
 	@BeforeEach
 	void startRelay() throws Exception {
 		accounts = new AccountService(temporaryDirectory.resolve("relay-integration.sqlite"));
-		owner = new BaselineServer(
-				"127.0.0.1", 0, 0, new ChatScopeConfiguration("baseline", "general"), accounts, null);
-		relay = owner.new RelaySocketServer(
-				new InetSocketAddress("127.0.0.1", 0), 8, Duration.ofSeconds(5));
+		relay = new RelaySocketServer(
+				new InetSocketAddress("127.0.0.1", 0), 8, Duration.ofSeconds(5),
+				new ChatScopeConfiguration("baseline", "general"), accounts, () -> null);
 		relay.start();
 		assertTrue(relay.awaitStarted());
 	}
@@ -85,7 +83,7 @@ final class BaselineServerSocketIntegrationTest {
 
 		assertNotNull(invalidTokenClient.awaitFrame("ERROR", FRAME_TIMEOUT));
 		assertTrue(invalidTokenClient.awaitClosed(FRAME_TIMEOUT));
-		assertTrue(owner.connectedServerNames().isEmpty());
+		assertTrue(relay.connectedServerNames().isEmpty());
 	}
 
 	@Test
@@ -99,7 +97,7 @@ final class BaselineServerSocketIntegrationTest {
 		assertNotNull(duplicateClient.awaitFrame("ERROR", FRAME_TIMEOUT));
 		assertTrue(duplicateClient.awaitClosed(FRAME_TIMEOUT));
 		assertTrue(originalClient.isOpen());
-		assertEquals(Map.of("survival", "Survival"), owner.connectedServerNames());
+		assertEquals(Map.of("survival", "Survival"), relay.connectedServerNames());
 	}
 
 	@Test
@@ -131,11 +129,11 @@ final class BaselineServerSocketIntegrationTest {
 	void removesAuthenticatedServerAfterItsSocketDisconnects() throws Exception {
 		TestWebSocketClient client = connectAuthenticatedServer(
 				"survival", "Survival", accounts.registerServer("survival", "Survival"));
-		assertEquals(Map.of("survival", "Survival"), owner.connectedServerNames());
+		assertEquals(Map.of("survival", "Survival"), relay.connectedServerNames());
 
 		client.closeBlocking();
 
-		assertTrue(awaitCondition(() -> owner.connectedServerNames().isEmpty(), Duration.ofSeconds(2)));
+		assertTrue(awaitCondition(() -> relay.connectedServerNames().isEmpty(), Duration.ofSeconds(2)));
 		assertFalse(client.isOpen());
 	}
 

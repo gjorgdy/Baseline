@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class BaselineServerConnectionLimitsTest {
-	private BaselineServer.RelaySocketServer relay;
+	private RelaySocketServer relay;
 	private final List<TestWebSocketClient> clients = new ArrayList<>();
 
 	@AfterEach
@@ -57,10 +57,9 @@ final class BaselineServerConnectionLimitsTest {
 	}
 
 	private void startRelay(int maxConnections, Duration registrationTimeout) throws Exception {
-		BaselineServer owner = new BaselineServer(
-				"127.0.0.1", 0, 0, new ChatScopeConfiguration("baseline", "general"), null, null);
-		relay = owner.new RelaySocketServer(
-				new InetSocketAddress("127.0.0.1", 0), maxConnections, registrationTimeout);
+		relay = new RelaySocketServer(
+				new InetSocketAddress("127.0.0.1", 0), maxConnections, registrationTimeout,
+				new ChatScopeConfiguration("baseline", "general"), null, () -> null);
 		relay.start();
 		assertTrue(relay.awaitStarted());
 	}
