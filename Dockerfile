@@ -8,7 +8,7 @@ FROM eclipse-temurin:25-jre
 
 WORKDIR /app
 COPY --from=build /workspace/central/build/install/central/ /app/
-RUN mkdir -p /data && chown 10001:10001 /data
+RUN mkdir -p /data && chmod 700 /data && chown 10001:10001 /data
 
 USER 10001:10001
 

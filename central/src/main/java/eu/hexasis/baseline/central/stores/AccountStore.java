@@ -9,6 +9,12 @@ import eu.hexasis.baseline.discord.AccountStore.ChannelMapping;
 import eu.hexasis.baseline.discord.AccountStore.LinkResult;
 import eu.hexasis.baseline.stats.BaselineStatistics;
 
+import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -18,9 +24,14 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 final class AccountStore implements AutoCloseable {
+	private static final Set<PosixFilePermission> PRIVATE_DIRECTORY_PERMISSIONS =
+			PosixFilePermissions.fromString("rwx------");
+	private static final Set<PosixFilePermission> PRIVATE_FILE_PERMISSIONS =
+			PosixFilePermissions.fromString("rw-------");
 	private final Connection connection;
 
 	/**
@@ -29,22 +40,62 @@ final class AccountStore implements AutoCloseable {
 	 * @param databasePath SQLite file path
 	 * @throws SQLException if the database cannot be initialized
 	 */
-	AccountStore(java.nio.file.Path databasePath) throws SQLException {
-		java.nio.file.Path absolutePath = databasePath.toAbsolutePath().normalize();
-		java.nio.file.Path parent = absolutePath.getParent();
+	AccountStore(Path databasePath) throws SQLException {
+		Path absolutePath = databasePath.toAbsolutePath().normalize();
+		Path parent = absolutePath.getParent();
 		try {
 			if (parent != null) {
-				java.nio.file.Files.createDirectories(parent);
+				createPrivateDirectories(parent);
 			}
-		} catch (java.io.IOException e) {
+			createPrivateFile(absolutePath);
+		} catch (IOException e) {
 			throw new SQLException("Could not create database directory " + parent, e);
 		}
 		connection = DriverManager.getConnection("jdbc:sqlite:" + absolutePath);
 		try {
 			AccountDatabaseSchema.initialize(connection);
+			restrictDatabaseFilePermissions(absolutePath);
 		} catch (SQLException e) {
 			connection.close();
 			throw e;
+		}
+	}
+
+	private static void createPrivateDirectories(Path path) throws IOException {
+		try {
+			Files.createDirectories(path, PosixFilePermissions.asFileAttribute(PRIVATE_DIRECTORY_PERMISSIONS));
+		} catch (UnsupportedOperationException exception) {
+			Files.createDirectories(path);
+		}
+	}
+
+	private static void createPrivateFile(Path path) throws IOException {
+		try {
+			Files.createFile(path, PosixFilePermissions.asFileAttribute(PRIVATE_FILE_PERMISSIONS));
+		} catch (FileAlreadyExistsException ignored) {
+		} catch (UnsupportedOperationException exception) {
+			if (!Files.exists(path)) {
+				Files.createFile(path);
+			}
+		}
+	}
+
+	private static void restrictDatabaseFilePermissions(Path databasePath) throws SQLException {
+		Path[] sensitiveFiles = {
+				databasePath,
+				databasePath.resolveSibling(databasePath.getFileName() + "-wal"),
+				databasePath.resolveSibling(databasePath.getFileName() + "-shm")
+		};
+		for (Path sensitiveFile : sensitiveFiles) {
+			if (Files.exists(sensitiveFile)) {
+				try {
+					Files.setPosixFilePermissions(sensitiveFile, PRIVATE_FILE_PERMISSIONS);
+				} catch (UnsupportedOperationException ignored) {
+					// Non-POSIX systems use their native file ACLs.
+				} catch (IOException e) {
+					throw new SQLException("Could not restrict database permissions for " + sensitiveFile, e);
+				}
+			}
 		}
 	}
 

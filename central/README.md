@@ -6,6 +6,14 @@ The application composes `core`, `client`, `discord`, and `web-admin`; shared ac
 
 The web panel is enabled by default at `http://127.0.0.1:25580` (override its local port with `--admin-port`). It is intentionally loopback-only and has no separate login, so do not expose its port publicly; use a trusted SSH tunnel for remote access. Dedicated forms provide the central console account/chat/event operations and Discord account/channel/role administration; the panel does not accept typed command strings.
 
+## Database security and backups
+
+The SQLite database stores Discord webhook tokens in plaintext because the relay needs them to deliver messages; Minecraft server authentication tokens are stored as hashes. SQLite is not encrypted at rest, so access to the database, its `-wal`/`-shm` sidecars, or a backup is equivalent to access to the stored webhook credentials. Treat the service account, host, and persistent volume as trusted.
+
+On POSIX systems, newly created database directories use owner-only (`0700`) permissions, and the database and existing SQLite sidecars are restricted to owner read/write (`0600`). Existing parent directories are not changed automatically: use a dedicated directory with owner-only access for custom `--database` paths. The Docker image creates `/data` as owner-only for UID `10001`; verify host permissions when using an existing named volume or bind mount, since mounts retain their own permissions.
+
+Protect backups with the same owner-only access controls, keep them out of source control and shared/public storage, and use an encrypted backup destination when required by the deployment. Prefer SQLite's online backup facilities while the service is running; if copying database files directly, stop the service first so the WAL state is consistent. This project does not currently provide database encryption or a secret-manager integration; use an external secret store or envelope encryption if database-file access is outside the trusted boundary.
+
 Start the service and run its unit tests from the repository root:
 
 ```powershell

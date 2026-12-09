@@ -9,7 +9,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -27,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 final class AccountServiceTest {
 	@TempDir
@@ -52,6 +56,22 @@ final class AccountServiceTest {
 			assertEquals(Map.of("server_id", 1, "role_id", 2),
 					primaryKeyColumns(connection, "discord_role_mappings"));
 		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-SEC-001")
+	void createsAccountDatabaseWithOwnerOnlyPosixPermissions() throws Exception {
+		assumeTrue(Files.getFileAttributeView(temporaryDirectory, PosixFileAttributeView.class) != null,
+				"POSIX permissions are not supported on this filesystem");
+		Path databaseDirectory = temporaryDirectory.resolve("private-account-data");
+		Path database = databaseDirectory.resolve("accounts.sqlite");
+		try (AccountService accounts = new AccountService(database)) {
+			accounts.registerServer("survival", "Survival");
+		}
+
+		assertEquals(PosixFilePermissions.fromString("rwx------"),
+				Files.getPosixFilePermissions(databaseDirectory));
+		assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(database));
 	}
 
 	@Test
