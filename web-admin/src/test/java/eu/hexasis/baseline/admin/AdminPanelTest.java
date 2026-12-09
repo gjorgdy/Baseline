@@ -328,6 +328,36 @@ final class AdminPanelTest {
 		}
 	}
 
+	@Test
+	@Tag("TestID=VCS-UT-WEB-005")
+	void rejectsEventStreamsWhenSubscriberLimitIsReached() throws Exception {
+		try (AdminPanel panel = new AdminPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), emptyAdminPanelService())) {
+			panel.start();
+			HttpClient client = HttpClient.newHttpClient();
+			URI eventsUri = URI.create("http://127.0.0.1:" + panel.port() + "/api/events");
+			List<InputStream> eventStreams = new ArrayList<>();
+			try {
+				for (int streamIndex = 0; streamIndex < AdminPanel.MAX_EVENT_STREAMS; streamIndex++) {
+					HttpResponse<InputStream> response = client.send(
+							HttpRequest.newBuilder(eventsUri).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+					assertEquals(200, response.statusCode());
+					eventStreams.add(response.body());
+				}
+
+				HttpResponse<InputStream> rejectedResponse = client.send(
+						HttpRequest.newBuilder(eventsUri).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+				try (InputStream responseBody = rejectedResponse.body()) {
+					assertEquals(503, rejectedResponse.statusCode());
+				}
+			} finally {
+				for (InputStream eventStream : eventStreams) {
+					eventStream.close();
+				}
+			}
+		}
+	}
+
 	private static List<String> readEventData(InputStream eventStream, int expectedCount) {
 		BufferedReader reader = new BufferedReader(new InputStreamReader(eventStream, StandardCharsets.UTF_8));
 		List<String> eventData = new ArrayList<>();

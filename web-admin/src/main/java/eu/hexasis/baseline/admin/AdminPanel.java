@@ -14,11 +14,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 /** Hosts the local web admin panel and its same-origin JSON API. */
 public final class AdminPanel implements AutoCloseable {
 	private static final int MAX_REQUEST_BYTES = 16 * 1024;
+	static final int MAX_EVENT_STREAMS = 16;
 	private static final long OVERVIEW_POLL_INTERVAL_MILLIS = 1_000;
 	private static final long STREAM_KEEP_ALIVE_INTERVAL_MILLIS = 15_000;
 	private static final String RESOURCE_ROOT = "/eu/hexasis/baseline/admin/";
@@ -26,6 +28,7 @@ public final class AdminPanel implements AutoCloseable {
 	private final AdminPanelService service;
 	private final ExecutorService executor;
 	private final ExecutorService eventStreamExecutor;
+	private final Semaphore eventStreamPermits = new Semaphore(MAX_EVENT_STREAMS);
 
 	/**
 	 * Creates a loopback-only admin panel HTTP server.
@@ -49,7 +52,7 @@ public final class AdminPanel implements AutoCloseable {
 			thread.setDaemon(true);
 			return thread;
 		});
-		eventStreamExecutor = Executors.newCachedThreadPool(runnable -> {
+		eventStreamExecutor = Executors.newFixedThreadPool(MAX_EVENT_STREAMS, runnable -> {
 			Thread thread = new Thread(runnable, "baseline-admin-events");
 			thread.setDaemon(true);
 			return thread;
@@ -112,11 +115,17 @@ public final class AdminPanel implements AutoCloseable {
 
 	private void serveEvents(HttpExchange exchange) throws IOException {
 		boolean streamScheduled = false;
+		boolean permitAcquired = false;
 		try {
 			if (!exchange.getRequestMethod().equals("GET")) {
 				sendJson(exchange, 405, error("Use GET to receive overview updates"));
 				return;
 			}
+			if (!eventStreamPermits.tryAcquire()) {
+				sendJson(exchange, 503, error("The maximum number of event streams is already connected"));
+				return;
+			}
+			permitAcquired = true;
 			exchange.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8");
 			exchange.getResponseHeaders().set("Cache-Control", "no-cache, no-store");
 			exchange.getResponseHeaders().set("X-Accel-Buffering", "no");
@@ -128,7 +137,10 @@ public final class AdminPanel implements AutoCloseable {
 				// The panel is shutting down, so the stream cannot be accepted.
 			}
 		} finally {
-			if (!streamScheduled) exchange.close();
+			if (!streamScheduled) {
+				if (permitAcquired) eventStreamPermits.release();
+				exchange.close();
+			}
 		}
 	}
 
@@ -170,6 +182,7 @@ public final class AdminPanel implements AutoCloseable {
 			// A closed browser connection ends its event stream.
 		} finally {
 			exchange.close();
+			eventStreamPermits.release();
 		}
 	}
 
