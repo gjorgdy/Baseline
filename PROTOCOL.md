@@ -197,17 +197,17 @@ Central returns `PRIVATE_MESSAGE_RESULT` to the sending server for invalid sende
 
 **Direction:** central server → the connected server currently hosting the recipient
 
-**Data fields:** `sender_uuid`, `sender_name`, `recipient_uuid`, `recipient_name`, and `message`
+**Data fields:** `sender_uuid`, `sender_name`, `recipient_uuid`, `recipient_name`, and `message`; `source_server_name` is optional.
 
-Central sends this frame only to the uniquely resolved recipient server. The receiving Minecraft server checks that `recipient_uuid` is still online immediately before displaying the message; if the player has left, it discards the frame without storing it.
+Central sends this frame only to the uniquely resolved recipient server and includes the sending server's registered name in `source_server_name`. The receiving Minecraft server checks that `recipient_uuid` is still online immediately before displaying the message; if the player has left, it discards the frame without storing it. The field is optional for compatibility with older senders.
 
 ### `PRIVATE_MESSAGE_RESULT`
 
 **Direction:** central server → the authenticated sending server
 
-**Data fields:** `sender_uuid`, nullable `recipient_name`, `status`, and `message`
+**Data fields:** `sender_uuid`, nullable `recipient_name`, `status`, and `message`; nullable `recipient_uuid`, `private_message`, and `source_server_name` are optional.
 
-`sender_uuid` identifies the player who submitted the request. `status` is `sent`, `unavailable`, `ambiguous`, `invalid_target`, or `invalid_sender`. The sending Minecraft server displays the result only if that sender is still online.
+`sender_uuid` identifies the player who submitted the request. For successful results, `recipient_uuid` and `private_message` identify the resolved recipient and original message; `source_server_name` contains the sending server's registered name. `status` is `sent`, `unavailable`, `ambiguous`, `invalid_target`, or `invalid_sender`. The sending Minecraft server displays the result only if that sender is still online. The optional fields preserve compatibility with older senders and receivers.
 
 ## Nicknames
 

@@ -72,7 +72,7 @@ final class BaselinePrivateMessageTest {
 	void deliversPrivateMessageToOnlinePlayerOnAnotherConnectedServer() throws Exception {
 		TestWebSocketClient senderServer = connectAuthenticatedServer("survival", "Survival");
 		TestWebSocketClient recipientServer = connectAuthenticatedServer("creative", "Creative");
-		publishStatus(senderServer, "survival", List.of(player(SENDER_ID, "Alex")));
+		publishStatus(senderServer, "survival", "Survival", List.of(player(SENDER_ID, "Alex")));
 		publishStatus(recipientServer, "creative", List.of(player(RECIPIENT_ID, "Sam")));
 		awaitPresence(senderServer, "creative", "Sam", true);
 
@@ -86,7 +86,13 @@ final class BaselinePrivateMessageTest {
 				.get("recipient_uuid").getAsString());
 		assertEquals("Hello across servers", BaselineProtocol.parseFrame(delivery).data()
 				.get("message").getAsString());
-		assertEquals("sent", BaselineProtocol.parseFrame(result).data().get("status").getAsString());
+		var deliveryData = BaselineProtocol.parseFrame(delivery).data();
+		var resultData = BaselineProtocol.parseFrame(result).data();
+		assertEquals("Survival", deliveryData.get("source_server_name").getAsString());
+		assertEquals("sent", resultData.get("status").getAsString());
+		assertEquals(RECIPIENT_ID.toString(), resultData.get("recipient_uuid").getAsString());
+		assertEquals("Hello across servers", resultData.get("private_message").getAsString());
+		assertEquals("Survival", resultData.get("source_server_name").getAsString());
 		assertNull(senderServer.awaitFrame("PRIVATE_MESSAGE_DELIVER", Duration.ofMillis(200)));
 	}
 
@@ -183,8 +189,14 @@ final class BaselinePrivateMessageTest {
 
 	private static void publishStatus(
 			TestWebSocketClient client, String serverId, List<BaselineServerStatus.Player> players) {
+		publishStatus(client, serverId, serverId, players);
+	}
+
+	private static void publishStatus(
+			TestWebSocketClient client, String serverId, String serverName,
+			List<BaselineServerStatus.Player> players) {
 		client.send(BaselineProtocol.encodeServerStatus(
-				new BaselineServerStatus(serverId, serverId, 10, 20, players)));
+				new BaselineServerStatus(serverId, serverName, 10, 20, players)));
 	}
 
 	private static BaselineServerStatus.Player player(UUID id, String username) {

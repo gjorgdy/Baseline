@@ -53,6 +53,18 @@ final class ChatTooltipTextTest {
 		assertEquals("Alex", ChatTooltipText.forMinecraftPlayer("Alex", null));
 	}
 
+	@Test
+	@Tag("TestID=VCS-UT-CHT-006")
+	void formatsPrivateMessageOriginWithSourceServerName() {
+		assertEquals("sent from Survival", ChatTooltipText.privateMessageOrigin("Survival"));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-CHT-007")
+	void usesMinecraftAsPrivateMessageOriginFallback() {
+		assertEquals("sent from Minecraft", ChatTooltipText.privateMessageOrigin(null));
+	}
+
 	private static BaselineChatMessage chatMessage(
 			String sourceServerId, String sourceServerName, String platform, String username) {
 		return new BaselineChatMessage(

@@ -7,5 +7,10 @@ public record BaselinePrivateMessage(
 		String senderName,
 		UUID recipientId,
 		String recipientName,
-		String message) {
+		String message,
+		String sourceServerName) {
+	public BaselinePrivateMessage(
+			UUID senderId, String senderName, UUID recipientId, String recipientName, String message) {
+		this(senderId, senderName, recipientId, recipientName, message, null);
+	}
 }

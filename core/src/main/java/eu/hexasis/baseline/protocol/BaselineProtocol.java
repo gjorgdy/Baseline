@@ -250,6 +250,7 @@ public final class BaselineProtocol {
 		data.addProperty("recipient_uuid", message.recipientId().toString());
 		data.addProperty("recipient_name", message.recipientName());
 		data.addProperty("message", message.message());
+		data.addProperty("source_server_name", message.sourceServerName());
 		return frame("PRIVATE_MESSAGE_DELIVER", data);
 	}
 
@@ -262,7 +263,8 @@ public final class BaselineProtocol {
 				requireString(frame.data(), "sender_name"),
 				requireCanonicalUuid(frame.data(), "recipient_uuid"),
 				requireString(frame.data(), "recipient_name"),
-				requireString(frame.data(), "message"));
+				requireString(frame.data(), "message"),
+				optionalString(frame.data(), "source_server_name"));
 		validatePrivateMessage(message);
 		return message;
 	}
@@ -271,11 +273,22 @@ public final class BaselineProtocol {
 		validatePrivateMessageResult(result);
 		JsonObject data = new JsonObject();
 		data.addProperty("sender_uuid", result.senderId().toString());
+		if (result.recipientId() == null) {
+			data.add("recipient_uuid", null);
+		} else {
+			data.addProperty("recipient_uuid", result.recipientId().toString());
+		}
 		if (result.recipientName() == null) {
 			data.add("recipient_name", null);
 		} else {
 			data.addProperty("recipient_name", result.recipientName());
 		}
+		if (result.privateMessage() == null) {
+			data.add("private_message", null);
+		} else {
+			data.addProperty("private_message", result.privateMessage());
+		}
+		data.addProperty("source_server_name", result.sourceServerName());
 		data.addProperty("status", result.status());
 		data.addProperty("message", result.message());
 		return frame("PRIVATE_MESSAGE_RESULT", data);
@@ -287,7 +300,10 @@ public final class BaselineProtocol {
 		}
 		BaselinePrivateMessageResult result = new BaselinePrivateMessageResult(
 				requireCanonicalUuid(frame.data(), "sender_uuid"),
+				optionalCanonicalUuid(frame.data(), "recipient_uuid"),
 				optionalString(frame.data(), "recipient_name"),
+				optionalString(frame.data(), "private_message"),
+				optionalString(frame.data(), "source_server_name"),
 				requireString(frame.data(), "status"),
 				requireString(frame.data(), "message"));
 		validatePrivateMessageResult(result);
@@ -322,6 +338,13 @@ public final class BaselineProtocol {
 		return uuid;
 	}
 
+	private static UUID optionalCanonicalUuid(JsonObject data, String key) {
+		if (!data.has(key) || data.get(key).isJsonNull()) {
+			return null;
+		}
+		return requireCanonicalUuid(data, key);
+	}
+
 	private static void validateOnlinePlayer(BaselineOnlinePlayer player) {
 		if (player == null || !isValidServerId(player.serverId()) || player.playerId() == null
 				|| !isValidDisplayName(player.username())) {
@@ -339,7 +362,8 @@ public final class BaselineProtocol {
 
 	private static void validatePrivateMessage(BaselinePrivateMessage message) {
 		if (message == null || message.senderId() == null || message.recipientId() == null
-				|| !isValidDisplayName(message.senderName()) || !isValidDisplayName(message.recipientName())) {
+				|| !isValidDisplayName(message.senderName()) || !isValidDisplayName(message.recipientName())
+				|| (message.sourceServerName() != null && !isValidDisplayName(message.sourceServerName()))) {
 			throw new IllegalArgumentException("Private message identity is invalid");
 		}
 		validatePrivateMessageText(message.message());
@@ -347,13 +371,22 @@ public final class BaselineProtocol {
 
 	private static void validatePrivateMessageResult(BaselinePrivateMessageResult result) {
 		if (result == null || result.senderId() == null
+				|| (result.recipientId() != null && result.recipientName() == null)
 				|| (result.recipientName() != null && !isValidDisplayName(result.recipientName()))
+				|| (result.privateMessage() != null && !isValidPrivateMessageTextValue(result.privateMessage()))
+				|| (result.privateMessage() != null
+						&& (!"sent".equals(result.status()) || result.recipientName() == null))
+				|| (result.sourceServerName() != null && !isValidDisplayName(result.sourceServerName()))
 				|| result.status() == null
 				|| !Set.of("sent", "unavailable", "ambiguous", "invalid_target", "invalid_sender")
 						.contains(result.status())
 				|| result.message() == null || result.message().isBlank() || result.message().length() > 256) {
 			throw new IllegalArgumentException("Private message result is invalid");
 		}
+	}
+
+	private static boolean isValidPrivateMessageTextValue(String message) {
+		return !message.isBlank() && message.length() <= MAX_MESSAGE_LENGTH;
 	}
 
 	private static boolean isValidDisplayName(String name) {

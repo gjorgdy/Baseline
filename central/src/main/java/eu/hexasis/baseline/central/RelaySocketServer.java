@@ -452,14 +452,15 @@ final class RelaySocketServer extends WebSocketServer {
 		}
 		try {
 			recipientServer.send(BaselineProtocol.encodePrivateMessage(new BaselinePrivateMessage(
-					request.senderId(), sender.username(), recipient.playerId(), recipient.username(), request.message())));
+					request.senderId(), sender.username(), recipient.playerId(), recipient.username(),
+					request.message(), sourceStatus.serverName())));
 		} catch (RuntimeException e) {
 			sendPrivateMessageResult(source, request.senderId(), request.recipientName(), "unavailable",
 					"That player is no longer online.");
 			return;
 		}
 		sendPrivateMessageResult(source, request.senderId(), recipient.username(), "sent",
-				"Private message sent to " + recipient.username() + ".");
+				"Private message sent to " + recipient.username() + ".", recipient.playerId(), request.message());
 	}
 
 	private List<BaselineOnlinePlayer> onlinePlayers() {
@@ -511,10 +512,22 @@ final class RelaySocketServer extends WebSocketServer {
 			String recipientName,
 			String status,
 			String message) {
+		sendPrivateMessageResult(source, senderId, recipientName, status, message, null, null);
+	}
+
+	private void sendPrivateMessageResult(
+			RelayClientConnection source,
+			UUID senderId,
+			String recipientName,
+			String status,
+			String message,
+			UUID recipientId,
+			String privateMessage) {
 		String safeRecipientName = recipientName != null && recipientName.length() <= 128
 				&& recipientName.chars().noneMatch(Character::isISOControl) ? recipientName : null;
 		source.send(BaselineProtocol.encodePrivateMessageResult(new BaselinePrivateMessageResult(
-				senderId, safeRecipientName, status, message)));
+				senderId, recipientId, safeRecipientName, privateMessage,
+				source.latestStatus == null ? null : source.latestStatus.serverName(), status, message)));
 	}
 
 	private static Map<UUID, BaselineServerStatus.Player> playersById(BaselineServerStatus status) {

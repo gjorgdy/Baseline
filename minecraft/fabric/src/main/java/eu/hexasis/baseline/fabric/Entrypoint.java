@@ -545,19 +545,54 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 				.withStyle(style -> style.withColor(ChatFormatting.LIGHT_PURPLE))
 				.withStyle(style -> style.withHoverEvent(new HoverEvent.ShowText(styledIdentityTooltip(
 						ChatTooltipText.forMinecraftPlayer(senderNickname, senderUsername), style.getColor()))));
-		MutableComponent prefix = Component.literal("[From ").withStyle(ChatFormatting.LIGHT_PURPLE)
+		MutableComponent prefix = Component.literal("[").withStyle(ChatFormatting.GRAY)
+				.append(privateMessageLabel("D", message.sourceServerName()))
+				.append(Component.literal("] <").withStyle(ChatFormatting.GRAY))
 				.append(senderName)
-				.append(Component.literal("] ").withStyle(ChatFormatting.LIGHT_PURPLE));
-		recipient.sendSystemMessage(prefix.append(Component.literal(message.message())));
+				.append(Component.literal(" -> You>").withStyle(ChatFormatting.GRAY))
+				.append(Component.literal(" ").withStyle(ChatFormatting.GRAY));
+		recipient.sendSystemMessage(prefix.append(Component.literal(message.message()).withStyle(ChatFormatting.GRAY)));
 	}
 
 	@Override
 	public void displayPrivateMessageResult(MinecraftServer server, BaselinePrivateMessageResult result) {
 		ServerPlayer sender = server.getPlayerList().getPlayer(result.senderId());
 		if (sender != null) {
-			sender.sendSystemMessage(Component.literal(result.message())
-					.withStyle(result.status().equals("sent") ? ChatFormatting.GRAY : ChatFormatting.RED));
+			if (result.status().equals("sent") && result.privateMessage() != null && result.recipientName() != null) {
+				String recipientNickname = result.recipientId() == null
+						? result.recipientName()
+						: Registry.displayNameFor(result.recipientId(), result.recipientName());
+				String recipientUsername = result.recipientId() == null
+						? result.recipientName()
+						: Registry.originalUsernameFor(result.recipientId(), result.recipientName());
+				MutableComponent recipientName = Component.literal(recipientNickname)
+						.withStyle(style -> style.withColor(ChatFormatting.LIGHT_PURPLE))
+						.withStyle(style -> style.withHoverEvent(new HoverEvent.ShowText(styledIdentityTooltip(
+								ChatTooltipText.forMinecraftPlayer(recipientNickname, recipientUsername), style.getColor()))));
+				MutableComponent prefix = Component.literal("[").withStyle(ChatFormatting.GRAY)
+						.append(privateMessageLabel("DM", result.sourceServerName()))
+						.append(Component.literal("] <You -> ").withStyle(ChatFormatting.GRAY))
+						.append(recipientName)
+						.append(Component.literal("> ").withStyle(ChatFormatting.GRAY));
+				sender.sendSystemMessage(prefix.append(
+						Component.literal(result.privateMessage()).withStyle(ChatFormatting.GRAY)));
+			} else {
+				sender.sendSystemMessage(Component.literal(result.message())
+						.withStyle(result.status().equals("sent") ? ChatFormatting.GRAY : ChatFormatting.RED));
+			}
 		}
+	}
+
+	private static Component privateMessageLabel(String label, String sourceServerName) {
+		return Component.literal(label)
+				.withStyle(style -> style.withColor(ChatFormatting.BLACK)
+						.withHoverEvent(new HoverEvent.ShowText(privateMessageLabelTooltip(sourceServerName))));
+	}
+
+	private static Component privateMessageLabelTooltip(String sourceServerName) {
+		return Component.literal("private message")
+				.append(Component.literal("\n" + ChatTooltipText.privateMessageOrigin(sourceServerName))
+						.withStyle(style -> style.withColor(ChatFormatting.DARK_GRAY).withItalic(true)));
 	}
 
 	private static void registerPrivateMessageCommands(CommandDispatcher<CommandSourceStack> dispatcher) {

@@ -17,6 +17,11 @@ public final class ChatTooltipText {
 		return "sent from " + (sourceName == null || sourceName.isBlank() ? MISSING_VALUE : sourceName);
 	}
 
+	public static String privateMessageOrigin(String sourceServerName) {
+		return "sent from " + (sourceServerName == null || sourceServerName.isBlank()
+				? "Minecraft" : sourceServerName);
+	}
+
 	public static String forChatMessage(BaselineChatMessage message) {
 		String discordUsername = isSourcePlatform(message, "Discord") ? message.sourceUsername() : null;
 		String minecraftUsername = isSourcePlatform(message, "Minecraft") ? message.sourceUsername() : null;
