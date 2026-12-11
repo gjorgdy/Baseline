@@ -305,7 +305,6 @@ final class CentralAdminPanelService implements AdminPanelService {
 		if (account == null || !accounts.revokeWhitelistAccess(account.id(), serverId)) {
 			throw new IllegalArgumentException("Could not find whitelist access for player " + minecraftId);
 		}
-		server.refreshWhitelists();
 		return "Removed " + minecraftId + " from the " + serverId + " whitelist";
 	}
 

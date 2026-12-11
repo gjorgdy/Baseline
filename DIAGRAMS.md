@@ -104,13 +104,20 @@ sequenceDiagram
         Central-->>Minecraft: WHITELIST_SYNC chunk
     end
 
-    loop Every 30 seconds
-        Minecraft->>Central: Request WHITELIST_SYNC
-        Central->>Database: Read server-scoped whitelist
-        Database-->>Central: Whitelist entries
-        loop For each whitelist chunk
-            Central-->>Minecraft: WHITELIST_SYNC chunk
+    opt Scoped role assignment, role mapping, or Minecraft identity changes
+        Database->>Central: Role or identity event
+        Central->>Database: Re-read affected server whitelist and profiles
+        Central-->>Minecraft: WHITELIST_SYNC chunks
+        opt A cached online player was removed
+            Minecraft->>Minecraft: Kick player on server thread
         end
+    end
+
+    loop For each login attempt
+        Minecraft->>Central: PLAYER_LOGIN_CHECK (UUID + current username)
+        Central->>Database: Read current nickname, colour, and scoped access
+        Database-->>Central: Latest profile and access decision
+        Central-->>Minecraft: PLAYER_LOGIN_RESULT
     end
 
     opt Online player profile changes
@@ -123,7 +130,7 @@ sequenceDiagram
     end
 ```
 
-The client applies the combined `SYNC` snapshot only after receiving all chunks, then subscribes to online players and caches only their profile updates. Central removes those subscriptions and cached profiles when a player goes offline or a server disconnects. Subsequent mention-directory changes use `MENTION_SYNC`; profile changes use `USER_UPDATE` and are sent only to subscribed connections. The mod replaces its active allowlist only after all whitelist chunks arrive. It persists the last complete snapshot with an HMAC bound to the server ID and token, accepts that cache for at most one hour, and denies new joins if whitelist enforcement is enabled but no valid fresh snapshot is available.
+The client applies the combined `SYNC` snapshot only after receiving all chunks, then subscribes to online players and caches only their profile updates. Central removes those subscriptions and cached profiles when a player goes offline or a server disconnects. Mention-directory changes use `MENTION_SYNC`; profile changes use `USER_UPDATE` and are sent only to subscribed connections. The mod replaces its active player-profile cache only after all whitelist chunks arrive. It consults `player_cache.json` only while the relay is disconnected; when connected, every join gets a fresh profile and access decision, and an unavailable check is denied.
 
 ## Synchronization: Discord accounts and roles
 

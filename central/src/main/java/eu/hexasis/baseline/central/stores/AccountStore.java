@@ -581,6 +581,11 @@ final class AccountStore implements AutoCloseable {
 		return roleStore.whitelistedMinecraftPlayers(serverId);
 	}
 
+	/** Checks whether one linked Minecraft identity has global or server-specific whitelist access. */
+	synchronized boolean isWhitelistedMinecraftPlayer(UUID playerId, String serverId) throws SQLException {
+		return roleStore.isWhitelistedMinecraftPlayer(playerId, serverId);
+	}
+
 	/** Returns a linked Minecraft user's nickname or the provided fallback. */
 	synchronized String nicknameForMinecraft(UUID playerId, String fallback) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("""

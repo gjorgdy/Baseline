@@ -6,79 +6,82 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import eu.hexasis.baseline.protocol.BaselinePlayerProfile;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.security.GeneralSecurityException;
-import java.security.MessageDigest;
-import java.time.Clock;
-import java.time.Duration;
-import java.util.HexFormat;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
+import java.util.TreeMap;
 import java.util.UUID;
 
-/** Persists the last authenticated whitelist snapshot for use during relay outages. */
+/** Persists authorized player profiles for use only while the relay is disconnected. */
 public final class Cache {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-	private static final long MAX_AGE_MILLIS = Duration.ofHours(1).toMillis();
 
 	private final Path cacheFile;
-	private final String serverId;
-	private final String serverToken;
-	private final Clock clock;
-	private Set<UUID> allowedPlayers = Set.of();
-	private long refreshedAtMillis = -1;
+	private Map<UUID, BaselinePlayerProfile> players = Map.of();
 
-	public Cache(Path cacheFile, String serverId, String serverToken) {
-		this(cacheFile, serverId, serverToken, Clock.systemUTC());
-	}
-
-	public Cache(Path cacheFile, String serverId, String serverToken, Clock clock) {
+	public Cache(Path cacheFile) {
 		this.cacheFile = cacheFile;
-		this.serverId = serverId;
-		this.serverToken = serverToken;
-		this.clock = clock;
 		load();
 	}
 
 	public synchronized boolean allows(UUID playerId) {
-		return playerId != null && isFresh() && allowedPlayers.contains(playerId);
+		return playerId != null && players.containsKey(playerId);
 	}
 
-	public synchronized boolean hasFreshSnapshot() {
-		return isFresh();
+	public synchronized BaselinePlayerProfile player(UUID playerId) {
+		return players.get(playerId);
 	}
 
-	public synchronized void replaceAllowlist(Set<UUID> playerIds) throws IOException {
-		if (serverToken == null || serverToken.isBlank()) {
-			throw new IllegalStateException("A server token is required to store an authenticated whitelist");
+	public synchronized Set<UUID> allowedPlayers() {
+		return Set.copyOf(players.keySet());
+	}
+
+	public synchronized Set<UUID> replacePlayers(List<BaselinePlayerProfile> profiles) throws IOException {
+		Map<UUID, BaselinePlayerProfile> replacement = new LinkedHashMap<>();
+		for (BaselinePlayerProfile profile : profiles) {
+			validateProfile(profile);
+			if (replacement.putIfAbsent(profile.uuid(), profile) != null) {
+				throw new IllegalArgumentException("Player cache contains a duplicate UUID");
+			}
 		}
-		Set<UUID> snapshot = Set.copyOf(playerIds);
-		long refreshedAt = clock.millis();
-		String signature = signature(snapshot, refreshedAt);
-		JsonObject cachedSnapshot = new JsonObject();
-		cachedSnapshot.addProperty("server_id", serverId);
-		cachedSnapshot.addProperty("refreshed_at", refreshedAt);
-		JsonArray players = new JsonArray();
-		new TreeSet<>(snapshot).forEach(playerId -> players.add(playerId.toString()));
-		cachedSnapshot.add("player_uuids", players);
-		cachedSnapshot.addProperty("signature", signature);
+		Set<UUID> revokedPlayers = new HashSet<>(players.keySet());
+		revokedPlayers.removeAll(replacement.keySet());
+		players = Map.copyOf(replacement);
+		persist();
+		return Set.copyOf(revokedPlayers);
+	}
 
-		allowedPlayers = snapshot;
-		refreshedAtMillis = refreshedAt;
+	public synchronized void updatePlayer(BaselinePlayerProfile profile, boolean whitelisted) throws IOException {
+		validateProfile(profile);
+		Map<UUID, BaselinePlayerProfile> replacement = new LinkedHashMap<>(players);
+		if (whitelisted) {
+			replacement.put(profile.uuid(), profile);
+		} else {
+			replacement.remove(profile.uuid());
+		}
+		players = Map.copyOf(replacement);
+		persist();
+	}
+
+	private void persist() throws IOException {
+		JsonArray players = new JsonArray();
+		new TreeMap<>(this.players).values().forEach(profile -> players.add(encodeProfile(profile)));
 		Path parent = cacheFile.toAbsolutePath().normalize().getParent();
 		if (parent != null) {
 			Files.createDirectories(parent);
 		}
 		Path temporaryFile = cacheFile.resolveSibling(cacheFile.getFileName() + ".tmp");
-		Files.writeString(temporaryFile, GSON.toJson(cachedSnapshot), StandardCharsets.UTF_8);
+		Files.writeString(temporaryFile, GSON.toJson(players), StandardCharsets.UTF_8);
 		try {
 			Files.move(temporaryFile, cacheFile, StandardCopyOption.ATOMIC_MOVE,
 					StandardCopyOption.REPLACE_EXISTING);
@@ -88,62 +91,56 @@ public final class Cache {
 	}
 
 	private void load() {
-		if (serverToken == null || serverToken.isBlank() || Files.notExists(cacheFile)) {
+		if (Files.notExists(cacheFile)) {
 			return;
 		}
 		try {
 			JsonElement root = JsonParser.parseString(Files.readString(cacheFile, StandardCharsets.UTF_8));
-			if (!root.isJsonObject()) {
+			if (!root.isJsonArray()) {
 				return;
 			}
-			JsonObject json = root.getAsJsonObject();
-			String cachedServerId = requireString(json, "server_id");
-			long refreshedAt = requireLong(json, "refreshed_at");
-			JsonElement playerElement = json.get("player_uuids");
-			if (!playerElement.isJsonArray()) {
-				return;
-			}
-			Set<UUID> snapshot = new TreeSet<>();
-			for (JsonElement element : playerElement.getAsJsonArray()) {
-				if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
+			Map<UUID, BaselinePlayerProfile> loadedPlayers = new LinkedHashMap<>();
+			for (JsonElement element : root.getAsJsonArray()) {
+				if (!element.isJsonObject()) {
 					return;
 				}
-				String value = element.getAsString();
-				UUID playerId = UUID.fromString(value);
-				if (!playerId.toString().equalsIgnoreCase(value)) {
+				JsonObject json = element.getAsJsonObject();
+				if (!json.has("nickname")) {
 					return;
 				}
-				snapshot.add(playerId);
+				String uuidValue = requireString(json, "uuid");
+				UUID uuid = UUID.fromString(uuidValue);
+				BaselinePlayerProfile profile = new BaselinePlayerProfile(
+						uuid, optionalString(json, "nickname"), requireString(json, "colour"));
+				validateProfile(profile);
+				if (!uuid.toString().equals(uuidValue) || loadedPlayers.putIfAbsent(uuid, profile) != null) {
+					return;
+				}
 			}
-			String suppliedSignature = requireString(json, "signature");
-			byte[] expected = signature(snapshot, refreshedAt).getBytes(StandardCharsets.US_ASCII);
-			if (!serverId.equals(cachedServerId)
-					|| !MessageDigest.isEqual(expected, suppliedSignature.getBytes(StandardCharsets.US_ASCII))) {
-				return;
-			}
-			allowedPlayers = Set.copyOf(snapshot);
-			refreshedAtMillis = refreshedAt;
+			players = Map.copyOf(loadedPlayers);
 		} catch (IOException | RuntimeException e) {
-			allowedPlayers = Set.of();
-			refreshedAtMillis = -1;
+			players = Map.of();
 		}
 	}
 
-	private boolean isFresh() {
-		long age = clock.millis() - refreshedAtMillis;
-		return refreshedAtMillis >= 0 && age >= 0 && age <= MAX_AGE_MILLIS;
+	private static JsonObject encodeProfile(BaselinePlayerProfile profile) {
+		JsonObject json = new JsonObject();
+		json.addProperty("uuid", profile.uuid().toString());
+		if (profile.nickname() == null) {
+			json.add("nickname", null);
+		} else {
+			json.addProperty("nickname", profile.nickname());
+		}
+		json.addProperty("colour", profile.colour());
+		return json;
 	}
 
-	private String signature(Set<UUID> playerIds, long refreshedAt) {
-		String payload = serverId + "\n" + refreshedAt + "\n"
-				+ new TreeSet<>(playerIds).stream().map(UUID::toString)
-						.collect(java.util.stream.Collectors.joining("\n"));
-		try {
-			Mac mac = Mac.getInstance("HmacSHA256");
-			mac.init(new SecretKeySpec(serverToken.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-			return HexFormat.of().formatHex(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
-		} catch (GeneralSecurityException e) {
-			throw new IllegalStateException("HMAC-SHA256 is not available", e);
+	private static void validateProfile(BaselinePlayerProfile profile) {
+		if (profile == null || profile.uuid() == null
+				|| profile.nickname() != null && (profile.nickname().length() > 128
+						|| profile.nickname().chars().anyMatch(Character::isISOControl))
+				|| profile.colour() == null || !profile.colour().matches("#[0-9a-fA-F]{6}")) {
+			throw new IllegalArgumentException("Invalid player cache profile");
 		}
 	}
 
@@ -155,11 +152,14 @@ public final class Cache {
 		return value.getAsString();
 	}
 
-	private static long requireLong(JsonObject json, String key) {
+	private static String optionalString(JsonObject json, String key) {
 		JsonElement value = json.get(key);
-		if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
-			throw new IllegalArgumentException("Invalid cached whitelist field: " + key);
+		if (value == null || value.isJsonNull()) {
+			return null;
 		}
-		return value.getAsLong();
+		if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+			throw new IllegalArgumentException("Invalid player cache field: " + key);
+		}
+		return value.getAsString();
 	}
 }

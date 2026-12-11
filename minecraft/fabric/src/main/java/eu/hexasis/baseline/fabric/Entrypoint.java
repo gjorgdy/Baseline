@@ -75,6 +75,7 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 			}
 			BookNicknameUpdater.refreshInventory(handler.player);
 			ServerPlayer player = handler.player;
+			refreshPlayerList(server, player.getUUID());
 			sendMentionDirectory(player);
 			RUNTIME.publishServerStatus(server);
 			replayRecentMessages(player, RUNTIME.config());
@@ -173,7 +174,7 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 	@Override
 	public Cache createWhitelistCache(MinecraftServer server, Config config) {
 		return new Cache(FabricLoader.getInstance().getConfigDir()
-				.resolve("baseline-whitelist.json"), config.serverId(), config.serverToken());
+				.resolve("player_cache.json"));
 	}
 
 	private static void receiveImageUploadChunk(
@@ -244,6 +245,14 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 	}
 
 	@Override
+	public void kickPlayer(MinecraftServer server, UUID playerId, String reason) {
+		ServerPlayer player = server.getPlayerList().getPlayer(playerId);
+		if (player != null) {
+			player.connection.disconnect(Component.literal(reason).withStyle(ChatFormatting.RED));
+		}
+	}
+
+	@Override
 	public void refreshNickname(MinecraftServer server, UUID playerId) {
 		refreshPlayerList(server, playerId);
 		server.getPlayerList().getPlayers().forEach(
@@ -268,35 +277,28 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 				ServerPlayNetworking.send(player, new MentionSyncPayload(frame)));
 	}
 
-	public static boolean isBaselineWhitelistEnabled() {
-		Config config = RUNTIME.config();
-		return config != null && config.whitelistEnabled();
+	public static boolean isBaselineLoginCheckEnabled() {
+		return RUNTIME.config() != null;
 	}
 
 	public static Component whitelistDenial(String playerName, UUID playerId) {
 		Config config = RUNTIME.config();
-		Cache whitelistCache = RUNTIME.whitelistCache();
 		if (config == null) {
 			LOGGER.warn("Whitelist verification skipped because Baseline config is unavailable; allowing player '{}'.",
 					playerName);
 			return null;
 		}
+		boolean allowed = RUNTIME.isPlayerAllowedToJoin(playerName, playerId);
 		if (!config.whitelistEnabled()) {
 			LOGGER.info("Whitelist enforcement is disabled; allowing player '{}'.", playerName);
 			return null;
 		}
-		if (whitelistCache == null || !whitelistCache.hasFreshSnapshot()) {
-			LOGGER.warn("No valid cached whitelist snapshot is available; denying player '{}'.", playerName);
-			return Component.literal("This server is not set-up yet.")
-					.withStyle(ChatFormatting.RED);
-		} else if (whitelistCache.allows(playerId)) {
-			LOGGER.info("Player '{}' is present in the cached allowlist; allowing login.", playerName);
+		if (allowed) {
 			return null;
-		} else {
-			LOGGER.warn("Player '{}' is not present in the cached allowlist; denying login.", playerName);
-			return Component.literal("You are not on this server's Baseline whitelist.")
-					.withStyle(ChatFormatting.RED);
 		}
+		LOGGER.warn("Player '{}' is not permitted by the current Baseline whitelist check; denying login.", playerName);
+		return Component.literal("You are not on this server's Baseline whitelist.")
+				.withStyle(ChatFormatting.RED);
 	}
 
 	@Override

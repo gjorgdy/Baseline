@@ -19,12 +19,13 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 public final class BaselineProtocol {
-	public static final int VERSION = 3;
+	public static final int VERSION = 4;
 	public static final String GLOBAL_CHANNEL = "baseline/general";
 	public static final String GLOBAL_COLOR_HEX = "#55FFFF";
 	public static final String OFFLINE_COLOR_HEX = "#FF5555";
 	public static final int MAX_FRAME_LENGTH = 16_384;
 	public static final int SYNC_CHUNK_SIZE = 40;
+	public static final int WHITELIST_SYNC_CHUNK_SIZE = 40;
 	public static final int MAX_SYNC_CHUNKS = 1_000;
 	public static final int MAX_MESSAGE_LENGTH = 2000;
 	public static final int MAX_EVENT_TITLE_LENGTH = 256;
@@ -304,6 +305,123 @@ public final class BaselineProtocol {
 		return requireCanonicalUuid(frame.data(), "player_uuid");
 	}
 
+	/** Encodes a request for the current profile and whitelist decision for one login attempt. */
+	public static String encodePlayerLoginRequest(BaselinePlayerLoginRequest request) {
+		validatePlayerLoginRequest(request);
+		return frame("PLAYER_LOGIN_CHECK", Map.of(
+				"request_id", request.requestId().toString(),
+				"player_uuid", request.playerId().toString(),
+				"username", request.username()));
+	}
+
+	/** Decodes and validates a login-attempt lookup request. */
+	public static BaselinePlayerLoginRequest decodePlayerLoginRequest(Frame frame) {
+		if (!frame.type().equals("PLAYER_LOGIN_CHECK")) {
+			throw new IllegalArgumentException("Expected a PLAYER_LOGIN_CHECK frame");
+		}
+		BaselinePlayerLoginRequest request = new BaselinePlayerLoginRequest(
+				requireCanonicalUuid(frame.data(), "request_id"),
+				requireCanonicalUuid(frame.data(), "player_uuid"),
+				requireString(frame.data(), "username"));
+		validatePlayerLoginRequest(request);
+		return request;
+	}
+
+	/** Encodes the current profile and access result for a login-attempt lookup. */
+	public static String encodePlayerLoginResult(BaselinePlayerLoginResult result) {
+		validatePlayerLoginResult(result);
+		JsonObject data = new JsonObject();
+		data.addProperty("request_id", result.requestId().toString());
+		data.addProperty("player_uuid", result.playerId().toString());
+		data.addProperty("username", result.username());
+		if (result.nickname() == null) {
+			data.add("nickname", null);
+		} else {
+			data.addProperty("nickname", result.nickname());
+		}
+		data.addProperty("colour", result.colour());
+		data.addProperty("whitelisted", result.whitelisted());
+		return frame("PLAYER_LOGIN_RESULT", data);
+	}
+
+	/** Decodes and validates a login-attempt lookup result. */
+	public static BaselinePlayerLoginResult decodePlayerLoginResult(Frame frame) {
+		if (!frame.type().equals("PLAYER_LOGIN_RESULT")) {
+			throw new IllegalArgumentException("Expected a PLAYER_LOGIN_RESULT frame");
+		}
+		JsonElement whitelistedElement = frame.data().get("whitelisted");
+		if (whitelistedElement == null || !whitelistedElement.isJsonPrimitive()
+				|| !whitelistedElement.getAsJsonPrimitive().isBoolean()) {
+			throw new IllegalArgumentException("Login result field 'whitelisted' must be a boolean");
+		}
+		BaselinePlayerLoginResult result = new BaselinePlayerLoginResult(
+				requireCanonicalUuid(frame.data(), "request_id"),
+				requireCanonicalUuid(frame.data(), "player_uuid"),
+				requireString(frame.data(), "username"),
+				optionalString(frame.data(), "nickname"),
+				requireString(frame.data(), "colour"),
+				whitelistedElement.getAsBoolean());
+		validatePlayerLoginResult(result);
+		return result;
+	}
+
+	/** Encodes a complete chunk of authorized-player profile data. */
+	public static String encodeWhitelistSnapshot(BaselineWhitelistSnapshot snapshot) {
+		validateWhitelistSnapshot(snapshot);
+		JsonObject data = new JsonObject();
+		data.addProperty("server_id", snapshot.serverId());
+		data.addProperty("snapshot_id", snapshot.snapshotId());
+		data.addProperty("chunk_index", snapshot.chunkIndex());
+		data.addProperty("chunk_count", snapshot.chunkCount());
+		JsonArray players = new JsonArray();
+		snapshot.players().forEach(profile -> players.add(encodePlayerProfile(profile)));
+		data.add("players", players);
+		return frame("WHITELIST_SYNC", data);
+	}
+
+	/** Decodes and validates one authorized-player profile snapshot chunk. */
+	public static BaselineWhitelistSnapshot decodeWhitelistSnapshot(Frame frame) {
+		if (!frame.type().equals("WHITELIST_SYNC")) {
+			throw new IllegalArgumentException("Expected a WHITELIST_SYNC frame");
+		}
+		JsonElement playersElement = frame.data().get("players");
+		if (playersElement == null || !playersElement.isJsonArray()) {
+			throw new IllegalArgumentException("Whitelist snapshot players must be an array");
+		}
+		List<BaselinePlayerProfile> players = new ArrayList<>();
+		for (JsonElement element : playersElement.getAsJsonArray()) {
+			if (!element.isJsonObject()) {
+				throw new IllegalArgumentException("Whitelist snapshot profiles must be objects");
+			}
+			JsonObject profile = element.getAsJsonObject();
+			BaselinePlayerProfile decoded = new BaselinePlayerProfile(
+					requireCanonicalUuid(profile, "uuid"), optionalString(profile, "nickname"),
+					requireString(profile, "colour"));
+			validatePlayerProfile(decoded);
+			players.add(decoded);
+		}
+		BaselineWhitelistSnapshot snapshot = new BaselineWhitelistSnapshot(
+				requireString(frame.data(), "server_id"),
+				requireString(frame.data(), "snapshot_id"),
+				requireInt(frame.data(), "chunk_index"),
+				requireInt(frame.data(), "chunk_count"), players);
+		validateWhitelistSnapshot(snapshot);
+		return snapshot;
+	}
+
+	private static JsonObject encodePlayerProfile(BaselinePlayerProfile profile) {
+		validatePlayerProfile(profile);
+		JsonObject data = new JsonObject();
+		data.addProperty("uuid", profile.uuid().toString());
+		if (profile.nickname() == null) {
+			data.add("nickname", null);
+		} else {
+			data.addProperty("nickname", profile.nickname());
+		}
+		data.addProperty("colour", profile.colour());
+		return data;
+	}
+
 	public static String encodeUserUpdate(BaselineUserUpdate update) {
 		validateUserUpdate(update);
 		JsonObject data = new JsonObject();
@@ -388,6 +506,83 @@ public final class BaselineProtocol {
 		}
 		if (update.roleColor() == null || !update.roleColor().matches("#[0-9a-fA-F]{6}")) {
 			throw new IllegalArgumentException("User update role color must use #RRGGBB format");
+		}
+	}
+
+	private static void validatePlayerLoginRequest(BaselinePlayerLoginRequest request) {
+		if (request == null || request.requestId() == null || request.playerId() == null) {
+			throw new IllegalArgumentException("Player login request IDs must not be null");
+		}
+		validateMinecraftUsername(request.username());
+	}
+
+	private static void validatePlayerLoginResult(BaselinePlayerLoginResult result) {
+		if (result == null || result.requestId() == null || result.playerId() == null) {
+			throw new IllegalArgumentException("Player login result IDs must not be null");
+		}
+		validateMinecraftUsername(result.username());
+		validateNickname(result.nickname());
+		validateColour(result.colour());
+	}
+
+	private static void validateWhitelistSnapshot(BaselineWhitelistSnapshot snapshot) {
+		if (snapshot == null || snapshot.serverId() == null || !isValidServerId(snapshot.serverId())) {
+			throw new IllegalArgumentException("Whitelist snapshot server ID is invalid");
+		}
+		validateSnapshotId(snapshot.snapshotId());
+		if (snapshot.chunkCount() < 1 || snapshot.chunkCount() > 1_000
+				|| snapshot.chunkIndex() < 0 || snapshot.chunkIndex() >= snapshot.chunkCount()
+				|| snapshot.players().size() > WHITELIST_SYNC_CHUNK_SIZE) {
+			throw new IllegalArgumentException("Whitelist snapshot chunk index, count, or size is invalid");
+		}
+		Set<UUID> playerIds = new java.util.HashSet<>();
+		for (BaselinePlayerProfile profile : snapshot.players()) {
+			validatePlayerProfile(profile);
+			if (!playerIds.add(profile.uuid())) {
+				throw new IllegalArgumentException("Whitelist snapshot contains a duplicate player UUID");
+			}
+		}
+	}
+
+	private static void validateSnapshotId(String snapshotId) {
+		if (snapshotId == null) {
+			throw new IllegalArgumentException("Whitelist snapshot ID must be a UUID");
+		}
+		try {
+			UUID parsed = UUID.fromString(snapshotId);
+			if (!parsed.toString().equals(snapshotId)) {
+				throw new IllegalArgumentException("Whitelist snapshot ID must be canonical");
+			}
+		} catch (IllegalArgumentException e) {
+			throw new IllegalArgumentException("Whitelist snapshot ID must be a canonical UUID", e);
+		}
+	}
+
+	private static void validatePlayerProfile(BaselinePlayerProfile profile) {
+		if (profile == null || profile.uuid() == null) {
+			throw new IllegalArgumentException("Player profile UUID must not be null");
+		}
+		validateNickname(profile.nickname());
+		validateColour(profile.colour());
+	}
+
+	private static void validateMinecraftUsername(String username) {
+		if (username == null || username.isBlank() || username.length() > 128
+				|| username.chars().anyMatch(Character::isISOControl)) {
+			throw new IllegalArgumentException("Minecraft username must be 1-128 non-blank characters");
+		}
+	}
+
+	private static void validateNickname(String nickname) {
+		if (nickname != null && (nickname.length() > 128
+				|| nickname.chars().anyMatch(Character::isISOControl))) {
+			throw new IllegalArgumentException("Player nickname must be at most 128 characters");
+		}
+	}
+
+	private static void validateColour(String colour) {
+		if (colour == null || !colour.matches("#[0-9a-fA-F]{6}")) {
+			throw new IllegalArgumentException("Player colour must use #RRGGBB format");
 		}
 	}
 

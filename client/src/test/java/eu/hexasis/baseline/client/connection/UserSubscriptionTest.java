@@ -4,18 +4,23 @@ import eu.hexasis.baseline.client.config.Config;
 import eu.hexasis.baseline.client.logging.Logger;
 import eu.hexasis.baseline.client.mention.MentionDirectory;
 import eu.hexasis.baseline.client.nickname.Registry;
+import eu.hexasis.baseline.client.whitelist.Cache;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineOnlinePlayer;
+import eu.hexasis.baseline.protocol.BaselinePlayerProfile;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineSyncChunk;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import eu.hexasis.baseline.protocol.BaselineUserUpdate;
+import eu.hexasis.baseline.protocol.BaselineWhitelistSnapshot;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.net.URI;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,6 +34,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class UserSubscriptionTest {
 	private static final UUID PLAYER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+	private static final UUID SNAPSHOT_ID = UUID.fromString("00000000-0000-0000-0000-000000000010");
+
+	@TempDir
+	Path temporaryDirectory;
 	private static final Logger TEST_LOGGER = new Logger() {
 		@Override
 		public void info(String message) {
@@ -115,6 +124,29 @@ final class UserSubscriptionTest {
 				BaselineProtocol.parseFrame(BaselineProtocol.encodeSyncChunk(finalChunk))));
 
 		assertTrue(connection.onlinePlayers().isEmpty());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WLS-011")
+	void whitelistSnapshotReplacesPlayerCacheAndNotifiesRevokedPlayers() throws Exception {
+		Cache cache = new Cache(temporaryDirectory.resolve("player_cache.json"));
+		cache.replacePlayers(List.of(new BaselinePlayerProfile(PLAYER_ID, "OldNickname", "#112233")));
+		AtomicReference<Set<UUID>> revokedPlayers = new AtomicReference<>(Set.of());
+		RelayConnection connection = new RelayConnection(
+				new Config(URI.create("ws://127.0.0.1:25579/baseline"), "survival", "Survival",
+						null, "Baseline", "#55FFFF", "#55FF55", "#FFAA00", "#FF5555", "#AA55FF",
+						"server-token", true),
+				TEST_LOGGER, ignored -> { }, ignored -> { }, ignored -> { }, cache,
+				ignored -> { }, ignored -> { }, ignored -> { }, revokedPlayers::set);
+		BaselineWhitelistSnapshot snapshot = new BaselineWhitelistSnapshot(
+				"survival", SNAPSHOT_ID.toString(), 0, 1, List.of());
+
+		connection.handleServerFrame(BaselineProtocol.parseFrame(
+				BaselineProtocol.encodeWhitelistSnapshot(snapshot)));
+
+		assertFalse(cache.allows(PLAYER_ID));
+		assertNull(cache.player(PLAYER_ID));
+		assertEquals(Set.of(PLAYER_ID), revokedPlayers.get());
 	}
 
 	private static RelayConnection newConnection(java.util.function.Consumer<BaselineChatMessage> chatHandler) {

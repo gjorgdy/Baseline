@@ -121,6 +121,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 				&& event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
 			sendMentionDirectory(player);
 			BookNicknameUpdater.refreshInventory(player);
+			refreshPlayerList(player.level().getServer(), player.getUUID());
 			runtime.publishServerStatus(player.level().getServer());
 		}
 		if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
@@ -222,7 +223,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 	@Override
 	public Cache createWhitelistCache(MinecraftServer server, Config config) {
 		return new Cache(FMLPaths.CONFIGDIR.get()
-				.resolve("baseline-whitelist.json"), config.serverId(), config.serverToken());
+				.resolve("player_cache.json"));
 	}
 
 	@Override
@@ -281,6 +282,14 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 	}
 
 	@Override
+	public void kickPlayer(MinecraftServer server, UUID playerId, String reason) {
+		var player = server.getPlayerList().getPlayer(playerId);
+		if (player != null) {
+			player.connection.disconnect(Component.literal(reason).withStyle(ChatFormatting.RED));
+		}
+	}
+
+	@Override
 	public void refreshNickname(MinecraftServer server, UUID playerId) {
 		refreshPlayerList(server, playerId);
 		server.getPlayerList().getPlayers().forEach(
@@ -308,7 +317,6 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 	public static Component whitelistDenial(String playerName, UUID playerId) {
 		MinecraftServerRuntime<MinecraftServer> currentRuntime = activeRuntime;
 		Config config = currentRuntime == null ? null : currentRuntime.config();
-		Cache whitelistCache = currentRuntime == null ? null : currentRuntime.whitelistCache();
 		String serverId = config == null ? "unknown" : config.serverId();
 		LOGGER.info("Checking Baseline whitelist for player '{}' ({}) on server '{}'.",
 				playerName, playerId, serverId);
@@ -317,22 +325,15 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 					playerName);
 			return null;
 		}
+		boolean allowed = currentRuntime == null || currentRuntime.isPlayerAllowedToJoin(playerName, playerId);
 		if (!config.whitelistEnabled()) {
 			LOGGER.info("Whitelist enforcement is disabled; allowing player '{}'.", playerName);
 			return null;
 		}
-		Cache cache = whitelistCache;
-		LOGGER.info("Whitelist enforcement is enabled; checking the local cached allowlist.");
-		if (cache == null) {
-			LOGGER.warn("No whitelist cache is available; denying player '{}'.", playerName);
-		} else if (!cache.hasFreshSnapshot()) {
-			LOGGER.warn("No valid cached whitelist snapshot is available; denying player '{}'.", playerName);
-		} else if (cache.allows(playerId)) {
-			LOGGER.info("Player '{}' is present in the cached allowlist; allowing login.", playerName);
+		if (allowed) {
 			return null;
-		} else {
-			LOGGER.warn("Player '{}' is not present in the cached allowlist; denying login.", playerName);
 		}
+		LOGGER.warn("Player '{}' is not permitted by the current Baseline whitelist check; denying login.", playerName);
 		return Component.literal("You are not on this server's Baseline whitelist.")
 				.withStyle(ChatFormatting.RED);
 	}

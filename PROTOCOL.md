@@ -6,14 +6,14 @@ Every frame uses this envelope:
 
 ```json
 {
-  "version": 3,
+  "version": 4,
   "type": "MESSAGE",
   "data": {},
   "timestamp": 1732990000000
 }
 ```
 
-- `version` is the protocol version. The current version is `3`; older protocol versions are rejected.
+- `version` is the protocol version. The current version is `4`; older protocol versions are rejected.
 - `type` is the frame type.
 - `data` is an object containing the frame data.
 - `timestamp` is the sender's Unix timestamp in milliseconds. It is informational and is not used for authentication or ordering.
@@ -260,16 +260,32 @@ Each frame carries up to 40 Baseline user objects with linked Discord identities
 - **Direction:** authenticated Minecraft server → central server
 - **Data fields:** none (`{}`)
 
-Requests a complete allowlist snapshot for the server identity established by its authenticated `HELLO`. Requests from unauthenticated connections are rejected. Minecraft mods send a request every 30 seconds while connected.
+Requests a complete allowlist snapshot for the server identity established by its authenticated `HELLO`. Requests from unauthenticated connections are rejected. This frame is available for an explicit refresh; Minecraft mods do not periodically poll.
 
 ### `WHITELIST_SYNC`
 
 - **Direction:** central server → authenticated Minecraft server
-- **Data fields:** `server_id`, `snapshot_id`, `chunk_index`, `chunk_count`, and `player_uuids`
+- **Data fields:** `server_id`, `snapshot_id`, `chunk_index`, `chunk_count`, and `players`
 
-Each frame carries up to 200 canonical Minecraft UUID strings. A snapshot uses one UUID `snapshot_id`, zero-based chunk indices, and a `chunk_count` from 1 to 1,000. Empty allowlists are sent as one empty chunk. The mod applies a snapshot only after receiving every chunk, and verifies that `server_id` matches its configured server ID. The list includes linked Minecraft UUIDs whose account has the exact `whitelist` role scoped to that server or globally; other roles do not grant access.
+Each frame carries up to 40 player objects to stay within the maximum frame size even for escaped nickname text. Every object contains canonical Minecraft `uuid`, nullable `nickname`, and `colour` in `#RRGGBB` format. A snapshot uses one UUID `snapshot_id`, zero-based chunk indices, and a `chunk_count` from 1 to 1,000. Empty allowlists are sent as one empty chunk. The mod applies a snapshot only after receiving every chunk, and verifies that `server_id` matches its configured server ID. The list includes linked Minecraft UUIDs whose account has the effective `whitelist` role scoped to that server or globally; other roles do not grant access.
 
-The Minecraft mod persists the last complete snapshot with an HMAC keyed by the server token and bound to the server ID. It accepts a cached snapshot for at most one hour. Missing, invalid, tampered, wrong-server, or expired data denies new joins while whitelist enforcement is enabled.
+Central sends an initial snapshot after authenticated registration, then refreshes it when relevant role assignments, scoped Discord-role mappings, or Minecraft identity links change. When a new snapshot removes an online player's UUID, the server mod kicks that player.
+
+The Minecraft mod writes the latest complete profile list to `player_cache.json` as a JSON array containing only `uuid`, `nickname`, and `colour` fields. It consults this cache only while disconnected from Baseline; while connected, each join uses the live login check below and fails closed if the check cannot be completed.
+
+### `PLAYER_LOGIN_CHECK`
+
+- **Direction:** authenticated Minecraft server → central server
+- **Data fields:** `request_id`, `player_uuid`, and current `username`
+
+Sent for every join attempt when the relay is connected. `request_id` and `player_uuid` are canonical UUIDs. Central reads the current linked account nickname, highest-priority role colour, and effective server-scoped whitelist access before responding; an unlinked player or one without the relevant `whitelist` role is denied.
+
+### `PLAYER_LOGIN_RESULT`
+
+- **Direction:** central server → authenticated Minecraft server
+- **Data fields:** `request_id`, `player_uuid`, `username`, nullable `nickname`, `colour`, and boolean `whitelisted`
+
+The result echoes the request identity and provides the current player profile for the join. The mod updates its in-memory identity registry and, when allowed, its offline `player_cache.json` profile before permitting the player to join.
 
 ## Errors
 

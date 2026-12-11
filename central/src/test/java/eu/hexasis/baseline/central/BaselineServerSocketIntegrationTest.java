@@ -5,6 +5,9 @@ import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.BaselinePlayerLoginRequest;
+import eu.hexasis.baseline.protocol.BaselinePlayerLoginResult;
+import eu.hexasis.baseline.protocol.BaselineWhitelistSnapshot;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -265,6 +268,64 @@ final class BaselineServerSocketIntegrationTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-WLS-009")
+	void linkingAScopedDiscordRolePushesAnUpdatedProfileSnapshot() throws Exception {
+		accounts.registerServer("survival", "Survival");
+		accounts.registerRole("survival", "whitelist", "Survival Whitelist", "#336699");
+		UUID accountId = accounts.create("Player");
+		accounts.link(accountId, "minecraft", PLAYER_ID.toString());
+		accounts.grantRole(accountId, "survival", "whitelist");
+		TestWebSocketClient client = connectAuthenticatedServer(
+				"survival", "Survival", accounts.createServerToken("survival"));
+		String initialSnapshot = client.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT);
+		assertEquals(List.of(PLAYER_ID.toString()), whitelistPlayers(initialSnapshot));
+
+		accounts.linkDiscordRole("survival", "whitelist", "123456789012345678");
+
+		String changedSnapshot = client.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT);
+		assertEquals(List.of(PLAYER_ID.toString()), whitelistPlayers(changedSnapshot));
+		var profile = BaselineProtocol.decodeWhitelistSnapshot(BaselineProtocol.parseFrame(changedSnapshot))
+				.players().getFirst();
+		assertEquals("Player", profile.nickname());
+		assertEquals("#336699", profile.colour());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WLS-010")
+	void loginCheckReturnsCurrentUsernameNicknameColourAndScopedWhitelistDecision() throws Exception {
+		accounts.registerServer("survival", "Survival");
+		accounts.registerRole("survival", "whitelist", "Survival Whitelist", "#336699");
+		UUID accountId = accounts.create("PrivateNickname");
+		accounts.link(accountId, "minecraft", PLAYER_ID.toString());
+		accounts.grantRole(accountId, "survival", "whitelist");
+		TestWebSocketClient client = connectAuthenticatedServer(
+				"survival", "Survival", accounts.createServerToken("survival"));
+		assertEquals(List.of(PLAYER_ID.toString()),
+				whitelistPlayers(client.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT)));
+
+		UUID firstRequestId = UUID.fromString("00000000-0000-0000-0000-000000000201");
+		client.send(BaselineProtocol.encodePlayerLoginRequest(
+				new BaselinePlayerLoginRequest(firstRequestId, PLAYER_ID, "CurrentUsername")));
+		BaselinePlayerLoginResult allowed = BaselineProtocol.decodePlayerLoginResult(
+				BaselineProtocol.parseFrame(client.awaitFrame("PLAYER_LOGIN_RESULT", FRAME_TIMEOUT)));
+		assertEquals(firstRequestId, allowed.requestId());
+		assertEquals("CurrentUsername", allowed.username());
+		assertEquals("PrivateNickname", allowed.nickname());
+		assertEquals("#336699", allowed.colour());
+		assertTrue(allowed.whitelisted());
+
+		accounts.revokeRole(accountId, "survival", "whitelist");
+		assertEquals(List.of(), whitelistPlayers(client.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT)));
+		UUID secondRequestId = UUID.fromString("00000000-0000-0000-0000-000000000202");
+		client.send(BaselineProtocol.encodePlayerLoginRequest(
+				new BaselinePlayerLoginRequest(secondRequestId, PLAYER_ID, "RenamedUsername")));
+		BaselinePlayerLoginResult denied = BaselineProtocol.decodePlayerLoginResult(
+				BaselineProtocol.parseFrame(client.awaitFrame("PLAYER_LOGIN_RESULT", FRAME_TIMEOUT)));
+		assertEquals("RenamedUsername", denied.username());
+		assertFalse(denied.whitelisted());
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-RLY-007")
 	void reportsMalformedFramesAndClosesConnectionsOnOversizedFrames() throws Exception {
 		TestWebSocketClient client = connectAuthenticatedServer(
@@ -318,8 +379,9 @@ final class BaselineServerSocketIntegrationTest {
 
 	private static List<String> whitelistPlayers(String json) {
 		assertNotNull(json);
-		return BaselineProtocol.parseFrame(json).data().getAsJsonArray("player_uuids")
-				.asList().stream().map(element -> element.getAsString()).toList();
+		BaselineWhitelistSnapshot snapshot = BaselineProtocol.decodeWhitelistSnapshot(
+				BaselineProtocol.parseFrame(json));
+		return snapshot.players().stream().map(profile -> profile.uuid().toString()).toList();
 	}
 
 	private static boolean awaitCondition(BooleanSupplier condition, Duration timeout) throws InterruptedException {

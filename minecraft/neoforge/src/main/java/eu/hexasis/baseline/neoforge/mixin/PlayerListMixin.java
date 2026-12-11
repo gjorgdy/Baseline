@@ -16,11 +16,9 @@ public abstract class PlayerListMixin {
 	@Inject(method = "canPlayerLogin", at = @At("RETURN"), cancellable = true)
 	private void baseline$checkWhitelist(
 			SocketAddress address, GameProfile profile, CallbackInfoReturnable<Component> callback) {
-		if (callback.getReturnValue() == null) {
-			Component denial = Entrypoint.whitelistDenial(profile.getName(), profile.getId());
-			if (denial != null) {
-				callback.setReturnValue(denial);
-			}
+		Component denial = Entrypoint.whitelistDenial(profile.getName(), profile.getId());
+		if (callback.getReturnValue() == null && denial != null) {
+			callback.setReturnValue(denial);
 		}
 	}
 }

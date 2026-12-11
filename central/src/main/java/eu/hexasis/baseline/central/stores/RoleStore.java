@@ -361,6 +361,30 @@ final class RoleStore {
 		return List.copyOf(players);
 	}
 
+	boolean isWhitelistedMinecraftPlayer(UUID playerId, String serverId) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement("""
+				WITH RECURSIVE effective_roles(user_id, server_id, role_id) AS (
+					SELECT user_id, server_id, role_id FROM user_roles
+					UNION
+					SELECT er.user_id, rp.parent_server_id, rp.parent_role_id
+					FROM effective_roles er
+					JOIN role_parents rp ON rp.child_server_id IS er.server_id AND rp.child_role_id = er.role_id
+				)
+				SELECT 1
+				FROM user_links l
+				JOIN effective_roles er ON er.user_id = l.user_id
+				WHERE l.platform = 'minecraft' AND l.external_id = ? AND er.role_id = 'whitelist'
+					AND (er.server_id IS NULL OR er.server_id = ?)
+				LIMIT 1
+				""")) {
+			statement.setString(1, playerId.toString());
+			statement.setString(2, serverId);
+			try (ResultSet result = statement.executeQuery()) {
+				return result.next();
+			}
+		}
+	}
+
 	Map<UUID, String> minecraftRoleColors() throws SQLException {
 		Map<UUID, String> roleColors = new LinkedHashMap<>();
 		try (PreparedStatement statement = connection.prepareStatement("""

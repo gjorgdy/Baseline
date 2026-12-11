@@ -1,6 +1,5 @@
 package eu.hexasis.baseline.central;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.discord.Integration;
@@ -12,8 +11,12 @@ import eu.hexasis.baseline.protocol.BaselineImageUploadMetadata;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessageRequest;
+import eu.hexasis.baseline.protocol.BaselinePlayerLoginRequest;
+import eu.hexasis.baseline.protocol.BaselinePlayerLoginResult;
+import eu.hexasis.baseline.protocol.BaselinePlayerProfile;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.protocol.BaselineUser;
+import eu.hexasis.baseline.protocol.BaselineWhitelistSnapshot;
 import org.java_websocket.WebSocket;
 
 import java.io.IOException;
@@ -167,6 +170,7 @@ final class RelayClientConnection {
 		switch (frame.type()) {
 			case "QUIT" -> socket.close();
 			case "WHITELIST_REQUEST" -> sendWhitelistSnapshot();
+			case "PLAYER_LOGIN_CHECK" -> handlePlayerLoginCheck(frame);
 			case "USER_SUBSCRIBE" -> relay.subscribeUser(this, BaselineProtocol.decodeUserSubscription(frame));
 			case "USER_UNSUBSCRIBE" -> relay.unsubscribeUser(this, BaselineProtocol.decodeUserSubscription(frame));
 			case "MESSAGE" -> handleMessage(frame);
@@ -174,7 +178,7 @@ final class RelayClientConnection {
 			case "EVENT" -> handleEvent(frame);
 			case "STATUS" -> handleStatus(frame);
 			default -> sendError("Expected MESSAGE, PRIVATE_MESSAGE, EVENT, STATUS, USER_SUBSCRIBE, "
-					+ "USER_UNSUBSCRIBE, WHITELIST_REQUEST, or QUIT");
+					+ "USER_UNSUBSCRIBE, PLAYER_LOGIN_CHECK, WHITELIST_REQUEST, or QUIT");
 		}
 	}
 
@@ -183,13 +187,13 @@ final class RelayClientConnection {
 			sendError("Whitelist sync requires an authenticated Minecraft server");
 			return;
 		}
-		List<UUID> allowedPlayers;
+		List<BaselinePlayerProfile> allowedPlayers;
 		try {
-			allowedPlayers = accountService.whitelistedMinecraftPlayers(id);
+			allowedPlayers = accountService.whitelistedMinecraftProfiles(id);
 		} catch (SQLException e) {
 			throw new IOException("Could not load whitelist roles for " + id, e);
 		}
-		int chunkSize = 200;
+		int chunkSize = BaselineProtocol.WHITELIST_SYNC_CHUNK_SIZE;
 		int chunkCount = Math.max(1, (allowedPlayers.size() + chunkSize - 1) / chunkSize);
 		if (chunkCount > 1_000) {
 			throw new IOException("Whitelist for " + id + " exceeds the supported snapshot size");
@@ -198,20 +202,27 @@ final class RelayClientConnection {
 		for (int chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++) {
 			int fromIndex = chunkIndex * chunkSize;
 			int toIndex = Math.min(fromIndex + chunkSize, allowedPlayers.size());
-			List<String> playerUuids = allowedPlayers.subList(fromIndex, toIndex).stream()
-					.map(UUID::toString).toList();
-			JsonArray playerArray = new JsonArray();
-			playerUuids.forEach(playerArray::add);
-			JsonObject data = new JsonObject();
-			data.addProperty("server_id", id);
-			data.addProperty("snapshot_id", snapshotId);
-			data.addProperty("chunk_index", chunkIndex);
-			data.addProperty("chunk_count", chunkCount);
-			data.add("player_uuids", playerArray);
-			send(BaselineProtocol.frame("WHITELIST_SYNC", data));
+			send(BaselineProtocol.encodeWhitelistSnapshot(new BaselineWhitelistSnapshot(
+					id, snapshotId, chunkIndex, chunkCount, allowedPlayers.subList(fromIndex, toIndex))));
 		}
 		relay.logLogicMessage("Whitelist sync sent to " + name + " (" + allowedPlayers.size() + " players, "
 				+ chunkCount + " chunks)");
+	}
+
+	private void handlePlayerLoginCheck(Frame frame) throws IOException {
+		if (!authenticated || id == null || relay.clients.get(id) != this) {
+			sendError("Player login checks require an authenticated Minecraft server");
+			return;
+		}
+		try {
+			BaselinePlayerLoginRequest request = BaselineProtocol.decodePlayerLoginRequest(frame);
+			BaselinePlayerLoginResult result = accountService.checkPlayerLogin(request, id);
+			send(BaselineProtocol.encodePlayerLoginResult(result));
+		} catch (IllegalArgumentException e) {
+			sendError(e.getMessage());
+		} catch (SQLException e) {
+			throw new IOException("Could not verify whitelist access for " + id, e);
+		}
 	}
 
 	void sendMentionSnapshot(List<BaselineUser> users) throws IOException {

@@ -8,6 +8,9 @@ import eu.hexasis.baseline.discord.AccountStore.ChannelMapping;
 import eu.hexasis.baseline.discord.AccountStore.LinkResult;
 import eu.hexasis.baseline.discord.BaselineChannelReference;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.BaselinePlayerLoginRequest;
+import eu.hexasis.baseline.protocol.BaselinePlayerLoginResult;
+import eu.hexasis.baseline.protocol.BaselinePlayerProfile;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import eu.hexasis.baseline.stats.BaselineStatistics;
 
@@ -204,6 +207,7 @@ public final class AccountService implements AutoCloseable {
 			throw new IllegalArgumentException("Account does not exist: " + userId);
 		}
 		accountChanged(userId);
+		roleAssignmentChanged(null);
 	}
 
 	/**
@@ -220,6 +224,7 @@ public final class AccountService implements AutoCloseable {
 		requireUser(secondId);
 		UUID survivor = store.merge(firstId, secondId);
 		accountChanged(survivor);
+		roleAssignmentChanged(null);
 		return survivor;
 	}
 
@@ -242,6 +247,9 @@ public final class AccountService implements AutoCloseable {
 		try {
 			store.link(userId, normalizedPlatform, normalizedExternalId);
 			accountChanged(userId);
+			if (normalizedPlatform.equals("minecraft")) {
+				roleAssignmentChanged(null);
+			}
 		} catch (SQLException e) {
 			if (isConstraintViolation(e)) {
 				throw new IllegalArgumentException("That identity is already linked or the account no longer exists", e);
@@ -267,6 +275,9 @@ public final class AccountService implements AutoCloseable {
 			throw new IllegalArgumentException("That identity is not linked to this user");
 		}
 		accountChanged(userId);
+		if (normalizedPlatform.equals("minecraft")) {
+			roleAssignmentChanged(null);
+		}
 	}
 
 	/** Deletes the account linked to a Discord identity, including its other links and roles. */
@@ -277,6 +288,7 @@ public final class AccountService implements AutoCloseable {
 			return false;
 		}
 		accountChanged(account.id());
+		roleAssignmentChanged(null);
 		return true;
 	}
 
@@ -295,6 +307,7 @@ public final class AccountService implements AutoCloseable {
 			accountChanged(result.replacedAccountId());
 		}
 		accountChanged(result.accountId());
+		roleAssignmentChanged(null);
 		return result;
 	}
 
@@ -505,6 +518,7 @@ public final class AccountService implements AutoCloseable {
 			throw new IllegalArgumentException("Role is not registered: " + roleScopeName(serverId, roleId));
 		}
 		allAccountsChanged();
+		roleAssignmentChanged(serverId);
 	}
 
 	/** Returns each child role and its single inherited parent role. */
@@ -695,6 +709,7 @@ public final class AccountService implements AutoCloseable {
 			return false;
 		}
 		accountChanged(userId);
+		roleAssignmentChanged(serverId);
 		return true;
 	}
 
@@ -712,6 +727,7 @@ public final class AccountService implements AutoCloseable {
 		boolean changed = store.setRoleParent(childServerId, childRoleId, parentServerId, parentRoleId);
 		if (changed) {
 			allAccountsChanged();
+			roleAssignmentChanged(childServerId);
 		}
 		return changed;
 	}
@@ -723,6 +739,7 @@ public final class AccountService implements AutoCloseable {
 		boolean removed = store.removeRoleParent(childServerId, childRoleId);
 		if (removed) {
 			allAccountsChanged();
+			roleAssignmentChanged(childServerId);
 		}
 		return removed;
 	}
@@ -756,6 +773,7 @@ public final class AccountService implements AutoCloseable {
 		validateDiscordSnowflake(discordRoleId, "Discord role ID");
 		requireDefinedRole(serverId, roleId);
 		boolean replaced = store.linkDiscordRole(serverId, roleId, discordRoleId);
+		roleAssignmentChanged(serverId);
 		return replaced;
 	}
 
@@ -763,7 +781,11 @@ public final class AccountService implements AutoCloseable {
 	public synchronized boolean unlinkDiscordRole(String serverId, String roleId) throws SQLException {
 		validateRoleReference(serverId, roleId);
 		requireDefinedRole(serverId, roleId);
-		return store.unlinkDiscordRole(serverId, roleId);
+		boolean removed = store.unlinkDiscordRole(serverId, roleId);
+		if (removed) {
+			roleAssignmentChanged(serverId);
+		}
+		return removed;
 	}
 
 	/** Removes a Discord mapping for a server-scoped or global channel. */
@@ -860,6 +882,34 @@ public final class AccountService implements AutoCloseable {
 			throw new IllegalArgumentException("Server is not registered: " + serverId);
 		}
 		return store.whitelistedMinecraftPlayers(serverId);
+	}
+
+	/** Returns the authorized Minecraft player profiles sent to a registered server. */
+	public synchronized List<BaselinePlayerProfile> whitelistedMinecraftProfiles(String serverId)
+			throws SQLException {
+		List<UUID> playerIds = whitelistedMinecraftPlayers(serverId);
+		Map<UUID, String> nicknames = store.minecraftNicknames();
+		Map<UUID, String> roleColors = store.minecraftRoleColors();
+		return playerIds.stream()
+				.map(playerId -> new BaselinePlayerProfile(
+						playerId, nicknames.get(playerId), roleColors.getOrDefault(playerId, "#FFFFFF")))
+				.toList();
+	}
+
+	/** Resolves a login attempt against current account profile and effective whitelist-role data. */
+	public synchronized BaselinePlayerLoginResult checkPlayerLogin(
+			BaselinePlayerLoginRequest request, String serverId) throws SQLException {
+		if (request == null) {
+			throw new IllegalArgumentException("Player login request must not be null");
+		}
+		requireUserId(request.playerId());
+		validateServerId(serverId);
+		Account account = store.find("minecraft", request.playerId().toString());
+		String roleColor = account == null ? null : highestRoleColor(account);
+		return new BaselinePlayerLoginResult(
+				request.requestId(), request.playerId(), request.username(), account == null ? null : account.nickname(),
+				roleColor == null ? "#FFFFFF" : roleColor,
+				store.isWhitelistedMinecraftPlayer(request.playerId(), serverId));
 	}
 
 	/**

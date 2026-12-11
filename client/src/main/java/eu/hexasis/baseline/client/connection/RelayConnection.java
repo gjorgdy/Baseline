@@ -17,7 +17,10 @@ import eu.hexasis.baseline.protocol.BaselineImageUpload;
 import eu.hexasis.baseline.protocol.BaselineImageUploadChunk;
 import eu.hexasis.baseline.protocol.BaselineImageUploadCodec;
 import eu.hexasis.baseline.protocol.BaselineOnlinePlayer;
+import eu.hexasis.baseline.protocol.BaselinePlayerLoginRequest;
+import eu.hexasis.baseline.protocol.BaselinePlayerLoginResult;
 import eu.hexasis.baseline.protocol.BaselinePlayerPresence;
+import eu.hexasis.baseline.protocol.BaselinePlayerProfile;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessageRequest;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
@@ -25,6 +28,7 @@ import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.protocol.BaselineSyncChunk;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import eu.hexasis.baseline.protocol.BaselineUserUpdate;
+import eu.hexasis.baseline.protocol.BaselineWhitelistSnapshot;
 
 import java.io.IOException;
 import java.net.http.HttpClient;
@@ -41,6 +45,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -73,7 +78,10 @@ public final class RelayConnection {
 	private final Consumer<String> mentionSyncHandler;
 	private final Consumer<BaselinePrivateMessage> privateMessageHandler;
 	private final Consumer<BaselinePrivateMessageResult> privateMessageResultHandler;
+	private final Consumer<Set<UUID>> whitelistUpdatedHandler;
 	private final Map<String, BaselineOnlinePlayer> onlinePlayers = new ConcurrentHashMap<>();
+	private final Map<UUID, CompletableFuture<BaselinePlayerLoginResult>> pendingPlayerLoginChecks =
+			new ConcurrentHashMap<>();
 	private final SnapshotAssembler whitelistSnapshotAssembler = new SnapshotAssembler();
 	private final LinkedBlockingQueue<String> outbound = new LinkedBlockingQueue<>(OUTBOUND_QUEUE_CAPACITY);
 	private final LinkedBlockingQueue<BaselineImageUpload> outboundImages =
@@ -153,6 +161,21 @@ public final class RelayConnection {
 			Consumer<String> mentionSyncHandler,
 			Consumer<BaselinePrivateMessage> privateMessageHandler,
 			Consumer<BaselinePrivateMessageResult> privateMessageResultHandler) {
+		this(config, logger, chatHandler, nicknameUpdateHandler, eventHandler, whitelistCache,
+				mentionSyncHandler, privateMessageHandler, privateMessageResultHandler, ignored -> { });
+	}
+
+	public RelayConnection(
+			Config config,
+			Logger logger,
+			Consumer<BaselineChatMessage> chatHandler,
+			Consumer<UUID> nicknameUpdateHandler,
+			Consumer<BaselineEvent> eventHandler,
+			Cache whitelistCache,
+			Consumer<String> mentionSyncHandler,
+			Consumer<BaselinePrivateMessage> privateMessageHandler,
+			Consumer<BaselinePrivateMessageResult> privateMessageResultHandler,
+			Consumer<Set<UUID>> whitelistUpdatedHandler) {
 		this.config = config;
 		this.logger = logger;
 		this.chatHandler = chatHandler;
@@ -162,6 +185,7 @@ public final class RelayConnection {
 		this.mentionSyncHandler = mentionSyncHandler;
 		this.privateMessageHandler = privateMessageHandler;
 		this.privateMessageResultHandler = privateMessageResultHandler;
+		this.whitelistUpdatedHandler = whitelistUpdatedHandler;
 		this.serverScope = config.serverId();
 	}
 
@@ -272,6 +296,29 @@ public final class RelayConnection {
 		synchronized (connectionLock) {
 			return connected;
 		}
+	}
+
+	/** Requests the latest user profile and server-scoped whitelist decision for a login attempt. */
+	public CompletableFuture<BaselinePlayerLoginResult> requestPlayerLoginCheck(UUID playerId, String username) {
+		UUID requestId = UUID.randomUUID();
+		CompletableFuture<BaselinePlayerLoginResult> result = new CompletableFuture<>();
+		result.whenComplete((ignored, failure) -> pendingPlayerLoginChecks.remove(requestId, result));
+		String frame;
+		try {
+			frame = BaselineProtocol.encodePlayerLoginRequest(
+					new BaselinePlayerLoginRequest(requestId, playerId, username));
+		} catch (IllegalArgumentException e) {
+			return CompletableFuture.failedFuture(e);
+		}
+		pendingPlayerLoginChecks.put(requestId, result);
+		synchronized (connectionLock) {
+			if (!connected) {
+				result.completeExceptionally(new IllegalStateException("Baseline is not connected"));
+			} else if (!outbound.offer(frame)) {
+				result.completeExceptionally(new IllegalStateException("Baseline outbound queue is full"));
+			}
+		}
+		return result;
 	}
 
 	public SendResult sendEvent(int color, String title, String icon, String image, String content) {
@@ -437,6 +484,7 @@ public final class RelayConnection {
 			outbound.clear();
 			outboundImages.clear();
 		}
+		failPendingPlayerLoginChecks(new IllegalStateException("Baseline connection stopped"));
 		MentionDirectory.clear();
 		WebSocket socket = activeSocket;
 		if (socket != null) {
@@ -495,6 +543,7 @@ public final class RelayConnection {
 						pendingUserSubscriptions.clear();
 						requestedUserSubscriptions.clear();
 					}
+					failPendingPlayerLoginChecks(new IllegalStateException("Baseline connection closed"));
 					socket.abort();
 					writerThread.interrupt();
 					writerThread.join(1000);
@@ -509,6 +558,7 @@ public final class RelayConnection {
 					failureWarningLogged = true;
 				}
 			} finally {
+				failPendingPlayerLoginChecks(new IllegalStateException("Baseline connection unavailable"));
 				activeSocket = null;
 				MentionDirectory.clear();
 				onlinePlayers.clear();
@@ -530,12 +580,7 @@ public final class RelayConnection {
 		Thread thread = new Thread(() -> {
 			try {
 				boolean preferImage = false;
-				long nextWhitelistRefresh = System.nanoTime() + Duration.ofSeconds(30).toNanos();
 				while ((running || gracefulStop) && !socket.isOutputClosed()) {
-					if (config.serverToken() != null && System.nanoTime() >= nextWhitelistRefresh) {
-						socket.sendText(BaselineProtocol.frame("WHITELIST_REQUEST", Map.of()), true).join();
-						nextWhitelistRefresh = System.nanoTime() + Duration.ofSeconds(30).toNanos();
-					}
 					BaselineImageUpload upload = preferImage ? outboundImages.poll() : null;
 					if (upload != null) {
 						socket.sendBinary(BaselineImageUploadCodec.encode(upload), true).join();
@@ -609,7 +654,8 @@ public final class RelayConnection {
 				}
 			}
 			case "ERROR" -> logger.warn("Baseline: " + BaselineProtocol.requireString(data, "message"));
-			case "WHITELIST_SYNC" -> handleWhitelistSnapshot(data);
+			case "WHITELIST_SYNC" -> handleWhitelistSnapshot(frame);
+			case "PLAYER_LOGIN_RESULT" -> handlePlayerLoginResult(frame);
 			case "MENTION_SYNC" -> handleMentionSnapshot(frame);
 			case "PLAYER_PRESENCE" -> handlePlayerPresence(frame);
 			case "USER_UPDATE" -> handleUserUpdate(frame);
@@ -713,6 +759,34 @@ public final class RelayConnection {
 		}
 	}
 
+	private void handlePlayerLoginResult(Frame frame) {
+		try {
+			BaselinePlayerLoginResult result = BaselineProtocol.decodePlayerLoginResult(frame);
+			CompletableFuture<BaselinePlayerLoginResult> pending = pendingPlayerLoginChecks.remove(result.requestId());
+			if (pending == null) {
+				return;
+			}
+			boolean changed = Registry.setNickname(result.playerId(), result.nickname() == null ? "" : result.nickname());
+			changed |= Registry.setRoleColor(result.playerId(), result.colour());
+			changed |= Registry.setOriginalUsername(result.playerId(), result.username());
+			if (whitelistCache != null) {
+				try {
+					whitelistCache.updatePlayer(
+							new BaselinePlayerProfile(result.playerId(), result.nickname(), result.colour()),
+							result.whitelisted());
+				} catch (IOException e) {
+					logger.warn("Could not persist the latest Baseline player profile: " + e.getMessage());
+				}
+			}
+			if (changed) {
+				nicknameUpdateHandler.accept(result.playerId());
+			}
+			pending.complete(result);
+		} catch (IllegalArgumentException e) {
+			logger.warn("Ignoring malformed Baseline player login result.", e);
+		}
+	}
+
 	private void handleMentionSnapshot(Frame frame) {
 		if (awaitingInitialSync || pendingSyncId != null) {
 			pendingMentionSnapshots.add(frame);
@@ -746,67 +820,38 @@ public final class RelayConnection {
 		}
 	}
 
-	private void handleWhitelistSnapshot(JsonObject data) {
+	private void handleWhitelistSnapshot(Frame frame) {
 		if (whitelistCache == null) {
 			return;
 		}
-		if (config.serverToken() == null
-				|| !config.serverId().equals(BaselineProtocol.requireString(data, "server_id"))) {
-			throw new IllegalArgumentException("Whitelist snapshot is not for this authenticated server");
-		}
-		String snapshotId = BaselineProtocol.requireString(data, "snapshot_id");
 		try {
-			UUID parsedSnapshotId = UUID.fromString(snapshotId);
-			if (!parsedSnapshotId.toString().equalsIgnoreCase(snapshotId)) {
-				throw new IllegalArgumentException("Whitelist snapshot ID must be canonical");
+			BaselineWhitelistSnapshot snapshot = BaselineProtocol.decodeWhitelistSnapshot(frame);
+			if (config.serverToken() == null || !config.serverId().equals(snapshot.serverId())) {
+				throw new IllegalArgumentException("Whitelist snapshot is not for this authenticated server");
+			}
+			List<BaselinePlayerProfile> completeSnapshot = whitelistSnapshotAssembler.accept(
+					snapshot.snapshotId(), snapshot.chunkIndex(), snapshot.chunkCount(), snapshot.players());
+			if (completeSnapshot == null) {
+				return;
+			}
+			Set<UUID> revokedPlayers = new HashSet<>(whitelistCache.allowedPlayers());
+			try {
+				whitelistCache.replacePlayers(completeSnapshot);
+			} catch (IOException e) {
+				logger.warn("Could not persist the latest Baseline player cache: " + e.getMessage());
+			}
+			revokedPlayers.removeAll(whitelistCache.allowedPlayers());
+			if (!revokedPlayers.isEmpty()) {
+				whitelistUpdatedHandler.accept(Set.copyOf(revokedPlayers));
 			}
 		} catch (IllegalArgumentException e) {
-			throw new IllegalArgumentException("Whitelist snapshot ID must be a UUID", e);
-		}
-		int chunkIndex = requireInteger(data, "chunk_index");
-		int chunkCount = requireInteger(data, "chunk_count");
-		JsonElement playersElement = data.get("player_uuids");
-		if (playersElement == null || !playersElement.isJsonArray()) {
-			throw new IllegalArgumentException("Whitelist snapshot player_uuids must be an array");
-		}
-		List<UUID> playerIds = new ArrayList<>();
-		for (JsonElement element : playersElement.getAsJsonArray()) {
-			if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
-				throw new IllegalArgumentException("Whitelist snapshot UUIDs must be strings");
-			}
-			String value = element.getAsString();
-			UUID playerId;
-			try {
-				playerId = UUID.fromString(value);
-			} catch (IllegalArgumentException e) {
-				throw new IllegalArgumentException("Whitelist snapshot contains an invalid player UUID", e);
-			}
-			if (!playerId.toString().equalsIgnoreCase(value)) {
-				throw new IllegalArgumentException("Whitelist snapshot contains a non-canonical player UUID");
-			}
-			playerIds.add(playerId);
-		}
-		Set<UUID> completeSnapshot = whitelistSnapshotAssembler.accept(
-				snapshotId, chunkIndex, chunkCount, playerIds);
-		if (completeSnapshot != null) {
-			try {
-				whitelistCache.replaceAllowlist(completeSnapshot);
-			} catch (IOException e) {
-				logger.warn("Could not persist the latest Baseline whitelist snapshot: " + e.getMessage());
-			}
+			logger.warn("Ignoring malformed Baseline whitelist snapshot.", e);
 		}
 	}
 
-	private static int requireInteger(JsonObject data, String key) {
-		JsonElement value = data.get(key);
-		if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
-			throw new IllegalArgumentException("Whitelist snapshot field '" + key + "' must be an integer");
-		}
-		try {
-			return value.getAsInt();
-		} catch (NumberFormatException e) {
-			throw new IllegalArgumentException("Whitelist snapshot field '" + key + "' must be an integer", e);
-		}
+	private void failPendingPlayerLoginChecks(Throwable failure) {
+		pendingPlayerLoginChecks.values().forEach(pending -> pending.completeExceptionally(failure));
+		pendingPlayerLoginChecks.clear();
 	}
 
 }

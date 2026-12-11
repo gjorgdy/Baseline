@@ -1,22 +1,24 @@
 package eu.hexasis.baseline.client.whitelist;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import eu.hexasis.baseline.protocol.BaselinePlayerProfile;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class CacheTest {
-	private static final String SERVER_TOKEN = "server-secret-token";
 	private static final UUID ALLOWED_PLAYER = UUID.fromString("00000000-0000-0000-0000-000000000931");
 	private static final UUID OTHER_PLAYER = UUID.fromString("00000000-0000-0000-0000-000000000932");
 
@@ -24,39 +26,39 @@ final class CacheTest {
 	Path temporaryDirectory;
 
 	@Test
-	@Tag("TestID=VCS-UT-WLS-001")
-	void persistsAndReloadsAllowlistOnlyForItsServerAndToken() throws Exception {
-		Path cacheFile = temporaryDirectory.resolve("whitelist.json");
-		Clock clock = Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC);
-		Cache cache = new Cache(cacheFile, "survival", SERVER_TOKEN, clock);
-		cache.replaceAllowlist(Set.of(ALLOWED_PLAYER));
+	@Tag("TestID=VCS-UT-WLS-006")
+	void persistsAuthorizedProfilesAsPlayerCacheEntries() throws Exception {
+		Path cacheFile = temporaryDirectory.resolve("player_cache.json");
+		Cache cache = new Cache(cacheFile);
+		BaselinePlayerProfile allowedProfile = new BaselinePlayerProfile(ALLOWED_PLAYER, "Nickname", "#336699");
+		cache.replacePlayers(List.of(allowedProfile));
 
-		Cache reloaded = new Cache(cacheFile, "survival", SERVER_TOKEN, clock);
-		Cache wrongServer = new Cache(cacheFile, "creative", SERVER_TOKEN, clock);
-		Cache wrongToken = new Cache(cacheFile, "survival", "other-token", clock);
+		Cache reloaded = new Cache(cacheFile);
+		JsonArray persistedProfiles = JsonParser.parseString(Files.readString(cacheFile)).getAsJsonArray();
+		JsonObject persistedProfile = persistedProfiles.get(0).getAsJsonObject();
 
+		assertEquals(Set.of("uuid", "nickname", "colour"), persistedProfile.keySet());
+		assertEquals(ALLOWED_PLAYER.toString(), persistedProfile.get("uuid").getAsString());
+		assertEquals("Nickname", persistedProfile.get("nickname").getAsString());
+		assertEquals("#336699", persistedProfile.get("colour").getAsString());
 		assertTrue(reloaded.allows(ALLOWED_PLAYER));
+		assertEquals(allowedProfile, reloaded.player(ALLOWED_PLAYER));
 		assertFalse(reloaded.allows(OTHER_PLAYER));
-		assertFalse(wrongServer.allows(ALLOWED_PLAYER));
-		assertFalse(wrongToken.allows(ALLOWED_PLAYER));
 	}
 
 	@Test
-	@Tag("TestID=VCS-UT-WLS-002")
-	void rejectsMissingExpiredAndTamperedSnapshots() throws Exception {
-		Path cacheFile = temporaryDirectory.resolve("whitelist.json");
-		Clock createdAt = Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC);
-		Cache missing = new Cache(cacheFile, "survival", SERVER_TOKEN, createdAt);
-		assertFalse(missing.allows(ALLOWED_PLAYER));
-		missing.replaceAllowlist(Set.of(ALLOWED_PLAYER));
+	@Tag("TestID=VCS-UT-WLS-007")
+	void removesRevokedPlayersAndIgnoresMalformedCacheFiles() throws Exception {
+		Path cacheFile = temporaryDirectory.resolve("player_cache.json");
+		Cache cache = new Cache(cacheFile);
+		cache.replacePlayers(List.of(new BaselinePlayerProfile(ALLOWED_PLAYER, null, "#FFFFFF")));
 
-		Clock expiredAt = Clock.fixed(Instant.ofEpochMilli(3_601_001), ZoneOffset.UTC);
-		Cache expired = new Cache(cacheFile, "survival", SERVER_TOKEN, expiredAt);
-		assertFalse(expired.allows(ALLOWED_PLAYER));
+		Set<UUID> revokedPlayers = cache.replacePlayers(List.of());
+		assertEquals(Set.of(ALLOWED_PLAYER), revokedPlayers);
+		assertFalse(cache.allows(ALLOWED_PLAYER));
 
-		String tampered = Files.readString(cacheFile).replace(ALLOWED_PLAYER.toString(), OTHER_PLAYER.toString());
-		Files.writeString(cacheFile, tampered);
-		Cache invalid = new Cache(cacheFile, "survival", SERVER_TOKEN, createdAt);
+		Files.writeString(cacheFile, "[{\"uuid\":\"invalid\",\"nickname\":null,\"colour\":\"#FFFFFF\"}]");
+		Cache invalid = new Cache(cacheFile);
 		assertFalse(invalid.allows(ALLOWED_PLAYER));
 		assertFalse(invalid.allows(OTHER_PLAYER));
 	}

@@ -47,6 +47,6 @@ final class BaselineUserSubscriptionProtocolTest {
 	@Tag("TestID=VCS-UT-SYNC-003")
 	void rejectsThePreviousWireProtocolVersion() {
 		assertThrows(IllegalArgumentException.class, () -> BaselineProtocol.parseFrame(
-				"{\"version\":2,\"type\":\"QUIT\",\"data\":{},\"timestamp\":0}"));
+				"{\"version\":3,\"type\":\"QUIT\",\"data\":{},\"timestamp\":0}"));
 	}
 }

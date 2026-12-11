@@ -29,6 +29,9 @@ public interface MinecraftServerRuntimeHost<S> {
 	/** Schedules a task on the supplied server's main thread. */
 	void execute(S server, Runnable task);
 
+	/** Disconnects the specified online player after their Baseline whitelist access is revoked. */
+	void kickPlayer(S server, UUID playerId, String reason);
+
 	/** Displays a relayed chat message using the supplied loader's Minecraft API. */
 	void displayMessage(S server, Config config, BaselineChatMessage message);
 
