@@ -16,38 +16,46 @@ final class ChatTooltipTextTest {
 
 	@Test
 	@Tag("TestID=VCS-UT-CHT-001")
-	void formatsDiscordOriginUsernamesAndChannelOrigin() {
-		BaselineChatMessage message = chatMessage("Discord", "alex_discord");
+	void formatsDiscordOriginAndAvailableUsername() {
+		BaselineChatMessage message = chatMessage("discord", "Discord", "Discord", "alex_discord");
 
-		assertEquals("survival/general", message.channel());
 		assertEquals("sent from Discord", ChatTooltipText.channelOrigin(message));
-		assertEquals("Nickname: Alex\nDiscord: alex_discord\nMinecraft: -",
+		assertEquals("Alex\nDiscord: alex_discord",
 				ChatTooltipText.forChatMessage(message));
 	}
 
 	@Test
 	@Tag("TestID=VCS-UT-CHT-002")
-	void formatsMinecraftOriginUsernames() {
-		assertEquals("Nickname: Alex\nDiscord: -\nMinecraft: alex_mc",
-				ChatTooltipText.forChatMessage(chatMessage("Minecraft", "alex_mc")));
+	void usesServerNameForMinecraftOrigin() {
+		BaselineChatMessage message = chatMessage("survival", "Survival", "Minecraft", "alex_mc");
+
+		assertEquals("sent from Survival", ChatTooltipText.channelOrigin(message));
+		assertEquals("Alex\nMinecraft: alex_mc", ChatTooltipText.forChatMessage(message));
 	}
 
 	@Test
 	@Tag("TestID=VCS-UT-CHT-003")
-	void usesDashWhenTheSourceUsernameIsMissing() {
-		assertEquals("Nickname: Alex\nDiscord: -\nMinecraft: -",
-				ChatTooltipText.forChatMessage(chatMessage("Discord", null)));
+	void omitsUnavailableUsernameRows() {
+		assertEquals("Alex", ChatTooltipText.forChatMessage(
+				chatMessage("discord", "Discord", "Discord", null)));
 	}
 
 	@Test
 	@Tag("TestID=VCS-UT-CHT-004")
 	void formatsPrivateMinecraftSenderDetails() {
-		assertEquals("Nickname: Alex\nDiscord: -\nMinecraft: alex_mc",
+		assertEquals("Alex\nMinecraft: alex_mc",
 				ChatTooltipText.forMinecraftPlayer("Alex", "alex_mc"));
 	}
 
-	private static BaselineChatMessage chatMessage(String platform, String username) {
+	@Test
+	@Tag("TestID=VCS-UT-CHT-005")
+	void omitsUnavailablePrivateMinecraftUsername() {
+		assertEquals("Alex", ChatTooltipText.forMinecraftPlayer("Alex", null));
+	}
+
+	private static BaselineChatMessage chatMessage(
+			String sourceServerId, String sourceServerName, String platform, String username) {
 		return new BaselineChatMessage(
-				"survival", "Survival", "survival/general", ALEX, "Hello", platform, username);
+				sourceServerId, sourceServerName, sourceServerId + "/general", ALEX, "Hello", platform, username);
 	}
 }

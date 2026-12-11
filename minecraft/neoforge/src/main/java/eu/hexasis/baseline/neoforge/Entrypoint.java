@@ -42,6 +42,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.ChatFormatting;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
@@ -467,7 +468,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		var player = Component.literal(displayName)
 				.withStyle(style -> style.withColor(roleColor));
 		player = player.withStyle(style -> style.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
-				playerHoverText(message))));
+				playerHoverText(message, style.getColor()))));
 		boolean offline = BaselineProtocol.isOfflineChannel(message.channel());
 		String networkScope = connection == null ? "baseline" : connection.networkScope();
 		String generalChannelName = connection == null ? "general" : connection.generalChannelName();
@@ -485,7 +486,8 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 						.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
 								Component.literal(message.channel())
 										.append(Component.literal("\n" + ChatTooltipText.channelOrigin(message))
-												.withStyle(ChatFormatting.ITALIC)))));
+												.withStyle(originStyle -> originStyle.withColor(ChatFormatting.DARK_GRAY)
+													.withItalic(true))))));
 		Component replyContext = Component.empty();
 		if (message.replyToNickname() != null) {
 			String replyText = message.replyToMessage() == null ? "" : message.replyToMessage();
@@ -498,8 +500,20 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 				.append(replyContext).append(formatChatText(message.message()));
 	}
 
-	private Component playerHoverText(BaselineChatMessage message) {
-		return Component.literal(ChatTooltipText.forChatMessage(message));
+	private Component playerHoverText(BaselineChatMessage message, TextColor nicknameColor) {
+		return styledIdentityTooltip(ChatTooltipText.forChatMessage(message), nicknameColor);
+	}
+
+	private Component styledIdentityTooltip(String tooltipText, TextColor nicknameColor) {
+		String[] lines = tooltipText.split("\n");
+		MutableComponent tooltip = Component.literal(lines[0]);
+		if (nicknameColor != null) {
+			tooltip = tooltip.withStyle(style -> style.withColor(nicknameColor));
+		}
+		for (int index = 1; index < lines.length; index++) {
+			tooltip = tooltip.append(Component.literal("\n" + lines[index]).withStyle(ChatFormatting.GRAY));
+		}
+		return tooltip;
 	}
 
 	private MutableComponent formatChatText(String text) {
@@ -523,7 +537,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 					String tooltipText = MentionDirectory.tooltipText(segment.mentionAccountId());
 					if (tooltipText != null) {
 						updated = updated.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
-								Component.literal(tooltipText)));
+								styledIdentityTooltip(tooltipText, updated.getColor())));
 					}
 				} else if (segment.link() != null) {
 					updated = updated.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
@@ -551,9 +565,11 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		String senderNickname = Registry.displayNameFor(message.senderId(), message.senderName());
 		String senderUsername = Registry.originalUsernameFor(message.senderId(), message.senderName());
 		MutableComponent senderName = Component.literal(senderNickname)
-				.withStyle(style -> style.withColor(ChatFormatting.LIGHT_PURPLE)
-						.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(
-								ChatTooltipText.forMinecraftPlayer(senderNickname, senderUsername)))));
+				.withStyle(style -> style.withColor(ChatFormatting.LIGHT_PURPLE))
+				.withStyle(style -> style.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+							styledIdentityTooltip(
+									ChatTooltipText.forMinecraftPlayer(senderNickname, senderUsername),
+									style.getColor()))));
 		MutableComponent prefix = Component.literal("[From ").withStyle(ChatFormatting.LIGHT_PURPLE)
 				.append(senderName)
 				.append(Component.literal("] ").withStyle(ChatFormatting.LIGHT_PURPLE));

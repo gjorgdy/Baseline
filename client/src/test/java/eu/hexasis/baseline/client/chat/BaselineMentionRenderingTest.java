@@ -34,7 +34,7 @@ final class BaselineMentionRenderingTest {
 		assertEquals("@Alex", mention.text());
 		assertEquals(ALEX.id(), mention.mentionAccountId());
 		assertTrue(mention.underlined());
-		assertEquals("Nickname: Alex\nDiscord: -\nMinecraft: -",
+		assertEquals("Alex",
 				MentionDirectory.tooltipText(mention.mentionAccountId()));
 	}
 }
