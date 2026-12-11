@@ -15,6 +15,10 @@ import net.dv8tion.jda.api.utils.FileUpload;
 import java.awt.Color;
 import java.sql.SQLException;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 final class WebhookSender {
@@ -34,13 +38,39 @@ final class WebhookSender {
 		if (webhook == null) {
 			return;
 		}
-		webhook.sendMessage(BaselineProtocol.normalizeEscapedNewlines(message.message()))
+		webhook.sendMessage(chatMessageContent(message.message()))
 				.setUsername(message.user().displayName())
 				.setAvatarUrl(chatAvatarUrl(message.user()))
-				.setAllowedMentions(EnumSet.noneOf(Message.MentionType.class))
+				.setAllowedMentions(EnumSet.of(Message.MentionType.USER))
 				.queue(ignored -> { },
 						failure -> context.warnings().warnDiscordFailure(
 								"send chat for " + message.channel(), failure));
+	}
+
+	private String chatMessageContent(String message) {
+		String normalizedMessage = BaselineProtocol.normalizeEscapedNewlines(message);
+		try {
+			List<BaselineUser> mentionUsers = context.accounts().list().stream()
+					.map(WebhookSender::mentionUser)
+					.filter(Objects::nonNull)
+					.toList();
+			return DiscordMentionFormatter.toDiscordMentions(normalizedMessage, mentionUsers);
+		} catch (SQLException e) {
+			context.warnings().warn("Could not load Baseline users for chat mentions: " + e.getMessage());
+			return DiscordMentionFormatter.toDiscordMentions(normalizedMessage, List.of());
+		}
+	}
+
+	private static BaselineUser mentionUser(AccountStore.LinkedAccount account) {
+		Map<String, String> links = new LinkedHashMap<>();
+		account.identities().forEach(identity -> links.put(identity.platform(), identity.externalId()));
+		String discordId = links.get("discord");
+		if (discordId == null) {
+			return null;
+		}
+		String nickname = account.nickname() == null || account.nickname().isBlank()
+				? discordId : account.nickname();
+		return new BaselineUser(account.id(), nickname, links);
 	}
 
 	void publishImage(BaselineImageUpload upload, Consumer<Boolean> completion) {

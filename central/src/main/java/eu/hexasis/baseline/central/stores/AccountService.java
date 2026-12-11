@@ -13,6 +13,7 @@ import eu.hexasis.baseline.stats.BaselineStatistics;
 
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -35,6 +36,7 @@ public final class AccountService implements AutoCloseable {
 	private final ChannelRegistryService channels;
 	private final String globalChannelReference;
 	private Consumer<UUID> accountChangeListener = ignored -> { };
+	private final List<Consumer<UUID>> additionalAccountChangeListeners = new ArrayList<>();
 
 	/**
 	 * Opens the account database, creating its parent directory and schema if necessary.
@@ -154,6 +156,28 @@ public final class AccountService implements AutoCloseable {
 	 */
 	public synchronized List<Account> list() throws SQLException {
 		return store.list();
+	}
+
+	/** Returns Baseline users with linked Discord identities for in-game mention completion. */
+	public synchronized List<BaselineUser> mentionUsers() throws SQLException {
+		List<BaselineUser> mentionUsers = new ArrayList<>();
+		for (Account account : store.list()) {
+			Map<String, String> links = new java.util.LinkedHashMap<>();
+			account.links().forEach(link -> links.put(link.platform(), link.externalId()));
+			String discordId = links.get("discord");
+			if (discordId == null) {
+				continue;
+			}
+			String nickname = account.nickname() == null || account.nickname().isBlank()
+					? discordId : account.nickname();
+			mentionUsers.add(new BaselineUser(account.id(), nickname, links));
+		}
+		return List.copyOf(mentionUsers);
+	}
+
+	/** Registers an additional callback for account identity or nickname changes. */
+	public synchronized void addAccountChangeListener(Consumer<UUID> listener) {
+		additionalAccountChangeListeners.add(Objects.requireNonNull(listener));
 	}
 
 	/**
@@ -977,6 +1001,7 @@ public final class AccountService implements AutoCloseable {
 
 	private void accountChanged(UUID userId) {
 		accountChangeListener.accept(userId);
+		additionalAccountChangeListeners.forEach(listener -> listener.accept(userId));
 	}
 
 	private void allAccountsChanged() throws SQLException {

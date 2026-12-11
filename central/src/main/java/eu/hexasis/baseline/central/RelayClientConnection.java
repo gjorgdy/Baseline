@@ -26,6 +26,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 final class RelayClientConnection {
+	private static final int MENTION_SNAPSHOT_CHUNK_SIZE = 40;
+	private static final int MAX_MENTION_SNAPSHOT_CHUNKS = 1_000;
+
 	final WebSocket socket;
 	volatile String id;
 	String name;
@@ -150,6 +153,13 @@ final class RelayClientConnection {
 			send(BaselineProtocol.frame("NICK_SYNC", Map.of(
 					"nicknames", nicknameDictionary,
 					"role_colors", roleColorDictionary)));
+			List<BaselineUser> mentionUsers;
+			try {
+				mentionUsers = accountService.mentionUsers();
+			} catch (SQLException e) {
+				throw new IOException("Could not load Baseline mention users", e);
+			}
+			sendMentionSnapshot(mentionUsers);
 		}
 		if (authenticated) {
 			sendWhitelistSnapshot();
@@ -216,6 +226,27 @@ final class RelayClientConnection {
 			data.addProperty("chunk_count", chunkCount);
 			data.add("player_uuids", playerArray);
 			send(BaselineProtocol.frame("WHITELIST_SYNC", data));
+		}
+	}
+
+	void sendMentionSnapshot(List<BaselineUser> users) throws IOException {
+		int chunkCount = Math.max(1, (users.size() + MENTION_SNAPSHOT_CHUNK_SIZE - 1)
+				/ MENTION_SNAPSHOT_CHUNK_SIZE);
+		if (chunkCount > MAX_MENTION_SNAPSHOT_CHUNKS) {
+			throw new IOException("Baseline mention directory exceeds the supported snapshot size");
+		}
+		String snapshotId = UUID.randomUUID().toString();
+		for (int chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++) {
+			int fromIndex = chunkIndex * MENTION_SNAPSHOT_CHUNK_SIZE;
+			int toIndex = Math.min(fromIndex + MENTION_SNAPSHOT_CHUNK_SIZE, users.size());
+			JsonArray userArray = new JsonArray();
+			users.subList(fromIndex, toIndex).forEach(user -> userArray.add(BaselineProtocol.encodeUser(user)));
+			JsonObject data = new JsonObject();
+			data.addProperty("snapshot_id", snapshotId);
+			data.addProperty("chunk_index", chunkIndex);
+			data.addProperty("chunk_count", chunkCount);
+			data.add("users", userArray);
+			send(BaselineProtocol.frame("MENTION_SYNC", data));
 		}
 	}
 

@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import eu.hexasis.baseline.client.config.Config;
 import eu.hexasis.baseline.client.image.UploadAssembler;
 import eu.hexasis.baseline.client.logging.Logger;
+import eu.hexasis.baseline.client.mention.MentionDirectory;
 import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
 import eu.hexasis.baseline.client.whitelist.SnapshotAssembler;
@@ -55,6 +56,7 @@ public final class RelayConnection {
 	private final Consumer<BaselineEvent> eventHandler;
 	private final Consumer<UUID> nicknameUpdateHandler;
 	private final Cache whitelistCache;
+	private final Consumer<String> mentionSyncHandler;
 	private final SnapshotAssembler whitelistSnapshotAssembler = new SnapshotAssembler();
 	private final LinkedBlockingQueue<String> outbound = new LinkedBlockingQueue<>(OUTBOUND_QUEUE_CAPACITY);
 	private final LinkedBlockingQueue<BaselineImageUpload> outboundImages =
@@ -102,12 +104,24 @@ public final class RelayConnection {
 			Consumer<UUID> nicknameUpdateHandler,
 			Consumer<BaselineEvent> eventHandler,
 			Cache whitelistCache) {
+		this(config, logger, chatHandler, nicknameUpdateHandler, eventHandler, whitelistCache, ignored -> { });
+	}
+
+	public RelayConnection(
+			Config config,
+			Logger logger,
+			Consumer<BaselineChatMessage> chatHandler,
+			Consumer<UUID> nicknameUpdateHandler,
+			Consumer<BaselineEvent> eventHandler,
+			Cache whitelistCache,
+			Consumer<String> mentionSyncHandler) {
 		this.config = config;
 		this.logger = logger;
 		this.chatHandler = chatHandler;
 		this.nicknameUpdateHandler = nicknameUpdateHandler;
 		this.eventHandler = eventHandler;
 		this.whitelistCache = whitelistCache;
+		this.mentionSyncHandler = mentionSyncHandler;
 		this.serverScope = config.serverId();
 	}
 
@@ -341,6 +355,7 @@ public final class RelayConnection {
 			outbound.clear();
 			outboundImages.clear();
 		}
+		MentionDirectory.clear();
 		WebSocket socket = activeSocket;
 		if (socket != null) {
 			socket.abort();
@@ -411,6 +426,7 @@ public final class RelayConnection {
 				}
 			} finally {
 				activeSocket = null;
+				MentionDirectory.clear();
 			}
 
 			if (running) {
@@ -480,7 +496,7 @@ public final class RelayConnection {
 
 	void handleServerFrame(Frame frame) {
 		JsonObject data = frame.data();
-		switch (frame.type()) {
+			switch (frame.type()) {
 			case "CHAT" -> {
 				try {
 					BaselineChatMessage received = BaselineProtocol.decodeChat(frame);
@@ -520,6 +536,7 @@ public final class RelayConnection {
 			}
 			case "ERROR" -> logger.warn("Baseline: " + BaselineProtocol.requireString(data, "message"));
 			case "WHITELIST_SYNC" -> handleWhitelistSnapshot(data);
+			case "MENTION_SYNC" -> handleMentionSnapshot(data);
 			case "NICK" -> {
 				try {
 					UUID playerId = UUID.fromString(BaselineProtocol.requireString(data, "player_uuid"));
@@ -538,6 +555,15 @@ public final class RelayConnection {
 			}
 			default -> {
 			}
+		}
+	}
+
+	private void handleMentionSnapshot(JsonObject data) {
+		try {
+			MentionDirectory.acceptSnapshotChunk(data);
+			mentionSyncHandler.accept(BaselineProtocol.frame("MENTION_SYNC", data));
+		} catch (IllegalArgumentException e) {
+			logger.warn("Ignoring malformed Baseline mention snapshot.", e);
 		}
 	}
 

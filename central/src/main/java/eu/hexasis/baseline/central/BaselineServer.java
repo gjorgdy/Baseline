@@ -24,7 +24,7 @@ final class BaselineServer {
 	private final AccountService accountService;
 	private final Configuration discordConfiguration;
 	private final CentralConsole console;
-	private RelaySocketServer relay;
+	private volatile RelaySocketServer relay;
 	private volatile Integration discordModule;
 	private AdminPanel adminPanel;
 
@@ -89,6 +89,12 @@ final class BaselineServer {
 	void run() throws IOException, InterruptedException {
 		relay = new RelaySocketServer(
 				new InetSocketAddress(host, port), chatScopes, accountService, () -> discordModule);
+		accountService.addAccountChangeListener(ignored -> {
+			RelaySocketServer currentRelay = relay;
+			if (currentRelay != null) {
+				currentRelay.refreshMentionDirectories();
+			}
+		});
 		relay.start();
 		if (!relay.awaitStarted()) {
 			relay.stop(1000);

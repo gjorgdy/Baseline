@@ -9,8 +9,10 @@ import net.dv8tion.jda.api.entities.EmbedType;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.MessageType;
 import net.dv8tion.jda.api.entities.MessageEmbed;
+import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.sticker.Sticker;
 import net.dv8tion.jda.api.entities.sticker.StickerItem;
+import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 
@@ -18,6 +20,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -86,9 +89,11 @@ final class ChatListener extends ListenerAdapter {
 	private void relayMessage(MessageReceivedEvent event, String baselineChannel, Message referencedMessage)
 			throws SQLException {
 		var discordMessage = event.getMessage();
+		String displayContent = replaceBaselineMentionNames(
+				event, discordMessage.getContentDisplay(), discordMessage.getContentRaw());
 		AttachmentRefreshResult refreshedMessage =
 				attachmentUrlRefresher.refreshRawGifLinks(replaceCustomEmojiMentions(
-						discordMessage.getContentDisplay(), discordMessage.getContentRaw()));
+						displayContent, discordMessage.getContentRaw()));
 		String message = appendStickers(refreshedMessage.message(), discordMessage.getStickers());
 		List<String> mediaUrls = new ArrayList<>(refreshedMessage.mediaUrls());
 		discordMessage.getAttachments().stream()
@@ -144,6 +149,28 @@ final class ChatListener extends ListenerAdapter {
 					SOURCE_ID, SOURCE_NAME, baselineChannel, resolvedUser, messageChunks.get(index),
 					"Discord", event.getAuthor().getName(), chunkReplyNickname, chunkReplyPreview)));
 		}
+	}
+
+	private String replaceBaselineMentionNames(
+			MessageReceivedEvent event, String displayContent, String rawContent) throws SQLException {
+		Map<String, String> visibleNames = new LinkedHashMap<>();
+		Map<String, String> baselineNames = new LinkedHashMap<>();
+		for (String discordId : DiscordMentionFormatter.discordUserIds(rawContent)) {
+			Member member = event.getGuild().getMemberById(discordId);
+			User user = event.getJDA().getUserById(discordId);
+			if (member != null) {
+				visibleNames.put(discordId, member.getEffectiveName());
+			} else if (user != null) {
+				visibleNames.put(discordId, user.getName());
+			}
+			AccountStore.LinkedAccount account = context.accounts().find("discord", discordId);
+			if (account != null) {
+				String baselineName = account.nickname() == null || account.nickname().isBlank()
+						? discordId : account.nickname();
+				baselineNames.put(discordId, baselineName);
+			}
+		}
+		return DiscordMentionFormatter.toBaselineMentions(displayContent, rawContent, visibleNames, baselineNames);
 	}
 
 	static String replyNickname(String baselineNickname, String discordName) {

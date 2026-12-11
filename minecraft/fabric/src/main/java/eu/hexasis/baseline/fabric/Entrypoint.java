@@ -6,6 +6,7 @@ import eu.hexasis.baseline.client.chat.MarkdownParser;
 import eu.hexasis.baseline.client.config.Config;
 import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.client.image.UploadReceiver;
+import eu.hexasis.baseline.client.mention.MentionDirectory;
 import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
 import eu.hexasis.baseline.minecraft.runtime.MinecraftServerRuntime;
@@ -52,6 +53,8 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 	public void onInitialize() {
 		PayloadTypeRegistry.serverboundPlay().register(
 				ImageUploadChunkPayload.TYPE, ImageUploadChunkPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(
+				MentionSyncPayload.TYPE, MentionSyncPayload.STREAM_CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(ImageUploadChunkPayload.TYPE,
 				(payload, context) -> receiveImageUploadChunk(
 						context.player(), payload.chunk(), payload.globalChannel()));
@@ -64,6 +67,7 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 				RUNTIME.connection().requestNickname(handler.player.getUUID());
 			}
 			ServerPlayer player = handler.player;
+			sendMentionDirectory(player);
 			RUNTIME.publishServerStatus(server);
 			replayRecentMessages(player, RUNTIME.config());
 			publishJoinEvent(player);
@@ -234,6 +238,24 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 		refreshPlayerList(server, playerId);
 		server.getPlayerList().getPlayers().forEach(
 				viewer -> BookNicknameUpdater.refreshBooksForAuthor(viewer, playerId));
+	}
+
+	@Override
+	public void syncMentionDirectory(MinecraftServer server, String frame) {
+		MentionSyncPayload payload = new MentionSyncPayload(frame);
+		server.getPlayerList().getPlayers().forEach(player -> {
+			if (ServerPlayNetworking.canSend(player, MentionSyncPayload.TYPE)) {
+				ServerPlayNetworking.send(player, payload);
+			}
+		});
+	}
+
+	private static void sendMentionDirectory(ServerPlayer player) {
+		if (!ServerPlayNetworking.canSend(player, MentionSyncPayload.TYPE)) {
+			return;
+		}
+		MentionDirectory.snapshotFrames().forEach(frame ->
+				ServerPlayNetworking.send(player, new MentionSyncPayload(frame)));
 	}
 
 	public static boolean isBaselineWhitelistEnabled() {
@@ -469,6 +491,11 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 				}
 				if (segment.spoiler()) {
 					updated = updated.withHoverEvent(new HoverEvent.ShowText(Component.literal(segment.text())));
+				} else if (segment.mentionAccountId() != null) {
+					String tooltipText = MentionDirectory.tooltipText(segment.mentionAccountId());
+					if (tooltipText != null) {
+						updated = updated.withHoverEvent(new HoverEvent.ShowText(Component.literal(tooltipText)));
+					}
 				} else if (segment.link() != null) {
 					updated = updated.withHoverEvent(new HoverEvent.ShowText(Component.literal(segment.link())));
 				}

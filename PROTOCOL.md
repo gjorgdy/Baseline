@@ -58,7 +58,7 @@ The server ID must be 1–128 characters and match `[a-z0-9]+(?:-[a-z0-9]+)*`. T
 }
 ```
 
-The central server sends `WELCOME` after registration, followed by one `NICK_SYNC` frame containing the nickname and highest-priority role-color dictionaries. Authenticated Minecraft servers also receive the initial `WHITELIST_SYNC` snapshot. `network_scope` is available to every connected server; `server_scope` is the authenticated `server_id` and names that server's private local scope; `general_channel_name` is the configurable channel suffix. These values determine `<network_scope>/<general_channel_name>` and `<server_id>/<general_channel_name>`. A server ID equal to the network scope is rejected.
+The central server sends `WELCOME` after registration, followed by one `NICK_SYNC` frame containing the nickname and highest-priority role-color dictionaries and one or more `MENTION_SYNC` frames containing linked Baseline users. Authenticated Minecraft servers also receive the initial `WHITELIST_SYNC` snapshot. `network_scope` is available to every connected server; `server_scope` is the authenticated `server_id` and names that server's private local scope; `general_channel_name` is the configurable channel suffix. These values determine `<network_scope>/<general_channel_name>` and `<server_id>/<general_channel_name>`. A server ID equal to the network scope is rejected.
 
 ### `QUIT`
 
@@ -191,6 +191,16 @@ Sent as the response to `NICK_REQUEST`. An empty nickname removes any current ma
 **Data fields:** `nicknames` and `role_colors`, objects mapping canonical player UUID strings to nickname and `#RRGGBB` strings
 
 Replaces the client's display-name snapshot and marks initial registration complete. An empty object means no corresponding overrides are configured.
+
+## Mentions
+
+### `MENTION_SYNC`
+
+**Direction:** central server → Minecraft server/client
+
+**Data fields:** `snapshot_id`, `chunk_index`, `chunk_count`, and `users`
+
+Each frame carries up to 40 Baseline user objects with linked Discord identities. A snapshot uses one UUID `snapshot_id`, zero-based chunk indices, and a `chunk_count` from 1 to 1,000; an empty directory is sent as one empty chunk. Minecraft clients apply the directory only after receiving every chunk. Central sends a fresh snapshot after account links or nicknames change. The directory supplies `@` autocomplete and lets clients display Baseline user tags; chat messages continue to use the existing text `CHAT` contract.
 
 ## Whitelist snapshots
 

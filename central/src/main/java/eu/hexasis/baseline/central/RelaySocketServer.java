@@ -7,6 +7,7 @@ import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
+import eu.hexasis.baseline.protocol.BaselineUser;
 import org.java_websocket.WebSocket;
 import org.java_websocket.drafts.Draft_6455;
 import org.java_websocket.handshake.ClientHandshake;
@@ -15,6 +16,7 @@ import org.java_websocket.server.WebSocketServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -98,6 +100,24 @@ final class RelaySocketServer extends WebSocketServer {
 	void refreshWhitelists() throws IOException {
 		for (RelayClientConnection client : List.copyOf(clients.values())) {
 			client.refreshWhitelistSnapshot();
+		}
+	}
+
+	void refreshMentionDirectories() {
+		List<BaselineUser> mentionUsers;
+		try {
+			mentionUsers = accountService.mentionUsers();
+		} catch (SQLException e) {
+			System.err.println("Could not refresh Baseline mention users: " + e.getMessage());
+			return;
+		}
+		for (RelayClientConnection client : List.copyOf(clients.values())) {
+			try {
+				client.sendMentionSnapshot(mentionUsers);
+			} catch (IOException e) {
+				System.err.println("Could not send Baseline mention users to " + client.id + ": " + e.getMessage());
+				client.socket.close();
+			}
 		}
 	}
 

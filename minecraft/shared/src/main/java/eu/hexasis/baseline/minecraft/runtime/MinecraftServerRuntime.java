@@ -159,7 +159,8 @@ public final class MinecraftServerRuntime<S> {
 					if (EventDisplayPolicy.shouldDisplayLive(event, currentConfig.serverId())) {
 						host.displayEvent(server, currentConfig, event);
 					}
-				}), whitelistCache);
+				}), whitelistCache,
+				frame -> host.execute(server, () -> host.syncMentionDirectory(server, frame)));
 	}
 
 	private void prepareWhitelist(S server) {

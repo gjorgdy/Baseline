@@ -33,6 +33,9 @@ public interface MinecraftServerRuntimeHost<S> {
 	/** Refreshes the player list and nickname-bearing items for a relayed nickname update. */
 	void refreshNickname(S server, UUID playerId);
 
+	/** Sends one validated mention-directory frame to connected clients that support Baseline payloads. */
+	void syncMentionDirectory(S server, String frame);
+
 	/** Displays a relayed event using the supplied loader's Minecraft API. */
 	void displayEvent(S server, Config config, BaselineEvent event);
 
