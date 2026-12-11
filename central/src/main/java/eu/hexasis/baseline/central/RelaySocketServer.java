@@ -90,6 +90,9 @@ final class RelaySocketServer extends WebSocketServer {
 			thread.setDaemon(true);
 			return thread;
 		});
+		if (accountService != null) {
+			accountService.addRoleAssignmentChangeListener(this::refreshWhitelistsForRoleScope);
+		}
 	}
 
 	Map<String, String> connectedServerNames() {
@@ -106,6 +109,24 @@ final class RelaySocketServer extends WebSocketServer {
 	void refreshWhitelists() throws IOException {
 		for (RelayClientConnection client : List.copyOf(clients.values())) {
 			client.refreshWhitelistSnapshot();
+		}
+	}
+
+	private void refreshWhitelistsForRoleScope(String serverId) {
+		List<RelayClientConnection> affectedClients;
+		if (serverId == null) {
+			affectedClients = List.copyOf(clients.values());
+		} else {
+			RelayClientConnection scopedClient = clients.get(serverId);
+			affectedClients = scopedClient == null ? List.of() : List.of(scopedClient);
+		}
+		for (RelayClientConnection client : affectedClients) {
+			try {
+				client.refreshWhitelistSnapshot();
+			} catch (IOException e) {
+				System.err.println("Could not refresh whitelist for " + client.id + ": " + e.getMessage());
+				client.socket.close();
+			}
 		}
 	}
 

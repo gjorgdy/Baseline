@@ -138,6 +138,46 @@ final class BaselineServerSocketIntegrationTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-WLS-002")
+	void roleGrantAndRevocationPushScopedAndGlobalWhitelistUpdates() throws Exception {
+		accounts.registerServer("survival", "Survival");
+		accounts.registerServer("creative", "Creative");
+		accounts.registerRole("survival", "whitelist", "Survival Whitelist", null);
+		accounts.registerRole(null, "whitelist", "Global Whitelist", null);
+		UUID accountId = accounts.create("Player");
+		accounts.link(accountId, "minecraft", PLAYER_ID.toString());
+		TestWebSocketClient survivalClient = connectAuthenticatedServer(
+				"survival", "Survival", accounts.createServerToken("survival"));
+		TestWebSocketClient creativeClient = connectAuthenticatedServer(
+				"creative", "Creative", accounts.createServerToken("creative"));
+		assertEquals(List.of(), whitelistPlayers(survivalClient.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT)));
+		assertEquals(List.of(), whitelistPlayers(creativeClient.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT)));
+
+		accounts.grantRole(accountId, "survival", "whitelist");
+
+		assertEquals(List.of(PLAYER_ID.toString()),
+				whitelistPlayers(survivalClient.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT)));
+		assertNull(creativeClient.awaitFrame("WHITELIST_SYNC", Duration.ofMillis(250)));
+
+		accounts.revokeRole(accountId, "survival", "whitelist");
+
+		assertEquals(List.of(), whitelistPlayers(survivalClient.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT)));
+		assertNull(creativeClient.awaitFrame("WHITELIST_SYNC", Duration.ofMillis(250)));
+
+		accounts.grantRole(accountId, null, "whitelist");
+
+		assertEquals(List.of(PLAYER_ID.toString()),
+				whitelistPlayers(survivalClient.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT)));
+		assertEquals(List.of(PLAYER_ID.toString()),
+				whitelistPlayers(creativeClient.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT)));
+
+		accounts.revokeRole(accountId, null, "whitelist");
+
+		assertEquals(List.of(), whitelistPlayers(survivalClient.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT)));
+		assertEquals(List.of(), whitelistPlayers(creativeClient.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT)));
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-RLY-007")
 	void reportsMalformedFramesAndClosesConnectionsOnOversizedFrames() throws Exception {
 		TestWebSocketClient client = connectAuthenticatedServer(
@@ -187,6 +227,12 @@ final class BaselineServerSocketIntegrationTest {
 	private static BaselineChatMessage readChat(String json) {
 		assertNotNull(json);
 		return BaselineProtocol.decodeChat(BaselineProtocol.parseFrame(json));
+	}
+
+	private static List<String> whitelistPlayers(String json) {
+		assertNotNull(json);
+		return BaselineProtocol.parseFrame(json).data().getAsJsonArray("player_uuids")
+				.asList().stream().map(element -> element.getAsString()).toList();
 	}
 
 	private static boolean awaitCondition(BooleanSupplier condition, Duration timeout) throws InterruptedException {

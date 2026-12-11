@@ -37,6 +37,7 @@ public final class AccountService implements AutoCloseable {
 	private final String globalChannelReference;
 	private Consumer<UUID> accountChangeListener = ignored -> { };
 	private final List<Consumer<UUID>> additionalAccountChangeListeners = new ArrayList<>();
+	private final List<Consumer<String>> roleAssignmentChangeListeners = new ArrayList<>();
 
 	/**
 	 * Opens the account database, creating its parent directory and schema if necessary.
@@ -178,6 +179,16 @@ public final class AccountService implements AutoCloseable {
 	/** Registers an additional callback for account identity or nickname changes. */
 	public synchronized void addAccountChangeListener(Consumer<UUID> listener) {
 		additionalAccountChangeListeners.add(Objects.requireNonNull(listener));
+	}
+
+	/**
+	 * Registers a callback invoked after a successful role-assignment change.
+	 * The callback receives the role's server scope, or null for a global role.
+	 *
+	 * @param listener callback to notify after a role assignment changes
+	 */
+	public synchronized void addRoleAssignmentChangeListener(Consumer<String> listener) {
+		roleAssignmentChangeListeners.add(Objects.requireNonNull(listener));
 	}
 
 	/**
@@ -624,6 +635,7 @@ public final class AccountService implements AutoCloseable {
 		try {
 			store.grantRole(userId, serverId, roleId);
 			accountChanged(userId);
+			roleAssignmentChanged(serverId);
 			return true;
 		} catch (SQLException e) {
 			if (isConstraintViolation(e)) {
@@ -659,6 +671,7 @@ public final class AccountService implements AutoCloseable {
 			return false;
 		}
 		accountChanged(userId);
+		roleAssignmentChanged(serverId);
 		return true;
 	}
 
@@ -1002,6 +1015,10 @@ public final class AccountService implements AutoCloseable {
 	private void accountChanged(UUID userId) {
 		accountChangeListener.accept(userId);
 		additionalAccountChangeListeners.forEach(listener -> listener.accept(userId));
+	}
+
+	private void roleAssignmentChanged(String serverId) {
+		roleAssignmentChangeListeners.forEach(listener -> listener.accept(serverId));
 	}
 
 	private void allAccountsChanged() throws SQLException {
