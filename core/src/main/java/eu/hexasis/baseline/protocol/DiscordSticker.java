@@ -2,6 +2,7 @@ package eu.hexasis.baseline.protocol;
 
 import java.net.URI;
 import java.util.Locale;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Builds and validates readable Discord sticker links carried in chat messages. */
@@ -9,9 +10,9 @@ public final class DiscordSticker {
 	private static final Pattern NAME = Pattern.compile("[a-z0-9]+(?:_[a-z0-9]+)*");
 	private static final Pattern NAME_SEPARATOR = Pattern.compile("[^a-z0-9]+");
 	private static final Pattern ID = Pattern.compile("\\d{17,20}");
-	private static final Pattern LABEL = Pattern.compile("\\[sticker_[a-z0-9]+(?:_[a-z0-9]+)*]");
-	private static final Pattern IMAGE_PATH = Pattern.compile("/stickers/\\d{17,20}\\.(?:gif|png)",
+	private static final Pattern IMAGE_PATH = Pattern.compile("/stickers/(\\d{17,20})\\.(?:gif|png)",
 			Pattern.CASE_INSENSITIVE);
+	private static final Pattern LABEL = Pattern.compile("\\[sticker_([a-z0-9]+(?:_[a-z0-9]+)*)]");
 	private static final Pattern CHAT_SENDER_PREFIX = Pattern.compile("\\[[^\\]\\r\\n]+] <[^>\\r\\n]+> ");
 
 	private DiscordSticker() {
@@ -64,6 +65,19 @@ public final class DiscordSticker {
 	/** Returns whether a readable sticker label points to a direct Discord sticker image. */
 	public static boolean isLink(String label, String url) {
 		return label != null && LABEL.matcher(label).matches() && isImageUrl(url);
+	}
+
+	/** Returns a readable Discord image link for a validated inline sticker marker, or {@code null} if invalid. */
+	public static String discordImageLink(String label, String url) {
+		if (!isLink(label, url)) {
+			return null;
+		}
+		Matcher nameMatcher = LABEL.matcher(label);
+		if (!nameMatcher.matches()) {
+			return null;
+		}
+		String readableName = nameMatcher.group(1).replace('_', ' ');
+		return "[Sticker: " + readableName + "] " + url;
 	}
 
 	/** Returns whether a chat component contains only its sender prefix and one sticker link. */

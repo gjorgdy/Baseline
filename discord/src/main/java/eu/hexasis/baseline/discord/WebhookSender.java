@@ -48,7 +48,8 @@ final class WebhookSender {
 	}
 
 	private String chatMessageContent(String message) {
-		String normalizedMessage = BaselineProtocol.normalizeEscapedNewlines(message);
+		String normalizedMessage = DiscordMediaFormatter.toDiscordChatContent(
+				BaselineProtocol.normalizeEscapedNewlines(message));
 		try {
 			List<BaselineUser> mentionUsers = context.accounts().list().stream()
 					.map(WebhookSender::mentionUser)
