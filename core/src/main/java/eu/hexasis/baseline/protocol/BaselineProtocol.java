@@ -19,11 +19,13 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 public final class BaselineProtocol {
-	public static final int VERSION = 2;
+	public static final int VERSION = 3;
 	public static final String GLOBAL_CHANNEL = "baseline/general";
 	public static final String GLOBAL_COLOR_HEX = "#55FFFF";
 	public static final String OFFLINE_COLOR_HEX = "#FF5555";
 	public static final int MAX_FRAME_LENGTH = 16_384;
+	public static final int SYNC_CHUNK_SIZE = 40;
+	public static final int MAX_SYNC_CHUNKS = 1_000;
 	public static final int MAX_MESSAGE_LENGTH = 2000;
 	public static final int MAX_EVENT_TITLE_LENGTH = 256;
 	public static final int MAX_EVENT_CONTENT_LENGTH = 2000;
@@ -219,6 +221,174 @@ public final class BaselineProtocol {
 				requireString(data, "username"));
 		validateOnlinePlayer(player);
 		return new BaselinePlayerPresence(player, online.getAsBoolean());
+	}
+
+	public static String encodeSyncChunk(BaselineSyncChunk chunk) {
+		validateSyncChunk(chunk);
+		JsonObject data = new JsonObject();
+		data.addProperty("snapshot_id", chunk.snapshotId());
+		data.addProperty("chunk_index", chunk.chunkIndex());
+		data.addProperty("chunk_count", chunk.chunkCount());
+		JsonArray onlinePlayers = new JsonArray();
+		chunk.onlinePlayers().forEach(player -> onlinePlayers.add(encodeOnlinePlayer(player)));
+		data.add("online_players", onlinePlayers);
+		JsonArray mentionUsers = new JsonArray();
+		chunk.mentionUsers().forEach(user -> mentionUsers.add(encodeUser(user)));
+		data.add("mention_users", mentionUsers);
+		return frame("SYNC", data);
+	}
+
+	public static String encodeMentionSnapshot(
+			String snapshotId, int chunkIndex, int chunkCount, List<BaselineUser> users) {
+		JsonObject data = new JsonObject();
+		data.addProperty("snapshot_id", snapshotId);
+		data.addProperty("chunk_index", chunkIndex);
+		data.addProperty("chunk_count", chunkCount);
+		JsonArray userArray = new JsonArray();
+		users.forEach(user -> userArray.add(encodeUser(user)));
+		data.add("users", userArray);
+		return frame("MENTION_SYNC", data);
+	}
+
+	public static BaselineSyncChunk decodeSyncChunk(Frame frame) {
+		if (!frame.type().equals("SYNC")) {
+			throw new IllegalArgumentException("Expected a SYNC frame");
+		}
+		JsonObject data = frame.data();
+		JsonElement playersElement = data.get("online_players");
+		JsonElement usersElement = data.get("mention_users");
+		if (playersElement == null || !playersElement.isJsonArray()) {
+			throw new IllegalArgumentException("Sync online_players must be an array");
+		}
+		if (usersElement == null || !usersElement.isJsonArray()) {
+			throw new IllegalArgumentException("Sync mention_users must be an array");
+		}
+		List<BaselineOnlinePlayer> onlinePlayers = new ArrayList<>();
+		for (JsonElement element : playersElement.getAsJsonArray()) {
+			if (!element.isJsonObject()) {
+				throw new IllegalArgumentException("Sync online players must be objects");
+			}
+			onlinePlayers.add(decodeOnlinePlayer(element.getAsJsonObject()));
+		}
+		List<BaselineUser> mentionUsers = new ArrayList<>();
+		for (JsonElement element : usersElement.getAsJsonArray()) {
+			if (!element.isJsonObject()) {
+				throw new IllegalArgumentException("Sync mention users must be objects");
+			}
+			mentionUsers.add(decodeUser(element.getAsJsonObject()));
+		}
+		BaselineSyncChunk chunk = new BaselineSyncChunk(
+				requireString(data, "snapshot_id"),
+				requireInt(data, "chunk_index"),
+				requireInt(data, "chunk_count"),
+				onlinePlayers,
+				mentionUsers);
+		validateSyncChunk(chunk);
+		return chunk;
+	}
+
+	public static String encodeUserSubscription(String type, UUID playerId) {
+		if (type == null || (!type.equals("USER_SUBSCRIBE") && !type.equals("USER_UNSUBSCRIBE"))) {
+			throw new IllegalArgumentException("User subscription frame type is invalid");
+		}
+		if (playerId == null) {
+			throw new IllegalArgumentException("User subscription player ID must not be null");
+		}
+		return frame(type, Map.of("player_uuid", playerId.toString()));
+	}
+
+	public static UUID decodeUserSubscription(Frame frame) {
+		if (!frame.type().equals("USER_SUBSCRIBE") && !frame.type().equals("USER_UNSUBSCRIBE")) {
+			throw new IllegalArgumentException("Expected a user subscription frame");
+		}
+		return requireCanonicalUuid(frame.data(), "player_uuid");
+	}
+
+	public static String encodeUserUpdate(BaselineUserUpdate update) {
+		validateUserUpdate(update);
+		JsonObject data = new JsonObject();
+		data.addProperty("player_uuid", update.playerId().toString());
+		data.addProperty("username", update.username());
+		if (update.nickname() == null) {
+			data.add("nickname", null);
+		} else {
+			data.addProperty("nickname", update.nickname());
+		}
+		data.addProperty("role_color", update.roleColor());
+		return frame("USER_UPDATE", data);
+	}
+
+	public static BaselineUserUpdate decodeUserUpdate(Frame frame) {
+		if (!frame.type().equals("USER_UPDATE")) {
+			throw new IllegalArgumentException("Expected a USER_UPDATE frame");
+		}
+		JsonObject data = frame.data();
+		BaselineUserUpdate update = new BaselineUserUpdate(
+				requireCanonicalUuid(data, "player_uuid"),
+				requireString(data, "username"),
+				optionalString(data, "nickname"),
+				requireString(data, "role_color"));
+		validateUserUpdate(update);
+		return update;
+	}
+
+	private static JsonObject encodeOnlinePlayer(BaselineOnlinePlayer player) {
+		validateOnlinePlayer(player);
+		JsonObject data = new JsonObject();
+		data.addProperty("server_id", player.serverId());
+		data.addProperty("player_uuid", player.playerId().toString());
+		data.addProperty("username", player.username());
+		return data;
+	}
+
+	private static BaselineOnlinePlayer decodeOnlinePlayer(JsonObject data) {
+		BaselineOnlinePlayer player = new BaselineOnlinePlayer(
+				requireString(data, "server_id"),
+				requireCanonicalUuid(data, "player_uuid"),
+				requireString(data, "username"));
+		validateOnlinePlayer(player);
+		return player;
+	}
+
+	private static void validateSyncChunk(BaselineSyncChunk chunk) {
+		if (chunk == null) {
+			throw new IllegalArgumentException("Sync chunk must not be null");
+		}
+		try {
+			UUID snapshotId = UUID.fromString(chunk.snapshotId());
+			if (!snapshotId.toString().equalsIgnoreCase(chunk.snapshotId())) {
+				throw new IllegalArgumentException("Sync snapshot ID must be canonical");
+			}
+		} catch (IllegalArgumentException e) {
+			throw new IllegalArgumentException("Sync snapshot ID must be a UUID", e);
+		}
+		if (chunk.chunkCount() < 1 || chunk.chunkCount() > MAX_SYNC_CHUNKS
+				|| chunk.chunkIndex() < 0 || chunk.chunkIndex() >= chunk.chunkCount()) {
+			throw new IllegalArgumentException("Sync chunk index or count is invalid");
+		}
+		if (chunk.onlinePlayers().size() > SYNC_CHUNK_SIZE
+				|| chunk.mentionUsers().size() > SYNC_CHUNK_SIZE) {
+			throw new IllegalArgumentException("Sync chunk contains too many entries");
+		}
+		chunk.onlinePlayers().forEach(BaselineProtocol::validateOnlinePlayer);
+		chunk.mentionUsers().forEach(BaselineProtocol::encodeUser);
+	}
+
+	private static void validateUserUpdate(BaselineUserUpdate update) {
+		if (update == null || update.playerId() == null) {
+			throw new IllegalArgumentException("User update player ID must not be null");
+		}
+		if (update.username() == null || update.username().isBlank() || update.username().length() > 128
+				|| update.username().chars().anyMatch(Character::isISOControl)) {
+			throw new IllegalArgumentException("User update username must be 1-128 non-blank characters");
+		}
+		if (update.nickname() != null && (update.nickname().length() > 128
+				|| update.nickname().chars().anyMatch(Character::isISOControl))) {
+			throw new IllegalArgumentException("User update nickname must be at most 128 characters");
+		}
+		if (update.roleColor() == null || !update.roleColor().matches("#[0-9a-fA-F]{6}")) {
+			throw new IllegalArgumentException("User update role color must use #RRGGBB format");
+		}
 	}
 
 	public static String encodePrivateMessageRequest(BaselinePrivateMessageRequest request) {

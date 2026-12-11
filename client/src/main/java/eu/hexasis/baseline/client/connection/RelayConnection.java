@@ -22,7 +22,9 @@ import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessageRequest;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
+import eu.hexasis.baseline.protocol.BaselineSyncChunk;
 import eu.hexasis.baseline.protocol.BaselineUser;
+import eu.hexasis.baseline.protocol.BaselineUserUpdate;
 
 import java.io.IOException;
 import java.net.http.HttpClient;
@@ -30,6 +32,9 @@ import java.net.http.WebSocket;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -74,7 +79,11 @@ public final class RelayConnection {
 	private final LinkedBlockingQueue<BaselineImageUpload> outboundImages =
 			new LinkedBlockingQueue<>(OUTBOUND_IMAGE_QUEUE_CAPACITY);
 	private final UploadAssembler inboundImageAssembler = new UploadAssembler();
-	private final Set<UUID> pendingNicknameLookups = java.util.concurrent.ConcurrentHashMap.newKeySet();
+	private final Set<UUID> pendingUserSubscriptions = java.util.concurrent.ConcurrentHashMap.newKeySet();
+	private final Set<UUID> requestedUserSubscriptions = java.util.concurrent.ConcurrentHashMap.newKeySet();
+	private final Map<Integer, BaselineSyncChunk> pendingSyncChunks = new HashMap<>();
+	private final Map<String, BaselinePlayerPresence> pendingPresenceUpdates = new LinkedHashMap<>();
+	private final List<Frame> pendingMentionSnapshots = new ArrayList<>();
 	private final Object connectionLock = new Object();
 	private final CountDownLatch gracefulStopComplete = new CountDownLatch(1);
 	private volatile boolean running = true;
@@ -84,6 +93,9 @@ public final class RelayConnection {
 	private volatile String networkScope = "baseline";
 	private volatile String serverScope;
 	private volatile String generalChannelName = "general";
+	private boolean awaitingInitialSync;
+	private String pendingSyncId;
+	private int pendingSyncChunkCount;
 
 	public RelayConnection(
 			Config config,
@@ -302,12 +314,6 @@ public final class RelayConnection {
 		}
 	}
 
-	public void requestNickname(UUID playerUuid) {
-		pendingNicknameLookups.add(playerUuid);
-		synchronized (connectionLock) {
-			enqueuePendingNicknameLookups();
-		}
-	}
 
 	public String localChatChannel() {
 		return BaselineProtocol.channelForScope(serverScope, generalChannelName);
@@ -335,56 +341,72 @@ public final class RelayConnection {
 		this.generalChannelName = generalChannelName;
 	}
 
-	void handleNicknameSnapshot(JsonObject data) {
-		var value = data.get("nicknames");
-		if (value == null || !value.isJsonObject()) {
-			throw new IllegalArgumentException("Frame field 'nicknames' must be an object");
+	void beginInitialSync() {
+		awaitingInitialSync = true;
+		pendingSyncId = null;
+		pendingSyncChunkCount = 0;
+		pendingSyncChunks.clear();
+		pendingPresenceUpdates.clear();
+		pendingMentionSnapshots.clear();
+	}
+
+	synchronized boolean handleSyncSnapshot(Frame frame) {
+		BaselineSyncChunk chunk = BaselineProtocol.decodeSyncChunk(frame);
+		if (!chunk.snapshotId().equals(pendingSyncId)) {
+			pendingSyncId = chunk.snapshotId();
+			pendingSyncChunkCount = chunk.chunkCount();
+			pendingSyncChunks.clear();
+		} else if (pendingSyncChunkCount != chunk.chunkCount()) {
+			throw new IllegalArgumentException("Initial sync chunk count changed during transfer");
 		}
-		Set<UUID> previousRoleColorIds = Registry.roleColorSnapshot().keySet();
-		Set<UUID> changedPlayers = new java.util.HashSet<>(previousRoleColorIds);
-		changedPlayers.addAll(Registry.snapshot().keySet());
-		Registry.clear();
-		for (var entry : value.getAsJsonObject().entrySet()) {
-			UUID playerId;
-			if (!entry.getValue().isJsonPrimitive() || !entry.getValue().getAsJsonPrimitive().isString()) {
-				throw new IllegalArgumentException("Nickname snapshot values must be strings");
-			}
-			try {
-				playerId = UUID.fromString(entry.getKey());
-			} catch (IllegalArgumentException e) {
-				throw new IllegalArgumentException("Nickname snapshot contains an invalid player UUID", e);
-			}
-			if (!playerId.toString().equalsIgnoreCase(entry.getKey())) {
-				throw new IllegalArgumentException("Nickname snapshot contains a non-canonical player UUID");
-			}
-			String nickname = entry.getValue().getAsString();
-			if (Registry.setNickname(playerId, nickname)) {
-				changedPlayers.add(playerId);
-			}
+		if (pendingSyncChunks.putIfAbsent(chunk.chunkIndex(), chunk) != null) {
+			throw new IllegalArgumentException("Initial sync contains a duplicate chunk");
 		}
-		var roleColors = data.get("role_colors");
-		if (roleColors != null && !roleColors.isJsonObject()) {
-			throw new IllegalArgumentException("Frame field 'role_colors' must be an object");
+		if (pendingSyncChunks.size() != pendingSyncChunkCount) {
+			return false;
 		}
-		if (roleColors != null) {
-			for (var entry : roleColors.getAsJsonObject().entrySet()) {
-				UUID playerId;
-				try {
-					playerId = UUID.fromString(entry.getKey());
-				} catch (IllegalArgumentException e) {
-					throw new IllegalArgumentException("Role color snapshot contains an invalid player UUID", e);
-				}
-				if (!playerId.toString().equalsIgnoreCase(entry.getKey())
-						|| !entry.getValue().isJsonPrimitive()
-						|| !entry.getValue().getAsJsonPrimitive().isString()) {
-					throw new IllegalArgumentException("Role color snapshot contains invalid data");
-				}
-				if (Registry.setRoleColor(playerId, entry.getValue().getAsString())) {
-					changedPlayers.add(playerId);
-				}
+
+		List<BaselineOnlinePlayer> syncedPlayers = new ArrayList<>();
+		Set<UUID> onlinePlayerIds = new HashSet<>();
+		List<String> mentionFrames = new ArrayList<>();
+		List<Frame> mentionUpdates = List.copyOf(pendingMentionSnapshots);
+		pendingMentionSnapshots.clear();
+		for (int index = 0; index < pendingSyncChunkCount; index++) {
+			BaselineSyncChunk syncedChunk = pendingSyncChunks.get(index);
+			if (syncedChunk == null) {
+				throw new IllegalArgumentException("Initial sync is missing a chunk");
 			}
+			syncedPlayers.addAll(syncedChunk.onlinePlayers());
+			mentionFrames.add(BaselineProtocol.encodeMentionSnapshot(
+					chunk.snapshotId(), index, pendingSyncChunkCount, syncedChunk.mentionUsers()));
 		}
-		changedPlayers.forEach(nicknameUpdateHandler);
+		MentionDirectory.clear();
+		mentionFrames.forEach(frameJson -> {
+			MentionDirectory.acceptSnapshotFrame(frameJson);
+			mentionSyncHandler.accept(frameJson);
+		});
+		mentionUpdates.forEach(this::applyMentionSnapshot);
+		onlinePlayers.clear();
+		for (BaselineOnlinePlayer player : syncedPlayers) {
+			onlinePlayers.put(player.serverId() + ":" + player.playerId(), player);
+		}
+		requestedUserSubscriptions.clear();
+		pendingUserSubscriptions.clear();
+		List<BaselinePlayerPresence> presenceUpdates = List.copyOf(pendingPresenceUpdates.values());
+		pendingPresenceUpdates.clear();
+		pendingSyncId = null;
+		pendingSyncChunkCount = 0;
+		pendingSyncChunks.clear();
+		awaitingInitialSync = false;
+		presenceUpdates.forEach(this::applyPlayerPresence);
+		for (BaselineOnlinePlayer player : onlinePlayers.values()) {
+			onlinePlayerIds.add(player.playerId());
+		}
+		Registry.retainOnlinePlayers(onlinePlayerIds).forEach(nicknameUpdateHandler);
+		for (UUID playerId : onlinePlayerIds) {
+			requestUserSubscription(playerId);
+		}
+		return true;
 	}
 
 	public static BaselineChatMessage offlineChatMessage(
@@ -457,7 +479,7 @@ public final class RelayConnection {
 
 				synchronized (connectionLock) {
 					connected = true;
-					enqueuePendingNicknameLookups();
+					enqueuePendingUserSubscriptions();
 				}
 				failureWarningLogged = false;
 				logger.info("Connected to Baseline at " + config.endpoint()
@@ -470,6 +492,8 @@ public final class RelayConnection {
 						connected = false;
 						outbound.clear();
 						outboundImages.clear();
+						pendingUserSubscriptions.clear();
+						requestedUserSubscriptions.clear();
 					}
 					socket.abort();
 					writerThread.interrupt();
@@ -488,6 +512,7 @@ public final class RelayConnection {
 				activeSocket = null;
 				MentionDirectory.clear();
 				onlinePlayers.clear();
+				Registry.retainOnlinePlayers(Set.of()).forEach(nicknameUpdateHandler);
 			}
 
 			if (running) {
@@ -521,7 +546,7 @@ public final class RelayConnection {
 					if (frame != null) {
 						socket.sendText(frame, true).join();
 						synchronized (connectionLock) {
-							enqueuePendingNicknameLookups();
+							enqueuePendingUserSubscriptions();
 						}
 						preferImage = true;
 						continue;
@@ -557,23 +582,11 @@ public final class RelayConnection {
 
 	void handleServerFrame(Frame frame) {
 		JsonObject data = frame.data();
-			switch (frame.type()) {
+		switch (frame.type()) {
 			case "CHAT" -> {
 				try {
 					BaselineChatMessage received = BaselineProtocol.decodeChat(frame);
 					BaselineUser user = received.user();
-					UUID playerUuid = user.minecraftUuid();
-					if (playerUuid != null) {
-						String nickname = user.nickname() == null ? "" : user.nickname();
-						boolean changed = Registry.setNickname(playerUuid, nickname);
-						if (user.roleColor() != null) {
-							changed |= Registry.setRoleColor(playerUuid, user.roleColor());
-						}
-						if (changed) {
-							nicknameUpdateHandler.accept(playerUuid);
-						}
-						pendingNicknameLookups.remove(playerUuid);
-					}
 					if (config.serverId().equals(received.sourceServerId())) {
 						return;
 					}
@@ -597,26 +610,11 @@ public final class RelayConnection {
 			}
 			case "ERROR" -> logger.warn("Baseline: " + BaselineProtocol.requireString(data, "message"));
 			case "WHITELIST_SYNC" -> handleWhitelistSnapshot(data);
-			case "MENTION_SYNC" -> handleMentionSnapshot(data);
+			case "MENTION_SYNC" -> handleMentionSnapshot(frame);
 			case "PLAYER_PRESENCE" -> handlePlayerPresence(frame);
+			case "USER_UPDATE" -> handleUserUpdate(frame);
 			case "PRIVATE_MESSAGE_DELIVER" -> handlePrivateMessage(frame);
 			case "PRIVATE_MESSAGE_RESULT" -> handlePrivateMessageResult(frame);
-			case "NICK" -> {
-				try {
-					UUID playerId = UUID.fromString(BaselineProtocol.requireString(data, "player_uuid"));
-					String nickname = BaselineProtocol.requireString(data, "nickname");
-					String roleColor = data.has("role_color") && !data.get("role_color").isJsonNull()
-							? BaselineProtocol.requireString(data, "role_color") : "#FFFFFF";
-					boolean changed = Registry.setNickname(playerId, nickname);
-					changed |= Registry.setRoleColor(playerId, roleColor);
-					if (changed) {
-						nicknameUpdateHandler.accept(playerId);
-					}
-					pendingNicknameLookups.remove(playerId);
-				} catch (IllegalArgumentException e) {
-					logger.warn("Ignoring malformed nickname from Baseline.", e);
-				}
-			}
 			default -> {
 			}
 		}
@@ -627,13 +625,75 @@ public final class RelayConnection {
 			BaselinePlayerPresence presence = BaselineProtocol.decodePlayerPresence(frame);
 			BaselineOnlinePlayer player = presence.player();
 			String key = player.serverId() + ":" + player.playerId();
-			if (presence.online()) {
-				onlinePlayers.put(key, player);
-			} else {
-				onlinePlayers.remove(key);
+			if (awaitingInitialSync || pendingSyncId != null) {
+				pendingPresenceUpdates.put(key, presence);
+				return;
 			}
+			applyPlayerPresence(presence);
 		} catch (IllegalArgumentException e) {
 			logger.warn("Ignoring malformed Baseline player presence.", e);
+		}
+	}
+
+	private void applyPlayerPresence(BaselinePlayerPresence presence) {
+		BaselineOnlinePlayer player = presence.player();
+		String key = player.serverId() + ":" + player.playerId();
+		if (presence.online()) {
+			onlinePlayers.put(key, player);
+			requestUserSubscription(player.playerId());
+		} else {
+			onlinePlayers.remove(key);
+			if (isOnline(player.playerId())) {
+				return;
+			}
+			unsubscribeFromUser(player.playerId());
+			if (Registry.remove(player.playerId())) {
+				nicknameUpdateHandler.accept(player.playerId());
+			}
+		}
+	}
+
+	private void handleUserUpdate(Frame frame) {
+		try {
+			BaselineUserUpdate update = BaselineProtocol.decodeUserUpdate(frame);
+			if (!isOnline(update.playerId()) || !requestedUserSubscriptions.contains(update.playerId())) {
+				return;
+			}
+			boolean changed = Registry.setNickname(
+					update.playerId(), update.nickname() == null ? "" : update.nickname());
+			changed |= Registry.setRoleColor(update.playerId(), update.roleColor());
+			changed |= Registry.setOriginalUsername(update.playerId(), update.username());
+			if (changed) {
+				nicknameUpdateHandler.accept(update.playerId());
+			}
+		} catch (IllegalArgumentException e) {
+			logger.warn("Ignoring malformed Baseline user update.", e);
+		}
+	}
+
+	private boolean isOnline(UUID playerId) {
+		return onlinePlayers.values().stream().anyMatch(player -> player.playerId().equals(playerId));
+	}
+
+	private void requestUserSubscription(UUID playerId) {
+		if (requestedUserSubscriptions.add(playerId)) {
+			pendingUserSubscriptions.add(playerId);
+		}
+		synchronized (connectionLock) {
+			enqueuePendingUserSubscriptions();
+		}
+	}
+
+	private void unsubscribeFromUser(UUID playerId) {
+		pendingUserSubscriptions.remove(playerId);
+		boolean wasRequested = requestedUserSubscriptions.remove(playerId);
+		if (!wasRequested) {
+			return;
+		}
+		synchronized (connectionLock) {
+			if (connected) {
+				outbound.offer(BaselineProtocol.encodeUserSubscription("USER_UNSUBSCRIBE", playerId));
+			}
 		}
 	}
 
@@ -653,25 +713,36 @@ public final class RelayConnection {
 		}
 	}
 
-	private void handleMentionSnapshot(JsonObject data) {
+	private void handleMentionSnapshot(Frame frame) {
+		if (awaitingInitialSync || pendingSyncId != null) {
+			pendingMentionSnapshots.add(frame);
+			return;
+		}
+		applyMentionSnapshot(frame);
+	}
+
+	private void applyMentionSnapshot(Frame frame) {
 		try {
-			MentionDirectory.acceptSnapshotChunk(data);
-			mentionSyncHandler.accept(BaselineProtocol.frame("MENTION_SYNC", data));
+			List<BaselineUser> previousUsers = MentionDirectory.users();
+			MentionDirectory.acceptSnapshotChunk(frame.data());
+			if (!MentionDirectory.users().equals(previousUsers)) {
+				MentionDirectory.snapshotFrames().forEach(mentionSyncHandler);
+			}
 		} catch (IllegalArgumentException e) {
 			logger.warn("Ignoring malformed Baseline mention snapshot.", e);
 		}
 	}
 
-	private void enqueuePendingNicknameLookups() {
+	private void enqueuePendingUserSubscriptions() {
 		if (!connected) {
 			return;
 		}
-		for (UUID playerId : pendingNicknameLookups) {
-			String request = BaselineProtocol.frame("NICK_REQUEST", Map.of("player_uuid", playerId.toString()));
+		for (UUID playerId : pendingUserSubscriptions) {
+			String request = BaselineProtocol.encodeUserSubscription("USER_SUBSCRIBE", playerId);
 			if (!outbound.offer(request)) {
 				return;
 			}
-			pendingNicknameLookups.remove(playerId);
+			pendingUserSubscriptions.remove(playerId);
 		}
 	}
 

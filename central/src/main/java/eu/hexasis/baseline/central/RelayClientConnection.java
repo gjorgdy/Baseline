@@ -129,7 +129,7 @@ final class RelayClientConnection {
 		}
 
 		synchronized (relay.clients) {
-			if (relay.clients.putIfAbsent(id, this) != null) {
+			if (relay.clients.containsKey(id)) {
 				id = null;
 				sendError("Server ID is already connected");
 				socket.close();
@@ -139,33 +139,12 @@ final class RelayClientConnection {
 					"network_scope", chatScopes.networkScope(),
 					"server_scope", id,
 					"general_channel_name", chatScopes.generalChannelName())));
-			Map<UUID, String> nicknames;
-			Map<UUID, String> roleColors;
-			try {
-				nicknames = accountService.minecraftNicknames();
-				roleColors = accountService.minecraftRoleColors();
-			} catch (SQLException e) {
-				throw new IOException("Could not load account display data", e);
-			}
-			Map<String, String> nicknameDictionary = new java.util.LinkedHashMap<>();
-			nicknames.forEach((playerId, nickname) -> nicknameDictionary.put(playerId.toString(), nickname));
-			Map<String, String> roleColorDictionary = new java.util.LinkedHashMap<>();
-			roleColors.forEach((playerId, color) -> roleColorDictionary.put(playerId.toString(), color));
-			send(BaselineProtocol.frame("NICK_SYNC", Map.of(
-					"nicknames", nicknameDictionary,
-					"role_colors", roleColorDictionary)));
-			List<BaselineUser> mentionUsers;
-			try {
-				mentionUsers = accountService.mentionUsers();
-			} catch (SQLException e) {
-				throw new IOException("Could not load Baseline mention users", e);
-			}
-			sendMentionSnapshot(mentionUsers);
+			relay.clients.put(id, this);
 		}
+		relay.syncInitialState(this);
 		if (authenticated) {
 			sendWhitelistSnapshot();
 		}
-		relay.syncOnlinePlayers(this);
 		System.out.printf("Connected: %s (%s)%n", name, id);
 		Integration discord = discordIntegration.get();
 		if (discord != null) {
@@ -188,14 +167,14 @@ final class RelayClientConnection {
 		switch (frame.type()) {
 			case "QUIT" -> socket.close();
 			case "WHITELIST_REQUEST" -> sendWhitelistSnapshot();
-			case "NICK_REQUEST" -> handleNicknameRequest(
-					BaselineProtocol.requireString(frame.data(), "player_uuid"));
+			case "USER_SUBSCRIBE" -> relay.subscribeUser(this, BaselineProtocol.decodeUserSubscription(frame));
+			case "USER_UNSUBSCRIBE" -> relay.unsubscribeUser(this, BaselineProtocol.decodeUserSubscription(frame));
 			case "MESSAGE" -> handleMessage(frame);
 			case "PRIVATE_MESSAGE" -> handlePrivateMessage(frame);
 			case "EVENT" -> handleEvent(frame);
 			case "STATUS" -> handleStatus(frame);
-			default -> sendError("Expected MESSAGE, PRIVATE_MESSAGE, EVENT, STATUS, NICK_REQUEST, "
-					+ "WHITELIST_REQUEST, or QUIT");
+			default -> sendError("Expected MESSAGE, PRIVATE_MESSAGE, EVENT, STATUS, USER_SUBSCRIBE, "
+					+ "USER_UNSUBSCRIBE, WHITELIST_REQUEST, or QUIT");
 		}
 	}
 
@@ -243,14 +222,8 @@ final class RelayClientConnection {
 		for (int chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++) {
 			int fromIndex = chunkIndex * MENTION_SNAPSHOT_CHUNK_SIZE;
 			int toIndex = Math.min(fromIndex + MENTION_SNAPSHOT_CHUNK_SIZE, users.size());
-			JsonArray userArray = new JsonArray();
-			users.subList(fromIndex, toIndex).forEach(user -> userArray.add(BaselineProtocol.encodeUser(user)));
-			JsonObject data = new JsonObject();
-			data.addProperty("snapshot_id", snapshotId);
-			data.addProperty("chunk_index", chunkIndex);
-			data.addProperty("chunk_count", chunkCount);
-			data.add("users", userArray);
-			send(BaselineProtocol.frame("MENTION_SYNC", data));
+			send(BaselineProtocol.encodeMentionSnapshot(
+					snapshotId, chunkIndex, chunkCount, users.subList(fromIndex, toIndex)));
 		}
 	}
 
@@ -432,39 +405,6 @@ final class RelayClientConnection {
 		}
 	}
 
-	private void handleNicknameRequest(String playerUuid) throws IOException {
-		try {
-			UUID uuid = UUID.fromString(playerUuid);
-			if (!uuid.toString().equalsIgnoreCase(playerUuid)) {
-				sendError("Player UUID must be canonical");
-				return;
-			}
-			String nickname = resolveNickname(uuid, "");
-			String roleColor = resolveRoleColor(uuid);
-			send(BaselineProtocol.frame("NICK", Map.of(
-					"player_uuid", uuid.toString(),
-					"nickname", nickname,
-					"role_color", roleColor == null ? "#FFFFFF" : roleColor)));
-		} catch (IllegalArgumentException e) {
-			sendError("Nickname request must contain a valid player UUID");
-		}
-	}
-
-	private String resolveNickname(UUID playerId, String fallback) throws IOException {
-		try {
-			return accountService.nicknameForMinecraft(playerId, fallback);
-		} catch (SQLException e) {
-			throw new IOException("Could not look up account nickname for " + playerId, e);
-		}
-	}
-
-	private String resolveRoleColor(UUID playerId) throws IOException {
-		try {
-			return accountService.roleColorForMinecraft(playerId);
-		} catch (SQLException e) {
-			throw new IOException("Could not look up account role color for " + playerId, e);
-		}
-	}
 
 	synchronized void send(String json) {
 		if (socket.isOpen()) {

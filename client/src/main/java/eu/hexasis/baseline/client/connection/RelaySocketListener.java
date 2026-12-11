@@ -77,15 +77,17 @@ final class RelaySocketListener implements WebSocket.Listener {
 						String serverScope = requiredChannelName(frame.data(), "server_scope");
 						String generalChannelName = requiredChannelName(frame.data(), "general_channel_name");
 						connection.updateScopes(networkScope, serverScope, generalChannelName);
+						connection.beginInitialSync();
 						welcomed = true;
 					} else if (frame.type().equals("ERROR")) {
 						throw new IOException(BaselineProtocol.requireString(frame.data(), "message"));
 					} else {
 						throw new IOException("Expected WELCOME from Baseline");
 					}
-				} else if (frame.type().equals("NICK_SYNC")) {
-					connection.handleNicknameSnapshot(frame.data());
-					registration.complete(null);
+				} else if (frame.type().equals("SYNC")) {
+					if (connection.handleSyncSnapshot(frame)) {
+						registration.complete(null);
+					}
 				} else {
 					connection.handleServerFrame(frame);
 				}

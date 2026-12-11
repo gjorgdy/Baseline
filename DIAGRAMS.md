@@ -76,7 +76,7 @@ sequenceDiagram
     end
 ```
 
-## Synchronization: Minecraft registration, nicknames, and whitelist
+## Synchronization: initial state, user profiles, and whitelist
 
 ```mermaid
 sequenceDiagram
@@ -85,10 +85,19 @@ sequenceDiagram
     participant Database as Account database (SQLite)
 
     Minecraft->>Central: HELLO with server ID and token
-    Central->>Database: Validate server and read account data
+    Central->>Database: Validate server and read mention/profile data
     Database-->>Central: Registration and account data
+    Central->>Central: Collect online players from connected server statuses
     Central-->>Minecraft: WELCOME
-    Central-->>Minecraft: Initial NICK_SYNC snapshot
+    loop For each initial-state chunk
+        Central-->>Minecraft: SYNC (online players + mention users)
+    end
+    loop For each online player
+        Minecraft->>Central: USER_SUBSCRIBE
+        Central->>Database: Read nickname and role color
+        Database-->>Central: Current user profile
+        Central-->>Minecraft: USER_UPDATE
+    end
     Central->>Database: Read server-scoped whitelist
     Database-->>Central: Whitelist entries
     loop For each whitelist chunk
@@ -104,15 +113,17 @@ sequenceDiagram
         end
     end
 
-    opt Individual nickname lookup
-        Minecraft->>Central: NICK_REQUEST
-        Central->>Database: Look up nickname and role color
-        Database-->>Central: Nickname and role color
-        Central-->>Minecraft: NICK response
+    opt Online player profile changes
+        Database->>Central: Account or role change
+        Central-->>Minecraft: USER_UPDATE to subscribers only
+    end
+    opt Player goes offline
+        Central-->>Minecraft: PLAYER_PRESENCE (offline)
+        Minecraft->>Central: USER_UNSUBSCRIBE
     end
 ```
 
-The central server sends a full nickname/role-color snapshot at registration; individual `NICK_REQUEST`/`NICK` frames serve later lookups. The mod replaces its active allowlist only after all whitelist chunks arrive. It persists the last complete snapshot with an HMAC bound to the server ID and token, accepts that cache for at most one hour, and denies new joins if whitelist enforcement is enabled but no valid fresh snapshot is available.
+The client applies the combined `SYNC` snapshot only after receiving all chunks, then subscribes to online players and caches only their profile updates. Central removes those subscriptions and cached profiles when a player goes offline or a server disconnects. Subsequent mention-directory changes use `MENTION_SYNC`; profile changes use `USER_UPDATE` and are sent only to subscribed connections. The mod replaces its active allowlist only after all whitelist chunks arrive. It persists the last complete snapshot with an HMAC bound to the server ID and token, accepts that cache for at most one hour, and denies new joins if whitelist enforcement is enabled but no valid fresh snapshot is available.
 
 ## Synchronization: Discord accounts and roles
 

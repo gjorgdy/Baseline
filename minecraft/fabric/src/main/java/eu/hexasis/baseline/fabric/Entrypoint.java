@@ -74,9 +74,6 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 				return;
 			}
 			BookNicknameUpdater.refreshInventory(handler.player);
-			if (RUNTIME.connection() != null) {
-				RUNTIME.connection().requestNickname(handler.player.getUUID());
-			}
 			ServerPlayer player = handler.player;
 			sendMentionDirectory(player);
 			RUNTIME.publishServerStatus(server);
@@ -445,8 +442,8 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 	private static Component formatMessage(Config config, BaselineChatMessage message) {
 		RelayConnection connection = RUNTIME.connection();
 		String displayName = message.user().displayName();
-		UUID playerId = message.user().minecraftUuid();
-		int roleColor = playerId == null ? 0xFFFFFF : Registry.roleColorValueFor(playerId);
+		int roleColor = message.user().roleColor() == null
+				? 0xFFFFFF : Integer.parseInt(message.user().roleColor().substring(1), 16);
 		var player = Component.literal(displayName)
 				.withStyle(style -> style.withColor(roleColor));
 		player = player.withStyle(style -> style.withHoverEvent(

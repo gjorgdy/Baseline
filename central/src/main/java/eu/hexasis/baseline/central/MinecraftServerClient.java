@@ -165,7 +165,7 @@ public final class MinecraftServerClient {
 						serverScope = channelName(frame.data(), "server_scope");
 						generalChannelName = channelName(frame.data(), "general_channel_name");
 						welcomed = true;
-					} else if (frame.type().equals("NICK_SYNC")) {
+					} else if (frame.type().equals("SYNC")) {
 						registered.complete(null);
 					} else if (frame.type().equals("CHAT")) {
 						var chat = BaselineProtocol.decodeChat(frame);

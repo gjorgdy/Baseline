@@ -1,8 +1,9 @@
 package eu.hexasis.baseline.client.nickname;
 
-import java.util.UUID;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
@@ -33,8 +34,8 @@ public final class Registry {
 		return NICKNAMES.getOrDefault(playerId, fallback);
 	}
 
-	public static void setOriginalUsername(UUID playerId, String username) {
-		ORIGINAL_USERNAMES.put(playerId, username);
+	public static boolean setOriginalUsername(UUID playerId, String username) {
+		return !Objects.equals(ORIGINAL_USERNAMES.put(playerId, username), username);
 	}
 
 	public static String originalUsernameFor(UUID playerId, String fallback) {
@@ -79,5 +80,26 @@ public final class Registry {
 		NICKNAMES.clear();
 		ROLE_COLORS.clear();
 		ORIGINAL_USERNAMES.clear();
+	}
+
+	public static Set<UUID> retainOnlinePlayers(Set<UUID> onlinePlayerIds) {
+		Set<UUID> cachedPlayerIds = ConcurrentHashMap.newKeySet();
+		cachedPlayerIds.addAll(NICKNAMES.keySet());
+		cachedPlayerIds.addAll(ROLE_COLORS.keySet());
+		cachedPlayerIds.addAll(ORIGINAL_USERNAMES.keySet());
+		cachedPlayerIds.removeAll(onlinePlayerIds);
+		for (UUID playerId : cachedPlayerIds) {
+			NICKNAMES.remove(playerId);
+			ROLE_COLORS.remove(playerId);
+			ORIGINAL_USERNAMES.remove(playerId);
+		}
+		return Set.copyOf(cachedPlayerIds);
+	}
+
+	public static boolean remove(UUID playerId) {
+		boolean changed = NICKNAMES.remove(playerId) != null;
+		changed |= ROLE_COLORS.remove(playerId) != null;
+		changed |= ORIGINAL_USERNAMES.remove(playerId) != null;
+		return changed;
 	}
 }

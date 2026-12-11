@@ -121,7 +121,6 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 				&& event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
 			sendMentionDirectory(player);
 			BookNicknameUpdater.refreshInventory(player);
-			runtime.connection().requestNickname(player.getUUID());
 			runtime.publishServerStatus(player.level().getServer());
 		}
 		if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
@@ -464,8 +463,8 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 	private Component formatMessage(Config config, BaselineChatMessage message) {
 		RelayConnection connection = runtime.connection();
 		String displayName = message.user().displayName();
-		UUID playerId = message.user().minecraftUuid();
-		int roleColor = playerId == null ? 0xFFFFFF : Registry.roleColorValueFor(playerId);
+		int roleColor = message.user().roleColor() == null
+				? 0xFFFFFF : Integer.parseInt(message.user().roleColor().substring(1), 16);
 		var player = Component.literal(displayName)
 				.withStyle(style -> style.withColor(roleColor));
 		player = player.withStyle(style -> style.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,

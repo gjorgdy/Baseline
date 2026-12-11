@@ -184,7 +184,7 @@ final class BaselinePrivateMessageTest {
 				"server_name", name,
 				"server_token", token)));
 		assertNotNull(client.awaitFrame("WELCOME", FRAME_TIMEOUT));
-		assertNotNull(client.awaitFrame("NICK_SYNC", FRAME_TIMEOUT));
+		assertNotNull(client.awaitFrame("SYNC", FRAME_TIMEOUT));
 		return client;
 	}
 

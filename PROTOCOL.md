@@ -6,19 +6,19 @@ Every frame uses this envelope:
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "type": "MESSAGE",
   "data": {},
   "timestamp": 1732990000000
 }
 ```
 
-- `version` is the protocol version. The current version is `2`; older protocol versions are rejected.
+- `version` is the protocol version. The current version is `3`; older protocol versions are rejected.
 - `type` is the frame type.
 - `data` is an object containing the frame data.
 - `timestamp` is the sender's Unix timestamp in milliseconds. It is informational and is not used for authentication or ordering.
 
-Newly emitted JSON property names use lower snake case. The central server also accepts legacy camelCase spellings for `STATUS` fields during the compatibility transition; it does not emit them.
+Newly emitted JSON property names use lower snake case. For field-level compatibility, the central server accepts legacy camelCase spellings for `STATUS` fields; it does not emit them.
 
 Minecraft server authentication is required for every connection. Register each server through the central console to generate its random token; central stores only a hash and rejects unregistered server IDs, missing tokens, and mismatched tokens. Tokens are sent in `HELLO`, so use `wss://` across untrusted networks and keep the TLS-terminating proxy-to-central-server connection on a trusted network. This does not authenticate administrative console commands.
 
@@ -31,7 +31,7 @@ Minecraft server authentication is required for every connection. Register each 
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "type": "HELLO",
   "data": {
     "server_id": "survival",
@@ -58,7 +58,15 @@ The server ID must be 1–128 characters and match `[a-z0-9]+(?:-[a-z0-9]+)*`. T
 }
 ```
 
-The central server sends `WELCOME` after registration, followed by one `NICK_SYNC` frame containing the nickname and highest-priority role-color dictionaries and one or more `MENTION_SYNC` frames containing linked Baseline users. Authenticated Minecraft servers also receive the initial `WHITELIST_SYNC` snapshot. `network_scope` is available to every connected server; `server_scope` is the authenticated `server_id` and names that server's private local scope; `general_channel_name` is the configurable channel suffix. These values determine `<network_scope>/<general_channel_name>` and `<server_id>/<general_channel_name>`. A server ID equal to the network scope is rejected.
+The central server sends `WELCOME` after registration, followed by a chunked `SYNC` snapshot that combines currently online players with linked Baseline users for mention completion. The client requests profile updates for online players with `USER_SUBSCRIBE`; profile data is held only while the player is online. Authenticated Minecraft servers also receive the initial `WHITELIST_SYNC` snapshot. `network_scope` is available to every connected server; `server_scope` is the authenticated `server_id` and names that server's private local scope; `general_channel_name` is the configurable channel suffix. These values determine `<network_scope>/<general_channel_name>` and `<server_id>/<general_channel_name>`. A server ID equal to the network scope is rejected.
+
+### `SYNC`
+
+**Direction:** central server → Minecraft server/client
+
+**Data fields:** `snapshot_id`, `chunk_index`, `chunk_count`, `online_players`, and `mention_users`
+
+Each chunk carries up to 40 online-player entries (`server_id`, canonical `player_uuid`, and `username`) and up to 40 Baseline user objects. The chunks share a UUID `snapshot_id`, use zero-based indices, and have a `chunk_count` from 1 to 1,000. Empty lists are represented by empty arrays; an empty initial state is sent as one chunk. Clients apply the combined snapshot and complete registration only after receiving every chunk. `online_players` is derived from the latest status reported by connected Minecraft servers. The initial mention directory is included here rather than sent as separate `MENTION_SYNC` frames.
 
 ### `QUIT`
 
@@ -127,7 +135,7 @@ The `:core` module defines the shared `BaselineChatMessage` record and `Baseline
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "type": "EVENT",
   "data": {
     "source_server_id": "survival",
@@ -153,7 +161,7 @@ The central server replaces the source identity with the identity registered for
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "type": "STATUS",
   "data": {
     "server_id": "survival",
@@ -171,7 +179,7 @@ The central server replaces the source identity with the identity registered for
 }
 ```
 
-`server_id` must match the ID authenticated by `HELLO`. `server_name` and each `username` must be 1–128 non-blank characters. `uptime_seconds` is a non-negative integer, `max_players` is a non-negative integer, and `players` must be an array. The central server consumes the frame to update its status integration; it does not broadcast `STATUS` to other Minecraft servers. For compatibility with existing version-2 clients, central also accepts the prior `serverId`, `serverName`, `uptimeSeconds`, and `maxPlayers` field names. Senders must use the lower snake-case names; supplying both spellings of a field is rejected.
+`server_id` must match the ID authenticated by `HELLO`. `server_name` and each `username` must be 1–128 non-blank characters. `uptime_seconds` is a non-negative integer, `max_players` is a non-negative integer, and `players` must be an array. The central server consumes the frame to update its status integration and uses its player list for initial `SYNC` snapshots and subsequent `PLAYER_PRESENCE` events; it does not broadcast `STATUS` frames. For field-level compatibility, central also accepts the prior `serverId`, `serverName`, `uptimeSeconds`, and `maxPlayers` field names. Senders must use the lower snake-case names; supplying both spellings of a field is rejected.
 
 ## Private messages
 
@@ -209,28 +217,31 @@ Central sends this frame only to the uniquely resolved recipient server and incl
 
 `sender_uuid` identifies the player who submitted the request. For successful results, `recipient_uuid` and `private_message` identify the resolved recipient and original message; `source_server_name` contains the sending server's registered name. `status` is `sent`, `unavailable`, `ambiguous`, `invalid_target`, or `invalid_sender`. The sending Minecraft server displays the result only if that sender is still online. The optional fields preserve compatibility with older senders and receivers.
 
-## Nicknames
+## User subscriptions
 
-### `NICK_REQUEST`
+### `USER_SUBSCRIBE`
 
-**Direction:** Minecraft server/client → central server  
-**Data fields:** `player_uuid` (string)
+**Direction:** Minecraft server/client → central server
 
-Requests the current nickname and highest-priority role color for one player UUID. The central server responds with a `NICK` frame. An empty nickname means that no nickname is configured for that UUID; a missing role color means white.
+**Data fields:** `player_uuid` (canonical UUID string)
 
-### `NICK`
+Subscribes this connection to profile updates for one online player. The central server returns the current profile with `USER_UPDATE` and sends later `USER_UPDATE` frames only when the profile changes. Requests for offline players are ignored. Duplicate subscriptions do not create duplicate update events.
 
-**Direction:** central server → Minecraft server/client  
-**Data fields:** `player_uuid`, `nickname`, and `role_color` (strings)
+### `USER_UNSUBSCRIBE`
 
-Sent as the response to `NICK_REQUEST`. An empty nickname removes any current mapping. Role colors use `#RRGGBB`; `#FFFFFF` is the default.
+**Direction:** Minecraft server/client → central server
 
-### `NICK_SYNC`
+**Data fields:** `player_uuid` (canonical UUID string)
 
-**Direction:** central server → Minecraft server/client  
-**Data fields:** `nicknames` and `role_colors`, objects mapping canonical player UUID strings to nickname and `#RRGGBB` strings
+Removes this connection's subscription for the player. Central also drops subscriptions and cached profile data when the player is no longer online or the subscribing connection disconnects.
 
-Replaces the client's display-name snapshot and marks initial registration complete. An empty object means no corresponding overrides are configured.
+### `USER_UPDATE`
+
+**Direction:** central server → subscribed Minecraft server/client
+
+**Data fields:** `player_uuid`, `username`, `nickname`, and `role_color`
+
+`player_uuid` is canonical, `username` is the current Minecraft username, `nickname` is a string (empty when no nickname is configured), and `role_color` uses `#RRGGBB` (`#FFFFFF` is the default). Clients use the update for online-player identity and role-color caches; the nickname and role color already present in each `CHAT` user payload remain authoritative for that message.
 
 ## Mentions
 
@@ -240,7 +251,7 @@ Replaces the client's display-name snapshot and marks initial registration compl
 
 **Data fields:** `snapshot_id`, `chunk_index`, `chunk_count`, and `users`
 
-Each frame carries up to 40 Baseline user objects with linked Discord identities. A snapshot uses one UUID `snapshot_id`, zero-based chunk indices, and a `chunk_count` from 1 to 1,000; an empty directory is sent as one empty chunk. Minecraft clients apply the directory only after receiving every chunk. Central sends a fresh snapshot after account links or nicknames change. The directory supplies `@` autocomplete and lets clients display Baseline user tags; chat messages continue to use the existing text `CHAT` contract.
+Each frame carries up to 40 Baseline user objects with linked Discord identities. A snapshot uses one UUID `snapshot_id`, zero-based chunk indices, and a `chunk_count` from 1 to 1,000; an empty directory is sent as one empty chunk. Minecraft clients apply the directory only after receiving every chunk. The initial directory is part of `SYNC`; central sends a fresh `MENTION_SYNC` snapshot only after linked-account mention data changes. The directory supplies `@` autocomplete and lets clients display Baseline user tags; chat messages continue to use the existing text `CHAT` contract.
 
 ## Whitelist snapshots
 

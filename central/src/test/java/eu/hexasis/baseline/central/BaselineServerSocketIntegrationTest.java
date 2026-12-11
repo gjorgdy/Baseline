@@ -2,6 +2,7 @@ package eu.hexasis.baseline.central;
 
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
+import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import org.junit.jupiter.api.AfterEach;
@@ -138,6 +139,49 @@ final class BaselineServerSocketIntegrationTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-SUB-001")
+	void sendsCombinedOnlineAndMentionSnapshotAndScopedUserUpdates() throws Exception {
+		accounts.registerServer("survival", "Survival");
+		accounts.registerServer("creative", "Creative");
+		accounts.registerRole(null, "blue", "Blue", "#336699", 0);
+		UUID accountId = accounts.create("Alex");
+		accounts.link(accountId, "minecraft", PLAYER_ID.toString());
+		accounts.link(accountId, "discord", "123456789");
+		accounts.grantRole(accountId, null, "blue");
+		TestWebSocketClient survivalClient = connectClient();
+		survivalClient.send(helloFrame("survival", "Survival", accounts.createServerToken("survival")));
+		assertNotNull(survivalClient.awaitFrame("WELCOME", FRAME_TIMEOUT));
+		var initialSync = BaselineProtocol.parseFrame(survivalClient.awaitFrame("SYNC", FRAME_TIMEOUT));
+		TestWebSocketClient creativeClient = connectAuthenticatedServer(
+				"creative", "Creative", accounts.createServerToken("creative"));
+
+		assertTrue(initialSync.data().getAsJsonArray("online_players").isEmpty());
+		assertEquals(1, initialSync.data().getAsJsonArray("mention_users").size());
+		assertNull(survivalClient.awaitFrame("NICK_SYNC", Duration.ofMillis(100)));
+		assertNull(survivalClient.awaitFrame("MENTION_SYNC", Duration.ofMillis(100)));
+
+		survivalClient.send(BaselineProtocol.encodeServerStatus(new BaselineServerStatus(
+				"survival", "Survival", 10, 20,
+				List.of(new BaselineServerStatus.Player(PLAYER_ID, "Alex")))));
+		assertNotNull(survivalClient.awaitFrame("PLAYER_PRESENCE", FRAME_TIMEOUT));
+		assertNotNull(creativeClient.awaitFrame("PLAYER_PRESENCE", FRAME_TIMEOUT));
+		survivalClient.send(BaselineProtocol.frame("USER_SUBSCRIBE", Map.of("player_uuid", PLAYER_ID.toString())));
+
+		var initialUserUpdate = BaselineProtocol.parseFrame(survivalClient.awaitFrame("USER_UPDATE", FRAME_TIMEOUT));
+		assertEquals("Alex", initialUserUpdate.data().get("nickname").getAsString());
+		assertEquals("#336699", initialUserUpdate.data().get("role_color").getAsString());
+		assertNull(creativeClient.awaitFrame("USER_UPDATE", Duration.ofMillis(150)));
+
+		accounts.registerRole(null, "green", "Green", "#55AA55", 1);
+		accounts.grantRole(accountId, null, "green");
+
+		var changedUserUpdate = BaselineProtocol.parseFrame(survivalClient.awaitFrame("USER_UPDATE", FRAME_TIMEOUT));
+		assertEquals("#55AA55", changedUserUpdate.data().get("role_color").getAsString());
+		assertNull(survivalClient.awaitFrame("USER_UPDATE", Duration.ofMillis(200)));
+		assertNull(creativeClient.awaitFrame("USER_UPDATE", Duration.ofMillis(200)));
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-WLS-002")
 	void roleGrantAndRevocationPushScopedAndGlobalWhitelistUpdates() throws Exception {
 		accounts.registerServer("survival", "Survival");
@@ -197,7 +241,7 @@ final class BaselineServerSocketIntegrationTest {
 		TestWebSocketClient client = connectClient();
 		client.send(helloFrame(serverId, name, token));
 		assertNotNull(client.awaitFrame("WELCOME", FRAME_TIMEOUT));
-		assertNotNull(client.awaitFrame("NICK_SYNC", FRAME_TIMEOUT));
+		assertNotNull(client.awaitFrame("SYNC", FRAME_TIMEOUT));
 		return client;
 	}
 
