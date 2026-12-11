@@ -10,4 +10,4 @@ Build the mod from the repository root:
 .\gradlew.bat :minecraft:neoforge:build
 ```
 
-See the primary [README](../../README.md) for development-server and installation instructions.
+See the primary [README](../../README.md) for development-server and installation instructions, and the [vanilla-client compatibility checklist](../COMPATIBILITY.md) for the join test.

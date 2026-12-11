@@ -84,6 +84,7 @@ The central server also starts a local admin panel at `http://127.0.0.1:25580` b
 - [Minecraft Shared](minecraft/shared/README.md) — shared Minecraft runtime.
 - [Minecraft Fabric](minecraft/fabric/README.md) — Fabric 26.3 mod.
 - [Minecraft NeoForge](minecraft/neoforge/README.md) — NeoForge 1.21.1 mod.
+- [Vanilla-client compatibility](minecraft/COMPATIBILITY.md) — version matrix and local join-check procedure.
 
 See [DIAGRAMS.md](DIAGRAMS.md) for architecture diagrams and the project's historical source-size timeline.
 
