@@ -4,6 +4,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.logging.LogUtils;
 import eu.hexasis.baseline.client.chat.ChannelPolicy;
+import eu.hexasis.baseline.client.chat.ChatTooltipText;
 import eu.hexasis.baseline.client.chat.MarkdownParser;
 import eu.hexasis.baseline.client.config.Config;
 import eu.hexasis.baseline.client.connection.RelayConnection;
@@ -462,7 +463,9 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 		int color = Integer.parseInt(colorHex.substring(1), 16);
 		Component label = Component.literal(labelText)
 				.withStyle(style -> style.withColor(color)
-						.withHoverEvent(new HoverEvent.ShowText(Component.literal(message.channel()))));
+						.withHoverEvent(new HoverEvent.ShowText(Component.literal(message.channel())
+								.append(Component.literal("\n" + ChatTooltipText.channelOrigin(message))
+										.withStyle(ChatFormatting.ITALIC)))));
 		Component replyContext = Component.empty();
 		if (message.replyToNickname() != null) {
 			String replyText = message.replyToMessage() == null ? "" : message.replyToMessage();
@@ -476,13 +479,7 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 	}
 
 	private static Component playerHoverText(BaselineChatMessage message) {
-		String originalUsername = message.sourceUsername() == null
-				? "Unknown" : message.sourceUsername();
-		String origin = message.sourcePlatform().equals("Minecraft")
-				? "Minecraft · " + message.sourceServerName() : message.sourcePlatform();
-		return Component.literal("Nickname: " + message.user().displayName()
-				+ "\nSent from: " + origin
-				+ "\n" + message.sourcePlatform() + " username: " + originalUsername);
+		return Component.literal(ChatTooltipText.forChatMessage(message));
 	}
 
 	private static MutableComponent formatChatText(String text) {
@@ -527,8 +524,15 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 		if (recipient == null) {
 			return;
 		}
-		MutableComponent prefix = Component.literal("[From " + message.senderName() + "] ")
-				.withStyle(ChatFormatting.LIGHT_PURPLE);
+		String senderNickname = Registry.displayNameFor(message.senderId(), message.senderName());
+		String senderUsername = Registry.originalUsernameFor(message.senderId(), message.senderName());
+		MutableComponent senderName = Component.literal(senderNickname)
+				.withStyle(style -> style.withColor(ChatFormatting.LIGHT_PURPLE)
+						.withHoverEvent(new HoverEvent.ShowText(Component.literal(
+								ChatTooltipText.forMinecraftPlayer(senderNickname, senderUsername)))));
+		MutableComponent prefix = Component.literal("[From ").withStyle(ChatFormatting.LIGHT_PURPLE)
+				.append(senderName)
+				.append(Component.literal("] ").withStyle(ChatFormatting.LIGHT_PURPLE));
 		recipient.sendSystemMessage(prefix.append(Component.literal(message.message())));
 	}
 

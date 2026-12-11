@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class BaselineMentionRenderingTest {
@@ -35,10 +34,7 @@ final class BaselineMentionRenderingTest {
 		assertEquals("@Alex", mention.text());
 		assertEquals(ALEX.id(), mention.mentionAccountId());
 		assertTrue(mention.underlined());
-		String tooltipText = MentionDirectory.tooltipText(mention.mentionAccountId());
-		assertNotNull(tooltipText);
-		assertTrue(tooltipText.contains("Baseline user: Alex"));
-		assertTrue(tooltipText.contains("Discord ID: 123456789012345678"));
-		assertTrue(tooltipText.contains("Minecraft UUID: 00000000-0000-0000-0000-000000000001"));
+		assertEquals("Nickname: Alex\nDiscord: -\nMinecraft: -",
+				MentionDirectory.tooltipText(mention.mentionAccountId()));
 	}
 }

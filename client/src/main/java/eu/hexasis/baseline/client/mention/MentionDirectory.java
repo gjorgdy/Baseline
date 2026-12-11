@@ -3,6 +3,7 @@ package eu.hexasis.baseline.client.mention;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import eu.hexasis.baseline.client.chat.ChatTooltipText;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineUser;
 
@@ -116,23 +117,13 @@ public final class MentionDirectory {
 		return users.stream().filter(user -> user.id().equals(accountId)).findFirst().orElse(null);
 	}
 
-	/** Returns the account details shown when a Minecraft user hovers a Baseline tag. */
+	/** Returns the standard identity tooltip shown when a Minecraft user hovers a Baseline tag. */
 	public static String tooltipText(UUID accountId) {
 		BaselineUser user = find(accountId);
 		if (user == null) {
 			return null;
 		}
-		StringBuilder tooltip = new StringBuilder("Baseline user: ").append(user.displayName())
-				.append("\nBaseline account: ").append(user.id());
-		String discordId = user.links().get("discord");
-		if (discordId != null) {
-			tooltip.append("\nDiscord ID: ").append(discordId);
-		}
-		String minecraftId = user.links().get("minecraft");
-		if (minecraftId != null) {
-			tooltip.append("\nMinecraft UUID: ").append(minecraftId);
-		}
-		return tooltip.toString();
+		return ChatTooltipText.forUser(user.displayName(), null, null);
 	}
 
 	/** Returns the last complete set of relay frames for newly connected Minecraft clients. */
