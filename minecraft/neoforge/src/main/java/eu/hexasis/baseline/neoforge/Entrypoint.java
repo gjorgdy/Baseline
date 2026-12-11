@@ -1,5 +1,7 @@
 package eu.hexasis.baseline.neoforge;
 
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.logging.LogUtils;
 import eu.hexasis.baseline.client.chat.ChannelPolicy;
 import eu.hexasis.baseline.client.chat.MarkdownParser;
@@ -15,6 +17,8 @@ import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineImageUploadChunk;
+import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
+import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -29,8 +33,12 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.AdvancementEvent;
 import net.neoforged.neoforge.event.ServerChatEvent;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.ChatFormatting;
@@ -59,6 +67,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		NeoForge.EVENT_BUS.addListener(this::onServerStarted);
 		NeoForge.EVENT_BUS.addListener(this::onServerStopping);
 		NeoForge.EVENT_BUS.addListener(this::onServerTick);
+		NeoForge.EVENT_BUS.addListener(this::onRegisterCommands);
 		NeoForge.EVENT_BUS.addListener(this::onServerChat);
 		NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedIn);
 		NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedOut);
@@ -98,6 +107,10 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 
 	private void onServerStopping(ServerStoppingEvent event) {
 		runtime.onServerStopping(event.getServer(), this);
+	}
+
+	private void onRegisterCommands(RegisterCommandsEvent event) {
+		registerPrivateMessageCommands(event.getDispatcher());
 	}
 
 	private void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
@@ -529,6 +542,71 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 	@Override
 	public void displayEvent(MinecraftServer server, Config config, BaselineEvent event) {
 		server.getPlayerList().broadcastSystemMessage(formatEvent(config, event), false);
+	}
+
+	@Override
+	public void deliverPrivateMessage(MinecraftServer server, BaselinePrivateMessage message) {
+		net.minecraft.server.level.ServerPlayer recipient =
+				server.getPlayerList().getPlayer(message.recipientId());
+		if (recipient == null) {
+			return;
+		}
+		MutableComponent prefix = Component.literal("[From " + message.senderName() + "] ")
+				.withStyle(ChatFormatting.LIGHT_PURPLE);
+		recipient.sendSystemMessage(prefix.append(Component.literal(message.message())));
+	}
+
+	@Override
+	public void displayPrivateMessageResult(MinecraftServer server, BaselinePrivateMessageResult result) {
+		net.minecraft.server.level.ServerPlayer sender = server.getPlayerList().getPlayer(result.senderId());
+		if (sender != null) {
+			sender.sendSystemMessage(Component.literal(result.message())
+					.withStyle(result.status().equals("sent") ? ChatFormatting.GRAY : ChatFormatting.RED));
+		}
+	}
+
+	private void registerPrivateMessageCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
+		dispatcher.getRoot().getChildren().removeIf(command -> command.getName().equals("tell"));
+		registerPrivateMessageCommand(dispatcher, "tell");
+		registerPrivateMessageCommand(dispatcher, "whisper");
+	}
+
+	private void registerPrivateMessageCommand(
+			CommandDispatcher<CommandSourceStack> dispatcher, String commandName) {
+		dispatcher.register(Commands.literal(commandName)
+				.then(Commands.argument("target", StringArgumentType.word())
+						.suggests((context, builder) -> {
+							RelayConnection connection = runtime.connection();
+							return SharedSuggestionProvider.suggest(
+									connection == null ? List.of()
+											: connection.onlinePlayerSuggestions(builder.getRemaining()), builder);
+						})
+						.then(Commands.argument("message", StringArgumentType.greedyString())
+								.executes(context -> {
+									net.minecraft.server.level.ServerPlayer sender =
+											context.getSource().getPlayerOrException();
+									RelayConnection connection = runtime.connection();
+									if (connection == null) {
+										sender.sendSystemMessage(Component.literal(
+												"Baseline private messaging is unavailable."));
+										return 0;
+									}
+									RelayConnection.SendResult result;
+									try {
+										result = connection.sendPrivateMessage(sender.getUUID(),
+												StringArgumentType.getString(context, "target"),
+												StringArgumentType.getString(context, "message"));
+									} catch (IllegalArgumentException e) {
+										sender.sendSystemMessage(Component.literal(e.getMessage()));
+										return 0;
+									}
+									if (result != RelayConnection.SendResult.ACCEPTED) {
+										sender.sendSystemMessage(Component.literal(
+												"Could not send private message to Baseline."));
+										return 0;
+									}
+									return 1;
+								}))));
 	}
 
 	private Component formatEvent(Config config, BaselineEvent event) {

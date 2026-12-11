@@ -5,6 +5,8 @@ import eu.hexasis.baseline.client.logging.Logger;
 import eu.hexasis.baseline.client.whitelist.Cache;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
+import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 
 import java.util.List;
@@ -38,6 +40,12 @@ public interface MinecraftServerRuntimeHost<S> {
 
 	/** Displays a relayed event using the supplied loader's Minecraft API. */
 	void displayEvent(S server, Config config, BaselineEvent event);
+
+	/** Delivers a private message only if its recipient is online when the server processes it. */
+	void deliverPrivateMessage(S server, BaselinePrivateMessage message);
+
+	/** Displays the result of a private-message request to its sender if that player remains online. */
+	void displayPrivateMessageResult(S server, BaselinePrivateMessageResult result);
 
 	/** Returns the current players in the protocol representation used for status updates. */
 	List<BaselineServerStatus.Player> players(S server);

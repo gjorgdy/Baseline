@@ -11,6 +11,7 @@ import eu.hexasis.baseline.protocol.BaselineImageUploadCodec;
 import eu.hexasis.baseline.protocol.BaselineImageUploadMetadata;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
+import eu.hexasis.baseline.protocol.BaselinePrivateMessageRequest;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import org.java_websocket.WebSocket;
@@ -164,6 +165,7 @@ final class RelayClientConnection {
 		if (authenticated) {
 			sendWhitelistSnapshot();
 		}
+		relay.syncOnlinePlayers(this);
 		System.out.printf("Connected: %s (%s)%n", name, id);
 		Integration discord = discordIntegration.get();
 		if (discord != null) {
@@ -189,9 +191,11 @@ final class RelayClientConnection {
 			case "NICK_REQUEST" -> handleNicknameRequest(
 					BaselineProtocol.requireString(frame.data(), "player_uuid"));
 			case "MESSAGE" -> handleMessage(frame);
+			case "PRIVATE_MESSAGE" -> handlePrivateMessage(frame);
 			case "EVENT" -> handleEvent(frame);
 			case "STATUS" -> handleStatus(frame);
-			default -> sendError("Expected MESSAGE, EVENT, STATUS, NICK_REQUEST, WHITELIST_REQUEST, or QUIT");
+			default -> sendError("Expected MESSAGE, PRIVATE_MESSAGE, EVENT, STATUS, NICK_REQUEST, "
+					+ "WHITELIST_REQUEST, or QUIT");
 		}
 	}
 
@@ -314,8 +318,19 @@ final class RelayClientConnection {
 				sendError("Status server ID does not match this connection");
 				return;
 			}
+			BaselineServerStatus previousStatus = latestStatus;
 			latestStatus = status;
+			relay.updateOnlinePlayers(this, previousStatus, status);
 			publishStatus(status);
+		} catch (IllegalArgumentException e) {
+			sendError(e.getMessage());
+		}
+	}
+
+	private void handlePrivateMessage(Frame frame) {
+		try {
+			BaselinePrivateMessageRequest request = BaselineProtocol.decodePrivateMessageRequest(frame);
+			relay.routePrivateMessage(this, request);
 		} catch (IllegalArgumentException e) {
 			sendError(e.getMessage());
 		}

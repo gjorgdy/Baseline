@@ -171,6 +171,42 @@ The central server replaces the source identity with the identity registered for
 
 `server_id` must match the ID authenticated by `HELLO`. `server_name` and each `username` must be 1–128 non-blank characters. `uptime_seconds` is a non-negative integer, `max_players` is a non-negative integer, and `players` must be an array. The central server consumes the frame to update its status integration; it does not broadcast `STATUS` to other Minecraft servers. For compatibility with existing version-2 clients, central also accepts the prior `serverId`, `serverName`, `uptimeSeconds`, and `maxPlayers` field names. Senders must use the lower snake-case names; supplying both spellings of a field is rejected.
 
+## Private messages
+
+### `PLAYER_PRESENCE`
+
+**Direction:** central server → connected Minecraft servers
+
+**Data fields:** `server_id`, `player_uuid`, `username`, and `online`
+
+Central sends one update for each player when a server connects, reports a changed player list, or disconnects. Minecraft servers use these transient updates for online-player suggestions; they must not persist the directory. `server_id` identifies the connected server, `player_uuid` is canonical, and `online` is a boolean. Status snapshots remain server-to-central and are not broadcast directly.
+
+### `PRIVATE_MESSAGE`
+
+**Direction:** authenticated Minecraft server → central server
+
+**Data fields:** `sender_uuid`, `recipient_name`, and `message`
+
+Minecraft server commands `/tell <player> <message>` and `/whisper <player> <message>` send this request. Central resolves the sender UUID against the current player list reported by that authenticated server; the request does not supply a sender name. Recipient names are matched case-insensitively against online players on connected servers. A `player@server_id` target disambiguates duplicate names. Names must be non-blank, at most 128 characters, and contain no whitespace or control characters; messages must be 1–2,000 non-blank characters.
+
+Central returns `PRIVATE_MESSAGE_RESULT` to the sending server for invalid senders, invalid or unavailable names, ambiguous matches, or accepted routing. A recipient is never queued for later delivery.
+
+### `PRIVATE_MESSAGE_DELIVER`
+
+**Direction:** central server → the connected server currently hosting the recipient
+
+**Data fields:** `sender_uuid`, `sender_name`, `recipient_uuid`, `recipient_name`, and `message`
+
+Central sends this frame only to the uniquely resolved recipient server. The receiving Minecraft server checks that `recipient_uuid` is still online immediately before displaying the message; if the player has left, it discards the frame without storing it.
+
+### `PRIVATE_MESSAGE_RESULT`
+
+**Direction:** central server → the authenticated sending server
+
+**Data fields:** `sender_uuid`, nullable `recipient_name`, `status`, and `message`
+
+`sender_uuid` identifies the player who submitted the request. `status` is `sent`, `unavailable`, `ambiguous`, `invalid_target`, or `invalid_sender`. The sending Minecraft server displays the result only if that sender is still online.
+
 ## Nicknames
 
 ### `NICK_REQUEST`

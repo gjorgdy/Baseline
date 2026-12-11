@@ -16,6 +16,11 @@ import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineImageUpload;
 import eu.hexasis.baseline.protocol.BaselineImageUploadChunk;
 import eu.hexasis.baseline.protocol.BaselineImageUploadCodec;
+import eu.hexasis.baseline.protocol.BaselineOnlinePlayer;
+import eu.hexasis.baseline.protocol.BaselinePlayerPresence;
+import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
+import eu.hexasis.baseline.protocol.BaselinePrivateMessageRequest;
+import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.protocol.BaselineUser;
 
@@ -24,17 +29,21 @@ import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 public final class RelayConnection {
 	private static final int RECONNECT_DELAY_SECONDS = 5;
@@ -57,6 +66,9 @@ public final class RelayConnection {
 	private final Consumer<UUID> nicknameUpdateHandler;
 	private final Cache whitelistCache;
 	private final Consumer<String> mentionSyncHandler;
+	private final Consumer<BaselinePrivateMessage> privateMessageHandler;
+	private final Consumer<BaselinePrivateMessageResult> privateMessageResultHandler;
+	private final Map<String, BaselineOnlinePlayer> onlinePlayers = new ConcurrentHashMap<>();
 	private final SnapshotAssembler whitelistSnapshotAssembler = new SnapshotAssembler();
 	private final LinkedBlockingQueue<String> outbound = new LinkedBlockingQueue<>(OUTBOUND_QUEUE_CAPACITY);
 	private final LinkedBlockingQueue<BaselineImageUpload> outboundImages =
@@ -115,6 +127,20 @@ public final class RelayConnection {
 			Consumer<BaselineEvent> eventHandler,
 			Cache whitelistCache,
 			Consumer<String> mentionSyncHandler) {
+		this(config, logger, chatHandler, nicknameUpdateHandler, eventHandler,
+				whitelistCache, mentionSyncHandler, ignored -> { }, ignored -> { });
+	}
+
+	public RelayConnection(
+			Config config,
+			Logger logger,
+			Consumer<BaselineChatMessage> chatHandler,
+			Consumer<UUID> nicknameUpdateHandler,
+			Consumer<BaselineEvent> eventHandler,
+			Cache whitelistCache,
+			Consumer<String> mentionSyncHandler,
+			Consumer<BaselinePrivateMessage> privateMessageHandler,
+			Consumer<BaselinePrivateMessageResult> privateMessageResultHandler) {
 		this.config = config;
 		this.logger = logger;
 		this.chatHandler = chatHandler;
@@ -122,6 +148,8 @@ public final class RelayConnection {
 		this.eventHandler = eventHandler;
 		this.whitelistCache = whitelistCache;
 		this.mentionSyncHandler = mentionSyncHandler;
+		this.privateMessageHandler = privateMessageHandler;
+		this.privateMessageResultHandler = privateMessageResultHandler;
 		this.serverScope = config.serverId();
 	}
 
@@ -169,6 +197,38 @@ public final class RelayConnection {
 			}
 			return outboundImages.offer(upload) ? SendResult.ACCEPTED : SendResult.QUEUE_FULL;
 		}
+	}
+
+	public SendResult sendPrivateMessage(UUID senderId, String recipientName, String message) {
+		String frame = BaselineProtocol.encodePrivateMessageRequest(
+				new BaselinePrivateMessageRequest(senderId, recipientName, message));
+		synchronized (connectionLock) {
+			if (!connected) {
+				return SendResult.NOT_CONNECTED;
+			}
+			return outbound.offer(frame) ? SendResult.ACCEPTED : SendResult.QUEUE_FULL;
+		}
+	}
+
+	public List<BaselineOnlinePlayer> onlinePlayers() {
+		return onlinePlayers.values().stream()
+				.sorted(Comparator.comparing(BaselineOnlinePlayer::username, String.CASE_INSENSITIVE_ORDER)
+						.thenComparing(BaselineOnlinePlayer::serverId))
+				.toList();
+	}
+
+	public List<String> onlinePlayerSuggestions(String query) {
+		String prefix = query == null ? "" : query.toLowerCase(Locale.ROOT);
+		List<BaselineOnlinePlayer> players = onlinePlayers();
+		Map<String, Long> nameCounts = players.stream().collect(Collectors.groupingBy(
+				player -> player.username().toLowerCase(Locale.ROOT), Collectors.counting()));
+		return players.stream()
+				.map(player -> nameCounts.get(player.username().toLowerCase(Locale.ROOT)) > 1
+						? player.username() + "@" + player.serverId() : player.username())
+				.filter(suggestion -> suggestion.toLowerCase(Locale.ROOT).startsWith(prefix))
+				.distinct()
+				.sorted(String.CASE_INSENSITIVE_ORDER)
+				.toList();
 	}
 
 	public Optional<BaselineImageUpload> acceptImageUploadChunk(
@@ -427,6 +487,7 @@ public final class RelayConnection {
 			} finally {
 				activeSocket = null;
 				MentionDirectory.clear();
+				onlinePlayers.clear();
 			}
 
 			if (running) {
@@ -537,6 +598,9 @@ public final class RelayConnection {
 			case "ERROR" -> logger.warn("Baseline: " + BaselineProtocol.requireString(data, "message"));
 			case "WHITELIST_SYNC" -> handleWhitelistSnapshot(data);
 			case "MENTION_SYNC" -> handleMentionSnapshot(data);
+			case "PLAYER_PRESENCE" -> handlePlayerPresence(frame);
+			case "PRIVATE_MESSAGE_DELIVER" -> handlePrivateMessage(frame);
+			case "PRIVATE_MESSAGE_RESULT" -> handlePrivateMessageResult(frame);
 			case "NICK" -> {
 				try {
 					UUID playerId = UUID.fromString(BaselineProtocol.requireString(data, "player_uuid"));
@@ -555,6 +619,37 @@ public final class RelayConnection {
 			}
 			default -> {
 			}
+		}
+	}
+
+	private void handlePlayerPresence(Frame frame) {
+		try {
+			BaselinePlayerPresence presence = BaselineProtocol.decodePlayerPresence(frame);
+			BaselineOnlinePlayer player = presence.player();
+			String key = player.serverId() + ":" + player.playerId();
+			if (presence.online()) {
+				onlinePlayers.put(key, player);
+			} else {
+				onlinePlayers.remove(key);
+			}
+		} catch (IllegalArgumentException e) {
+			logger.warn("Ignoring malformed Baseline player presence.", e);
+		}
+	}
+
+	private void handlePrivateMessage(Frame frame) {
+		try {
+			privateMessageHandler.accept(BaselineProtocol.decodePrivateMessage(frame));
+		} catch (IllegalArgumentException e) {
+			logger.warn("Ignoring malformed Baseline private message.", e);
+		}
+	}
+
+	private void handlePrivateMessageResult(Frame frame) {
+		try {
+			privateMessageResultHandler.accept(BaselineProtocol.decodePrivateMessageResult(frame));
+		} catch (IllegalArgumentException e) {
+			logger.warn("Ignoring malformed Baseline private message result.", e);
 		}
 	}
 

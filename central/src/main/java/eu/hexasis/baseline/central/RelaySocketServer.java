@@ -4,8 +4,12 @@ import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.discord.Integration;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselineOnlinePlayer;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
+import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
+import eu.hexasis.baseline.protocol.BaselinePrivateMessageRequest;
+import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import org.java_websocket.WebSocket;
@@ -19,8 +23,10 @@ import java.nio.ByteBuffer;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -157,6 +163,7 @@ final class RelaySocketServer extends WebSocketServer {
 			connectionPermits.release();
 			if (client.id != null) {
 				if (clients.remove(client.id, client)) {
+					publishOfflinePlayers(client);
 					Integration discord = discordModule.get();
 					if (discord != null) {
 						discord.markServerOffline(client.id, client.name);
@@ -343,6 +350,172 @@ final class RelaySocketServer extends WebSocketServer {
 				message.channel(), message.user().displayName(), BaselineServer.consoleText(message.message()),
 				recipientCount, recipientCount == 1 ? "" : "s");
 		broadcastFrame(json);
+	}
+
+	void syncOnlinePlayers(RelayClientConnection destination) {
+		for (RelayClientConnection client : List.copyOf(clients.values())) {
+			BaselineServerStatus status = client.latestStatus;
+			if (status == null) {
+				continue;
+			}
+			for (BaselineServerStatus.Player player : status.players()) {
+				sendPlayerPresence(destination,
+						new BaselineOnlinePlayer(status.serverId(), player.id(), player.username()), true);
+			}
+		}
+	}
+
+	void updateOnlinePlayers(
+			RelayClientConnection source,
+			BaselineServerStatus previousStatus,
+			BaselineServerStatus currentStatus) {
+		Map<UUID, BaselineServerStatus.Player> previousPlayers = playersById(previousStatus);
+		Map<UUID, BaselineServerStatus.Player> currentPlayers = playersById(currentStatus);
+		for (BaselineServerStatus.Player previousPlayer : previousPlayers.values()) {
+			BaselineServerStatus.Player currentPlayer = currentPlayers.get(previousPlayer.id());
+			if (currentPlayer == null || !currentPlayer.username().equals(previousPlayer.username())) {
+				publishPlayerPresence(new BaselineOnlinePlayer(
+						source.id, previousPlayer.id(), previousPlayer.username()), false);
+			}
+		}
+		for (BaselineServerStatus.Player currentPlayer : currentPlayers.values()) {
+			BaselineServerStatus.Player previousPlayer = previousPlayers.get(currentPlayer.id());
+			if (previousPlayer == null || !previousPlayer.username().equals(currentPlayer.username())) {
+				publishPlayerPresence(new BaselineOnlinePlayer(
+						currentStatus.serverId(), currentPlayer.id(), currentPlayer.username()), true);
+			}
+		}
+	}
+
+	void routePrivateMessage(RelayClientConnection source, BaselinePrivateMessageRequest request) {
+		if (source.id == null || clients.get(source.id) != source) {
+			sendPrivateMessageResult(source, request.senderId(), request.recipientName(), "invalid_sender",
+					"The sending server is no longer connected.");
+			return;
+		}
+		BaselineServerStatus sourceStatus = source.latestStatus;
+		BaselineServerStatus.Player sender = sourceStatus == null ? null : sourceStatus.players().stream()
+				.filter(player -> player.id().equals(request.senderId()))
+				.findFirst().orElse(null);
+		if (sender == null) {
+			sendPrivateMessageResult(source, request.senderId(), request.recipientName(), "invalid_sender",
+					"Your player identity is not currently online on this server.");
+			return;
+		}
+		if (!BaselineProtocol.isValidPrivateMessageTarget(request.recipientName())) {
+			sendPrivateMessageResult(source, request.senderId(), request.recipientName(), "invalid_target",
+					"Enter one valid player name, optionally followed by @server.");
+			return;
+		}
+
+		List<BaselineOnlinePlayer> recipients = onlinePlayers().stream()
+				.filter(player -> matchesRecipient(request.recipientName(), player))
+				.toList();
+		if (recipients.isEmpty()) {
+			sendPrivateMessageResult(source, request.senderId(), request.recipientName(), "unavailable",
+					"That player is not online on a connected server.");
+			return;
+		}
+		if (recipients.size() > 1) {
+			sendPrivateMessageResult(source, request.senderId(), request.recipientName(), "ambiguous",
+					"That name matches multiple online players; use player@server.");
+			return;
+		}
+
+		BaselineOnlinePlayer recipient = recipients.getFirst();
+		RelayClientConnection recipientServer = clients.get(recipient.serverId());
+		if (recipientServer == null || !isPlayerOnline(recipientServer, recipient)) {
+			sendPrivateMessageResult(source, request.senderId(), request.recipientName(), "unavailable",
+					"That player is no longer online.");
+			return;
+		}
+		try {
+			recipientServer.send(BaselineProtocol.encodePrivateMessage(new BaselinePrivateMessage(
+					request.senderId(), sender.username(), recipient.playerId(), recipient.username(), request.message())));
+		} catch (RuntimeException e) {
+			sendPrivateMessageResult(source, request.senderId(), request.recipientName(), "unavailable",
+					"That player is no longer online.");
+			return;
+		}
+		sendPrivateMessageResult(source, request.senderId(), recipient.username(), "sent",
+				"Private message sent to " + recipient.username() + ".");
+	}
+
+	private List<BaselineOnlinePlayer> onlinePlayers() {
+		ArrayList<BaselineOnlinePlayer> onlinePlayers = new ArrayList<>();
+		for (RelayClientConnection client : List.copyOf(clients.values())) {
+			BaselineServerStatus status = client.latestStatus;
+			if (status == null || clients.get(client.id) != client) {
+				continue;
+			}
+			for (BaselineServerStatus.Player player : status.players()) {
+				onlinePlayers.add(new BaselineOnlinePlayer(status.serverId(), player.id(), player.username()));
+			}
+		}
+		return List.copyOf(onlinePlayers);
+	}
+
+	private void publishOfflinePlayers(RelayClientConnection client) {
+		BaselineServerStatus status = client.latestStatus;
+		if (status == null) {
+			return;
+		}
+		for (BaselineServerStatus.Player player : status.players()) {
+			publishPlayerPresence(new BaselineOnlinePlayer(status.serverId(), player.id(), player.username()), false);
+		}
+	}
+
+	private void publishPlayerPresence(BaselineOnlinePlayer player, boolean online) {
+		String frame = BaselineProtocol.encodePlayerPresence(player, online);
+		for (RelayClientConnection client : List.copyOf(clients.values())) {
+			sendPlayerPresence(client, frame);
+		}
+	}
+
+	private void sendPlayerPresence(RelayClientConnection client, BaselineOnlinePlayer player, boolean online) {
+		sendPlayerPresence(client, BaselineProtocol.encodePlayerPresence(player, online));
+	}
+
+	private void sendPlayerPresence(RelayClientConnection client, String frame) {
+		try {
+			client.send(frame);
+		} catch (RuntimeException e) {
+			client.socket.close();
+		}
+	}
+
+	private void sendPrivateMessageResult(
+			RelayClientConnection source,
+			UUID senderId,
+			String recipientName,
+			String status,
+			String message) {
+		String safeRecipientName = recipientName != null && recipientName.length() <= 128
+				&& recipientName.chars().noneMatch(Character::isISOControl) ? recipientName : null;
+		source.send(BaselineProtocol.encodePrivateMessageResult(new BaselinePrivateMessageResult(
+				senderId, safeRecipientName, status, message)));
+	}
+
+	private static Map<UUID, BaselineServerStatus.Player> playersById(BaselineServerStatus status) {
+		Map<UUID, BaselineServerStatus.Player> players = new HashMap<>();
+		if (status != null) {
+			for (BaselineServerStatus.Player player : status.players()) {
+				players.put(player.id(), player);
+			}
+		}
+		return players;
+	}
+
+	private static boolean matchesRecipient(String target, BaselineOnlinePlayer player) {
+		return target.equalsIgnoreCase(player.username())
+				|| target.equalsIgnoreCase(player.username() + "@" + player.serverId());
+	}
+
+	private static boolean isPlayerOnline(RelayClientConnection server, BaselineOnlinePlayer player) {
+		BaselineServerStatus status = server.latestStatus;
+		return status != null && status.serverId().equals(player.serverId())
+				&& status.players().stream().anyMatch(currentPlayer -> currentPlayer.id().equals(player.playerId())
+						&& currentPlayer.username().equals(player.username()));
 	}
 
 	void publishConnectedStatuses() throws IOException {

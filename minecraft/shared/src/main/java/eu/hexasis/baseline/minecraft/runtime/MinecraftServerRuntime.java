@@ -8,6 +8,8 @@ import eu.hexasis.baseline.client.image.UploadReceiver;
 import eu.hexasis.baseline.client.whitelist.Cache;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
+import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 
 import java.util.Set;
 import java.util.UUID;
@@ -160,7 +162,9 @@ public final class MinecraftServerRuntime<S> {
 						host.displayEvent(server, currentConfig, event);
 					}
 				}), whitelistCache,
-				frame -> host.execute(server, () -> host.syncMentionDirectory(server, frame)));
+				frame -> host.execute(server, () -> host.syncMentionDirectory(server, frame)),
+				message -> host.execute(server, () -> host.deliverPrivateMessage(server, message)),
+				result -> host.execute(server, () -> host.displayPrivateMessageResult(server, result)));
 	}
 
 	private void prepareWhitelist(S server) {

@@ -194,6 +194,179 @@ public final class BaselineProtocol {
 		return status;
 	}
 
+	public static String encodePlayerPresence(BaselineOnlinePlayer player, boolean online) {
+		validateOnlinePlayer(player);
+		JsonObject data = new JsonObject();
+		data.addProperty("server_id", player.serverId());
+		data.addProperty("player_uuid", player.playerId().toString());
+		data.addProperty("username", player.username());
+		data.addProperty("online", online);
+		return frame("PLAYER_PRESENCE", data);
+	}
+
+	public static BaselinePlayerPresence decodePlayerPresence(Frame frame) {
+		if (!frame.type().equals("PLAYER_PRESENCE")) {
+			throw new IllegalArgumentException("Expected a PLAYER_PRESENCE frame");
+		}
+		JsonObject data = frame.data();
+		JsonElement online = data.get("online");
+		if (online == null || !online.isJsonPrimitive() || !online.getAsJsonPrimitive().isBoolean()) {
+			throw new IllegalArgumentException("Frame field 'online' must be a boolean");
+		}
+		BaselineOnlinePlayer player = new BaselineOnlinePlayer(
+				requireString(data, "server_id"),
+				requireCanonicalUuid(data, "player_uuid"),
+				requireString(data, "username"));
+		validateOnlinePlayer(player);
+		return new BaselinePlayerPresence(player, online.getAsBoolean());
+	}
+
+	public static String encodePrivateMessageRequest(BaselinePrivateMessageRequest request) {
+		validatePrivateMessageRequest(request);
+		JsonObject data = new JsonObject();
+		data.addProperty("sender_uuid", request.senderId().toString());
+		data.addProperty("recipient_name", request.recipientName());
+		data.addProperty("message", request.message());
+		return frame("PRIVATE_MESSAGE", data);
+	}
+
+	public static BaselinePrivateMessageRequest decodePrivateMessageRequest(Frame frame) {
+		if (!frame.type().equals("PRIVATE_MESSAGE")) {
+			throw new IllegalArgumentException("Expected a PRIVATE_MESSAGE frame");
+		}
+		BaselinePrivateMessageRequest request = new BaselinePrivateMessageRequest(
+				requireCanonicalUuid(frame.data(), "sender_uuid"),
+				requireString(frame.data(), "recipient_name"),
+				requireString(frame.data(), "message"));
+		validatePrivateMessageText(request.message());
+		return request;
+	}
+
+	public static String encodePrivateMessage(BaselinePrivateMessage message) {
+		validatePrivateMessage(message);
+		JsonObject data = new JsonObject();
+		data.addProperty("sender_uuid", message.senderId().toString());
+		data.addProperty("sender_name", message.senderName());
+		data.addProperty("recipient_uuid", message.recipientId().toString());
+		data.addProperty("recipient_name", message.recipientName());
+		data.addProperty("message", message.message());
+		return frame("PRIVATE_MESSAGE_DELIVER", data);
+	}
+
+	public static BaselinePrivateMessage decodePrivateMessage(Frame frame) {
+		if (!frame.type().equals("PRIVATE_MESSAGE_DELIVER")) {
+			throw new IllegalArgumentException("Expected a PRIVATE_MESSAGE_DELIVER frame");
+		}
+		BaselinePrivateMessage message = new BaselinePrivateMessage(
+				requireCanonicalUuid(frame.data(), "sender_uuid"),
+				requireString(frame.data(), "sender_name"),
+				requireCanonicalUuid(frame.data(), "recipient_uuid"),
+				requireString(frame.data(), "recipient_name"),
+				requireString(frame.data(), "message"));
+		validatePrivateMessage(message);
+		return message;
+	}
+
+	public static String encodePrivateMessageResult(BaselinePrivateMessageResult result) {
+		validatePrivateMessageResult(result);
+		JsonObject data = new JsonObject();
+		data.addProperty("sender_uuid", result.senderId().toString());
+		if (result.recipientName() == null) {
+			data.add("recipient_name", null);
+		} else {
+			data.addProperty("recipient_name", result.recipientName());
+		}
+		data.addProperty("status", result.status());
+		data.addProperty("message", result.message());
+		return frame("PRIVATE_MESSAGE_RESULT", data);
+	}
+
+	public static BaselinePrivateMessageResult decodePrivateMessageResult(Frame frame) {
+		if (!frame.type().equals("PRIVATE_MESSAGE_RESULT")) {
+			throw new IllegalArgumentException("Expected a PRIVATE_MESSAGE_RESULT frame");
+		}
+		BaselinePrivateMessageResult result = new BaselinePrivateMessageResult(
+				requireCanonicalUuid(frame.data(), "sender_uuid"),
+				optionalString(frame.data(), "recipient_name"),
+				requireString(frame.data(), "status"),
+				requireString(frame.data(), "message"));
+		validatePrivateMessageResult(result);
+		return result;
+	}
+
+	public static boolean isValidPrivateMessageTarget(String target) {
+		if (target == null || target.isBlank() || target.length() > 128
+				|| target.chars().anyMatch(character -> Character.isWhitespace(character)
+						|| Character.isISOControl(character))) {
+			return false;
+		}
+		int separator = target.indexOf('@');
+		if (separator == -1) {
+			return true;
+		}
+		return separator > 0 && separator == target.lastIndexOf('@')
+				&& isValidServerId(target.substring(separator + 1));
+	}
+
+	private static UUID requireCanonicalUuid(JsonObject data, String key) {
+		String value = requireString(data, key);
+		UUID uuid;
+		try {
+			uuid = UUID.fromString(value);
+		} catch (IllegalArgumentException e) {
+			throw new IllegalArgumentException("Frame field '" + key + "' must be a UUID", e);
+		}
+		if (!uuid.toString().equals(value)) {
+			throw new IllegalArgumentException("Frame field '" + key + "' must be canonical");
+		}
+		return uuid;
+	}
+
+	private static void validateOnlinePlayer(BaselineOnlinePlayer player) {
+		if (player == null || !isValidServerId(player.serverId()) || player.playerId() == null
+				|| !isValidDisplayName(player.username())) {
+			throw new IllegalArgumentException("Online player identity is invalid");
+		}
+	}
+
+	private static void validatePrivateMessageRequest(BaselinePrivateMessageRequest request) {
+		if (request == null || request.senderId() == null
+				|| !isValidPrivateMessageTarget(request.recipientName())) {
+			throw new IllegalArgumentException("Private message sender or recipient is invalid");
+		}
+		validatePrivateMessageText(request.message());
+	}
+
+	private static void validatePrivateMessage(BaselinePrivateMessage message) {
+		if (message == null || message.senderId() == null || message.recipientId() == null
+				|| !isValidDisplayName(message.senderName()) || !isValidDisplayName(message.recipientName())) {
+			throw new IllegalArgumentException("Private message identity is invalid");
+		}
+		validatePrivateMessageText(message.message());
+	}
+
+	private static void validatePrivateMessageResult(BaselinePrivateMessageResult result) {
+		if (result == null || result.senderId() == null
+				|| (result.recipientName() != null && !isValidDisplayName(result.recipientName()))
+				|| result.status() == null
+				|| !Set.of("sent", "unavailable", "ambiguous", "invalid_target", "invalid_sender")
+						.contains(result.status())
+				|| result.message() == null || result.message().isBlank() || result.message().length() > 256) {
+			throw new IllegalArgumentException("Private message result is invalid");
+		}
+	}
+
+	private static boolean isValidDisplayName(String name) {
+		return name != null && !name.isBlank() && name.length() <= 128
+				&& name.chars().noneMatch(Character::isISOControl);
+	}
+
+	private static void validatePrivateMessageText(String message) {
+		if (message == null || message.isBlank() || message.length() > MAX_MESSAGE_LENGTH) {
+			throw new IllegalArgumentException("Private message must be 1-2000 non-blank characters");
+		}
+	}
+
 	private static String serverStatusField(JsonObject data, String field, String legacyField) {
 		if (data.has(field) && data.has(legacyField)) {
 			throw new IllegalArgumentException(

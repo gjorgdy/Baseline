@@ -1,5 +1,7 @@
 package eu.hexasis.baseline.fabric;
 
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.logging.LogUtils;
 import eu.hexasis.baseline.client.chat.ChannelPolicy;
 import eu.hexasis.baseline.client.chat.MarkdownParser;
@@ -15,9 +17,12 @@ import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineImageUploadChunk;
+import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
+import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -26,6 +31,9 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.minecraft.advancements.AdvancementHolder;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
@@ -87,6 +95,8 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 					handler.player.getGameProfile().name() + " left the game",
 					handler.player.getUUID(), null);
 		});
+		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+				registerPrivateMessageCommands(dispatcher));
 		ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> {
 			if (entity instanceof ServerPlayer player) {
 				PENDING_DEATH_MESSAGES.put(player.getUUID(), new PendingDeathMessage(
@@ -509,6 +519,69 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 	@Override
 	public void displayEvent(MinecraftServer server, Config config, BaselineEvent event) {
 		server.getPlayerList().broadcastSystemMessage(formatEvent(config, event), false);
+	}
+
+	@Override
+	public void deliverPrivateMessage(MinecraftServer server, BaselinePrivateMessage message) {
+		ServerPlayer recipient = server.getPlayerList().getPlayer(message.recipientId());
+		if (recipient == null) {
+			return;
+		}
+		MutableComponent prefix = Component.literal("[From " + message.senderName() + "] ")
+				.withStyle(ChatFormatting.LIGHT_PURPLE);
+		recipient.sendSystemMessage(prefix.append(Component.literal(message.message())));
+	}
+
+	@Override
+	public void displayPrivateMessageResult(MinecraftServer server, BaselinePrivateMessageResult result) {
+		ServerPlayer sender = server.getPlayerList().getPlayer(result.senderId());
+		if (sender != null) {
+			sender.sendSystemMessage(Component.literal(result.message())
+					.withStyle(result.status().equals("sent") ? ChatFormatting.GRAY : ChatFormatting.RED));
+		}
+	}
+
+	private static void registerPrivateMessageCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
+		dispatcher.getRoot().getChildren().removeIf(command -> command.getName().equals("tell"));
+		registerPrivateMessageCommand(dispatcher, "tell");
+		registerPrivateMessageCommand(dispatcher, "whisper");
+	}
+
+	private static void registerPrivateMessageCommand(
+			CommandDispatcher<CommandSourceStack> dispatcher, String commandName) {
+		dispatcher.register(Commands.literal(commandName)
+				.then(Commands.argument("target", StringArgumentType.word())
+						.suggests((context, builder) -> {
+							RelayConnection connection = RUNTIME.connection();
+							return SharedSuggestionProvider.suggest(
+									connection == null ? List.of()
+											: connection.onlinePlayerSuggestions(builder.getRemaining()), builder);
+						})
+						.then(Commands.argument("message", StringArgumentType.greedyString())
+								.executes(context -> {
+									ServerPlayer sender = context.getSource().getPlayerOrException();
+									RelayConnection connection = RUNTIME.connection();
+									if (connection == null) {
+										sender.sendSystemMessage(Component.literal(
+												"Baseline private messaging is unavailable."));
+										return 0;
+									}
+									RelayConnection.SendResult result;
+									try {
+										result = connection.sendPrivateMessage(sender.getUUID(),
+												StringArgumentType.getString(context, "target"),
+												StringArgumentType.getString(context, "message"));
+									} catch (IllegalArgumentException e) {
+										sender.sendSystemMessage(Component.literal(e.getMessage()));
+										return 0;
+									}
+									if (result != RelayConnection.SendResult.ACCEPTED) {
+										sender.sendSystemMessage(Component.literal(
+												"Could not send private message to Baseline."));
+										return 0;
+									}
+									return 1;
+								}))));
 	}
 
 	private static Component formatEvent(Config config, BaselineEvent event) {
