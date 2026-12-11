@@ -41,7 +41,7 @@ final class BaselinePrivateMessageProtocolTest {
 	@Tag("TestID=VCS-UT-PM-007")
 	void roundTripsPrivateMessageResultMetadata() {
 		BaselinePrivateMessageResult result = new BaselinePrivateMessageResult(
-				SENDER_ID, RECIPIENT_ID, "Sam", "Hello", "Survival", "sent", "Private message sent to Sam.");
+				SENDER_ID, RECIPIENT_ID, "Sam", "Hello", "Survival", "sent", "Message sent.");
 
 		assertEquals(result, BaselineProtocol.decodePrivateMessageResult(
 				BaselineProtocol.parseFrame(BaselineProtocol.encodePrivateMessageResult(result))));

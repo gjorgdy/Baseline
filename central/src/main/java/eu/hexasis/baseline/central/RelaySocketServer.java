@@ -460,7 +460,7 @@ final class RelaySocketServer extends WebSocketServer {
 			return;
 		}
 		sendPrivateMessageResult(source, request.senderId(), recipient.username(), "sent",
-				"Private message sent to " + recipient.username() + ".", recipient.playerId(), request.message());
+				"Message sent.", recipient.playerId(), request.message());
 	}
 
 	private List<BaselineOnlinePlayer> onlinePlayers() {

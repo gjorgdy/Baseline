@@ -6,6 +6,7 @@ import com.mojang.logging.LogUtils;
 import eu.hexasis.baseline.client.chat.ChannelPolicy;
 import eu.hexasis.baseline.client.chat.ChatTooltipText;
 import eu.hexasis.baseline.client.chat.MarkdownParser;
+import eu.hexasis.baseline.client.chat.PrivateMessageNameColor;
 import eu.hexasis.baseline.client.config.Config;
 import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.client.image.UploadReceiver;
@@ -542,11 +543,12 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 		String senderNickname = Registry.displayNameFor(message.senderId(), message.senderName());
 		String senderUsername = Registry.originalUsernameFor(message.senderId(), message.senderName());
 		MutableComponent senderName = Component.literal(senderNickname)
-				.withStyle(style -> style.withColor(ChatFormatting.LIGHT_PURPLE))
+				.withStyle(style -> style.withColor(PrivateMessageNameColor.limitSaturationAndLightness(
+						Registry.roleColorValueFor(message.senderId()))))
 				.withStyle(style -> style.withHoverEvent(new HoverEvent.ShowText(styledIdentityTooltip(
 						ChatTooltipText.forMinecraftPlayer(senderNickname, senderUsername), style.getColor()))));
 		MutableComponent prefix = Component.literal("[").withStyle(ChatFormatting.GRAY)
-				.append(privateMessageLabel("D", message.sourceServerName()))
+				.append(privateMessageLabel(message.sourceServerName()))
 				.append(Component.literal("] <").withStyle(ChatFormatting.GRAY))
 				.append(senderName)
 				.append(Component.literal(" -> You>").withStyle(ChatFormatting.GRAY))
@@ -558,35 +560,41 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 	public void displayPrivateMessageResult(MinecraftServer server, BaselinePrivateMessageResult result) {
 		ServerPlayer sender = server.getPlayerList().getPlayer(result.senderId());
 		if (sender != null) {
-			if (result.status().equals("sent") && result.privateMessage() != null && result.recipientName() != null) {
-				String recipientNickname = result.recipientId() == null
-						? result.recipientName()
-						: Registry.displayNameFor(result.recipientId(), result.recipientName());
-				String recipientUsername = result.recipientId() == null
-						? result.recipientName()
-						: Registry.originalUsernameFor(result.recipientId(), result.recipientName());
-				MutableComponent recipientName = Component.literal(recipientNickname)
-						.withStyle(style -> style.withColor(ChatFormatting.LIGHT_PURPLE))
-						.withStyle(style -> style.withHoverEvent(new HoverEvent.ShowText(styledIdentityTooltip(
-								ChatTooltipText.forMinecraftPlayer(recipientNickname, recipientUsername), style.getColor()))));
-				MutableComponent prefix = Component.literal("[").withStyle(ChatFormatting.GRAY)
-						.append(privateMessageLabel("DM", result.sourceServerName()))
-						.append(Component.literal("] <You -> ").withStyle(ChatFormatting.GRAY))
-						.append(recipientName)
-						.append(Component.literal("> ").withStyle(ChatFormatting.GRAY));
-				sender.sendSystemMessage(prefix.append(
-						Component.literal(result.privateMessage()).withStyle(ChatFormatting.GRAY)));
+			if (result.status().equals("sent")) {
+				if (result.privateMessage() != null && result.recipientName() != null) {
+					String recipientNickname = result.recipientId() == null
+							? result.recipientName()
+							: Registry.displayNameFor(result.recipientId(), result.recipientName());
+					String recipientUsername = result.recipientId() == null
+							? result.recipientName()
+							: Registry.originalUsernameFor(result.recipientId(), result.recipientName());
+					int recipientColor = result.recipientId() == null
+							? 0xFFFFFF : Registry.roleColorValueFor(result.recipientId());
+					MutableComponent recipientName = Component.literal(recipientNickname)
+							.withStyle(style -> style.withColor(
+									PrivateMessageNameColor.limitSaturationAndLightness(recipientColor)))
+							.withStyle(style -> style.withHoverEvent(new HoverEvent.ShowText(styledIdentityTooltip(
+									ChatTooltipText.forMinecraftPlayer(recipientNickname, recipientUsername), style.getColor()))));
+					MutableComponent prefix = Component.literal("[").withStyle(ChatFormatting.GRAY)
+							.append(privateMessageLabel(result.sourceServerName()))
+							.append(Component.literal("] <You -> ").withStyle(ChatFormatting.GRAY))
+							.append(recipientName)
+							.append(Component.literal("> ").withStyle(ChatFormatting.GRAY));
+					sender.sendSystemMessage(prefix.append(
+							Component.literal(result.privateMessage()).withStyle(ChatFormatting.GRAY)));
+				} else {
+					sender.sendSystemMessage(Component.literal("Message sent.").withStyle(ChatFormatting.GRAY));
+				}
 			} else {
-				sender.sendSystemMessage(Component.literal(result.message())
-						.withStyle(result.status().equals("sent") ? ChatFormatting.GRAY : ChatFormatting.RED));
+				sender.sendSystemMessage(Component.literal(result.message()).withStyle(ChatFormatting.RED));
 			}
 		}
 	}
 
-	private static Component privateMessageLabel(String label, String sourceServerName) {
-		return Component.literal(label)
-				.withStyle(style -> style.withColor(ChatFormatting.BLACK)
-						.withHoverEvent(new HoverEvent.ShowText(privateMessageLabelTooltip(sourceServerName))));
+	private static Component privateMessageLabel(String sourceServerName) {
+		return Component.literal("P")
+				.withStyle(style -> style.withHoverEvent(new HoverEvent.ShowText(
+						privateMessageLabelTooltip(sourceServerName))));
 	}
 
 	private static Component privateMessageLabelTooltip(String sourceServerName) {

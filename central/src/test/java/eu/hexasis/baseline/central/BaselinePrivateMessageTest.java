@@ -93,6 +93,7 @@ final class BaselinePrivateMessageTest {
 		assertEquals(RECIPIENT_ID.toString(), resultData.get("recipient_uuid").getAsString());
 		assertEquals("Hello across servers", resultData.get("private_message").getAsString());
 		assertEquals("Survival", resultData.get("source_server_name").getAsString());
+		assertEquals("Message sent.", resultData.get("message").getAsString());
 		assertNull(senderServer.awaitFrame("PRIVATE_MESSAGE_DELIVER", Duration.ofMillis(200)));
 	}
 
