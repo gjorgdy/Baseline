@@ -113,6 +113,8 @@ Supported content types are `image/png`, `image/jpeg`, `image/gif`, and `image/w
 
 The `message` remains plain text within this `CHAT` frame. Discord custom emoji and supported stickers use readable inline Markdown-style markers: `[:wave:](https://cdn.discordapp.com/emojis/123456789012345678.png?size=64)` and `[[sticker_cool_dog]](https://cdn.discordapp.com/stickers/123456789012345678.png?size=256)`. Emoji names are 2–32 ASCII letters, digits, or underscores; sticker names use lowercase words separated by underscores; media IDs are 17–20 digits. Clients only render marker links from the HTTPS `cdn.discordapp.com` emoji or sticker paths with supported image extensions. When Minecraft chat sends a valid marker to Discord, emoji markers become native Discord emoji mentions and sticker markers become a readable label plus the CDN image URL. A marker escaped with a backslash, inside a code span, malformed, or using unsupported media remains ordinary text. Unsupported sticker formats use a readable `[Sticker: name]` fallback.
 
+Discord image and video embeds use the `[[<filename>]](<url>)` marker, with the filename displayed as the linked label and the URL used for the media preview.
+
 For replies, `reply_to_nickname` identifies the author of the referenced message and `reply_to_message` contains a bounded text preview. Minecraft servers show `(replying to <nickname>)` in dark gray before the message and display the preview when the label is hovered. Older chat payloads without these optional fields remain valid.
 
 The `:core` module defines the shared `BaselineChatMessage` record and `BaselineProtocol.encodeChat` / `decodeChat` helpers for this frame.

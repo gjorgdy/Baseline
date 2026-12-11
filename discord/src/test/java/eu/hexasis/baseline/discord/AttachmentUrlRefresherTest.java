@@ -45,7 +45,7 @@ final class AttachmentUrlRefresherTest {
 
 			AttachmentRefreshResult result = refresher.refreshRawGifLinks(message);
 			assertEquals("Look at this.", result.message());
-			assertEquals(List.of(signedProxyUrl), result.mediaUrls());
+			assertEquals(List.of(new MediaLink("caption.gif", signedProxyUrl)), result.mediaLinks());
 		} finally {
 			server.stop(0);
 		}
@@ -60,7 +60,7 @@ final class AttachmentUrlRefresherTest {
 
 		AttachmentRefreshResult result = refresher.refreshRawGifLinks(message);
 		assertEquals(message, result.message());
-		assertEquals(List.of(), result.mediaUrls());
+		assertEquals(List.of(), result.mediaLinks());
 	}
 
 	@Test
@@ -80,7 +80,7 @@ final class AttachmentUrlRefresherTest {
 
 			AttachmentRefreshResult result = refresher.refreshRawGifLinks(message);
 			assertEquals(message, result.message());
-			assertEquals(List.of(), result.mediaUrls());
+			assertEquals(List.of(), result.mediaLinks());
 		} finally {
 			server.stop(0);
 		}

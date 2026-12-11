@@ -45,4 +45,15 @@ final class MarkdownParserTest {
 		assertEquals("[sticker_cool_dog]", segments.getFirst().text());
 		assertEquals(imageUrl, segments.getFirst().link());
 	}
+
+	@Test
+	@Tag("TestID=VCS-UT-MD-004")
+	void parsesLinkedMediaFilenameMarkers() {
+		String imageUrl = "https://cdn.discordapp.com/attachments/123/456/image.png";
+		List<MarkdownParser.Segment> segments = MarkdownParser.parse("[[image.png]](" + imageUrl + ")");
+
+		assertEquals(1, segments.size());
+		assertEquals("[image.png]", segments.getFirst().text());
+		assertEquals(imageUrl, segments.getFirst().link());
+	}
 }

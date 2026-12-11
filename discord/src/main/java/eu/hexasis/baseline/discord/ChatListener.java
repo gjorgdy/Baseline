@@ -95,19 +95,17 @@ final class ChatListener extends ListenerAdapter {
 				attachmentUrlRefresher.refreshRawGifLinks(replaceCustomEmojiMentions(
 						displayContent, discordMessage.getContentRaw()));
 		String message = appendStickers(refreshedMessage.message(), discordMessage.getStickers());
-		List<String> mediaUrls = new ArrayList<>(refreshedMessage.mediaUrls());
+		List<MediaLink> mediaLinks = new ArrayList<>(refreshedMessage.mediaLinks());
 		discordMessage.getAttachments().stream()
 				.filter(ChatListener::isPreviewAttachment)
-				.map(attachment -> attachmentMediaUrl(attachment.getProxyUrl(), attachment.getUrl(),
-						attachment.getFileName(), attachment.getContentType()))
-				.filter(ChatListener::isPreviewMediaUrl)
-				.forEach(mediaUrls::add);
-		message = collectEmbedMediaAndRemoveSourceLinks(message, discordMessage.getEmbeds(), mediaUrls);
-		if (!mediaUrls.isEmpty()) {
-			List<String> embeds = new ArrayList<>(mediaUrls.size());
-			for (int index = 0; index < mediaUrls.size(); index++) {
-				embeds.add("[[embed_" + index + "]](" + mediaUrls.get(index) + ")");
-			}
+				.map(attachment -> new MediaLink(attachment.getFileName(), attachmentMediaUrl(
+						attachment.getProxyUrl(), attachment.getUrl(),
+						attachment.getFileName(), attachment.getContentType())))
+				.filter(mediaLink -> isPreviewMediaUrl(mediaLink.url()))
+				.forEach(mediaLinks::add);
+		message = collectEmbedMediaAndRemoveSourceLinks(message, discordMessage.getEmbeds(), mediaLinks);
+		if (!mediaLinks.isEmpty()) {
+			List<String> embeds = mediaLinks.stream().map(MediaLink::toMarkdownLink).toList();
 			if (!message.isBlank()) {
 				message += "\n";
 			}
@@ -294,14 +292,14 @@ final class ChatListener extends ListenerAdapter {
 	}
 
 	static String collectEmbedMediaAndRemoveSourceLinks(
-			String message, List<MessageEmbed> embeds, List<String> mediaUrls) {
+			String message, List<MessageEmbed> embeds, List<MediaLink> mediaLinks) {
 		List<String> resolvedSourceUrls = new ArrayList<>();
 		for (MessageEmbed embed : embeds) {
 			String mediaUrl = gifMediaUrl(embed);
 			if (!isPreviewMediaUrl(mediaUrl)) {
 				continue;
 			}
-			mediaUrls.add(mediaUrl);
+			mediaLinks.add(MediaLink.fromUrl(mediaUrl));
 			if (isGifProviderUrl(embed.getUrl())) {
 				resolvedSourceUrls.add(embed.getUrl());
 			}

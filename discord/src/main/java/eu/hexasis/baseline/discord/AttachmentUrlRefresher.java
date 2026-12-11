@@ -57,7 +57,7 @@ final class AttachmentUrlRefresher {
 
 		Matcher matcher = DISCORD_ATTACHMENT_URL.matcher(message);
 		StringBuilder refreshedMessage = new StringBuilder(message.length());
-		List<String> mediaUrls = new ArrayList<>();
+		List<MediaLink> mediaLinks = new ArrayList<>();
 		int copiedThrough = 0;
 		while (matcher.find()) {
 			int urlEnd = trimTrailingPunctuation(message, matcher.end());
@@ -67,7 +67,7 @@ final class AttachmentUrlRefresher {
 				continue;
 			}
 			refreshedMessage.append(message, copiedThrough, matcher.start());
-			mediaUrls.add(refreshedUrl);
+			mediaLinks.add(MediaLink.fromUrl(refreshedUrl));
 			copiedThrough = urlEnd;
 		}
 		if (copiedThrough == 0) {
@@ -78,7 +78,7 @@ final class AttachmentUrlRefresher {
 				.replaceAll("[\\t ]{2,}", " ")
 				.replaceAll("[\\t ]+([.,;:!?])", "$1")
 				.strip();
-		return new AttachmentRefreshResult(messageWithoutResolvedLinks, mediaUrls);
+		return new AttachmentRefreshResult(messageWithoutResolvedLinks, mediaLinks);
 	}
 
 	private Map<String, String> refreshableUrls(String message) {

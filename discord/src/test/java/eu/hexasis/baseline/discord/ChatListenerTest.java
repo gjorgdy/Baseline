@@ -40,13 +40,13 @@ final class ChatListenerTest {
 		String mediaUrl = "https://media.tenor.com/vgVZZ1Cka3oAAAPo/titanfall-titanfall2.mp4";
 		var embed = tenorVideoEmbed(sourceUrl, mediaUrl,
 				"https://media.discordapp.net/external/example/https/media.tenor.com/video.mp4?width=640&height=360");
-		List<String> mediaUrls = new ArrayList<>();
+		List<MediaLink> mediaLinks = new ArrayList<>();
 
 		String message = ChatListener.collectEmbedMediaAndRemoveSourceLinks(
-				sourceUrl, List.of(embed), mediaUrls);
+				sourceUrl, List.of(embed), mediaLinks);
 
 		assertEquals("", message);
-		assertEquals(List.of(mediaUrl), mediaUrls);
+		assertEquals(List.of(new MediaLink("titanfall-titanfall2.mp4", mediaUrl)), mediaLinks);
 	}
 
 	@Test
@@ -56,13 +56,13 @@ final class ChatListenerTest {
 		String mediaUrl = "https://media0.giphy.com/media/abc123/giphy.mp4";
 		var embed = tenorVideoEmbed(sourceUrl, mediaUrl,
 				"https://media.discordapp.net/external/example/https/media0.giphy.com/giphy.mp4?width=640&height=360");
-		List<String> mediaUrls = new ArrayList<>();
+		List<MediaLink> mediaLinks = new ArrayList<>();
 
 		String message = ChatListener.collectEmbedMediaAndRemoveSourceLinks(
-				"See https://example.com and " + sourceUrl, List.of(embed), mediaUrls);
+				"See https://example.com and " + sourceUrl, List.of(embed), mediaLinks);
 
 		assertEquals("See https://example.com and", message);
-		assertEquals(List.of(mediaUrl), mediaUrls);
+		assertEquals(List.of(new MediaLink("giphy.mp4", mediaUrl)), mediaLinks);
 	}
 
 	@Test
@@ -72,13 +72,13 @@ final class ChatListenerTest {
 		String mediaUrl = "https://media.klipy.com/example/cute-cat.mp4";
 		var embed = tenorVideoEmbed(sourceUrl, mediaUrl,
 				"https://media.discordapp.net/external/example/https/media.klipy.com/example/cute-cat.mp4?width=640&height=360");
-		List<String> mediaUrls = new ArrayList<>();
+		List<MediaLink> mediaLinks = new ArrayList<>();
 
 		String message = ChatListener.collectEmbedMediaAndRemoveSourceLinks(
-				"Watch this " + sourceUrl, List.of(embed), mediaUrls);
+				"Watch this " + sourceUrl, List.of(embed), mediaLinks);
 
 		assertEquals("Watch this", message);
-		assertEquals(List.of(mediaUrl), mediaUrls);
+		assertEquals(List.of(new MediaLink("cute-cat.mp4", mediaUrl)), mediaLinks);
 	}
 
 	@Test
@@ -87,13 +87,13 @@ final class ChatListenerTest {
 		String sourceUrl = "https://tenor.com/view/dance-gif-123";
 		var embed = new MessageEmbed(sourceUrl, "Tenor GIF", null, EmbedType.VIDEO, null, 0,
 				null, null, null, null, null, null, List.of());
-		List<String> mediaUrls = new ArrayList<>();
+		List<MediaLink> mediaLinks = new ArrayList<>();
 
 		String message = ChatListener.collectEmbedMediaAndRemoveSourceLinks(
-				sourceUrl, List.of(embed), mediaUrls);
+				sourceUrl, List.of(embed), mediaLinks);
 
 		assertEquals(sourceUrl, message);
-		assertEquals(List.of(), mediaUrls);
+		assertEquals(List.of(), mediaLinks);
 	}
 
 	private static MessageEmbed tenorVideoEmbed(String embedUrl, String mediaUrl, String proxyUrl) {
@@ -131,6 +131,14 @@ final class ChatListenerTest {
 
 		assertEquals(originalUrl, ChatListener.attachmentMediaUrl(
 				proxyUrl, originalUrl, "image.png", "image/png"));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-DIS-025")
+	void formatsMediaLinksWithTheFilenameAsTheLinkedLabel() {
+		String url = "https://cdn.discordapp.com/attachments/123/456/image.png";
+
+		assertEquals("[[image.png]](" + url + ")", new MediaLink("image.png", url).toMarkdownLink());
 	}
 
 	@Test

@@ -50,18 +50,18 @@ final class ChatMarkdownParserTest {
 	}
 
 	@Test
-	void parsesMultipleNumberedDiscordImageEmbedLinksAlongsideMessageText() {
+	void parsesMultipleDiscordImageEmbedLinksWithFilenamesAlongsideMessageText() {
 		assertEquals(
 				java.util.List.of(
 						new MarkdownParser.Segment("See these: ", 0, null, null, false),
 						new MarkdownParser.Segment(
-								"[embed_0]", 4, 0x55AAFF, "https://example.com/first.png", false),
+								"[first.png]", 4, 0x55AAFF, "https://example.com/first.png", false),
 						new MarkdownParser.Segment(" ", 0, null, null, false),
 						new MarkdownParser.Segment(
-								"[embed_1]", 4, 0x55AAFF, "https://example.com/second.png", false),
+								"[second.png]", 4, 0x55AAFF, "https://example.com/second.png", false),
 						new MarkdownParser.Segment(" thanks", 0, null, null, false)),
-				MarkdownParser.parse("See these: [[embed_0]](https://example.com/first.png) "
-						+ "[[embed_1]](https://example.com/second.png) thanks"));
+				MarkdownParser.parse("See these: [[first.png]](https://example.com/first.png) "
+						+ "[[second.png]](https://example.com/second.png) thanks"));
 	}
 
 	@Test
