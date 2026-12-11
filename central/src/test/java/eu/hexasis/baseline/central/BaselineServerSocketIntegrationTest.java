@@ -2,6 +2,7 @@ package eu.hexasis.baseline.central;
 
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
+import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineUser;
@@ -11,8 +12,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -22,6 +26,7 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -66,6 +71,44 @@ final class BaselineServerSocketIntegrationTest {
 					accounts.close();
 				}
 			}
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-LOG-001")
+	void logsRelayLogicButNotChatOrGameEvents() throws Exception {
+		PrintStream originalOutput = System.out;
+		ByteArrayOutputStream capturedOutput = new ByteArrayOutputStream();
+		try (PrintStream testOutput = new PrintStream(capturedOutput, true, StandardCharsets.UTF_8)) {
+			System.setOut(testOutput);
+			TestWebSocketClient client = connectAuthenticatedServer(
+					"survival", "Survival", accounts.registerServer("survival", "Survival"));
+			assertNotNull(client.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT));
+			client.send(BaselineProtocol.encodeServerStatus(new BaselineServerStatus(
+					"survival", "Survival", 10, 20, List.of(new BaselineServerStatus.Player(PLAYER_ID, "Alex")))));
+			assertNotNull(client.awaitFrame("PLAYER_PRESENCE", FRAME_TIMEOUT));
+			client.send(BaselineProtocol.frame("USER_SUBSCRIBE", Map.of("player_uuid", PLAYER_ID.toString())));
+			assertNotNull(client.awaitFrame("USER_UPDATE", FRAME_TIMEOUT));
+			client.send(messageFrame("survival/general", "chat-content-must-not-be-logged"));
+			assertNotNull(client.awaitFrame("CHAT", FRAME_TIMEOUT));
+			client.send(BaselineProtocol.encodeEvent(new BaselineEvent(
+					"survival", "Survival", "survival/general", 0xFF5555,
+					"Player died", null, null, "game-event-content-must-not-be-logged")));
+			assertNotNull(client.awaitFrame("EVENT", FRAME_TIMEOUT));
+
+			String consoleOutput = capturedOutput.toString(StandardCharsets.UTF_8);
+			assertAll(
+					() -> assertTrue(consoleOutput.contains("[Logic] Server connected: Survival")),
+					() -> assertTrue(consoleOutput.contains("[Logic] Initial sync sent to Survival")),
+					() -> assertTrue(consoleOutput.contains("[Logic] Whitelist sync sent to Survival")),
+					() -> assertTrue(consoleOutput.contains("[Logic] Server status updated for Survival")),
+					() -> assertTrue(consoleOutput.contains("[Logic] Server Survival subscribed to online user")),
+					() -> assertTrue(consoleOutput.contains("[Logic] Online profile updated for")),
+					() -> assertFalse(consoleOutput.contains("chat-content-must-not-be-logged")),
+					() -> assertFalse(consoleOutput.contains("Player died")),
+					() -> assertFalse(consoleOutput.contains("game-event-content-must-not-be-logged")));
+		} finally {
+			System.setOut(originalOutput);
 		}
 	}
 

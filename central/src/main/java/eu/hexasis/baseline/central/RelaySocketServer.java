@@ -42,6 +42,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 final class RelaySocketServer extends WebSocketServer {
@@ -56,6 +57,7 @@ final class RelaySocketServer extends WebSocketServer {
 	private final ChatScopeConfiguration chatScopes;
 	private final AccountService accountService;
 	private final Supplier<Integration> discordModule;
+	private final Consumer<String> logicMessageLogger;
 	private final CountDownLatch started = new CountDownLatch(1);
 	private final Semaphore connectionPermits;
 	private final ScheduledExecutorService registrationTimeoutExecutor;
@@ -76,12 +78,19 @@ final class RelaySocketServer extends WebSocketServer {
 	RelaySocketServer(InetSocketAddress address, ChatScopeConfiguration chatScopes,
 			AccountService accountService, Supplier<Integration> discordModule) {
 		this(address, MAX_RELAY_CONNECTIONS, REGISTRATION_TIMEOUT,
-				chatScopes, accountService, discordModule);
+				chatScopes, accountService, discordModule, CentralConsole::printLogicMessage);
 	}
 
 	RelaySocketServer(InetSocketAddress address, int maxConnections, Duration registrationTimeout,
 			ChatScopeConfiguration chatScopes, AccountService accountService,
 			Supplier<Integration> discordModule) {
+		this(address, maxConnections, registrationTimeout, chatScopes, accountService,
+				discordModule, CentralConsole::printLogicMessage);
+	}
+
+	RelaySocketServer(InetSocketAddress address, int maxConnections, Duration registrationTimeout,
+			ChatScopeConfiguration chatScopes, AccountService accountService,
+			Supplier<Integration> discordModule, Consumer<String> logicMessageLogger) {
 		super(address, List.of(new Draft_6455(List.of(), BaselineProtocol.MAX_IMAGE_UPLOAD_FRAME_BYTES)));
 		if (maxConnections < 1) {
 			throw new IllegalArgumentException("Maximum relay connections must be positive");
@@ -94,6 +103,7 @@ final class RelaySocketServer extends WebSocketServer {
 		this.chatScopes = chatScopes;
 		this.accountService = accountService;
 		this.discordModule = discordModule;
+		this.logicMessageLogger = java.util.Objects.requireNonNull(logicMessageLogger);
 		connectionPermits = new Semaphore(maxConnections);
 		registrationTimeoutExecutor = Executors.newSingleThreadScheduledExecutor(runnable -> {
 			Thread thread = new Thread(runnable, "baseline-registration-timeout");
@@ -126,6 +136,10 @@ final class RelaySocketServer extends WebSocketServer {
 		}
 	}
 
+	void logLogicMessage(String message) {
+		logicMessageLogger.accept(message);
+	}
+
 	private void refreshWhitelistsForRoleScope(String serverId) {
 		List<RelayClientConnection> affectedClients;
 		if (serverId == null) {
@@ -138,7 +152,7 @@ final class RelaySocketServer extends WebSocketServer {
 			try {
 				client.refreshWhitelistSnapshot();
 			} catch (IOException e) {
-				System.err.println("Could not refresh whitelist for " + client.id + ": " + e.getMessage());
+				logLogicMessage("Could not refresh whitelist for " + client.id + ": " + e.getMessage());
 				client.socket.close();
 			}
 		}
@@ -149,7 +163,7 @@ final class RelaySocketServer extends WebSocketServer {
 		try {
 			mentionUsers = accountService.mentionUsers();
 		} catch (SQLException e) {
-			System.err.println("Could not refresh Baseline mention users: " + e.getMessage());
+			logLogicMessage("Could not refresh Baseline mention users: " + e.getMessage());
 			return;
 		}
 		if (!updateMentionUserSnapshot(mentionUsers)) {
@@ -159,7 +173,7 @@ final class RelaySocketServer extends WebSocketServer {
 			try {
 				client.sendMentionSnapshot(mentionUsers);
 			} catch (IOException e) {
-				System.err.println("Could not send Baseline mention users to " + client.id + ": " + e.getMessage());
+				logLogicMessage("Could not send Baseline mention users to " + client.id + ": " + e.getMessage());
 				client.socket.close();
 			}
 		}
@@ -180,8 +194,8 @@ final class RelaySocketServer extends WebSocketServer {
 	@Override
 	public void onOpen(WebSocket socket, ClientHandshake handshake) {
 		if (!connectionPermits.tryAcquire()) {
-			System.err.printf("Rejected WebSocket connection from %s: maximum of %d reached%n",
-					socket.getRemoteSocketAddress(), maxConnections);
+			logLogicMessage(String.format("Rejected WebSocket connection from %s: maximum of %d reached",
+					socket.getRemoteSocketAddress(), maxConnections));
 			socket.close(CONNECTION_LIMIT_CLOSE_CODE, "Relay connection limit reached");
 			return;
 		}
@@ -197,6 +211,7 @@ final class RelaySocketServer extends WebSocketServer {
 			if (connections.remove(socket, client)) {
 				connectionPermits.release();
 			}
+			logLogicMessage("Could not schedule relay registration timeout: " + e.getMessage());
 			socket.close();
 		}
 	}
@@ -216,7 +231,7 @@ final class RelaySocketServer extends WebSocketServer {
 						discord.markServerOffline(client.id, client.name);
 					}
 				}
-				System.out.printf("Disconnected: %s (%s)%n", client.name, client.id);
+				logLogicMessage("Server disconnected: " + client.name + " (" + client.id + ")");
 			}
 		}
 	}
@@ -251,7 +266,7 @@ final class RelaySocketServer extends WebSocketServer {
 				socket.close();
 			}
 		} catch (IOException e) {
-			System.err.println("Baseline request failed: " + e.getMessage());
+			logLogicMessage("Baseline request failed: " + e.getMessage());
 			socket.close();
 		}
 	}
@@ -283,7 +298,7 @@ final class RelaySocketServer extends WebSocketServer {
 
 	@Override
 	public void onError(WebSocket socket, Exception error) {
-		System.err.println("Baseline WebSocket error: " + error.getMessage());
+		logLogicMessage("Baseline WebSocket error: " + error.getMessage());
 	}
 
 	@Override
@@ -391,11 +406,6 @@ final class RelaySocketServer extends WebSocketServer {
 		if (!hasChatAudience(message.channel())) {
 			throw new IllegalArgumentException("Discord chat channel has no network or connected server audience");
 		}
-		int recipientCount = (int) clients.values().stream()
-				.filter(client -> chatScopes.canReceive(client.id, message.channel())).count();
-		System.out.printf("[%s] %s: %s (Discord; forwarded to %d connected client%s)%n",
-				message.channel(), message.user().displayName(), BaselineServer.consoleText(message.message()),
-				recipientCount, recipientCount == 1 ? "" : "s");
 		broadcastFrame(json);
 	}
 
@@ -430,6 +440,8 @@ final class RelaySocketServer extends WebSocketServer {
 			}
 			destination.send(frame);
 		}
+		logLogicMessage("Initial sync sent to " + destination.name + " (" + onlinePlayers.size()
+				+ " online players, " + mentionUsers.size() + " mention users, " + chunkCount + " chunks)");
 	}
 
 	private static <T> List<T> slice(List<T> values, int start, int size) {
@@ -446,6 +458,7 @@ final class RelaySocketServer extends WebSocketServer {
 			added = userSubscribers.computeIfAbsent(playerId, ignored -> new HashSet<>()).add(subscriber);
 		}
 		if (added) {
+			logLogicMessage("Server " + subscriber.name + " subscribed to online user " + playerId);
 			sendUserUpdate(onlinePlayer, subscriber);
 		}
 	}
@@ -456,6 +469,7 @@ final class RelaySocketServer extends WebSocketServer {
 			if (subscribers == null || !subscribers.remove(subscriber)) {
 				return;
 			}
+			logLogicMessage("Server " + subscriber.name + " unsubscribed from online user " + playerId);
 			if (subscribers.isEmpty()) {
 				userSubscribers.remove(playerId);
 				subscribedAccountIds.remove(playerId);
@@ -497,7 +511,7 @@ final class RelaySocketServer extends WebSocketServer {
 						.forEach(affectedPlayerIds::add);
 			}
 		} catch (SQLException | IllegalArgumentException e) {
-			System.err.println("Could not find subscribed Minecraft identities for account " + accountId + ": "
+			logLogicMessage("Could not find subscribed Minecraft identities for account " + accountId + ": "
 					+ e.getMessage());
 			return;
 		}
@@ -518,6 +532,8 @@ final class RelaySocketServer extends WebSocketServer {
 	private void sendUserUpdate(BaselineOnlinePlayer player, RelayClientConnection newlySubscribed) {
 		BaselineUserUpdate update;
 		List<RelayClientConnection> recipients = List.of();
+		boolean profileChanged = false;
+		int notifiedSubscribers = 0;
 		synchronized (accountService) {
 			UUID accountId;
 			try {
@@ -528,7 +544,7 @@ final class RelaySocketServer extends WebSocketServer {
 				update = new BaselineUserUpdate(player.playerId(), player.username(), nickname,
 						roleColor == null ? "#FFFFFF" : roleColor);
 			} catch (SQLException e) {
-				System.err.println("Could not resolve subscribed user " + player.playerId() + ": " + e.getMessage());
+				logLogicMessage("Could not resolve subscribed user " + player.playerId() + ": " + e.getMessage());
 				return;
 			}
 			synchronized (userSubscriptionLock) {
@@ -537,6 +553,7 @@ final class RelaySocketServer extends WebSocketServer {
 					return;
 				}
 				BaselineUserUpdate previous = lastUserUpdates.put(player.playerId(), update);
+				profileChanged = !update.equals(previous);
 				if (accountId == null) {
 					subscribedAccountIds.remove(player.playerId());
 				} else {
@@ -552,8 +569,13 @@ final class RelaySocketServer extends WebSocketServer {
 			for (RelayClientConnection recipient : recipients) {
 				if (clients.get(recipient.id) == recipient && hasSubscriber(player.playerId(), recipient)) {
 					recipient.send(frame);
+					notifiedSubscribers++;
 				}
 			}
+		}
+		if (profileChanged && notifiedSubscribers > 0) {
+			logLogicMessage("Online profile updated for " + player.playerId() + " (notified "
+					+ notifiedSubscribers + " server" + (notifiedSubscribers == 1 ? "" : "s") + ")");
 		}
 	}
 

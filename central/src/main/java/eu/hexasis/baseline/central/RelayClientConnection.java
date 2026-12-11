@@ -81,8 +81,8 @@ final class RelayClientConnection {
 		synchronized (this) {
 			if (!registrationStarted && relay.connections.get(socket) == this) {
 				registrationExpired = true;
-				System.err.printf("Closing WebSocket connection from %s: HELLO registration timed out%n",
-						socket.getRemoteSocketAddress());
+				relay.logLogicMessage("Closing WebSocket connection from " + socket.getRemoteSocketAddress()
+						+ ": HELLO registration timed out");
 				socket.close(RelaySocketServer.REGISTRATION_TIMEOUT_CLOSE_CODE, "HELLO registration timed out");
 			}
 		}
@@ -145,7 +145,7 @@ final class RelayClientConnection {
 		if (authenticated) {
 			sendWhitelistSnapshot();
 		}
-		System.out.printf("Connected: %s (%s)%n", name, id);
+		relay.logLogicMessage("Server connected: " + name + " (" + id + ")");
 		Integration discord = discordIntegration.get();
 		if (discord != null) {
 			discord.markServerOnline(id, name);
@@ -210,6 +210,8 @@ final class RelayClientConnection {
 			data.add("player_uuids", playerArray);
 			send(BaselineProtocol.frame("WHITELIST_SYNC", data));
 		}
+		relay.logLogicMessage("Whitelist sync sent to " + name + " (" + allowedPlayers.size() + " players, "
+				+ chunkCount + " chunks)");
 	}
 
 	void sendMentionSnapshot(List<BaselineUser> users) throws IOException {
@@ -225,6 +227,8 @@ final class RelayClientConnection {
 			send(BaselineProtocol.encodeMentionSnapshot(
 					snapshotId, chunkIndex, chunkCount, users.subList(fromIndex, toIndex)));
 		}
+		relay.logLogicMessage("Mention sync sent to " + name + " (" + users.size() + " users, "
+				+ chunkCount + " chunks)");
 	}
 
 	void refreshWhitelistSnapshot() throws IOException {
@@ -274,12 +278,11 @@ final class RelayClientConnection {
 				BaselineChatMessage shareMessage = BaselineServer.imageShareMessage(
 						sourceServerId, sourceServerName, resolvedMetadata);
 				relay.broadcastChat(shareMessage, false);
-				System.out.printf("[%s] %s shared an image%n", metadata.channel(), resolvedUser.displayName());
 			});
 		} catch (IllegalArgumentException e) {
 			sendError(e.getMessage());
 		} catch (IOException e) {
-			System.err.println("Could not process Baseline image upload: " + e.getMessage());
+			relay.logLogicMessage("Could not process Baseline image upload: " + e.getMessage());
 			sendError("Could not process image upload");
 		}
 	}
@@ -293,6 +296,12 @@ final class RelayClientConnection {
 			}
 			BaselineServerStatus previousStatus = latestStatus;
 			latestStatus = status;
+			if (previousStatus == null
+					|| previousStatus.players().size() != status.players().size()
+					|| previousStatus.maxPlayers() != status.maxPlayers()) {
+				relay.logLogicMessage("Server status updated for " + name + ": " + status.players().size()
+						+ "/" + status.maxPlayers() + " players online");
+			}
 			relay.updateOnlinePlayers(this, previousStatus, status);
 			publishStatus(status);
 		} catch (IllegalArgumentException e) {
@@ -347,9 +356,6 @@ final class RelayClientConnection {
 					discord.markServerOffline(id, name);
 				}
 			}
-			System.out.printf("[%s] %s%s%n", event.channel(), event.title(),
-					event.content() == null || event.content().isBlank()
-							? "" : ": " + BaselineServer.consoleText(event.content()));
 			relay.broadcastFrame(BaselineProtocol.encodeEvent(broadcastEvent));
 		} catch (IllegalArgumentException e) {
 			sendError(e.getMessage());
@@ -380,7 +386,6 @@ final class RelayClientConnection {
 				return;
 			}
 			BaselineUser user = resolveUser(suppliedUser);
-			System.out.printf("[%s] %s: %s%n", channel, user.displayName(), BaselineServer.consoleText(message));
 			relay.broadcastFrame(BaselineProtocol.encodeChat(new BaselineChatMessage(
 					id, name, channel, user, message, "Minecraft",
 					sourceUsername == null ? suppliedUser.displayName() : sourceUsername)));
@@ -413,6 +418,8 @@ final class RelayClientConnection {
 	}
 
 	void sendError(String message) {
+		relay.logLogicMessage("Request rejected for " + (id == null ? "unregistered connection" : name + " (" + id
+				+ ")") + ": " + message);
 		send(BaselineProtocol.frame("ERROR", Map.of("message", message)));
 	}
 }

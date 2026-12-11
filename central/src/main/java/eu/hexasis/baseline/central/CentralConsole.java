@@ -38,6 +38,10 @@ final class CentralConsole {
 		this.hasChatAudience = hasChatAudience;
 	}
 
+	static void printLogicMessage(String message) {
+		System.out.println("[Logic] " + consoleText(message));
+	}
+
 	void start() {
 		Thread consoleThread = new Thread(() -> {
 			try (java.io.BufferedReader console = new java.io.BufferedReader(
@@ -96,7 +100,6 @@ final class CentralConsole {
 			return;
 		}
 
-		System.out.printf("[%s] %s: %s%n", channel, CONSOLE_SERVER_NAME, consoleText(message));
 		frameBroadcaster.accept(BaselineProtocol.encodeChat(new BaselineChatMessage(
 				CONSOLE_SERVER_ID, CONSOLE_SERVER_NAME, channel,
 				new BaselineUser(CONSOLE_PLAYER_UUID, CONSOLE_SERVER_NAME, Map.of()), message)));
@@ -136,8 +139,6 @@ final class CentralConsole {
 			String channel = resolveAdminChannel(fields[2]);
 			BaselineEvent event = consoleEvent(fields[1], channel, fields[3]);
 			frameBroadcaster.accept(BaselineProtocol.encodeEvent(event));
-			System.out.printf("[%s] %s%s%n", channel, event.title(),
-					event.content() == null ? "" : ": " + event.content());
 		} catch (IllegalArgumentException e) {
 			System.err.println("Event command failed: " + e.getMessage());
 		}
