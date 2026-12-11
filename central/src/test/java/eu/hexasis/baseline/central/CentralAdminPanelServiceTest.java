@@ -1,15 +1,18 @@
 package eu.hexasis.baseline.central;
 
 import com.google.gson.JsonObject;
+import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.discord.Configuration;
 import eu.hexasis.baseline.discord.MinecraftProfileNameResolver;
 import eu.hexasis.baseline.discord.MinecraftUsernameResolver;
+import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -364,6 +367,31 @@ final class CentralAdminPanelServiceTest {
 			assertTrue(service.perform("server.whitelist.remove", fields).contains("Removed"));
 			assertTrue(accounts.whitelistedMinecraftPlayers("survival").isEmpty());
 			assertThrows(IllegalArgumentException.class, () -> service.perform("server.whitelist.remove", fields));
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WEB-014")
+	void liveServerStatusExposesBaselineIdsWithoutPlayerNames() throws Exception {
+		UUID minecraftId = UUID.fromString("123e4567-e89b-12d3-a456-426614174001");
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("admin-live-status.sqlite"))) {
+			UUID baselineId = accounts.create("Private Nickname");
+			accounts.link(baselineId, "minecraft", minecraftId.toString());
+			Account account = accounts.find(baselineId);
+			BaselineServerStatus liveStatus = new BaselineServerStatus("survival", "Survival", 10, 20, List.of(
+					new BaselineServerStatus.Player(minecraftId, "MinecraftName"),
+					new BaselineServerStatus.Player(
+							UUID.fromString("123e4567-e89b-12d3-a456-426614174002"), "UnlinkedPlayer")));
+
+			JsonObject statusJson = CentralAdminPanelService.liveStatusJson(liveStatus, Map.of(minecraftId, account))
+					.getAsJsonObject();
+
+			assertEquals(Set.of("uptimeSeconds", "online_users"), statusJson.keySet());
+			assertEquals(1, statusJson.getAsJsonArray("online_users").size());
+			assertEquals(baselineId.toString(), statusJson.getAsJsonArray("online_users").get(0).getAsString());
+			assertFalse(statusJson.toString().contains("MinecraftName"));
+			assertFalse(statusJson.toString().contains("Private Nickname"));
+			assertFalse(statusJson.toString().contains("UnlinkedPlayer"));
 		}
 	}
 

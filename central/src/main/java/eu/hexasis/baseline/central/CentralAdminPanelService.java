@@ -29,9 +29,11 @@ import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -136,7 +138,8 @@ final class CentralAdminPanelService implements AdminPanelService {
 			serverJson.addProperty("name", entry.getValue());
 			serverJson.addProperty("profilePictureUrl", accounts.serverProfilePictureUrl(entry.getKey()));
 			serverJson.addProperty("online", connectedServers.containsKey(entry.getKey()));
-			serverJson.add("liveStatus", liveStatusJson(server.connectedServerStatus(entry.getKey())));
+			serverJson.add("liveStatus", liveStatusJson(
+					server.connectedServerStatus(entry.getKey()), minecraftAccounts));
 			serverJson.add("whitelistedPlayers", whitelistedPlayersJson(entry.getKey(), minecraftAccounts));
 			servers.add(serverJson);
 		}
@@ -457,20 +460,23 @@ final class CentralAdminPanelService implements AdminPanelService {
 		return value.isBlank() ? null : value;
 	}
 
-	private static JsonElement liveStatusJson(BaselineServerStatus status) {
+	static JsonElement liveStatusJson(
+			BaselineServerStatus status, Map<UUID, Account> minecraftAccounts) {
 		if (status == null) {
 			return JsonNull.INSTANCE;
 		}
 		JsonObject statusJson = new JsonObject();
 		statusJson.addProperty("uptimeSeconds", status.uptimeSeconds());
-		JsonArray players = new JsonArray();
+		Set<UUID> onlineUserIds = new LinkedHashSet<>();
 		for (BaselineServerStatus.Player player : status.players()) {
-			JsonObject playerJson = new JsonObject();
-			playerJson.addProperty("id", player.id().toString());
-			playerJson.addProperty("username", player.username());
-			players.add(playerJson);
+			Account account = minecraftAccounts.get(player.id());
+			if (account != null) {
+				onlineUserIds.add(account.id());
+			}
 		}
-		statusJson.add("players", players);
+		JsonArray onlineUsers = new JsonArray();
+		onlineUserIds.forEach(userId -> onlineUsers.add(userId.toString()));
+		statusJson.add("online_users", onlineUsers);
 		return statusJson;
 	}
 

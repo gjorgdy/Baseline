@@ -74,21 +74,21 @@ function renderServerDetails(server) {
   content.hidden = false;
 
   const liveStatus = server.liveStatus;
-  const onlinePlayers = liveStatus?.players || [];
+  const onlineUsers = liveStatus?.online_users || [];
   document.querySelector("#server-online-count").textContent = liveStatus
-    ? String(onlinePlayers.length)
+    ? String(onlineUsers.length)
     : server.online ? "—" : "0";
   document.querySelector("#server-uptime").textContent = liveStatus
     ? formatUptime(liveStatus.uptimeSeconds)
     : server.online ? "Waiting for telemetry" : "Offline";
   const onlinePlayerList = document.querySelector("#server-online-players");
   if (liveStatus) {
-    onlinePlayerList.replaceChildren(...(onlinePlayers.length
-      ? onlinePlayers.map(player => node("div", "server-player-row", player.username))
-      : [node("p", "muted", "No players are online.")]));
+    onlinePlayerList.replaceChildren(...(onlineUsers.length
+      ? onlineUsers.map(userId => node("div", "server-player-row", userId))
+      : [node("p", "muted", "No linked Baseline users are online.")]));
   } else {
     onlinePlayerList.replaceChildren(node("p", "muted", server.online
-      ? "Waiting for live player data…" : "Server is offline."));
+      ? "Waiting for live Baseline user data…" : "Server is offline."));
   }
 
   const whitelistedPlayers = server.whitelistedPlayers || [];
