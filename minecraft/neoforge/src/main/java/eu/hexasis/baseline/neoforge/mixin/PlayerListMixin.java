@@ -1,9 +1,12 @@
 package eu.hexasis.baseline.neoforge.mixin;
 
+import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.authlib.GameProfile;
+import eu.hexasis.baseline.api.BaselineApi;
 import eu.hexasis.baseline.minecraft.chat.PlayerLifecycleMessage;
 import eu.hexasis.baseline.neoforge.Entrypoint;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.PlayerList;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -19,8 +22,10 @@ public abstract class PlayerListMixin {
 			target = "Lnet/minecraft/server/players/PlayerList;broadcastSystemMessage("
 					+ "Lnet/minecraft/network/chat/Component;Z)V"))
 	private void baseline$formatVanillaLifecycleMessage(
-			PlayerList playerList, Component message, boolean overlay) {
-		playerList.broadcastSystemMessage(PlayerLifecycleMessage.formatVanillaMessage(message), overlay);
+			PlayerList playerList, Component message, boolean overlay, @Local ServerPlayer player) {
+		Component formattedMessage = PlayerLifecycleMessage.formatVanillaMessage(message,
+				BaselineApi.getDisplayNameString(player), BaselineApi.getColor(player));
+		playerList.broadcastSystemMessage(formattedMessage, overlay);
 	}
 
 	@Inject(method = "canPlayerLogin", at = @At("RETURN"), cancellable = true)

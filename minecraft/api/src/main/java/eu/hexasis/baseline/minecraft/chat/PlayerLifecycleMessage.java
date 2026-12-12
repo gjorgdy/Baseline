@@ -4,11 +4,9 @@ import eu.hexasis.baseline.client.chat.PrivateMessageNameColor;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.chat.TextColor;
 import net.minecraft.network.chat.contents.TranslatableContents;
 
 public final class PlayerLifecycleMessage {
-	private static final int DEFAULT_ROLE_COLOR = 0xFFFFFF;
 	private static final String JOINED_TRANSLATION_KEY = "multiplayer.player.joined";
 	private static final String LEFT_TRANSLATION_KEY = "multiplayer.player.left";
 	private static final String JOINED_SUFFIX = " joined the game";
@@ -26,35 +24,20 @@ public final class PlayerLifecycleMessage {
 		return format(playerName, LEFT_SUFFIX, roleColor);
 	}
 
-	public static Component formatVanillaMessage(Component message) {
-		String suffix;
-		Component playerName;
+	public static Component formatVanillaMessage(Component message, String playerName, int roleColor) {
+		String suffix = lifecycleSuffix(message);
+		return suffix == null ? message : format(playerName, suffix, roleColor);
+	}
+
+	private static String lifecycleSuffix(Component message) {
 		if (message.getContents() instanceof TranslatableContents contents) {
-			suffix = switch (contents.getKey()) {
+			return switch (contents.getKey()) {
 				case JOINED_TRANSLATION_KEY -> JOINED_SUFFIX;
 				case LEFT_TRANSLATION_KEY -> LEFT_SUFFIX;
 				default -> null;
 			};
-			Object[] arguments = contents.getArgs();
-			if (suffix == null || arguments.length == 0) {
-				return message;
-			}
-			playerName = arguments[0] instanceof Component component
-					? component : Component.literal(String.valueOf(arguments[0]));
-		} else {
-			String messageText = message.getString();
-			suffix = lifecycleSuffix(messageText);
-			if (suffix == null) {
-				return message;
-			}
-			playerName = Component.literal(messageText.substring(0, messageText.length() - suffix.length()));
 		}
-		TextColor color = playerName.getStyle().getColor();
-		if (color == null) {
-			color = message.getStyle().getColor();
-		}
-		int roleColor = color == null ? DEFAULT_ROLE_COLOR : color.getValue();
-		return format(playerName, suffix, roleColor);
+		return lifecycleSuffix(message.getString());
 	}
 
 	private static String lifecycleSuffix(String message) {

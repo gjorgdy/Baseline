@@ -2,6 +2,7 @@ package eu.hexasis.baseline.fabric;
 
 import eu.hexasis.baseline.minecraft.chat.PlayerLifecycleMessage;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.PlayerList;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -18,10 +19,12 @@ final class PlayerLifecycleMessageTest {
 	void formatsVanillaJoinAndLeaveMessagesWithGreyTextAndCappedRoleColor() {
 		Component joined = PlayerLifecycleMessage.formatVanillaMessage(Component.translatable(
 				"multiplayer.player.joined",
-				Component.literal("Alex").withStyle(style -> style.withColor(0xFF0000))));
+				Component.literal("OtherPlayer").withStyle(style -> style.withColor(0xFF0000))),
+				"Alex", 0xFF0000);
 		Component left = PlayerLifecycleMessage.formatVanillaMessage(Component.translatable(
 				"multiplayer.player.left",
-				Component.literal("Alex").withStyle(style -> style.withColor(0xFF0000))));
+				Component.literal("OtherPlayer").withStyle(style -> style.withColor(0xFF0000))),
+				"Alex", 0xFF0000);
 
 		assertEquals("Alex joined the game", joined.getString());
 		assertEquals("Alex left the game", left.getString());
@@ -36,9 +39,9 @@ final class PlayerLifecycleMessageTest {
 	void omitsFormerUsernameFromLifecycleMessages() {
 		String annotatedName = "Jordy (formerly known as Gjorgdy)";
 		Component vanillaJoin = PlayerLifecycleMessage.formatVanillaMessage(Component.translatable(
-				"multiplayer.player.joined", Component.literal(annotatedName)));
+				"multiplayer.player.joined", Component.literal("OtherPlayer")), annotatedName, 0xFFFFFF);
 		Component vanillaLeave = PlayerLifecycleMessage.formatVanillaMessage(Component.translatable(
-				"multiplayer.player.left", Component.literal(annotatedName)));
+				"multiplayer.player.left", Component.literal("OtherPlayer")), annotatedName, 0xFFFFFF);
 		Component baselineJoin = PlayerLifecycleMessage.formatJoin(annotatedName, 0xFFFFFF);
 		Component baselineLeave = PlayerLifecycleMessage.formatLeave(annotatedName, 0xFFFFFF);
 
@@ -51,25 +54,26 @@ final class PlayerLifecycleMessageTest {
 	@Test
 	@Tag("TestID=VCS-UT-LIF-005")
 	void formatsLiteralFirstJoinMessageWithoutFormerUsername() {
-		Component message = Component.literal("Jordy (formerly known as Gjorgdy) joined the game");
+		Component message = Component.literal("OtherPlayer joined the game");
 
-		Component formatted = PlayerLifecycleMessage.formatVanillaMessage(message);
+		Component formatted = PlayerLifecycleMessage.formatVanillaMessage(message,
+				"Jordy (formerly known as Gjorgdy)", 0xFFFFFF);
 
 		assertEquals("Jordy joined the game", formatted.getString());
 	}
 
 	@Test
 	@Tag("TestID=VCS-UT-LIF-003")
-	void wrapsVanillaLifecycleBroadcastCallsOnTheServer() throws ReflectiveOperationException {
+	void capturesServerPlayerForVanillaLifecycleBroadcastCalls() throws ReflectiveOperationException {
 		Class<?> mixin = Class.forName(
 				"eu.hexasis.baseline.fabric.mixin.PlayerListMixin", false,
 				getClass().getClassLoader());
-		Redirect injection = mixin
-				.getDeclaredMethod("baseline$formatVanillaLifecycleMessage",
-						PlayerList.class, Component.class, boolean.class)
-				.getAnnotation(Redirect.class);
+		var handler = mixin.getDeclaredMethod("baseline$formatVanillaLifecycleMessage",
+				PlayerList.class, Component.class, boolean.class, ServerPlayer.class);
+		Redirect injection = handler.getAnnotation(Redirect.class);
 
 		assertNotNull(injection);
+		assertEquals(ServerPlayer.class, handler.getParameterTypes()[3]);
 		assertArrayEquals(
 				new String[]{"placeNewPlayer", "remove"},
 				injection.method());
