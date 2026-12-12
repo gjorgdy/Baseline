@@ -14,3 +14,9 @@ Open work is ordered by priority, then estimated effort. Each item describes an 
 - [x] **[P2 · L] Add cross-server `/tell` and `/whisper` commands.** Let players send private messages to players online on any Baseline-connected game server. Suggest recipients from the online players across connected servers, and deliver messages only while both players are online.
 - [x] **[P2 · L] Support round-trip Discord emoji and stickers in Minecraft chat.** Support sending and displaying Discord emoji/sticker content between Minecraft and Discord using escaped inline markers within the existing text `CHAT` contract. Validate markers safely, preserve readable fallback for unsupported content, and cover both directions with regression tests.
 - [x] **[P2 · L] Migrate the web panel to Svelte and Vite.** Build a Svelte single-page app with Vite and bundle its generated assets into the existing `web-admin` resources. Keep Java `AdminPanel` serving the UI and preserve existing same-origin JSON endpoints, event streams, and deployment behavior.
+
+## P2 — Administration and operations
+
+- [ ] **[P2 · S] Add deployment health and readiness checks.** Expose a health signal for the central service and add a Docker `HEALTHCHECK` that distinguishes startup/readiness from process failure without exposing administrative operations.
+- [ ] **[P2 · M] Make administrative actions auditable.** Persist each action, target, timestamp, outcome, and available operator identity; define a retention policy and redact credentials and one-time tokens.
+- [ ] **[P2 · M] Add automated web-admin behavior tests.** Add browser or component coverage for key admin workflows and accessibility checks, while retaining Java tests for the embedded server and APIs.
