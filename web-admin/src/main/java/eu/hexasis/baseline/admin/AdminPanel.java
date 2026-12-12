@@ -115,6 +115,8 @@ public final class AdminPanel implements AutoCloseable {
 				case "/js/overview.js" -> serveAsset(exchange, "js/overview.js", "text/javascript; charset=utf-8");
 				case "/js/actions.js" -> serveAsset(exchange, "js/actions.js", "text/javascript; charset=utf-8");
 				case "/js/resource-drafts.js" -> serveAsset(exchange, "js/resource-drafts.js", "text/javascript; charset=utf-8");
+				case "/js/admin-app.js" -> serveAsset(exchange, "js/admin-app.js", "text/javascript; charset=utf-8");
+				case "/js/legacy-admin.js" -> serveAsset(exchange, "js/legacy-admin.js", "text/javascript; charset=utf-8");
 				case "/api/overview" -> serveOverview(exchange);
 				case "/api/action" -> performAction(exchange);
 				default -> sendJson(exchange, 404, error("Not found"));
