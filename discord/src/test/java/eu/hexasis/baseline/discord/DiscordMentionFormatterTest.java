@@ -20,7 +20,16 @@ final class DiscordMentionFormatterTest {
 		String converted = DiscordMentionFormatter.toDiscordMentions(
 				"Hi @Alex, not @Alexander or <@123456789012345679>.", List.of(ALEX));
 
-		assertEquals("Hi <@123456789012345678>, not @Alexander or <@\u200B123456789012345679>.", converted);
+		assertEquals("Hi <@123456789012345678>, not @\u200BAlexander or <@\u200B123456789012345679>.", converted);
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-MNT-012")
+	void suppressesUnlinkedMentionSyntaxWithoutChangingEmailAddresses() {
+		String converted = DiscordMentionFormatter.toDiscordMentions(
+				"Contact @Unlinked and mail@unlinked.example", List.of(ALEX));
+
+		assertEquals("Contact @\u200BUnlinked and mail@unlinked.example", converted);
 	}
 
 	@Test

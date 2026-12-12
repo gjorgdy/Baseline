@@ -53,7 +53,35 @@ final class DiscordMentionFormatter {
 	static String toDiscordMentions(String message, Collection<BaselineUser> users) {
 		Matcher rawMentions = DISCORD_USER_MENTION.matcher(message);
 		String safeMessage = rawMentions.replaceAll("<@\u200B$1>");
+		safeMessage = suppressUnlinkedMentionSyntax(safeMessage, users);
 		return BaselineMentionTags.replaceTags(safeMessage, users,
 				user -> "<@" + user.links().get("discord") + ">");
+	}
+
+	private static String suppressUnlinkedMentionSyntax(String message, Collection<BaselineUser> users) {
+		StringBuilder safeMessage = new StringBuilder(message.length());
+		for (int index = 0; index < message.length();) {
+			if (message.charAt(index) != '@'
+					|| index > 0 && isNameCharacter(message.charAt(index - 1))
+					|| index + 1 == message.length()
+					|| !isNameCharacter(message.charAt(index + 1))) {
+				safeMessage.append(message.charAt(index++));
+				continue;
+			}
+			BaselineUser linkedUser = BaselineMentionTags.findAt(message, index, users);
+			if (linkedUser != null) {
+				int end = index + linkedUser.displayName().length() + 1;
+				safeMessage.append(message, index, end);
+				index = end;
+				continue;
+			}
+			safeMessage.append("@\u200B");
+			index++;
+		}
+		return safeMessage.toString();
+	}
+
+	private static boolean isNameCharacter(char character) {
+		return Character.isLetterOrDigit(character) || character == '_';
 	}
 }
