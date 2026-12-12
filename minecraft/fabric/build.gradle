@@ -32,6 +32,12 @@ dependencies {
 	include project(':minecraft:shared')
 	include libs.jcodec
 	include libs.jcodec.javase
+	testImplementation libs.junit.jupiter
+	testRuntimeOnly libs.junit.platform.launcher
+}
+
+tasks.withType(Test).configureEach {
+	useJUnitPlatform()
 }
 
 java {

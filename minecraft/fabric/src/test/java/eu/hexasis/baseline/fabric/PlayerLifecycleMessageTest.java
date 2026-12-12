@@ -1,0 +1,61 @@
+package eu.hexasis.baseline.fabric;
+
+import eu.hexasis.baseline.minecraft.chat.PlayerLifecycleMessage;
+import net.minecraft.network.chat.Component;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+final class PlayerLifecycleMessageTest {
+	@Test
+	@Tag("TestID=VCS-UT-LIF-001")
+	void formatsVanillaJoinAndLeaveMessagesWithGreyTextAndCappedRoleColor() {
+		Component joined = PlayerLifecycleMessage.formatVanillaMessage(Component.translatable(
+				"multiplayer.player.joined",
+				Component.literal("Alex").withStyle(style -> style.withColor(0xFF0000))));
+		Component left = PlayerLifecycleMessage.formatVanillaMessage(Component.translatable(
+				"multiplayer.player.left",
+				Component.literal("Alex").withStyle(style -> style.withColor(0xFF0000))));
+
+		assertEquals("Alex joined the game", joined.getString());
+		assertEquals("Alex left the game", left.getString());
+		assertEquals(0xD42B2B, joined.getStyle().getColor().getValue());
+		assertEquals(0xAAAAAA, joined.getSiblings().getFirst().getStyle().getColor().getValue());
+		assertEquals(0xD42B2B, left.getStyle().getColor().getValue());
+		assertEquals(0xAAAAAA, left.getSiblings().getFirst().getStyle().getColor().getValue());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-LIF-003")
+	void interceptsVanillaLifecycleMessagesOnTheServer() throws ReflectiveOperationException {
+		Class<?> mixin = Class.forName(
+				"eu.hexasis.baseline.fabric.mixin.PlayerListMixin", false,
+				getClass().getClassLoader());
+		ModifyVariable injection = mixin
+				.getDeclaredMethod("baseline$formatVanillaLifecycleMessage", Component.class)
+				.getAnnotation(ModifyVariable.class);
+
+		assertNotNull(injection);
+		assertArrayEquals(
+				new String[]{"broadcastSystemMessage(Lnet/minecraft/network/chat/Component;Z)V"},
+				injection.method());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-LIF-002")
+	void formatsBaselineJoinAndLeaveWithTheSameColors() {
+		Component joined = PlayerLifecycleMessage.formatJoin("Alex", 0xFF0000);
+		Component left = PlayerLifecycleMessage.formatLeave("Alex", 0xFF0000);
+
+		assertEquals("Alex joined the game", joined.getString());
+		assertEquals("Alex left the game", left.getString());
+		assertEquals(0xD42B2B, joined.getStyle().getColor().getValue());
+		assertEquals(0xAAAAAA, joined.getSiblings().getFirst().getStyle().getColor().getValue());
+		assertEquals(0xD42B2B, left.getStyle().getColor().getValue());
+		assertEquals(0xAAAAAA, left.getSiblings().getFirst().getStyle().getColor().getValue());
+	}
+}

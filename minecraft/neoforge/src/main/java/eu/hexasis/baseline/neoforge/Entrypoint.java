@@ -14,6 +14,7 @@ import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.client.image.UploadReceiver;
 import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
+import eu.hexasis.baseline.minecraft.chat.PlayerLifecycleMessage;
 import eu.hexasis.baseline.minecraft.runtime.MinecraftServerRuntime;
 import eu.hexasis.baseline.minecraft.runtime.MinecraftServerRuntimeHost;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
@@ -131,9 +132,10 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 				runtime.imageUploadReceiver().removePlayer(player.getUUID());
 			}
 			runtime.publishServerStatus(player.level().getServer());
-			publishPlayerEvent("Player left", player.getGameProfile().getName() + " left the game",
+			String playerName = Registry.displayNameFor(player.getUUID(), player.getGameProfile().getName());
+			publishPlayerEvent("Player left", playerName + " left the game",
 					runtime.config() == null ? null : runtime.config().leaveEventColorHex(),
-					player.getGameProfile().getName() + " left the game", player.getUUID(), null);
+					playerName, player.getUUID(), null, Registry.roleColorValueFor(player.getUUID()));
 		}
 	}
 
@@ -391,7 +393,8 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 	}
 
 	private void publishJoinEvent(net.minecraft.server.level.ServerPlayer player) {
-		String playerName = player.getGameProfile().getName();
+		String playerName = Registry.displayNameFor(player.getUUID(), player.getGameProfile().getName());
+		int roleColor = Registry.roleColorValueFor(player.getUUID());
 		String content = playerName + " joined the game";
 		Config currentConfig = runtime.config();
 		if (currentConfig == null) {
@@ -407,12 +410,12 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 				: currentConnection.localChatChannel();
 		String icon = "https://render.crafty.gg/3d/head/" + player.getUUID();
 		BaselineEvent event = new BaselineEvent(serverId, currentConfig.serverName(), channel,
-				color, "Player joined", icon, null, content, content);
+			color, "Player joined", icon, null, content, playerName, roleColor);
 		runtime.messageHistory().add(event);
 		player.sendSystemMessage(formatEvent(currentConfig, event));
 		if (currentConnection != null && colorHex != null) {
 			RelayConnection.SendResult result = currentConnection.sendEvent(
-					color, "Player joined", icon, null, content, content);
+					color, "Player joined", icon, null, content, playerName, roleColor);
 			if (result == RelayConnection.SendResult.ACCEPTED) {
 				return;
 			}
@@ -687,10 +690,16 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 			return Component.literal("Server started").withStyle(ChatFormatting.AQUA);
 		}
 		if (event.title().equals("Player joined") && event.content() != null) {
-			return Component.literal(event.content()).withStyle(ChatFormatting.YELLOW);
+			return event.author() == null
+					? Component.literal(event.content()).withStyle(ChatFormatting.GRAY)
+					: PlayerLifecycleMessage.formatJoin(event.author(),
+						event.authorColor() == null ? 0xFFFFFF : event.authorColor());
 		}
 		if (event.title().equals("Player left") && event.content() != null) {
-			return Component.literal(event.content()).withStyle(ChatFormatting.YELLOW);
+			return event.author() == null
+					? Component.literal(event.content()).withStyle(ChatFormatting.GRAY)
+					: PlayerLifecycleMessage.formatLeave(event.author(),
+						event.authorColor() == null ? 0xFFFFFF : event.authorColor());
 		}
 		if (event.title().equals("Player died") && event.content() != null && !event.content().isBlank()) {
 			return formatDeathMessage(event);
