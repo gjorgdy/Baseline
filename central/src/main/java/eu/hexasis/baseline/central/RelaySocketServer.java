@@ -146,8 +146,9 @@ final class RelaySocketServer extends WebSocketServer {
 		if (serverId == null) {
 			affectedClients = List.copyOf(clients.values());
 		} else {
-			RelayClientConnection scopedClient = clients.get(serverId);
-			affectedClients = scopedClient == null ? List.of() : List.of(scopedClient);
+			affectedClients = clients.values().stream()
+					.filter(client -> client.usesWhitelistRoleInScope(serverId))
+					.toList();
 		}
 		for (RelayClientConnection client : affectedClients) {
 			try {

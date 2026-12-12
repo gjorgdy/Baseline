@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.regex.Pattern;
 
 public record Config(
 		URI endpoint,
@@ -25,8 +26,29 @@ public record Config(
 		String deathEventColorHex,
 		String advancementEventColorHex,
 		String serverToken,
-		boolean whitelistEnabled) {
-	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+		boolean whitelistEnabled,
+		String whitelistServerId,
+		String whitelistRoleId) {
+	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeNulls().create();
+	private static final Pattern ROLE_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
+
+	public Config(
+			URI endpoint,
+			String serverId,
+			String serverName,
+			String profilePictureUrl,
+			String channelLabel,
+			String channelColorHex,
+			String joinEventColorHex,
+			String leaveEventColorHex,
+			String deathEventColorHex,
+			String advancementEventColorHex,
+			String serverToken,
+			boolean whitelistEnabled) {
+		this(endpoint, serverId, serverName, profilePictureUrl, channelLabel, channelColorHex,
+				joinEventColorHex, leaveEventColorHex, deathEventColorHex, advancementEventColorHex,
+				serverToken, whitelistEnabled, null, "whitelist");
+	}
 
 	public Config {
 		if (endpoint == null || !("ws".equalsIgnoreCase(endpoint.getScheme())
@@ -55,6 +77,13 @@ public record Config(
 		validateColor(leaveEventColorHex, "leave_event_color");
 		validateColor(deathEventColorHex, "death_event_color");
 		validateColor(advancementEventColorHex, "advancement_event_color");
+		if (whitelistServerId != null && !"*".equals(whitelistServerId)
+				&& !BaselineProtocol.isValidServerId(whitelistServerId)) {
+			throw new IllegalArgumentException("Baseline whitelist server_id must be '*' or lowercase kebab case");
+		}
+		if (whitelistRoleId == null || !ROLE_ID_PATTERN.matcher(whitelistRoleId).matches()) {
+			throw new IllegalArgumentException("Baseline whitelist role_id must be lowercase kebab case");
+		}
 	}
 
 	public static Config loadOrCreate(
@@ -64,7 +93,18 @@ public record Config(
 			String defaultChannelLabel,
 			String defaultChannelColorHex) throws IOException {
 		return load(configFile, defaultConfig(
-				defaultServerId, defaultServerName, defaultChannelLabel, defaultChannelColorHex), true);
+				defaultServerId, defaultServerName, defaultChannelLabel, defaultChannelColorHex), null, true);
+	}
+
+	public static Config loadOrCreate(
+			Path configFile,
+			Path legacyConfigFile,
+			String defaultServerId,
+			String defaultServerName,
+			String defaultChannelLabel,
+			String defaultChannelColorHex) throws IOException {
+		return load(configFile, defaultConfig(
+				defaultServerId, defaultServerName, defaultChannelLabel, defaultChannelColorHex), legacyConfigFile, true);
 	}
 
 	public static Config loadOrDefault(
@@ -74,66 +114,202 @@ public record Config(
 			String defaultChannelLabel,
 			String defaultChannelColorHex) throws IOException {
 		return load(configFile, defaultConfig(
-				defaultServerId, defaultServerName, defaultChannelLabel, defaultChannelColorHex), false);
+				defaultServerId, defaultServerName, defaultChannelLabel, defaultChannelColorHex), null, false);
 	}
 
-	private static Config load(Path configFile, JsonObject defaultConfiguration, boolean createIfMissing)
+	public static Config loadOrDefault(
+			Path configFile,
+			Path legacyConfigFile,
+			String defaultServerId,
+			String defaultServerName,
+			String defaultChannelLabel,
+			String defaultChannelColorHex) throws IOException {
+		return load(configFile, defaultConfig(
+				defaultServerId, defaultServerName, defaultChannelLabel, defaultChannelColorHex), legacyConfigFile, false);
+	}
+
+	private static Config load(
+			Path configFile, JsonObject defaultConfiguration, Path legacyConfigFile, boolean createIfMissing)
 			throws IOException {
-		if (Files.notExists(configFile)) {
-			if (!createIfMissing) {
-				return fromJson(defaultConfiguration);
-			}
-			Path parent = configFile.getParent();
-			if (parent != null) {
-				Files.createDirectories(parent);
-			}
-			Files.writeString(configFile, GSON.toJson(defaultConfiguration));
+		if (Files.exists(configFile)) {
+			return parseConfig(configFile);
 		}
 
+		if (legacyConfigFile != null && Files.exists(legacyConfigFile)) {
+			JsonObject migrated = migrateLegacyConfig(legacyConfigFile);
+			Config migratedConfig = fromJson(migrated);
+			writeConfig(configFile, migrated);
+			Files.delete(legacyConfigFile);
+			return migratedConfig;
+		}
+
+		if (createIfMissing) {
+			writeConfig(configFile, defaultConfiguration);
+		}
+		return fromJson(defaultConfiguration);
+	}
+
+	private static Config parseConfig(Path configFile) throws IOException {
 		try {
 			JsonElement parsed = JsonParser.parseString(Files.readString(configFile));
 			if (!parsed.isJsonObject()) {
-				throw new IllegalArgumentException("Config must be a JSON object");
+				throw new IllegalArgumentException("Config must be a JSON5 object");
 			}
-			return fromJson(parsed.getAsJsonObject());
+			JsonObject json = parsed.getAsJsonObject();
+			return fromJson(json.has("central_server") ? json : migrateLegacyConfig(json));
 		} catch (JsonParseException | IllegalArgumentException e) {
 			throw new IOException("Invalid Baseline client config at " + configFile + ": " + e.getMessage(), e);
 		}
 	}
 
+	private static JsonObject migrateLegacyConfig(Path legacyConfigFile) throws IOException {
+		try {
+			JsonElement parsed = JsonParser.parseString(Files.readString(legacyConfigFile));
+			if (!parsed.isJsonObject()) {
+				throw new IllegalArgumentException("Legacy config must be a JSON object");
+			}
+			return migrateLegacyConfig(parsed.getAsJsonObject());
+		} catch (JsonParseException | IllegalArgumentException e) {
+			throw new IOException("Invalid legacy Baseline client config at " + legacyConfigFile + ": "
+					+ e.getMessage(), e);
+		}
+	}
+
+	private static JsonObject migrateLegacyConfig(JsonObject legacy) {
+		JsonObject migrated = new JsonObject();
+		JsonObject centralServer = new JsonObject();
+		copyProperty(legacy, centralServer, "url", "url");
+		copyProperty(legacy, centralServer, "server_token", "access_token");
+		migrated.add("central_server", centralServer);
+
+		JsonObject thisServer = new JsonObject();
+		copyProperty(legacy, thisServer, "server_id", "id");
+		copyProperty(legacy, thisServer, "server_name", "display_name");
+		copyProperty(legacy, thisServer, "profile_picture_url", "profile_picture_url");
+		copyProperty(legacy, thisServer, "channel_label", "label");
+		copyProperty(legacy, thisServer, "channel_color", "color");
+		migrated.add("this_server", thisServer);
+
+		JsonObject events = new JsonObject();
+		copyProperty(legacy, events, "join_event_color", "join_color");
+		copyProperty(legacy, events, "leave_event_color", "leave_color");
+		copyProperty(legacy, events, "death_event_color", "death_color");
+		copyProperty(legacy, events, "advancement_event_color", "advancement_color");
+		migrated.add("events", events);
+
+		JsonObject whitelist = new JsonObject();
+		copyProperty(legacy, whitelist, "whitelist_enabled", "enabled");
+		whitelist.add("server_id", null);
+		whitelist.addProperty("role_id", "whitelist");
+		migrated.add("whitelist", whitelist);
+		return migrated;
+	}
+
+	private static void copyProperty(JsonObject source, JsonObject destination, String sourceKey, String targetKey) {
+		if (source.has(sourceKey)) {
+			destination.add(targetKey, source.get(sourceKey).deepCopy());
+		}
+	}
+
+	private static void writeConfig(Path configFile, JsonObject configuration) throws IOException {
+		Path parent = configFile.getParent();
+		if (parent != null) {
+			Files.createDirectories(parent);
+		}
+		String json5 = """
+				{
+			  // Connection details for the central Baseline server.
+			  "central_server": %s,
+			  // Identity and chat presentation for this Minecraft server.
+			  "this_server": %s,
+			  // Embed colors used for Minecraft server events.
+			  "events": %s,
+			  // Role-based access control for Minecraft joins.
+			  "whitelist": %s
+			}
+				""".formatted(
+				indentJson(GSON.toJson(configuration.get("central_server"))),
+				indentJson(GSON.toJson(configuration.get("this_server"))),
+				indentJson(GSON.toJson(configuration.get("events"))),
+				indentJson(GSON.toJson(configuration.get("whitelist"))));
+		Files.writeString(configFile, json5);
+	}
+
+	private static String indentJson(String json) {
+		return json.replace("\n", "\n  ");
+	}
+
 	private static Config fromJson(JsonObject config) {
-		String channelColor = requireString(config, "channel_color");
+		JsonObject centralServer = requireObject(config, "central_server");
+		JsonObject thisServer = requireObject(config, "this_server");
+		JsonObject events = optionalObject(config, "events");
+		JsonObject whitelist = requireObject(config, "whitelist");
 		return new Config(
-				URI.create(requireString(config, "url")),
-				requireString(config, "server_id"),
-				requireString(config, "server_name"),
-				optionalString(config, "profile_picture_url"),
-				requireString(config, "channel_label"),
-				channelColor,
-				optionalColor(config, "join_event_color", "#55FF55"),
-				optionalColor(config, "leave_event_color", "#FFAA00"),
-				optionalColor(config, "death_event_color", "#FF5555"),
-				optionalColor(config, "advancement_event_color", "#AA55FF"),
-				optionalString(config, "server_token"),
-				optionalBoolean(config, "whitelist_enabled", false));
+				URI.create(requireString(centralServer, "url")),
+				requireString(thisServer, "id"),
+				requireString(thisServer, "display_name"),
+				optionalString(thisServer, "profile_picture_url"),
+				requireString(thisServer, "label"),
+				requireString(thisServer, "color"),
+				optionalColor(events, "join_color", "#55FF55"),
+				optionalColor(events, "leave_color", "#FFAA00"),
+				optionalColor(events, "death_color", "#FF5555"),
+				optionalColor(events, "advancement_color", "#AA55FF"),
+				optionalString(centralServer, "access_token"),
+				optionalBoolean(whitelist, "enabled", true),
+				optionalString(whitelist, "server_id"),
+				optionalString(whitelist, "role_id") == null
+						? "whitelist" : requireString(whitelist, "role_id"));
 	}
 
 	private static JsonObject defaultConfig(
 			String serverId, String serverName, String channelLabel, String channelColorHex) {
 		JsonObject config = new JsonObject();
-		config.addProperty("url", "ws://127.0.0.1:25579/baseline");
-		config.addProperty("server_id", serverId);
-		config.addProperty("server_name", serverName);
-		config.add("profile_picture_url", null);
-		config.addProperty("channel_label", channelLabel);
-		config.addProperty("channel_color", channelColorHex);
-		config.addProperty("join_event_color", "#55FF55");
-		config.addProperty("leave_event_color", "#FFAA00");
-		config.addProperty("death_event_color", "#FF5555");
-		config.addProperty("advancement_event_color", "#AA55FF");
-		config.add("server_token", null);
-		config.addProperty("whitelist_enabled", false);
+		JsonObject centralServer = new JsonObject();
+		centralServer.addProperty("url", "ws://127.0.0.1:25579/baseline");
+		centralServer.add("access_token", null);
+		config.add("central_server", centralServer);
+
+		JsonObject thisServer = new JsonObject();
+		thisServer.addProperty("id", serverId);
+		thisServer.addProperty("display_name", serverName);
+		thisServer.add("profile_picture_url", null);
+		thisServer.addProperty("label", channelLabel);
+		thisServer.addProperty("color", channelColorHex);
+		config.add("this_server", thisServer);
+
+		JsonObject events = new JsonObject();
+		events.addProperty("join_color", "#55FF55");
+		events.addProperty("leave_color", "#FFAA00");
+		events.addProperty("death_color", "#FF5555");
+		events.addProperty("advancement_color", "#AA55FF");
+		config.add("events", events);
+
+		JsonObject whitelist = new JsonObject();
+		whitelist.addProperty("enabled", true);
+		whitelist.add("server_id", null);
+		whitelist.addProperty("role_id", "whitelist");
+		config.add("whitelist", whitelist);
 		return config;
+	}
+
+	private static JsonObject requireObject(JsonObject config, String key) {
+		JsonElement value = config.get(key);
+		if (value == null || !value.isJsonObject()) {
+			throw new IllegalArgumentException("Missing or invalid '" + key + "'");
+		}
+		return value.getAsJsonObject();
+	}
+
+	private static JsonObject optionalObject(JsonObject config, String key) {
+		JsonElement value = config.get(key);
+		if (value == null) {
+			return new JsonObject();
+		}
+		if (!value.isJsonObject()) {
+			throw new IllegalArgumentException("Invalid '" + key + "'");
+		}
+		return value.getAsJsonObject();
 	}
 
 	private static boolean optionalBoolean(JsonObject config, String key, boolean defaultValue) {

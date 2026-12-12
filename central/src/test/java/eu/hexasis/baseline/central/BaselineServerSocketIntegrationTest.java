@@ -326,6 +326,41 @@ final class BaselineServerSocketIntegrationTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-WLS-015")
+	void registrationWhitelistRoleAndGlobalScopeApplyToSnapshotsAndLoginChecks() throws Exception {
+		UUID scopedPlayer = UUID.fromString("00000000-0000-0000-0000-000000000002");
+		UUID globalPlayer = UUID.fromString("00000000-0000-0000-0000-000000000003");
+		accounts.registerServer("survival", "Survival");
+		accounts.registerRole("survival", "verified", "Verified", null);
+		accounts.registerRole(null, "verified", "Global Verified", null);
+		UUID scopedAccount = accounts.create("Scoped Player");
+		accounts.link(scopedAccount, "minecraft", scopedPlayer.toString());
+		accounts.grantRole(scopedAccount, "survival", "verified");
+		UUID globalAccount = accounts.create("Global Player");
+		accounts.link(globalAccount, "minecraft", globalPlayer.toString());
+		accounts.grantRole(globalAccount, null, "verified");
+
+		TestWebSocketClient client = connectAuthenticatedServer(
+				"survival", "Survival", accounts.createServerToken("survival"), "*", "verified");
+		assertEquals(List.of(globalPlayer.toString()),
+				whitelistPlayers(client.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT)));
+
+		UUID scopedRequestId = UUID.fromString("00000000-0000-0000-0000-000000000203");
+		client.send(BaselineProtocol.encodePlayerLoginRequest(
+				new BaselinePlayerLoginRequest(scopedRequestId, scopedPlayer, "ScopedPlayer")));
+		BaselinePlayerLoginResult scopedResult = BaselineProtocol.decodePlayerLoginResult(
+				BaselineProtocol.parseFrame(client.awaitFrame("PLAYER_LOGIN_RESULT", FRAME_TIMEOUT)));
+		assertFalse(scopedResult.whitelisted());
+
+		UUID globalRequestId = UUID.fromString("00000000-0000-0000-0000-000000000204");
+		client.send(BaselineProtocol.encodePlayerLoginRequest(
+				new BaselinePlayerLoginRequest(globalRequestId, globalPlayer, "GlobalPlayer")));
+		BaselinePlayerLoginResult globalResult = BaselineProtocol.decodePlayerLoginResult(
+				BaselineProtocol.parseFrame(client.awaitFrame("PLAYER_LOGIN_RESULT", FRAME_TIMEOUT)));
+		assertTrue(globalResult.whitelisted());
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-RLY-007")
 	void reportsMalformedFramesAndClosesConnectionsOnOversizedFrames() throws Exception {
 		TestWebSocketClient client = connectAuthenticatedServer(
@@ -344,6 +379,21 @@ final class BaselineServerSocketIntegrationTest {
 	private TestWebSocketClient connectAuthenticatedServer(String serverId, String name, String token) throws Exception {
 		TestWebSocketClient client = connectClient();
 		client.send(helloFrame(serverId, name, token));
+		assertNotNull(client.awaitFrame("WELCOME", FRAME_TIMEOUT));
+		assertNotNull(client.awaitFrame("SYNC", FRAME_TIMEOUT));
+		return client;
+	}
+
+	private TestWebSocketClient connectAuthenticatedServer(
+			String serverId, String name, String token, String whitelistServerId, String whitelistRoleId)
+			throws Exception {
+		TestWebSocketClient client = connectClient();
+		client.send(BaselineProtocol.frame("HELLO", Map.of(
+				"server_id", serverId,
+				"server_name", name,
+				"server_token", token,
+				"whitelist_server_id", whitelistServerId,
+				"whitelist_role_id", whitelistRoleId)));
 		assertNotNull(client.awaitFrame("WELCOME", FRAME_TIMEOUT));
 		assertNotNull(client.awaitFrame("SYNC", FRAME_TIMEOUT));
 		return client;

@@ -62,4 +62,20 @@ final class CacheTest {
 		assertFalse(invalid.allows(ALLOWED_PLAYER));
 		assertFalse(invalid.allows(OTHER_PLAYER));
 	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WLS-016")
+	void movesLegacyPlayerCacheIntoBaselineConfigFolder() throws Exception {
+		Path legacyCacheFile = temporaryDirectory.resolve("player_cache.json");
+		Path cacheFile = temporaryDirectory.resolve("baseline").resolve("player_cache.json");
+		Files.writeString(legacyCacheFile,
+				"[{\"uuid\":\"" + ALLOWED_PLAYER + "\",\"nickname\":\"Nickname\",\"colour\":\"#336699\"}]");
+
+		Cache cache = new Cache(cacheFile, legacyCacheFile);
+
+		assertTrue(cache.allows(ALLOWED_PLAYER));
+		assertEquals("Nickname", cache.player(ALLOWED_PLAYER).nickname());
+		assertTrue(Files.exists(cacheFile));
+		assertFalse(Files.exists(legacyCacheFile));
+	}
 }

@@ -27,7 +27,7 @@ Minecraft server authentication is required for every connection. Register each 
 ### `HELLO`
 
 **Direction:** Minecraft server/client → central server  
-**Data fields:** `server_id` (string), `server_name` (string), `server_token` (string), optional `profile_picture_url` (HTTP(S) image URL)
+**Data fields:** `server_id` (string), `server_name` (string), `server_token` (string), optional `profile_picture_url` (HTTP(S) image URL), `whitelist_server_id` (string or null), and `whitelist_role_id` (string); whitelist selectors are optional
 
 ```json
 {
@@ -37,13 +37,15 @@ Minecraft server authentication is required for every connection. Register each 
     "server_id": "survival",
     "server_name": "Survival",
     "profile_picture_url": "https://example.com/survival.png",
-    "server_token": "generated-server-credential"
+    "server_token": "generated-server-credential",
+    "whitelist_server_id": null,
+    "whitelist_role_id": "whitelist"
   },
   "timestamp": 1732990000000
 }
 ```
 
-The server ID must be 1–128 characters and match `[a-z0-9]+(?:-[a-z0-9]+)*`. The server name must be 1–128 non-blank characters. `server_token` must match the token generated when the server ID was registered; an unregistered server ID cannot connect. When present, `profile_picture_url` must be a valid HTTP(S) URL. The central server stores it in the registered server record for future Discord webhook use. A server ID must not already be connected. A successful token check marks only that connection as authenticated.
+The server ID must be 1–128 characters and match `[a-z0-9]+(?:-[a-z0-9]+)*`. The server name must be 1–128 non-blank characters. `server_token` must match the token generated when the server ID was registered; an unregistered server ID cannot connect. When present, `profile_picture_url` must be a valid HTTP(S) URL. The central server stores it in the registered server record for future Discord webhook use. A server ID must not already be connected. A successful token check marks only that connection as authenticated. Older clients may omit the whitelist selectors; central then uses the `whitelist` role in the authenticated server scope and global scope. `whitelist_server_id` set to `"*"` selects only the global scope; a concrete server ID selects that scope plus global roles.
 
 ### `WELCOME`
 
@@ -267,18 +269,18 @@ Requests a complete allowlist snapshot for the server identity established by it
 - **Direction:** central server → authenticated Minecraft server
 - **Data fields:** `server_id`, `snapshot_id`, `chunk_index`, `chunk_count`, and `players`
 
-Each frame carries up to 40 player objects to stay within the maximum frame size even for escaped nickname text. Every object contains canonical Minecraft `uuid`, nullable `nickname`, and `colour` in `#RRGGBB` format. A snapshot uses one UUID `snapshot_id`, zero-based chunk indices, and a `chunk_count` from 1 to 1,000. Empty allowlists are sent as one empty chunk. The mod applies a snapshot only after receiving every chunk, and verifies that `server_id` matches its configured server ID. The list includes linked Minecraft UUIDs whose account has the effective `whitelist` role scoped to that server or globally; other roles do not grant access.
+Each frame carries up to 40 player objects to stay within the maximum frame size even for escaped nickname text. Every object contains canonical Minecraft `uuid`, nullable `nickname`, and `colour` in `#RRGGBB` format. A snapshot uses one UUID `snapshot_id`, zero-based chunk indices, and a `chunk_count` from 1 to 1,000. Empty allowlists are sent as one empty chunk. The mod applies a snapshot only after receiving every chunk, and verifies that `server_id` matches its configured server ID. The list includes linked Minecraft UUIDs whose account has the effective role selected by `whitelist_role_id` in the configured scope; null `whitelist_server_id` means this server plus global roles, while `"*"` means global roles only.
 
 Central sends an initial snapshot after authenticated registration, then refreshes it when relevant role assignments, scoped Discord-role mappings, or Minecraft identity links change. When a new snapshot removes an online player's UUID, the server mod kicks that player.
 
-The Minecraft mod writes the latest complete profile list to `player_cache.json` as a JSON array containing only `uuid`, `nickname`, and `colour` fields. It consults this cache only while disconnected from Baseline; while connected, each join uses the live login check below and fails closed if the check cannot be completed.
+The Minecraft mod writes the latest complete profile list to `config/baseline/player_cache.json` as a JSON array containing only `uuid`, `nickname`, and `colour` fields. It consults this cache only while disconnected from Baseline; while connected, each join uses the live login check below and fails closed if the check cannot be completed.
 
 ### `PLAYER_LOGIN_CHECK`
 
 - **Direction:** authenticated Minecraft server → central server
 - **Data fields:** `request_id`, `player_uuid`, and current `username`
 
-Sent for every join attempt when the relay is connected. `request_id` and `player_uuid` are canonical UUIDs. Central reads the current linked account nickname, highest-priority role colour, and effective server-scoped whitelist access before responding; an unlinked player or one without the relevant `whitelist` role is denied.
+Sent for every join attempt when the relay is connected. `request_id` and `player_uuid` are canonical UUIDs. Central reads the current linked account nickname, highest-priority role colour, and effective access for the configured whitelist role and scope before responding; an unlinked player or one without that role is denied when whitelist enforcement is enabled.
 
 ### `PLAYER_LOGIN_RESULT`
 

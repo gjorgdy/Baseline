@@ -52,7 +52,9 @@ From the repository root, build the project:
    account server register survival Survival
    ```
 
-3. Start the Fabric or NeoForge development server once to create `eula.txt` and `config/baseline.json`. If the EULA has not been accepted, the server stops; review it and set `eula=true` only after accepting. While the server is stopped, set a unique `server_id` and the registration token as `server_token` in `config/baseline.json`. Keep the default URL when the relay is on the same machine.
+3. Start the Fabric or NeoForge development server once to create `eula.txt` and `config/baseline/config.json5`. If the EULA has not been accepted, the server stops; review it and set `eula=true` only after accepting. While the server is stopped, set a unique `this_server.id` and the registration token as `central_server.access_token`. Keep the default `central_server.url` when the relay is on the same machine.
+
+   The JSON5 config also supports `this_server.display_name`, `this_server.label`, `this_server.color`, and `this_server.profile_picture_url`; event embed colors under `events.join_color`, `events.leave_color`, `events.death_color`, and `events.advancement_color`; and role-based joins under `whitelist.enabled`, `whitelist.role_id`, and `whitelist.server_id`. A null whitelist `server_id` checks this server's scope plus global roles, `"*"` checks only global roles, and an explicit server ID checks that scope plus global roles. Player profiles are cached in `config/baseline/player_cache.json`; when the new files do not exist, existing `config/baseline.json` and `config/player_cache.json` files are migrated on startup.
 
    Fabric 26.3:
 

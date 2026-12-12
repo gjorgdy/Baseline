@@ -49,6 +49,8 @@ final class RelaySocketListener implements WebSocket.Listener {
 		registrationData.addProperty("server_name", config.serverName());
 		registrationData.addProperty("profile_picture_url", config.profilePictureUrl());
 		registrationData.addProperty("server_token", config.serverToken());
+		registrationData.addProperty("whitelist_server_id", config.whitelistServerId());
+		registrationData.addProperty("whitelist_role_id", config.whitelistRoleId());
 		String hello = BaselineProtocol.frame("HELLO", registrationData);
 		webSocket.sendText(hello, true).whenComplete((ignored, error) -> {
 			if (error != null) {

@@ -878,17 +878,27 @@ public final class AccountService implements AutoCloseable {
 
 	/** Returns linked Minecraft UUIDs with the global or requested server's whitelist role. */
 	public synchronized List<UUID> whitelistedMinecraftPlayers(String serverId) throws SQLException {
-		validateServerId(serverId);
-		if (serverId == null || !store.serverExists(serverId)) {
-			throw new IllegalArgumentException("Server is not registered: " + serverId);
-		}
-		return store.whitelistedMinecraftPlayers(serverId);
+		return whitelistedMinecraftPlayers(serverId, null, "whitelist");
+	}
+
+	/** Returns linked Minecraft UUIDs granted the selected role for the configured scope. */
+	public synchronized List<UUID> whitelistedMinecraftPlayers(
+			String serverId, String whitelistServerId, String whitelistRoleId) throws SQLException {
+		boolean globalOnly = "*".equals(whitelistServerId);
+		String roleScope = resolveWhitelistRoleScope(serverId, whitelistServerId, whitelistRoleId, globalOnly);
+		return store.whitelistedMinecraftPlayers(roleScope, whitelistRoleId, globalOnly);
 	}
 
 	/** Returns the authorized Minecraft player profiles sent to a registered server. */
 	public synchronized List<BaselinePlayerProfile> whitelistedMinecraftProfiles(String serverId)
 			throws SQLException {
-		List<UUID> playerIds = whitelistedMinecraftPlayers(serverId);
+		return whitelistedMinecraftProfiles(serverId, null, "whitelist");
+	}
+
+	/** Returns authorized player profiles for the selected role and scope. */
+	public synchronized List<BaselinePlayerProfile> whitelistedMinecraftProfiles(
+			String serverId, String whitelistServerId, String whitelistRoleId) throws SQLException {
+		List<UUID> playerIds = whitelistedMinecraftPlayers(serverId, whitelistServerId, whitelistRoleId);
 		Map<UUID, String> nicknames = store.minecraftNicknames();
 		Map<UUID, String> roleColors = store.minecraftRoleColors();
 		return playerIds.stream()
@@ -900,6 +910,13 @@ public final class AccountService implements AutoCloseable {
 	/** Resolves a login attempt against current account profile and effective whitelist-role data. */
 	public synchronized BaselinePlayerLoginResult checkPlayerLogin(
 			BaselinePlayerLoginRequest request, String serverId) throws SQLException {
+		return checkPlayerLogin(request, serverId, null, "whitelist");
+	}
+
+	/** Resolves a login using the authenticated server's configured whitelist role and scope. */
+	public synchronized BaselinePlayerLoginResult checkPlayerLogin(
+			BaselinePlayerLoginRequest request, String serverId,
+			String whitelistServerId, String whitelistRoleId) throws SQLException {
 		if (request == null) {
 			throw new IllegalArgumentException("Player login request must not be null");
 		}
@@ -910,10 +927,30 @@ public final class AccountService implements AutoCloseable {
 		List<BaselineRole> roles = account == null ? List.of() : account.roles().stream()
 				.map(role -> new BaselineRole(role.serverId(), role.roleId()))
 				.toList();
+		boolean globalOnly = "*".equals(whitelistServerId);
+		String roleScope = resolveWhitelistRoleScope(serverId, whitelistServerId, whitelistRoleId, globalOnly);
 		return new BaselinePlayerLoginResult(
 				request.requestId(), request.playerId(), request.username(), account == null ? null : account.nickname(),
 				roleColor == null ? "#FFFFFF" : roleColor,
-				store.isWhitelistedMinecraftPlayer(request.playerId(), serverId), roles);
+				store.isWhitelistedMinecraftPlayer(request.playerId(), roleScope, whitelistRoleId, globalOnly), roles);
+	}
+
+	private String resolveWhitelistRoleScope(
+			String serverId, String whitelistServerId, String whitelistRoleId, boolean globalOnly) throws SQLException {
+		validateServerId(serverId);
+		if (!store.serverExists(serverId)) {
+			throw new IllegalArgumentException("Server is not registered: " + serverId);
+		}
+		validateRoleId(whitelistRoleId);
+		if (globalOnly) {
+			return null;
+		}
+		String roleScope = whitelistServerId == null ? serverId : whitelistServerId;
+		validateServerId(roleScope);
+		if (!store.serverExists(roleScope)) {
+			throw new IllegalArgumentException("Whitelist server scope is not registered: " + roleScope);
+		}
+		return roleScope;
 	}
 
 	/**

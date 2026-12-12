@@ -334,7 +334,7 @@ final class RoleStore {
 		}
 	}
 
-	List<UUID> whitelistedMinecraftPlayers(String serverId) throws SQLException {
+	List<UUID> whitelistedMinecraftPlayers(String serverId, String roleId, boolean globalOnly) throws SQLException {
 		List<UUID> players = new ArrayList<>();
 		try (PreparedStatement statement = connection.prepareStatement("""
 				WITH RECURSIVE effective_roles(user_id, server_id, role_id) AS (
@@ -347,11 +347,13 @@ final class RoleStore {
 				SELECT DISTINCT l.external_id
 				FROM user_links l
 				JOIN effective_roles er ON er.user_id = l.user_id
-				WHERE l.platform = 'minecraft' AND er.role_id = 'whitelist'
-				AND (er.server_id IS NULL OR er.server_id = ?)
+				WHERE l.platform = 'minecraft' AND er.role_id = ?
+				AND (er.server_id IS NULL OR (? = 0 AND er.server_id = ?))
 				ORDER BY l.external_id
 				""")) {
-			statement.setString(1, serverId);
+			statement.setString(1, roleId);
+			statement.setInt(2, globalOnly ? 1 : 0);
+			statement.setString(3, serverId);
 			try (ResultSet result = statement.executeQuery()) {
 				while (result.next()) {
 					players.add(UUID.fromString(result.getString(1)));
@@ -361,7 +363,8 @@ final class RoleStore {
 		return List.copyOf(players);
 	}
 
-	boolean isWhitelistedMinecraftPlayer(UUID playerId, String serverId) throws SQLException {
+	boolean isWhitelistedMinecraftPlayer(
+			UUID playerId, String serverId, String roleId, boolean globalOnly) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("""
 				WITH RECURSIVE effective_roles(user_id, server_id, role_id) AS (
 					SELECT user_id, server_id, role_id FROM user_roles
@@ -373,12 +376,14 @@ final class RoleStore {
 				SELECT 1
 				FROM user_links l
 				JOIN effective_roles er ON er.user_id = l.user_id
-				WHERE l.platform = 'minecraft' AND l.external_id = ? AND er.role_id = 'whitelist'
-					AND (er.server_id IS NULL OR er.server_id = ?)
+				WHERE l.platform = 'minecraft' AND l.external_id = ? AND er.role_id = ?
+					AND (er.server_id IS NULL OR (? = 0 AND er.server_id = ?))
 				LIMIT 1
 				""")) {
 			statement.setString(1, playerId.toString());
-			statement.setString(2, serverId);
+			statement.setString(2, roleId);
+			statement.setInt(3, globalOnly ? 1 : 0);
+			statement.setString(4, serverId);
 			try (ResultSet result = statement.executeQuery()) {
 				return result.next();
 			}

@@ -30,7 +30,12 @@ public final class Cache {
 	private Map<UUID, BaselinePlayerProfile> players = Map.of();
 
 	public Cache(Path cacheFile) {
+		this(cacheFile, null);
+	}
+
+	public Cache(Path cacheFile, Path legacyCacheFile) {
 		this.cacheFile = cacheFile;
+		migrateLegacyCache(legacyCacheFile);
 		load();
 	}
 
@@ -120,6 +125,23 @@ public final class Cache {
 			players = Map.copyOf(loadedPlayers);
 		} catch (IOException | RuntimeException e) {
 			players = Map.of();
+		}
+	}
+
+	private void migrateLegacyCache(Path legacyCacheFile) {
+		if (legacyCacheFile == null || cacheFile.toAbsolutePath().normalize()
+				.equals(legacyCacheFile.toAbsolutePath().normalize())
+				|| Files.exists(cacheFile) || Files.notExists(legacyCacheFile)) {
+			return;
+		}
+		Path parent = cacheFile.toAbsolutePath().normalize().getParent();
+		try {
+			if (parent != null) {
+				Files.createDirectories(parent);
+			}
+			Files.move(legacyCacheFile, cacheFile);
+		} catch (IOException e) {
+			throw new IllegalStateException("Could not move the legacy Baseline player cache", e);
 		}
 	}
 

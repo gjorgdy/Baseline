@@ -28,10 +28,12 @@ import java.util.UUID;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 final class RelayClientConnection {
 	private static final int MENTION_SNAPSHOT_CHUNK_SIZE = 40;
 	private static final int MAX_MENTION_SNAPSHOT_CHUNKS = 1_000;
+	private static final Pattern ROLE_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
 
 	final WebSocket socket;
 	volatile String id;
@@ -43,6 +45,8 @@ final class RelayClientConnection {
 	private final AccountService accountService;
 	private final Supplier<Integration> discordIntegration;
 	private boolean authenticated;
+	private String whitelistServerId;
+	private String whitelistRoleId = "whitelist";
 	private boolean registrationStarted;
 	private boolean registrationExpired;
 	private ScheduledFuture<?> registrationDeadline;
@@ -96,8 +100,24 @@ final class RelayClientConnection {
 		name = BaselineProtocol.requireString(frame.data(), "server_name");
 		String profilePictureUrl = optionalString(frame.data(), "profile_picture_url");
 		String serverToken = optionalString(frame.data(), "server_token");
+		whitelistServerId = optionalString(frame.data(), "whitelist_server_id");
+		String configuredWhitelistRoleId = optionalString(frame.data(), "whitelist_role_id");
+		if (configuredWhitelistRoleId != null) {
+			whitelistRoleId = configuredWhitelistRoleId;
+		}
 		if (!BaselineProtocol.isValidServerId(id)) {
 			sendError("Server ID must be kebab case (lowercase letters, numbers, and single hyphens)");
+			socket.close();
+			return;
+		}
+		if (whitelistServerId != null && !"*".equals(whitelistServerId)
+				&& !BaselineProtocol.isValidServerId(whitelistServerId)) {
+			sendError("Whitelist server scope must be '*' or lowercase kebab case");
+			socket.close();
+			return;
+		}
+		if (!ROLE_ID_PATTERN.matcher(whitelistRoleId).matches()) {
+			sendError("Whitelist role ID must be lowercase kebab case");
 			socket.close();
 			return;
 		}
@@ -189,8 +209,9 @@ final class RelayClientConnection {
 		}
 		List<BaselinePlayerProfile> allowedPlayers;
 		try {
-			allowedPlayers = accountService.whitelistedMinecraftProfiles(id);
-		} catch (SQLException e) {
+			allowedPlayers = accountService.whitelistedMinecraftProfiles(
+					id, whitelistServerId, whitelistRoleId);
+		} catch (SQLException | IllegalArgumentException e) {
 			throw new IOException("Could not load whitelist roles for " + id, e);
 		}
 		int chunkSize = BaselineProtocol.WHITELIST_SYNC_CHUNK_SIZE;
@@ -216,7 +237,8 @@ final class RelayClientConnection {
 		}
 		try {
 			BaselinePlayerLoginRequest request = BaselineProtocol.decodePlayerLoginRequest(frame);
-			BaselinePlayerLoginResult result = accountService.checkPlayerLogin(request, id);
+			BaselinePlayerLoginResult result = accountService.checkPlayerLogin(
+					request, id, whitelistServerId, whitelistRoleId);
 			send(BaselineProtocol.encodePlayerLoginResult(result));
 		} catch (IllegalArgumentException e) {
 			sendError(e.getMessage());
@@ -246,6 +268,11 @@ final class RelayClientConnection {
 		if (authenticated) {
 			sendWhitelistSnapshot();
 		}
+	}
+
+	boolean usesWhitelistRoleInScope(String serverId) {
+		return !"*".equals(whitelistServerId)
+				&& java.util.Objects.equals(whitelistServerId == null ? id : whitelistServerId, serverId);
 	}
 
 	void handleImageUpload(ByteBuffer binaryMessage) {
