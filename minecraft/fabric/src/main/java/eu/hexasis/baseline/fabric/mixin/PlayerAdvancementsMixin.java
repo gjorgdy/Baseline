@@ -10,7 +10,6 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(PlayerAdvancements.class)
@@ -22,7 +21,7 @@ public abstract class PlayerAdvancementsMixin {
 
 	@Inject(method = "award", at = @At("HEAD"), remap = false)
 	private void baseline$captureAdvancementState(
-			AdvancementHolder advancement, String criterionName, CallbackInfo callback) {
+			AdvancementHolder advancement, String criterionName, CallbackInfoReturnable<Boolean> callback) {
 		baseline$advancementWasCompleteBeforeAward =
 				player.getAdvancements().getOrStartProgress(advancement).isDone();
 	}
