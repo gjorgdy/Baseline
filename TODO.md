@@ -5,7 +5,7 @@ Open work is ordered by priority, then estimated effort. Each item describes an 
 ## P1 — Compatibility and chat notifications
 
 - [ ] **[P1 · M] Verify vanilla-client joinability on modded servers.** Test vanilla clients joining both Fabric and NeoForge servers with Baseline installed. Fix only reproduced incompatibilities, and verify optional Baseline features fail gracefully when a joining player does not have the client mod.
-- [x] **[P1 · M] Resolve submitted linked-account mentions server-side.** Convert matching `@name` tags to Discord user pings only for linked accounts and suppress raw unlinked mention syntax; vanilla players can type tags manually, while client autocomplete remains optional UI.
+- [ ] **[P1 · M] Resolve submitted linked-account mentions server-side.** Convert matching `@name` tags to Discord user pings only for linked accounts and suppress raw unlinked mention syntax; vanilla players can type tags manually, while client autocomplete remains optional UI.
 
 ## P2 — Relay quality and chat features
 
