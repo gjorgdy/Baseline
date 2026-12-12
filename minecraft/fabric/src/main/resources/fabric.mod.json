@@ -12,9 +12,6 @@
   "entrypoints": {
     "main": [
       "eu.hexasis.baseline.fabric.Entrypoint"
-    ],
-    "client": [
-      "eu.hexasis.baseline.fabric.ClientEntrypoint"
     ]
   },
   "mixins": [

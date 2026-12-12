@@ -243,7 +243,6 @@ public final class MinecraftServerRuntime<S> {
 						host.displayEvent(server, currentConfig, event);
 					}
 				}), whitelistCache,
-				frame -> host.execute(server, () -> host.syncMentionDirectory(server, frame)),
 				message -> host.execute(server, () -> host.deliverPrivateMessage(server, message)),
 				result -> host.execute(server, () -> host.displayPrivateMessageResult(server, result)),
 				revokedPlayerIds -> host.execute(server, () -> revokedPlayerIds.forEach(

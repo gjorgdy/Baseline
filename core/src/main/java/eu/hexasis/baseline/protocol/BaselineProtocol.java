@@ -234,22 +234,8 @@ public final class BaselineProtocol {
 		JsonArray onlinePlayers = new JsonArray();
 		chunk.onlinePlayers().forEach(player -> onlinePlayers.add(encodeOnlinePlayer(player)));
 		data.add("online_players", onlinePlayers);
-		JsonArray mentionUsers = new JsonArray();
-		chunk.mentionUsers().forEach(user -> mentionUsers.add(encodeUser(user)));
-		data.add("mention_users", mentionUsers);
+		data.add("mention_users", new JsonArray());
 		return frame("SYNC", data);
-	}
-
-	public static String encodeMentionSnapshot(
-			String snapshotId, int chunkIndex, int chunkCount, List<BaselineUser> users) {
-		JsonObject data = new JsonObject();
-		data.addProperty("snapshot_id", snapshotId);
-		data.addProperty("chunk_index", chunkIndex);
-		data.addProperty("chunk_count", chunkCount);
-		JsonArray userArray = new JsonArray();
-		users.forEach(user -> userArray.add(encodeUser(user)));
-		data.add("users", userArray);
-		return frame("MENTION_SYNC", data);
 	}
 
 	public static BaselineSyncChunk decodeSyncChunk(Frame frame) {
@@ -258,12 +244,8 @@ public final class BaselineProtocol {
 		}
 		JsonObject data = frame.data();
 		JsonElement playersElement = data.get("online_players");
-		JsonElement usersElement = data.get("mention_users");
 		if (playersElement == null || !playersElement.isJsonArray()) {
 			throw new IllegalArgumentException("Sync online_players must be an array");
-		}
-		if (usersElement == null || !usersElement.isJsonArray()) {
-			throw new IllegalArgumentException("Sync mention_users must be an array");
 		}
 		List<BaselineOnlinePlayer> onlinePlayers = new ArrayList<>();
 		for (JsonElement element : playersElement.getAsJsonArray()) {
@@ -272,19 +254,11 @@ public final class BaselineProtocol {
 			}
 			onlinePlayers.add(decodeOnlinePlayer(element.getAsJsonObject()));
 		}
-		List<BaselineUser> mentionUsers = new ArrayList<>();
-		for (JsonElement element : usersElement.getAsJsonArray()) {
-			if (!element.isJsonObject()) {
-				throw new IllegalArgumentException("Sync mention users must be objects");
-			}
-			mentionUsers.add(decodeUser(element.getAsJsonObject()));
-		}
 		BaselineSyncChunk chunk = new BaselineSyncChunk(
 				requireString(data, "snapshot_id"),
 				requireInt(data, "chunk_index"),
 				requireInt(data, "chunk_count"),
-				onlinePlayers,
-				mentionUsers);
+				onlinePlayers);
 		validateSyncChunk(chunk);
 		return chunk;
 	}
@@ -488,12 +462,10 @@ public final class BaselineProtocol {
 				|| chunk.chunkIndex() < 0 || chunk.chunkIndex() >= chunk.chunkCount()) {
 			throw new IllegalArgumentException("Sync chunk index or count is invalid");
 		}
-		if (chunk.onlinePlayers().size() > SYNC_CHUNK_SIZE
-				|| chunk.mentionUsers().size() > SYNC_CHUNK_SIZE) {
+		if (chunk.onlinePlayers().size() > SYNC_CHUNK_SIZE) {
 			throw new IllegalArgumentException("Sync chunk contains too many entries");
 		}
 		chunk.onlinePlayers().forEach(BaselineProtocol::validateOnlinePlayer);
-		chunk.mentionUsers().forEach(BaselineProtocol::encodeUser);
 	}
 
 	private static void validateUserUpdate(BaselineUserUpdate update) {

@@ -5,7 +5,6 @@ import com.google.gson.JsonObject;
 import eu.hexasis.baseline.client.config.Config;
 import eu.hexasis.baseline.client.image.UploadAssembler;
 import eu.hexasis.baseline.client.logging.Logger;
-import eu.hexasis.baseline.client.mention.MentionDirectory;
 import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
 import eu.hexasis.baseline.client.whitelist.SnapshotAssembler;
@@ -75,7 +74,6 @@ public final class RelayConnection {
 	private final Consumer<BaselineEvent> eventHandler;
 	private final Consumer<UUID> nicknameUpdateHandler;
 	private final Cache whitelistCache;
-	private final Consumer<String> mentionSyncHandler;
 	private final Consumer<BaselinePrivateMessage> privateMessageHandler;
 	private final Consumer<BaselinePrivateMessageResult> privateMessageResultHandler;
 	private final Consumer<Set<UUID>> whitelistUpdatedHandler;
@@ -92,7 +90,6 @@ public final class RelayConnection {
 	private final Set<UUID> requestedUserSubscriptions = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	private final Map<Integer, BaselineSyncChunk> pendingSyncChunks = new HashMap<>();
 	private final Map<String, BaselinePlayerPresence> pendingPresenceUpdates = new LinkedHashMap<>();
-	private final List<Frame> pendingMentionSnapshots = new ArrayList<>();
 	private final Object connectionLock = new Object();
 	private final CountDownLatch gracefulStopComplete = new CountDownLatch(1);
 	private volatile boolean running = true;
@@ -137,19 +134,8 @@ public final class RelayConnection {
 			Consumer<UUID> nicknameUpdateHandler,
 			Consumer<BaselineEvent> eventHandler,
 			Cache whitelistCache) {
-		this(config, logger, chatHandler, nicknameUpdateHandler, eventHandler, whitelistCache, ignored -> { });
-	}
-
-	public RelayConnection(
-			Config config,
-			Logger logger,
-			Consumer<BaselineChatMessage> chatHandler,
-			Consumer<UUID> nicknameUpdateHandler,
-			Consumer<BaselineEvent> eventHandler,
-			Cache whitelistCache,
-			Consumer<String> mentionSyncHandler) {
 		this(config, logger, chatHandler, nicknameUpdateHandler, eventHandler,
-				whitelistCache, mentionSyncHandler, ignored -> { }, ignored -> { });
+				whitelistCache, ignored -> { }, ignored -> { });
 	}
 
 	public RelayConnection(
@@ -159,11 +145,10 @@ public final class RelayConnection {
 			Consumer<UUID> nicknameUpdateHandler,
 			Consumer<BaselineEvent> eventHandler,
 			Cache whitelistCache,
-			Consumer<String> mentionSyncHandler,
 			Consumer<BaselinePrivateMessage> privateMessageHandler,
 			Consumer<BaselinePrivateMessageResult> privateMessageResultHandler) {
 		this(config, logger, chatHandler, nicknameUpdateHandler, eventHandler, whitelistCache,
-				mentionSyncHandler, privateMessageHandler, privateMessageResultHandler, ignored -> { });
+				privateMessageHandler, privateMessageResultHandler, ignored -> { });
 	}
 
 	public RelayConnection(
@@ -173,13 +158,11 @@ public final class RelayConnection {
 			Consumer<UUID> nicknameUpdateHandler,
 			Consumer<BaselineEvent> eventHandler,
 			Cache whitelistCache,
-			Consumer<String> mentionSyncHandler,
 			Consumer<BaselinePrivateMessage> privateMessageHandler,
 			Consumer<BaselinePrivateMessageResult> privateMessageResultHandler,
 			Consumer<Set<UUID>> whitelistUpdatedHandler) {
 		this(config, logger, chatHandler, nicknameUpdateHandler, eventHandler, whitelistCache,
-				mentionSyncHandler, privateMessageHandler, privateMessageResultHandler, whitelistUpdatedHandler,
-				ignored -> { });
+				privateMessageHandler, privateMessageResultHandler, whitelistUpdatedHandler, ignored -> { });
 	}
 
 	public RelayConnection(
@@ -189,7 +172,6 @@ public final class RelayConnection {
 			Consumer<UUID> nicknameUpdateHandler,
 			Consumer<BaselineEvent> eventHandler,
 			Cache whitelistCache,
-			Consumer<String> mentionSyncHandler,
 			Consumer<BaselinePrivateMessage> privateMessageHandler,
 			Consumer<BaselinePrivateMessageResult> privateMessageResultHandler,
 			Consumer<Set<UUID>> whitelistUpdatedHandler,
@@ -200,7 +182,6 @@ public final class RelayConnection {
 		this.nicknameUpdateHandler = nicknameUpdateHandler;
 		this.eventHandler = eventHandler;
 		this.whitelistCache = whitelistCache;
-		this.mentionSyncHandler = mentionSyncHandler;
 		this.privateMessageHandler = privateMessageHandler;
 		this.privateMessageResultHandler = privateMessageResultHandler;
 		this.whitelistUpdatedHandler = whitelistUpdatedHandler;
@@ -417,7 +398,6 @@ public final class RelayConnection {
 		pendingSyncChunkCount = 0;
 		pendingSyncChunks.clear();
 		pendingPresenceUpdates.clear();
-		pendingMentionSnapshots.clear();
 	}
 
 	synchronized boolean handleSyncSnapshot(Frame frame) {
@@ -438,24 +418,13 @@ public final class RelayConnection {
 
 		List<BaselineOnlinePlayer> syncedPlayers = new ArrayList<>();
 		Set<UUID> onlinePlayerIds = new HashSet<>();
-		List<String> mentionFrames = new ArrayList<>();
-		List<Frame> mentionUpdates = List.copyOf(pendingMentionSnapshots);
-		pendingMentionSnapshots.clear();
 		for (int index = 0; index < pendingSyncChunkCount; index++) {
 			BaselineSyncChunk syncedChunk = pendingSyncChunks.get(index);
 			if (syncedChunk == null) {
 				throw new IllegalArgumentException("Initial sync is missing a chunk");
 			}
 			syncedPlayers.addAll(syncedChunk.onlinePlayers());
-			mentionFrames.add(BaselineProtocol.encodeMentionSnapshot(
-					chunk.snapshotId(), index, pendingSyncChunkCount, syncedChunk.mentionUsers()));
 		}
-		MentionDirectory.clear();
-		mentionFrames.forEach(frameJson -> {
-			MentionDirectory.acceptSnapshotFrame(frameJson);
-			mentionSyncHandler.accept(frameJson);
-		});
-		mentionUpdates.forEach(this::applyMentionSnapshot);
 		onlinePlayers.clear();
 		for (BaselineOnlinePlayer player : syncedPlayers) {
 			onlinePlayers.put(player.serverId() + ":" + player.playerId(), player);
@@ -513,7 +482,6 @@ public final class RelayConnection {
 			outboundImages.clear();
 		}
 		failPendingPlayerLoginChecks(new IllegalStateException("Relay connection stopped"));
-		MentionDirectory.clear();
 		WebSocket socket = activeSocket;
 		if (socket != null) {
 			socket.abort();
@@ -589,7 +557,6 @@ public final class RelayConnection {
 				whitelistSnapshotHandler.accept(Optional.empty());
 				failPendingPlayerLoginChecks(new IllegalStateException("Relay connection unavailable"));
 				activeSocket = null;
-				MentionDirectory.clear();
 				onlinePlayers.clear();
 				Registry.retainOnlinePlayers(Set.of()).forEach(nicknameUpdateHandler);
 			}
@@ -685,7 +652,6 @@ public final class RelayConnection {
 			case "ERROR" -> logger.warn("Relay: " + BaselineProtocol.requireString(data, "message"));
 			case "WHITELIST_SYNC" -> handleWhitelistSnapshot(frame);
 			case "PLAYER_LOGIN_RESULT" -> handlePlayerLoginResult(frame);
-			case "MENTION_SYNC" -> handleMentionSnapshot(frame);
 			case "PLAYER_PRESENCE" -> handlePlayerPresence(frame);
 			case "USER_UPDATE" -> handleUserUpdate(frame);
 			case "PRIVATE_MESSAGE_DELIVER" -> handlePrivateMessage(frame);
@@ -815,26 +781,6 @@ public final class RelayConnection {
 			pending.complete(result);
 		} catch (IllegalArgumentException e) {
 			logger.warn("Ignoring malformed player login result from the relay.", e);
-		}
-	}
-
-	private void handleMentionSnapshot(Frame frame) {
-		if (awaitingInitialSync || pendingSyncId != null) {
-			pendingMentionSnapshots.add(frame);
-			return;
-		}
-		applyMentionSnapshot(frame);
-	}
-
-	private void applyMentionSnapshot(Frame frame) {
-		try {
-			List<BaselineUser> previousUsers = MentionDirectory.users();
-			MentionDirectory.acceptSnapshotChunk(frame.data());
-			if (!MentionDirectory.users().equals(previousUsers)) {
-				MentionDirectory.snapshotFrames().forEach(mentionSyncHandler);
-			}
-		} catch (IllegalArgumentException e) {
-			logger.warn("Ignoring malformed mention snapshot from the relay.", e);
 		}
 	}
 

@@ -1,15 +1,11 @@
 package eu.hexasis.baseline.client.chat;
 
-import eu.hexasis.baseline.client.mention.MentionDirectory;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
-import eu.hexasis.baseline.protocol.BaselineMentionTags;
-import eu.hexasis.baseline.protocol.BaselineUser;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -138,17 +134,6 @@ public final class MarkdownParser {
 				index = link.end();
 				continue;
 			}
-			if (text.charAt(index) == '@') {
-				BaselineUser mentionedUser = BaselineMentionTags.findAt(text, index, MentionDirectory.users());
-				if (mentionedUser != null) {
-					flush(result, plain, flags, color, spoiler);
-					String name = mentionedUser.displayName();
-					add(result, text.substring(index, index + name.length() + 1), flags | UNDERLINE,
-							0x55AAFF, null, spoiler, mentionedUser.id());
-					index += name.length() + 1;
-					continue;
-				}
-			}
 			String delimiter = delimiterAt(text, index, end);
 			if (delimiter != null) {
 				int closing = findClosing(text, delimiter, index + delimiter.length(), end);
@@ -213,32 +198,21 @@ public final class MarkdownParser {
 
 	private static void add(
 			List<Segment> result, String text, int flags, Integer color, String link, boolean spoiler) {
-		add(result, text, flags, color, link, spoiler, null);
-	}
-
-	private static void add(
-			List<Segment> result, String text, int flags, Integer color, String link,
-			boolean spoiler, UUID mentionAccountId) {
 		if (text.isEmpty()) {
 			return;
 		}
 		if (!result.isEmpty()) {
 			Segment previous = result.get(result.size() - 1);
 			if (previous.flags() == flags && java.util.Objects.equals(previous.color(), color)
-					&& java.util.Objects.equals(previous.link(), link) && previous.spoiler() == spoiler
-					&& java.util.Objects.equals(previous.mentionAccountId(), mentionAccountId)) {
-				result.set(result.size() - 1, new Segment(
-						previous.text() + text, flags, color, link, spoiler, mentionAccountId));
+					&& java.util.Objects.equals(previous.link(), link) && previous.spoiler() == spoiler) {
+				result.set(result.size() - 1, new Segment(previous.text() + text, flags, color, link, spoiler));
 				return;
 			}
 		}
-		result.add(new Segment(text, flags, color, link, spoiler, mentionAccountId));
+		result.add(new Segment(text, flags, color, link, spoiler));
 	}
 
-	public record Segment(String text, int flags, Integer color, String link, boolean spoiler, UUID mentionAccountId) {
-		public Segment(String text, int flags, Integer color, String link, boolean spoiler) {
-			this(text, flags, color, link, spoiler, null);
-		}
+	public record Segment(String text, int flags, Integer color, String link, boolean spoiler) {
 		public boolean bold() {
 			return (flags & BOLD) != 0;
 		}

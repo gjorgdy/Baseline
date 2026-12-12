@@ -66,7 +66,6 @@ final class RelaySocketServer extends WebSocketServer {
 	private final Map<UUID, Set<RelayClientConnection>> userSubscribers = new HashMap<>();
 	private final Map<UUID, UUID> subscribedAccountIds = new HashMap<>();
 	private final Map<UUID, BaselineUserUpdate> lastUserUpdates = new HashMap<>();
-	private volatile List<BaselineUser> mentionUserSnapshot = List.of();
 	private final ThreadPoolExecutor imageUploadExecutor = new ThreadPoolExecutor(
 			1, 1, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(2), runnable -> {
 				Thread thread = new Thread(runnable, "baseline-image-upload");
@@ -113,10 +112,7 @@ final class RelaySocketServer extends WebSocketServer {
 		});
 		if (accountService != null) {
 			accountService.addRoleAssignmentChangeListener(this::refreshWhitelistsForRoleScope);
-			accountService.addAccountChangeListener(userId -> {
-				refreshMentionDirectories();
-				refreshSubscribedUsers(userId);
-			});
+			accountService.addAccountChangeListener(this::refreshSubscribedUsers);
 		}
 	}
 
@@ -158,35 +154,6 @@ final class RelaySocketServer extends WebSocketServer {
 				client.socket.close();
 			}
 		}
-	}
-
-	void refreshMentionDirectories() {
-		List<BaselineUser> mentionUsers;
-		try {
-			mentionUsers = accountService.mentionUsers();
-		} catch (SQLException e) {
-			logLogicMessage("Could not refresh mention users: " + e.getMessage());
-			return;
-		}
-		if (!updateMentionUserSnapshot(mentionUsers)) {
-			return;
-		}
-		for (RelayClientConnection client : List.copyOf(clients.values())) {
-			try {
-				client.sendMentionSnapshot(mentionUsers);
-			} catch (IOException e) {
-				logLogicMessage("Could not send mention users to " + client.id + ": " + e.getMessage());
-				client.socket.close();
-			}
-		}
-	}
-
-	private synchronized boolean updateMentionUserSnapshot(List<BaselineUser> mentionUsers) {
-		if (mentionUserSnapshot.equals(mentionUsers)) {
-			return false;
-		}
-		mentionUserSnapshot = List.copyOf(mentionUsers);
-		return true;
 	}
 
 	boolean awaitStarted() throws InterruptedException {
@@ -412,18 +379,9 @@ final class RelaySocketServer extends WebSocketServer {
 	}
 
 	void syncInitialState(RelayClientConnection destination) throws IOException {
-		List<BaselineUser> mentionUsers;
-		try {
-			mentionUsers = accountService.mentionUsers();
-		} catch (SQLException e) {
-			throw new IOException("Could not load initial sync data", e);
-		}
-		updateMentionUserSnapshot(mentionUsers);
 		List<BaselineOnlinePlayer> onlinePlayers = onlinePlayers();
 		int chunkSize = BaselineProtocol.SYNC_CHUNK_SIZE;
-		int chunkCount = Math.max(1, Math.max(
-				(onlinePlayers.size() + chunkSize - 1) / chunkSize,
-				(mentionUsers.size() + chunkSize - 1) / chunkSize));
+		int chunkCount = Math.max(1, (onlinePlayers.size() + chunkSize - 1) / chunkSize);
 		if (chunkCount > BaselineProtocol.MAX_SYNC_CHUNKS) {
 			throw new IOException("Initial state exceeds the supported snapshot size");
 		}
@@ -434,8 +392,7 @@ final class RelaySocketServer extends WebSocketServer {
 					snapshotId,
 					chunkIndex,
 					chunkCount,
-					slice(onlinePlayers, fromIndex, chunkSize),
-					slice(mentionUsers, fromIndex, chunkSize));
+					slice(onlinePlayers, fromIndex, chunkSize));
 			String frame = BaselineProtocol.encodeSyncChunk(chunk);
 			if (frame.length() > BaselineProtocol.MAX_FRAME_LENGTH) {
 				throw new IOException("Initial state chunk exceeds the maximum frame length");
@@ -443,7 +400,7 @@ final class RelaySocketServer extends WebSocketServer {
 			destination.send(frame);
 		}
 		logLogicMessage("Initial sync sent to " + destination.name + " (" + onlinePlayers.size()
-				+ " online players, " + mentionUsers.size() + " mention users, " + chunkCount + " chunks)");
+				+ " online players, " + chunkCount + " chunks)");
 	}
 
 	private static <T> List<T> slice(List<T> values, int start, int size) {

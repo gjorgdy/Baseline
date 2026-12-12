@@ -12,7 +12,6 @@ import eu.hexasis.baseline.client.config.Config;
 import eu.hexasis.baseline.client.config.LanguageConfig;
 import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.client.image.UploadReceiver;
-import eu.hexasis.baseline.client.mention.MentionDirectory;
 import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
 import eu.hexasis.baseline.minecraft.runtime.MinecraftServerRuntime;
@@ -32,7 +31,6 @@ import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.AdvancementEvent;
@@ -88,14 +86,6 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 						receiveImageUploadChunk(player, payload.chunk(), payload.globalChannel());
 					}
 				}));
-		registrar.optional().playToClient(MentionSyncPayload.TYPE, MentionSyncPayload.STREAM_CODEC,
-				(payload, context) -> context.enqueueWork(() -> {
-					try {
-						MentionDirectory.acceptSnapshotFrame(payload.frame());
-					} catch (IllegalArgumentException e) {
-						LOGGER.warn("Ignoring malformed mention snapshot from the relay.", e);
-					}
-				}));
 	}
 
 	private void onServerStarted(ServerStartedEvent event) {
@@ -121,7 +111,6 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 	private void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
 		if (runtime.connection() != null
 				&& event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
-			sendMentionDirectory(player);
 			BookNicknameUpdater.refreshInventory(player);
 			refreshPlayerList(player.level().getServer(), player.getUUID());
 			runtime.publishServerStatus(player.level().getServer());
@@ -307,24 +296,6 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		refreshPlayerList(server, playerId);
 		server.getPlayerList().getPlayers().forEach(
 				viewer -> BookNicknameUpdater.refreshBooksForAuthor(viewer, playerId));
-	}
-
-	@Override
-	public void syncMentionDirectory(MinecraftServer server, String frame) {
-		MentionSyncPayload payload = new MentionSyncPayload(frame);
-		server.getPlayerList().getPlayers().forEach(player -> {
-			if (player.connection.hasChannel(MentionSyncPayload.TYPE.id())) {
-				PacketDistributor.sendToPlayer(player, payload);
-			}
-		});
-	}
-
-	private static void sendMentionDirectory(net.minecraft.server.level.ServerPlayer player) {
-		if (!player.connection.hasChannel(MentionSyncPayload.TYPE.id())) {
-			return;
-		}
-		MentionDirectory.snapshotFrames().forEach(frame ->
-				PacketDistributor.sendToPlayer(player, new MentionSyncPayload(frame)));
 	}
 
 	public static Component whitelistDenial(String playerName, UUID playerId) {
@@ -548,12 +519,6 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 				if (segment.spoiler()) {
 					updated = updated.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
 							Component.literal(segment.text())));
-				} else if (segment.mentionAccountId() != null) {
-					String tooltipText = MentionDirectory.tooltipText(segment.mentionAccountId());
-					if (tooltipText != null) {
-						updated = updated.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
-								styledIdentityTooltip(tooltipText, updated.getColor())));
-					}
 				} else if (segment.link() != null) {
 					updated = updated.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
 							Component.literal(segment.link())));

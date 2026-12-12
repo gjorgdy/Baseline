@@ -6,10 +6,8 @@ public record BaselineSyncChunk(
 		String snapshotId,
 		int chunkIndex,
 		int chunkCount,
-		List<BaselineOnlinePlayer> onlinePlayers,
-		List<BaselineUser> mentionUsers) {
+		List<BaselineOnlinePlayer> onlinePlayers) {
 	public BaselineSyncChunk {
 		onlinePlayers = List.copyOf(onlinePlayers);
-		mentionUsers = List.copyOf(mentionUsers);
 	}
 }

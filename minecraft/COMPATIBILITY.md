@@ -27,7 +27,7 @@ Run the following procedure separately for each row in the version matrix:
 4. In that server's `server.properties`, bind `server-ip=127.0.0.1`. For an isolated local test without account authentication, set `online-mode=false`; never expose an offline-mode server to an untrusted network. Alternatively, leave online mode enabled and use an authenticated vanilla client.
 5. Start the matching server task again and wait for the server-ready message. In the vanilla client, use Direct Connection to join `127.0.0.1`.
 6. Confirm the client reaches the world, can send and receive ordinary chat, and can disconnect and reconnect. Check the server log for errors during login and normal play.
-7. To cover optional Baseline functionality, configure the server to connect to the central service as described in the primary README, then repeat the join. Baseline-only client features (such as mention suggestions, image sharing, and rich media previews) are expected to be unavailable in the vanilla client; their absence must not prevent login or ordinary play. Confirm the client remains connected while normal server/relay events occur.
+7. To cover optional Baseline functionality, configure the server to connect to the central service as described in the primary README, then repeat the join. Baseline-only client features (such as image sharing and rich media previews) are expected to be unavailable in the vanilla client; their absence must not prevent login or ordinary play. Confirm the client remains connected while normal server/relay events occur.
 
 Use the adapter-specific run directory: `minecraft/fabric/run` or `minecraft/neoforge/run`. The run-server tasks create or modify files there; use a disposable development world for this check.
 

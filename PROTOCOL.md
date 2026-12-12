@@ -59,15 +59,15 @@ The server name must be 1–128 non-blank characters. `server_token` must match 
 }
 ```
 
-The central server sends `WELCOME` after registration, followed by a chunked `SYNC` snapshot that combines currently online players with linked Baseline users for mention completion. The client requests profile updates for online players with `USER_SUBSCRIBE`; profile data is held only while the player is online. Authenticated Minecraft servers also receive the initial `WHITELIST_SYNC` snapshot. `network_scope` is available to every connected server; `server_scope` is the authenticated `server_id` and names that server's private local scope; `general_channel_name` is the configurable channel suffix. These values determine `<network_scope>/<general_channel_name>` and `<server_id>/<general_channel_name>`. A server ID equal to the network scope is rejected.
+The central server sends `WELCOME` after registration, followed by a chunked `SYNC` snapshot of currently online players. The client requests profile updates for online players with `USER_SUBSCRIBE`; profile data is held only while the player is online. Authenticated Minecraft servers also receive the initial `WHITELIST_SYNC` snapshot. `network_scope` is available to every connected server; `server_scope` is the authenticated `server_id` and names that server's private local scope; `general_channel_name` is the configurable channel suffix. These values determine `<network_scope>/<general_channel_name>` and `<server_id>/<general_channel_name>`. A server ID equal to the network scope is rejected.
 
 ### `SYNC`
 
 **Direction:** central server → Minecraft server/client
 
-**Data fields:** `snapshot_id`, `chunk_index`, `chunk_count`, `online_players`, and `mention_users`
+**Data fields:** `snapshot_id`, `chunk_index`, `chunk_count`, `online_players`, and legacy `mention_users`
 
-Each chunk carries up to 40 online-player entries (`server_id`, canonical `player_uuid`, and `username`) and up to 40 Baseline user objects. The chunks share a UUID `snapshot_id`, use zero-based indices, and have a `chunk_count` from 1 to 1,000. Empty lists are represented by empty arrays; an empty initial state is sent as one chunk. Clients apply the combined snapshot and complete registration only after receiving every chunk. `online_players` is derived from the latest status reported by connected Minecraft servers. The initial mention directory is included here rather than sent as separate `MENTION_SYNC` frames.
+Each chunk carries up to 40 online-player entries (`server_id`, canonical `player_uuid`, and `username`). The chunks share a UUID `snapshot_id`, use zero-based indices, and have a `chunk_count` from 1 to 1,000. Empty lists are represented by empty arrays; an empty initial state is sent as one chunk. Clients apply the snapshot and complete registration only after receiving every chunk. `online_players` is derived from the latest status reported by connected Minecraft servers. The legacy `mention_users` field is always an empty array for wire compatibility and is ignored by current clients.
 
 ### `QUIT`
 
@@ -246,13 +246,7 @@ Removes this connection's subscription for the player. Central also drops subscr
 
 ## Mentions
 
-### `MENTION_SYNC`
-
-**Direction:** central server → Minecraft server/client
-
-**Data fields:** `snapshot_id`, `chunk_index`, `chunk_count`, and `users`
-
-Each frame carries up to 40 Baseline user objects with linked Discord identities. A snapshot uses one UUID `snapshot_id`, zero-based chunk indices, and a `chunk_count` from 1 to 1,000; an empty directory is sent as one empty chunk. Minecraft clients apply the directory only after receiving every chunk. The initial directory is part of `SYNC`; central sends a fresh `MENTION_SYNC` snapshot only after linked-account mention data changes. The directory supplies `@` autocomplete and lets clients display Baseline user tags; chat messages continue to use the existing text `CHAT` contract.
+Minecraft chat clients treat `@name` text as ordinary chat and receive no linked-account directory or mention UI. When publishing chat to Discord, the server resolves case-insensitive `@name` tags against linked Baseline accounts; linked matches become Discord user mentions, while unmatched name-like tags and raw Discord user-mention markup are neutralized to prevent unintended pings.
 
 ## Whitelist snapshots
 

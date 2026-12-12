@@ -31,8 +31,6 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 final class RelayClientConnection {
-	private static final int MENTION_SNAPSHOT_CHUNK_SIZE = 40;
-	private static final int MAX_MENTION_SNAPSHOT_CHUNKS = 1_000;
 	private static final Pattern ROLE_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
 
 	final WebSocket socket;
@@ -244,23 +242,6 @@ final class RelayClientConnection {
 		} catch (SQLException e) {
 			throw new IOException("Could not verify whitelist access for " + id, e);
 		}
-	}
-
-	void sendMentionSnapshot(List<BaselineUser> users) throws IOException {
-		int chunkCount = Math.max(1, (users.size() + MENTION_SNAPSHOT_CHUNK_SIZE - 1)
-				/ MENTION_SNAPSHOT_CHUNK_SIZE);
-		if (chunkCount > MAX_MENTION_SNAPSHOT_CHUNKS) {
-			throw new IOException("Mention directory exceeds the supported snapshot size");
-		}
-		String snapshotId = UUID.randomUUID().toString();
-		for (int chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++) {
-			int fromIndex = chunkIndex * MENTION_SNAPSHOT_CHUNK_SIZE;
-			int toIndex = Math.min(fromIndex + MENTION_SNAPSHOT_CHUNK_SIZE, users.size());
-			send(BaselineProtocol.encodeMentionSnapshot(
-					snapshotId, chunkIndex, chunkCount, users.subList(fromIndex, toIndex)));
-		}
-		relay.logLogicMessage("Mention sync sent to " + name + " (" + users.size() + " users, "
-				+ chunkCount + " chunks)");
 	}
 
 	void refreshWhitelistSnapshot() throws IOException {

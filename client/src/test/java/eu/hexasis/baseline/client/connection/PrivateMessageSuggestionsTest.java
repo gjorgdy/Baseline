@@ -37,7 +37,7 @@ final class PrivateMessageSuggestionsTest {
 				new Config(URI.create("ws://127.0.0.1:25579/baseline"), "survival", "Survival",
 						null, "Baseline", "#55FFFF", "#55FF55", "#FFAA00", "#FF5555", "#AA55FF",
 						null, false),
-				TEST_LOGGER, ignored -> { }, ignored -> { }, ignored -> { }, null, ignored -> { });
+				TEST_LOGGER, ignored -> { }, ignored -> { }, ignored -> { }, null);
 
 		connection.handleServerFrame(BaselineProtocol.parseFrame(BaselineProtocol.encodePlayerPresence(
 				new BaselineOnlinePlayer("creative", FIRST_PLAYER_ID, "Sam"), true)));

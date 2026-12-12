@@ -163,23 +163,6 @@ public final class AccountService implements AutoCloseable {
 		return store.list();
 	}
 
-	/** Returns Baseline users with linked Discord identities for in-game mention completion. */
-	public synchronized List<BaselineUser> mentionUsers() throws SQLException {
-		List<BaselineUser> mentionUsers = new ArrayList<>();
-		for (Account account : store.list()) {
-			Map<String, String> links = new java.util.LinkedHashMap<>();
-			account.links().forEach(link -> links.put(link.platform(), link.externalId()));
-			String discordId = links.get("discord");
-			if (discordId == null) {
-				continue;
-			}
-			String nickname = account.nickname() == null || account.nickname().isBlank()
-					? discordId : account.nickname();
-			mentionUsers.add(new BaselineUser(account.id(), nickname, links));
-		}
-		return List.copyOf(mentionUsers);
-	}
-
 	/** Registers an additional callback for account identity or nickname changes. */
 	public synchronized void addAccountChangeListener(Consumer<UUID> listener) {
 		additionalAccountChangeListeners.add(Objects.requireNonNull(listener));

@@ -223,7 +223,7 @@ final class BaselineServerSocketIntegrationTest {
 
 	@Test
 	@Tag("TestID=VCS-UT-SUB-001")
-	void sendsCombinedOnlineAndMentionSnapshotAndScopedUserUpdates() throws Exception {
+	void sendsOnlineSnapshotAndScopedUserUpdates() throws Exception {
 		accounts.registerServer("survival", "Survival");
 		accounts.registerServer("creative", "Creative");
 		accounts.registerRole(null, "blue", "Blue", "#336699", 0);
@@ -239,7 +239,7 @@ final class BaselineServerSocketIntegrationTest {
 				"creative", "Creative", accounts.createServerToken("creative"));
 
 		assertTrue(initialSync.data().getAsJsonArray("online_players").isEmpty());
-		assertEquals(1, initialSync.data().getAsJsonArray("mention_users").size());
+		assertTrue(initialSync.data().getAsJsonArray("mention_users").isEmpty());
 		assertNull(survivalClient.awaitFrame("NICK_SYNC", Duration.ofMillis(100)));
 		assertNull(survivalClient.awaitFrame("MENTION_SYNC", Duration.ofMillis(100)));
 

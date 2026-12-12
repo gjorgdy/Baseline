@@ -85,12 +85,12 @@ sequenceDiagram
     participant Database as Account database (SQLite)
 
     Minecraft->>Central: HELLO with server name and token
-    Central->>Database: Resolve token to registered server and read mention/profile data
-    Database-->>Central: Registration and account data
+    Central->>Database: Resolve token to registered server
+    Database-->>Central: Registration data
     Central->>Central: Collect online players from connected server statuses
     Central-->>Minecraft: WELCOME
     loop For each initial-state chunk
-        Central-->>Minecraft: SYNC (online players + mention users)
+        Central-->>Minecraft: SYNC (online players)
     end
     loop For each online player
         Minecraft->>Central: USER_SUBSCRIBE
@@ -130,7 +130,7 @@ sequenceDiagram
     end
 ```
 
-The client applies the combined `SYNC` snapshot only after receiving all chunks, then subscribes to online players and caches only their profile updates. Central removes those subscriptions and cached profiles when a player goes offline or a server disconnects. Mention-directory changes use `MENTION_SYNC`; profile changes use `USER_UPDATE` and are sent only to subscribed connections. The mod replaces its active player-profile cache only after all whitelist chunks arrive. It consults `player_cache.json` only while the relay is disconnected; when connected, every join gets a fresh profile and access decision, and an unavailable check is denied.
+The client applies the `SYNC` snapshot only after receiving all chunks, then subscribes to online players and caches only their profile updates. Central removes those subscriptions and cached profiles when a player goes offline or a server disconnects. Profile changes use `USER_UPDATE` and are sent only to subscribed connections. The mod replaces its active player-profile cache only after all whitelist chunks arrive. It consults `player_cache.json` only while the relay is disconnected; when connected, every join gets a fresh profile and access decision, and an unavailable check is denied.
 
 ## Synchronization: Discord accounts and roles
 

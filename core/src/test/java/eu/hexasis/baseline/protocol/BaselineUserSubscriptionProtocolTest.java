@@ -9,22 +9,39 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class BaselineUserSubscriptionProtocolTest {
 	private static final UUID PLAYER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
 	@Test
 	@Tag("TestID=VCS-UT-SYNC-001")
-	void roundTripsCombinedSyncChunk() {
+	void roundTripsOnlinePlayerSyncChunkAndKeepsLegacyMentionFieldEmpty() {
 		BaselineSyncChunk chunk = new BaselineSyncChunk(
 				"00000000-0000-0000-0000-000000000010",
 				0,
 				1,
-				List.of(new BaselineOnlinePlayer("survival", PLAYER_ID, "Alex")),
-				List.of(new BaselineUser(PLAYER_ID, "Alex", Map.of("discord", "123456789"))));
+				List.of(new BaselineOnlinePlayer("survival", PLAYER_ID, "Alex")));
+		var encoded = BaselineProtocol.parseFrame(BaselineProtocol.encodeSyncChunk(chunk));
 
-		assertEquals(chunk, BaselineProtocol.decodeSyncChunk(
-				BaselineProtocol.parseFrame(BaselineProtocol.encodeSyncChunk(chunk))));
+		assertTrue(encoded.data().getAsJsonArray("mention_users").isEmpty());
+		assertEquals(chunk, BaselineProtocol.decodeSyncChunk(encoded));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-SYNC-004")
+	void ignoresLegacyMentionEntriesInAnInitialSyncFrame() {
+		String frame = BaselineProtocol.frame("SYNC", Map.of(
+				"snapshot_id", "00000000-0000-0000-0000-000000000010",
+				"chunk_index", 0,
+				"chunk_count", 1,
+				"online_players", List.of(),
+				"mention_users", List.of(Map.of(
+						"id", PLAYER_ID.toString(),
+						"nickname", "Alex",
+						"links", Map.of("discord", "123456789")))));
+
+		assertEquals(List.of(), BaselineProtocol.decodeSyncChunk(BaselineProtocol.parseFrame(frame)).onlinePlayers());
 	}
 
 	@Test
@@ -41,7 +58,7 @@ final class BaselineUserSubscriptionProtocolTest {
 				BaselineProtocol.parseFrame(BaselineProtocol.encodeUserUpdate(update))));
 
 		BaselineSyncChunk invalidChunk = new BaselineSyncChunk(
-				"00000000-0000-0000-0000-000000000010", 1, 1, List.of(), List.of());
+				"00000000-0000-0000-0000-000000000010", 1, 1, List.of());
 		assertThrows(IllegalArgumentException.class, () -> BaselineProtocol.encodeSyncChunk(invalidChunk));
 	}
 

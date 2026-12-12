@@ -2,7 +2,6 @@ package eu.hexasis.baseline.client.connection;
 
 import eu.hexasis.baseline.client.config.Config;
 import eu.hexasis.baseline.client.logging.Logger;
-import eu.hexasis.baseline.client.mention.MentionDirectory;
 import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
@@ -56,13 +55,11 @@ final class UserSubscriptionTest {
 	@BeforeEach
 	void clearCachedState() {
 		Registry.clear();
-		MentionDirectory.clear();
 	}
 
 	@AfterEach
 	void clearCachedStateAfterTest() {
 		Registry.clear();
-		MentionDirectory.clear();
 	}
 
 	@Test
@@ -71,7 +68,7 @@ final class UserSubscriptionTest {
 		RelayConnection connection = newConnection(ignored -> { });
 		BaselineOnlinePlayer player = new BaselineOnlinePlayer("creative", PLAYER_ID, "Alex");
 		BaselineSyncChunk initialSync = new BaselineSyncChunk(
-				"00000000-0000-0000-0000-000000000010", 0, 1, List.of(player), List.of());
+				"00000000-0000-0000-0000-000000000010", 0, 1, List.of(player));
 
 		assertTrue(connection.handleSyncSnapshot(
 				BaselineProtocol.parseFrame(BaselineProtocol.encodeSyncChunk(initialSync))));
@@ -117,9 +114,9 @@ final class UserSubscriptionTest {
 		RelayConnection connection = newConnection(ignored -> { });
 		BaselineOnlinePlayer player = new BaselineOnlinePlayer("creative", PLAYER_ID, "Alex");
 		BaselineSyncChunk firstChunk = new BaselineSyncChunk(
-				"00000000-0000-0000-0000-000000000010", 0, 2, List.of(player), List.of());
+				"00000000-0000-0000-0000-000000000010", 0, 2, List.of(player));
 		BaselineSyncChunk finalChunk = new BaselineSyncChunk(
-				"00000000-0000-0000-0000-000000000010", 1, 2, List.of(), List.of());
+				"00000000-0000-0000-0000-000000000010", 1, 2, List.of());
 
 		assertFalse(connection.handleSyncSnapshot(
 				BaselineProtocol.parseFrame(BaselineProtocol.encodeSyncChunk(firstChunk))));
@@ -141,7 +138,7 @@ final class UserSubscriptionTest {
 						null, "Baseline", "#55FFFF", "#55FF55", "#FFAA00", "#FF5555", "#AA55FF",
 						"server-token", true),
 				TEST_LOGGER, ignored -> { }, ignored -> { }, ignored -> { }, cache,
-				ignored -> { }, ignored -> { }, ignored -> { }, revokedPlayers::set);
+				ignored -> { }, ignored -> { }, revokedPlayers::set);
 		BaselineWhitelistSnapshot snapshot = new BaselineWhitelistSnapshot(
 				"survival", SNAPSHOT_ID.toString(), 0, 1, List.of());
 
