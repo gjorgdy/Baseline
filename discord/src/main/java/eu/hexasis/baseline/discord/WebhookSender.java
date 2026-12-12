@@ -8,6 +8,7 @@ import eu.hexasis.baseline.protocol.BaselineUser;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Message;
+import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.entities.IncomingWebhookClient;
 import net.dv8tion.jda.api.entities.WebhookClient;
 import net.dv8tion.jda.api.utils.FileUpload;
@@ -99,6 +100,17 @@ final class WebhookSender {
 		if (webhook == null) {
 			return;
 		}
+		MessageEmbed embed = createEventEmbed(event, botAvatarUrl());
+		webhook.sendMessageEmbeds(embed)
+				.setUsername(event.sourceServerName())
+				.setAllowedMentions(EnumSet.noneOf(Message.MentionType.class))
+				.queue(
+				ignored -> { },
+				failure -> context.warnings().warnDiscordFailure(
+						"send event for " + event.channel(), failure));
+	}
+
+	static MessageEmbed createEventEmbed(BaselineEvent event, String defaultAvatarUrl) {
 		boolean playerLifecycleEvent = isPlayerLifecycleEvent(event.title());
 		boolean deathEvent = event.title().equals("Player died");
 		boolean serverLifecycleEvent = event.title().equals("server_started")
@@ -113,7 +125,6 @@ final class WebhookSender {
 		if (author == null) {
 			author = legacyAdvancementAuthor(event.title(), event.content());
 		}
-		boolean advancementEvent = event.title().equals("Advancement earned") && author != null;
 		if (author == null) {
 			author = !serverLifecycleEvent && playerLifecycleEvent && event.content() != null
 					? event.content() : event.sourceServerName();
@@ -121,9 +132,9 @@ final class WebhookSender {
 		EmbedBuilder embed = new EmbedBuilder()
 				.setColor(new Color(event.color()));
 		if (!serverLifecycleEvent) {
-			embed.setAuthor(author, null, event.icon() == null ? botAvatarUrl() : event.icon());
+			embed.setAuthor(author, null, event.icon() == null ? defaultAvatarUrl : event.icon());
 		}
-		if (!serverLifecycleEvent && !playerLifecycleEvent && !advancementEvent) {
+		if (!serverLifecycleEvent && !playerLifecycleEvent) {
 			embed.setTitle(event.title());
 		}
 		if (serverLifecycleEvent) {
@@ -135,13 +146,7 @@ final class WebhookSender {
 		if (event.image() != null) {
 			embed.setImage(event.image());
 		}
-		webhook.sendMessageEmbeds(embed.build())
-				.setUsername(event.sourceServerName())
-				.setAllowedMentions(EnumSet.noneOf(Message.MentionType.class))
-				.queue(
-				ignored -> { },
-				failure -> context.warnings().warnDiscordFailure(
-						"send event for " + event.channel(), failure));
+		return embed.build();
 	}
 
 	private static boolean isPlayerLifecycleEvent(String title) {
