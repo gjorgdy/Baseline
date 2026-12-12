@@ -25,7 +25,7 @@
 ## Commits
 **commit message scrum** `{ticket tag} {operation}: {description}`
 
-**commit message non-scrum** `{opt. feature name} {operation}: {description}`
+**commit message non-scrum** `{operation}: {description}`
 
 ### Operations
 *restricting commits to single operations helps to prevent too big commits*
