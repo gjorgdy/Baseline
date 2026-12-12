@@ -30,6 +30,23 @@ final class PlayerLifecycleMessageTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-LIF-004")
+	void omitsFormerUsernameFromLifecycleMessages() {
+		String annotatedName = "Jordy (formerly known as Gjorgdy)";
+		Component vanillaJoin = PlayerLifecycleMessage.formatVanillaMessage(Component.translatable(
+				"multiplayer.player.joined", Component.literal(annotatedName)));
+		Component vanillaLeave = PlayerLifecycleMessage.formatVanillaMessage(Component.translatable(
+				"multiplayer.player.left", Component.literal(annotatedName)));
+		Component baselineJoin = PlayerLifecycleMessage.formatJoin(annotatedName, 0xFFFFFF);
+		Component baselineLeave = PlayerLifecycleMessage.formatLeave(annotatedName, 0xFFFFFF);
+
+		assertEquals("Jordy joined the game", vanillaJoin.getString());
+		assertEquals("Jordy left the game", vanillaLeave.getString());
+		assertEquals("Jordy joined the game", baselineJoin.getString());
+		assertEquals("Jordy left the game", baselineLeave.getString());
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-LIF-003")
 	void interceptsVanillaLifecycleMessagesOnTheServer() throws ReflectiveOperationException {
 		Class<?> mixin = Class.forName(

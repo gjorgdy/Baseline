@@ -11,6 +11,7 @@ public final class PlayerLifecycleMessage {
 	private static final int DEFAULT_ROLE_COLOR = 0xFFFFFF;
 	private static final String JOINED_TRANSLATION_KEY = "multiplayer.player.joined";
 	private static final String LEFT_TRANSLATION_KEY = "multiplayer.player.left";
+	private static final String FORMER_USERNAME_ANNOTATION = " (formerly known as ";
 
 	private PlayerLifecycleMessage() {
 	}
@@ -48,7 +49,12 @@ public final class PlayerLifecycleMessage {
 	}
 
 	private static Component format(Component playerName, String suffix, int roleColor) {
-		MutableComponent formattedName = playerName.copy().withStyle(style -> style.withColor(
+		String nameText = playerName.getString();
+		int formerUsernameStart = nameText.indexOf(FORMER_USERNAME_ANNOTATION);
+		MutableComponent nameWithoutFormerUsername = formerUsernameStart >= 0 && nameText.endsWith(")")
+				? Component.literal(nameText.substring(0, formerUsernameStart))
+				: playerName.copy();
+		MutableComponent formattedName = nameWithoutFormerUsername.withStyle(style -> style.withColor(
 				PrivateMessageNameColor.limitSaturationAndLightness(roleColor)));
 		return formattedName.append(Component.literal(suffix).withStyle(ChatFormatting.GRAY));
 	}
