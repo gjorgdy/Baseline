@@ -243,14 +243,9 @@ public final class BaselineProtocol {
 		validatePlayerLoginResult(result);
 		JsonObject data = new JsonObject();
 		data.addProperty("request_id", result.requestId().toString());
-		data.addProperty("player_uuid", result.playerId().toString());
 		data.addProperty("username", result.username());
-		if (result.nickname() == null) {
-			data.add("nickname", null);
-		} else {
-			data.addProperty("nickname", result.nickname());
-		}
-		data.addProperty("colour", result.colour());
+		BaselinePlayerProfileCodec.encodeFields(data, "player_uuid",
+				new BaselinePlayerProfile(result.playerId(), result.nickname(), result.colour()));
 		data.addProperty("whitelisted", result.whitelisted());
 		encodeRoles(data, result.roles());
 		return frame("PLAYER_LOGIN_RESULT", data);
@@ -266,12 +261,13 @@ public final class BaselineProtocol {
 				|| !whitelistedElement.getAsJsonPrimitive().isBoolean()) {
 			throw new IllegalArgumentException("Login result field 'whitelisted' must be a boolean");
 		}
+		BaselinePlayerProfile profile = BaselinePlayerProfileCodec.decodeFields(frame.data(), "player_uuid");
 		BaselinePlayerLoginResult result = new BaselinePlayerLoginResult(
 				requireCanonicalUuid(frame.data(), "request_id"),
-				requireCanonicalUuid(frame.data(), "player_uuid"),
+				profile.uuid(),
 				requireString(frame.data(), "username"),
-				optionalString(frame.data(), "nickname"),
-				requireString(frame.data(), "colour"),
+				profile.nickname(),
+				profile.colour(),
 				whitelistedElement.getAsBoolean(), decodeRoles(frame.data()));
 		validatePlayerLoginResult(result);
 		return result;
@@ -366,8 +362,8 @@ public final class BaselineProtocol {
 			throw new IllegalArgumentException("Player login result IDs must not be null");
 		}
 		validateMinecraftUsername(result.username());
-		validateNickname(result.nickname());
-		validateColour(result.colour());
+		BaselinePlayerProfileCodec.validate(
+				new BaselinePlayerProfile(result.playerId(), result.nickname(), result.colour()));
 		validateRoles(result.roles());
 	}
 
@@ -418,14 +414,6 @@ public final class BaselineProtocol {
 		}
 	}
 
-	static void validatePlayerProfile(BaselinePlayerProfile profile) {
-		if (profile == null || profile.uuid() == null) {
-			throw new IllegalArgumentException("Player profile UUID must not be null");
-		}
-		validateNickname(profile.nickname());
-		validateColour(profile.colour());
-	}
-
 	private static void validateMinecraftUsername(String username) {
 		if (username == null || username.isBlank() || username.length() > 128
 				|| username.chars().anyMatch(Character::isISOControl)) {
@@ -433,18 +421,6 @@ public final class BaselineProtocol {
 		}
 	}
 
-	private static void validateNickname(String nickname) {
-		if (nickname != null && (nickname.length() > 128
-				|| nickname.chars().anyMatch(Character::isISOControl))) {
-			throw new IllegalArgumentException("Player nickname must be at most 128 characters");
-		}
-	}
-
-	private static void validateColour(String colour) {
-		if (colour == null || !colour.matches("#[0-9a-fA-F]{6}")) {
-			throw new IllegalArgumentException("Player colour must use #RRGGBB format");
-		}
-	}
 
 	public static String encodePrivateMessageRequest(BaselinePrivateMessageRequest request) {
 		validatePrivateMessageRequest(request);

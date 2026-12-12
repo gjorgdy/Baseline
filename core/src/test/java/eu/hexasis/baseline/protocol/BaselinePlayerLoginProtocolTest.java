@@ -40,6 +40,10 @@ final class BaselinePlayerLoginProtocolTest {
 		BaselinePlayerLoginRequest invalidRequest = new BaselinePlayerLoginRequest(REQUEST_ID, PLAYER_ID, " ");
 		assertThrows(IllegalArgumentException.class,
 				() -> BaselineProtocol.encodePlayerLoginRequest(invalidRequest));
+		BaselinePlayerLoginResult invalidResult = new BaselinePlayerLoginResult(
+				REQUEST_ID, PLAYER_ID, "Alex", null, "blue", true, List.of());
+		assertThrows(IllegalArgumentException.class,
+				() -> BaselineProtocol.encodePlayerLoginResult(invalidResult));
 
 		BaselineWhitelistSnapshot invalidSnapshot = new BaselineWhitelistSnapshot(
 				"survival", REQUEST_ID.toString(), 0, 1,

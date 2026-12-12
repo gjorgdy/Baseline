@@ -60,7 +60,11 @@ final class BaselineSnapshotCodec {
 		data.addProperty("chunk_index", snapshot.chunkIndex());
 		data.addProperty("chunk_count", snapshot.chunkCount());
 		JsonArray players = new JsonArray();
-		snapshot.players().forEach(profile -> players.add(encodePlayerProfile(profile)));
+		snapshot.players().forEach(profile -> {
+			JsonObject encodedProfile = new JsonObject();
+			BaselinePlayerProfileCodec.encodeFields(encodedProfile, "uuid", profile);
+			players.add(encodedProfile);
+		});
 		data.add("players", players);
 		return BaselineProtocol.frame("WHITELIST_SYNC", data);
 	}
@@ -79,12 +83,7 @@ final class BaselineSnapshotCodec {
 				throw new IllegalArgumentException("Whitelist snapshot profiles must be objects");
 			}
 			JsonObject profile = element.getAsJsonObject();
-			BaselinePlayerProfile decoded = new BaselinePlayerProfile(
-					BaselineProtocol.requireCanonicalUuid(profile, "uuid"),
-					BaselineProtocol.optionalString(profile, "nickname"),
-					BaselineProtocol.requireString(profile, "colour"));
-			BaselineProtocol.validatePlayerProfile(decoded);
-			players.add(decoded);
+			players.add(BaselinePlayerProfileCodec.decodeFields(profile, "uuid"));
 		}
 		BaselineWhitelistSnapshot snapshot = new BaselineWhitelistSnapshot(
 				BaselineProtocol.requireString(frame.data(), "server_id"),
@@ -95,18 +94,6 @@ final class BaselineSnapshotCodec {
 		return snapshot;
 	}
 
-	private static JsonObject encodePlayerProfile(BaselinePlayerProfile profile) {
-		BaselineProtocol.validatePlayerProfile(profile);
-		JsonObject data = new JsonObject();
-		data.addProperty("uuid", profile.uuid().toString());
-		if (profile.nickname() == null) {
-			data.add("nickname", null);
-		} else {
-			data.addProperty("nickname", profile.nickname());
-		}
-		data.addProperty("colour", profile.colour());
-		return data;
-	}
 
 	private static void validateSyncChunk(BaselineSyncChunk chunk) {
 		if (chunk == null) {
@@ -136,7 +123,7 @@ final class BaselineSnapshotCodec {
 				BaselineProtocol.WHITELIST_SYNC_CHUNK_SIZE, "Whitelist");
 		Set<UUID> playerIds = new HashSet<>();
 		for (BaselinePlayerProfile profile : snapshot.players()) {
-			BaselineProtocol.validatePlayerProfile(profile);
+			BaselinePlayerProfileCodec.validate(profile);
 			if (!playerIds.add(profile.uuid())) {
 				throw new IllegalArgumentException("Whitelist snapshot contains a duplicate player UUID");
 			}
