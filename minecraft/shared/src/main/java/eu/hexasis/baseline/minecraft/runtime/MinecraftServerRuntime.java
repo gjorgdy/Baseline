@@ -279,7 +279,7 @@ public final class MinecraftServerRuntime<S> {
 		if (currentCache == null) {
 			return false;
 		}
-		BaselinePlayerProfile cachedProfile = currentCache.player(playerId);
+		BaselinePlayerProfile cachedProfile = currentCache.whitelistedPlayer(playerId);
 		if (cachedProfile == null) {
 			return false;
 		}

@@ -22,12 +22,12 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 
-/** Persists authorized player profiles for use only while the relay is disconnected. */
+/** Persists whitelist decisions and player profiles for use while the relay is disconnected. */
 public final class Cache {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
 	private final Path cacheFile;
-	private Map<UUID, BaselinePlayerProfile> players = Map.of();
+	private Map<UUID, CachedPlayer> players = Map.of();
 
 	public Cache(Path cacheFile) {
 		this.cacheFile = cacheFile;
@@ -35,26 +35,39 @@ public final class Cache {
 	}
 
 	public synchronized boolean allows(UUID playerId) {
-		return playerId != null && players.containsKey(playerId);
+		CachedPlayer player = playerId == null ? null : players.get(playerId);
+		return player != null && player.whitelisted();
 	}
 
 	public synchronized BaselinePlayerProfile player(UUID playerId) {
-		return players.get(playerId);
+		CachedPlayer player = players.get(playerId);
+		return player == null ? null : player.profile();
+	}
+
+	public synchronized BaselinePlayerProfile whitelistedPlayer(UUID playerId) {
+		CachedPlayer player = playerId == null ? null : players.get(playerId);
+		return player == null || !player.whitelisted() ? null : player.profile();
 	}
 
 	public synchronized Set<UUID> allowedPlayers() {
-		return Set.copyOf(players.keySet());
+		Set<UUID> allowedPlayers = new HashSet<>();
+		players.forEach((playerId, player) -> {
+			if (player.whitelisted()) {
+				allowedPlayers.add(playerId);
+			}
+		});
+		return Set.copyOf(allowedPlayers);
 	}
 
 	public synchronized Set<UUID> replacePlayers(List<BaselinePlayerProfile> profiles) throws IOException {
-		Map<UUID, BaselinePlayerProfile> replacement = new LinkedHashMap<>();
+		Map<UUID, CachedPlayer> replacement = new LinkedHashMap<>();
 		for (BaselinePlayerProfile profile : profiles) {
 			validateProfile(profile);
-			if (replacement.putIfAbsent(profile.uuid(), profile) != null) {
+			if (replacement.putIfAbsent(profile.uuid(), new CachedPlayer(profile, true)) != null) {
 				throw new IllegalArgumentException("Player cache contains a duplicate UUID");
 			}
 		}
-		Set<UUID> revokedPlayers = new HashSet<>(players.keySet());
+		Set<UUID> revokedPlayers = new HashSet<>(allowedPlayers());
 		revokedPlayers.removeAll(replacement.keySet());
 		players = Map.copyOf(replacement);
 		persist();
@@ -63,19 +76,15 @@ public final class Cache {
 
 	public synchronized void updatePlayer(BaselinePlayerProfile profile, boolean whitelisted) throws IOException {
 		validateProfile(profile);
-		Map<UUID, BaselinePlayerProfile> replacement = new LinkedHashMap<>(players);
-		if (whitelisted) {
-			replacement.put(profile.uuid(), profile);
-		} else {
-			replacement.remove(profile.uuid());
-		}
+		Map<UUID, CachedPlayer> replacement = new LinkedHashMap<>(players);
+		replacement.put(profile.uuid(), new CachedPlayer(profile, whitelisted));
 		players = Map.copyOf(replacement);
 		persist();
 	}
 
 	private void persist() throws IOException {
 		JsonArray players = new JsonArray();
-		new TreeMap<>(this.players).values().forEach(profile -> players.add(encodeProfile(profile)));
+		new TreeMap<>(this.players).values().forEach(player -> players.add(encodePlayer(player)));
 		Path parent = cacheFile.toAbsolutePath().normalize().getParent();
 		if (parent != null) {
 			Files.createDirectories(parent);
@@ -99,7 +108,7 @@ public final class Cache {
 			if (!root.isJsonArray()) {
 				return;
 			}
-			Map<UUID, BaselinePlayerProfile> loadedPlayers = new LinkedHashMap<>();
+			Map<UUID, CachedPlayer> loadedPlayers = new LinkedHashMap<>();
 			for (JsonElement element : root.getAsJsonArray()) {
 				if (!element.isJsonObject()) {
 					return;
@@ -113,7 +122,9 @@ public final class Cache {
 				BaselinePlayerProfile profile = new BaselinePlayerProfile(
 						uuid, optionalString(json, "nickname"), requireString(json, "colour"));
 				validateProfile(profile);
-				if (!uuid.toString().equals(uuidValue) || loadedPlayers.putIfAbsent(uuid, profile) != null) {
+				boolean whitelisted = json.has("whitelisted") ? requireBoolean(json, "whitelisted") : true;
+				if (!uuid.toString().equals(uuidValue)
+						|| loadedPlayers.putIfAbsent(uuid, new CachedPlayer(profile, whitelisted)) != null) {
 					return;
 				}
 			}
@@ -123,7 +134,8 @@ public final class Cache {
 		}
 	}
 
-	private static JsonObject encodeProfile(BaselinePlayerProfile profile) {
+	private static JsonObject encodePlayer(CachedPlayer player) {
+		BaselinePlayerProfile profile = player.profile();
 		JsonObject json = new JsonObject();
 		json.addProperty("uuid", profile.uuid().toString());
 		if (profile.nickname() == null) {
@@ -132,6 +144,7 @@ public final class Cache {
 			json.addProperty("nickname", profile.nickname());
 		}
 		json.addProperty("colour", profile.colour());
+		json.addProperty("whitelisted", player.whitelisted());
 		return json;
 	}
 
@@ -161,5 +174,13 @@ public final class Cache {
 			throw new IllegalArgumentException("Invalid player cache field: " + key);
 		}
 		return value.getAsString();
+	}
+
+	private static boolean requireBoolean(JsonObject json, String key) {
+		JsonElement value = json.get(key);
+		if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()) {
+			throw new IllegalArgumentException("Invalid cached whitelist field: " + key);
+		}
+		return value.getAsBoolean();
 	}
 }

@@ -37,13 +37,47 @@ final class CacheTest {
 		JsonArray persistedProfiles = JsonParser.parseString(Files.readString(cacheFile)).getAsJsonArray();
 		JsonObject persistedProfile = persistedProfiles.get(0).getAsJsonObject();
 
-		assertEquals(Set.of("uuid", "nickname", "colour"), persistedProfile.keySet());
+		assertEquals(Set.of("uuid", "nickname", "colour", "whitelisted"), persistedProfile.keySet());
 		assertEquals(ALLOWED_PLAYER.toString(), persistedProfile.get("uuid").getAsString());
 		assertEquals("Nickname", persistedProfile.get("nickname").getAsString());
 		assertEquals("#336699", persistedProfile.get("colour").getAsString());
+		assertTrue(persistedProfile.get("whitelisted").getAsBoolean());
 		assertTrue(reloaded.allows(ALLOWED_PLAYER));
 		assertEquals(allowedProfile, reloaded.player(ALLOWED_PLAYER));
 		assertFalse(reloaded.allows(OTHER_PLAYER));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WLS-017")
+	void persistsDeniedPlayersForOfflineWhitelistChecks() throws Exception {
+		Path cacheFile = temporaryDirectory.resolve("player_cache.json");
+		Cache cache = new Cache(cacheFile);
+		BaselinePlayerProfile deniedProfile = new BaselinePlayerProfile(OTHER_PLAYER, "Denied", "#663399");
+
+		cache.updatePlayer(deniedProfile, false);
+
+		JsonObject persistedProfile = JsonParser.parseString(Files.readString(cacheFile))
+				.getAsJsonArray().get(0).getAsJsonObject();
+		Cache reloaded = new Cache(cacheFile);
+
+		assertEquals(Set.of("uuid", "nickname", "colour", "whitelisted"), persistedProfile.keySet());
+		assertFalse(persistedProfile.get("whitelisted").getAsBoolean());
+		assertFalse(reloaded.allows(OTHER_PLAYER));
+		assertEquals(deniedProfile, reloaded.player(OTHER_PLAYER));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WLS-018")
+	void loadsLegacyPlayerCacheEntriesAsWhitelisted() throws Exception {
+		Path cacheFile = temporaryDirectory.resolve("player_cache.json");
+		Files.writeString(cacheFile,
+				"[{\"uuid\":\"" + ALLOWED_PLAYER + "\",\"nickname\":\"Nickname\",\"colour\":\"#336699\"}]");
+
+		Cache cache = new Cache(cacheFile);
+
+		assertTrue(cache.allows(ALLOWED_PLAYER));
+		assertEquals(new BaselinePlayerProfile(ALLOWED_PLAYER, "Nickname", "#336699"),
+				cache.whitelistedPlayer(ALLOWED_PLAYER));
 	}
 
 	@Test
