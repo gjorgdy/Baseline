@@ -1,7 +1,7 @@
 package eu.hexasis.baseline.neoforge;
 
 import eu.hexasis.baseline.protocol.BaselineImageUploadChunk;
-import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.BaselineImageUploadValidator;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -28,11 +28,11 @@ public record ImageUploadChunkPayload(BaselineImageUploadChunk chunk, boolean gl
 		buffer.writeVarInt(chunk.chunkIndex());
 		buffer.writeVarInt(chunk.chunkCount());
 		buffer.writeVarInt(chunk.totalByteLength());
-		buffer.writeUtf(chunk.fileName(), BaselineProtocol.MAX_IMAGE_FILE_NAME_LENGTH);
+		buffer.writeUtf(chunk.fileName(), BaselineImageUploadValidator.MAX_FILE_NAME_LENGTH);
 		buffer.writeUtf(chunk.contentType(), 64);
 		buffer.writeBoolean(chunk.caption() != null);
 		if (chunk.caption() != null) {
-			buffer.writeUtf(chunk.caption(), BaselineProtocol.MAX_IMAGE_CAPTION_LENGTH);
+			buffer.writeUtf(chunk.caption(), BaselineImageUploadValidator.MAX_CAPTION_LENGTH);
 		}
 		byte[] data = chunk.data();
 		buffer.writeVarInt(data.length);
@@ -45,10 +45,10 @@ public record ImageUploadChunkPayload(BaselineImageUploadChunk chunk, boolean gl
 		int chunkIndex = buffer.readVarInt();
 		int chunkCount = buffer.readVarInt();
 		int totalByteLength = buffer.readVarInt();
-		String fileName = buffer.readUtf(BaselineProtocol.MAX_IMAGE_FILE_NAME_LENGTH);
+		String fileName = buffer.readUtf(BaselineImageUploadValidator.MAX_FILE_NAME_LENGTH);
 		String contentType = buffer.readUtf(64);
 		String caption = buffer.readBoolean()
-				? buffer.readUtf(BaselineProtocol.MAX_IMAGE_CAPTION_LENGTH) : null;
+				? buffer.readUtf(BaselineImageUploadValidator.MAX_CAPTION_LENGTH) : null;
 		int dataLength = buffer.readVarInt();
 		if (dataLength < 1 || dataLength > BaselineImageUploadChunk.MAX_CHUNK_BYTES) {
 			throw new IllegalArgumentException("Image upload chunk data length is invalid");

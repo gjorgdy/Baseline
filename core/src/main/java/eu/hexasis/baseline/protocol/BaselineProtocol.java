@@ -29,15 +29,6 @@ public final class BaselineProtocol {
 	public static final int MAX_EVENT_TITLE_LENGTH = 256;
 	public static final int MAX_EVENT_CONTENT_LENGTH = 2000;
 	public static final int MAX_EVENT_IMAGE_URL_LENGTH = 2048;
-	public static final int MAX_IMAGE_UPLOAD_BYTES = 8 * 1024 * 1024;
-	public static final int MAX_IMAGE_UPLOAD_HEADER_LENGTH = 4096;
-	public static final int MAX_IMAGE_UPLOAD_FRAME_BYTES = MAX_IMAGE_UPLOAD_BYTES
-			+ MAX_IMAGE_UPLOAD_HEADER_LENGTH + Integer.BYTES + Byte.BYTES + Integer.BYTES;
-	public static final int MAX_IMAGE_FILE_NAME_LENGTH = 128;
-	public static final int MAX_IMAGE_CAPTION_LENGTH = MAX_MESSAGE_LENGTH;
-	private static final Set<String> ALLOWED_IMAGE_CONTENT_TYPES = Set.of(
-			"image/png", "image/jpeg", "image/gif", "image/webp");
-	private static final Pattern SAFE_IMAGE_FILE_NAME_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,127}");
 	private static final Pattern SERVER_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
 
 	private BaselineProtocol() {
@@ -812,73 +803,6 @@ public final class BaselineProtocol {
 		}
 	}
 
-	public static void validateImageUploadMetadata(
-			String channel,
-			BaselineUser user,
-			String fileName,
-			String contentType,
-			String caption,
-			int byteLength) {
-		if (channel == null || channel.isBlank() || channel.length() > 256
-				|| channel.chars().anyMatch(Character::isISOControl)) {
-			throw new IllegalArgumentException("Image upload channel is invalid");
-		}
-		if (user == null || user.id() == null || user.minecraftUuid() == null) {
-			throw new IllegalArgumentException("Image upload must identify a Minecraft player");
-		}
-		validateImageFileMetadata(fileName, contentType, caption, byteLength);
-	}
-
-	public static void validateImageFileMetadata(String fileName, String contentType, String caption, int byteLength) {
-		if (fileName == null || fileName.length() > MAX_IMAGE_FILE_NAME_LENGTH
-				|| !SAFE_IMAGE_FILE_NAME_PATTERN.matcher(fileName).matches()) {
-			throw new IllegalArgumentException("Image upload filename is invalid");
-		}
-		if (contentType == null || !ALLOWED_IMAGE_CONTENT_TYPES.contains(contentType)) {
-			throw new IllegalArgumentException("Image upload content type is not supported");
-		}
-		String extension = switch (contentType) {
-			case "image/png" -> ".png";
-			case "image/jpeg" -> ".jpg";
-			case "image/gif" -> ".gif";
-			case "image/webp" -> ".webp";
-			default -> throw new IllegalArgumentException("Image upload content type is not supported");
-		};
-		if (!fileName.toLowerCase(Locale.ROOT).endsWith(extension)) {
-			throw new IllegalArgumentException("Image upload filename extension does not match its content type");
-		}
-		if (caption != null && caption.length() > MAX_IMAGE_CAPTION_LENGTH) {
-			throw new IllegalArgumentException("Image upload caption is too long");
-		}
-		if (byteLength < 1 || byteLength > MAX_IMAGE_UPLOAD_BYTES) {
-			throw new IllegalArgumentException("Image upload size is outside the allowed range");
-		}
-	}
-
-	public static void validateImageSignature(String contentType, byte[] imageBytes) {
-		boolean valid = switch (contentType) {
-			case "image/png" -> imageBytes.length >= 8
-					&& (imageBytes[0] & 0xFF) == 0x89
-					&& imageBytes[1] == 'P' && imageBytes[2] == 'N' && imageBytes[3] == 'G'
-					&& imageBytes[4] == 0x0D && imageBytes[5] == 0x0A
-					&& imageBytes[6] == 0x1A && imageBytes[7] == 0x0A;
-			case "image/jpeg" -> imageBytes.length >= 3
-					&& (imageBytes[0] & 0xFF) == 0xFF
-					&& (imageBytes[1] & 0xFF) == 0xD8
-					&& (imageBytes[2] & 0xFF) == 0xFF;
-			case "image/gif" -> imageBytes.length >= 6
-					&& imageBytes[0] == 'G' && imageBytes[1] == 'I' && imageBytes[2] == 'F'
-					&& imageBytes[3] == '8' && (imageBytes[4] == '7' || imageBytes[4] == '9')
-					&& imageBytes[5] == 'a';
-			case "image/webp" -> imageBytes.length >= 12
-					&& imageBytes[0] == 'R' && imageBytes[1] == 'I' && imageBytes[2] == 'F' && imageBytes[3] == 'F'
-					&& imageBytes[8] == 'W' && imageBytes[9] == 'E' && imageBytes[10] == 'B' && imageBytes[11] == 'P';
-		default -> false;
-		};
-		if (!valid) {
-			throw new IllegalArgumentException("Image data signature does not match its content type");
-		}
-	}
 
 	public static String optionalString(JsonObject data, String key) {
 		JsonElement value = data.get(key);

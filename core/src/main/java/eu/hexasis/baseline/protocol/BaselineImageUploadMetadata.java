@@ -8,6 +8,6 @@ public record BaselineImageUploadMetadata(
 		String caption,
 		int byteLength) {
 	public BaselineImageUploadMetadata {
-		BaselineProtocol.validateImageUploadMetadata(channel, user, fileName, contentType, caption, byteLength);
+		BaselineImageUploadValidator.validateUploadMetadata(channel, user, fileName, contentType, caption, byteLength);
 	}
 }

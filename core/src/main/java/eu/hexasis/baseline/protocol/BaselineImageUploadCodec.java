@@ -13,7 +13,6 @@ import java.nio.charset.StandardCharsets;
 public final class BaselineImageUploadCodec {
 	private static final int MAGIC = 0x42494D47;
 	private static final byte VERSION = 1;
-	private static final int PREFIX_LENGTH = Integer.BYTES + Byte.BYTES + Integer.BYTES;
 	private static final Gson GSON = new Gson();
 
 	private BaselineImageUploadCodec() {
@@ -29,11 +28,9 @@ public final class BaselineImageUploadCodec {
 		metadata.addProperty("caption", uploadMetadata.caption());
 		metadata.addProperty("byte_length", uploadMetadata.byteLength());
 		byte[] headerBytes = GSON.toJson(metadata).getBytes(StandardCharsets.UTF_8);
-		if (headerBytes.length == 0 || headerBytes.length > BaselineProtocol.MAX_IMAGE_UPLOAD_HEADER_LENGTH) {
-			throw new IllegalArgumentException("Image upload metadata is too large");
-		}
 		byte[] imageBytes = upload.imageBytes();
-		ByteBuffer output = ByteBuffer.allocate(PREFIX_LENGTH + headerBytes.length + imageBytes.length)
+		int frameLength = BaselineImageUploadValidator.frameLength(headerBytes.length, imageBytes.length);
+		ByteBuffer output = ByteBuffer.allocate(frameLength)
 				.order(ByteOrder.BIG_ENDIAN);
 		output.putInt(MAGIC);
 		output.put(VERSION);
@@ -48,11 +45,7 @@ public final class BaselineImageUploadCodec {
 			throw new IllegalArgumentException("Image upload frame is missing");
 		}
 		ByteBuffer input = binaryMessage.slice().order(ByteOrder.BIG_ENDIAN);
-		if (input.remaining() < PREFIX_LENGTH
-				|| input.remaining() > PREFIX_LENGTH + BaselineProtocol.MAX_IMAGE_UPLOAD_HEADER_LENGTH
-				+ BaselineProtocol.MAX_IMAGE_UPLOAD_BYTES) {
-			throw new IllegalArgumentException("Image upload frame length is invalid");
-		}
+		BaselineImageUploadValidator.validateIncomingFrameLength(input.remaining());
 		if (input.getInt() != MAGIC) {
 			throw new IllegalArgumentException("Image upload frame has an invalid signature");
 		}
@@ -60,10 +53,7 @@ public final class BaselineImageUploadCodec {
 			throw new IllegalArgumentException("Unsupported image upload frame version");
 		}
 		int headerLength = input.getInt();
-		if (headerLength < 1 || headerLength > BaselineProtocol.MAX_IMAGE_UPLOAD_HEADER_LENGTH
-				|| headerLength > input.remaining()) {
-			throw new IllegalArgumentException("Image upload metadata length is invalid");
-		}
+		BaselineImageUploadValidator.validateHeaderLength(headerLength, input.remaining());
 		byte[] headerBytes = new byte[headerLength];
 		input.get(headerBytes);
 		JsonElement parsed;
@@ -76,9 +66,7 @@ public final class BaselineImageUploadCodec {
 			throw new IllegalArgumentException("Image upload metadata must be an object");
 		}
 		BaselineImageUploadMetadata metadata = decodeMetadata(parsed.getAsJsonObject());
-		if (input.remaining() != metadata.byteLength()) {
-			throw new IllegalArgumentException("Image upload data length does not match metadata");
-		}
+		BaselineImageUploadValidator.validateImageLength(metadata.byteLength(), input.remaining());
 		byte[] imageBytes = new byte[input.remaining()];
 		input.get(imageBytes);
 		return new BaselineImageUpload(metadata, imageBytes);

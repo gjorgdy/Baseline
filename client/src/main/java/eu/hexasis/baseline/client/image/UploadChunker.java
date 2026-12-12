@@ -1,7 +1,7 @@
 package eu.hexasis.baseline.client.image;
 
 import eu.hexasis.baseline.protocol.BaselineImageUploadChunk;
-import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.BaselineImageUploadValidator;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -14,11 +14,7 @@ public final class UploadChunker {
 
 	public static List<BaselineImageUploadChunk> split(
 			String fileName, String contentType, String caption, byte[] imageBytes) {
-		if (imageBytes == null) {
-			throw new IllegalArgumentException("Image data is missing");
-		}
-		BaselineProtocol.validateImageFileMetadata(fileName, contentType, caption, imageBytes.length);
-		BaselineProtocol.validateImageSignature(contentType, imageBytes);
+		BaselineImageUploadValidator.validateImageData(fileName, contentType, caption, imageBytes);
 		UUID uploadId = UUID.randomUUID();
 		int chunkCount = (imageBytes.length + BaselineImageUploadChunk.MAX_CHUNK_BYTES - 1)
 				/ BaselineImageUploadChunk.MAX_CHUNK_BYTES;

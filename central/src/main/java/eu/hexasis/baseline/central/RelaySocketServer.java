@@ -5,6 +5,7 @@ import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.discord.Integration;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselineImageUploadValidator;
 import eu.hexasis.baseline.protocol.BaselineOnlinePlayer;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
@@ -94,7 +95,7 @@ final class RelaySocketServer extends WebSocketServer {
 	RelaySocketServer(InetSocketAddress address, int maxConnections, Duration registrationTimeout,
 			ChatScopeConfiguration chatScopes, AccountService accountService,
 			Supplier<Integration> discordModule, Consumer<String> logicMessageLogger) {
-		super(address, List.of(new Draft_6455(List.of(), BaselineProtocol.MAX_IMAGE_UPLOAD_FRAME_BYTES)));
+		super(address, List.of(new Draft_6455(List.of(), BaselineImageUploadValidator.MAX_FRAME_BYTES)));
 		if (maxConnections < 1) {
 			throw new IllegalArgumentException("Maximum relay connections must be positive");
 		}
@@ -268,7 +269,7 @@ final class RelaySocketServer extends WebSocketServer {
 			socket.close();
 			return;
 		}
-		if (binaryMessage.remaining() > BaselineProtocol.MAX_IMAGE_UPLOAD_FRAME_BYTES) {
+		if (!BaselineImageUploadValidator.isWithinMaximumFrameSize(binaryMessage.remaining())) {
 			client.sendError("Image upload frame is too large");
 			return;
 		}

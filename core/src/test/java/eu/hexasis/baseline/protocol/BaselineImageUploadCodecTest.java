@@ -9,7 +9,9 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class BaselineImageUploadCodecTest {
 	private static final UUID PLAYER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -48,7 +50,7 @@ final class BaselineImageUploadCodecTest {
 	void rejectsImagesLargerThanTheConfiguredLimit() {
 		assertThrows(IllegalArgumentException.class,
 				() -> metadata("survival/general", "screenshot.png", "image/png",
-						null, BaselineProtocol.MAX_IMAGE_UPLOAD_BYTES + 1));
+						null, BaselineImageUploadValidator.MAX_IMAGE_BYTES + 1));
 	}
 
 	@Test
@@ -74,6 +76,21 @@ final class BaselineImageUploadCodecTest {
 		assertThrows(IllegalArgumentException.class,
 				() -> new BaselineImageUploadMetadata(
 						"survival/general", userWithoutMinecraftLink, "screenshot.png", "image/png", null, PNG_BYTES.length));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-IMG-008")
+	void computesTheMaximumFrameSizeFromSharedBounds() {
+		int maximumFrameSize = BaselineImageUploadValidator.frameLength(
+				BaselineImageUploadValidator.MAX_HEADER_BYTES, BaselineImageUploadValidator.MAX_IMAGE_BYTES);
+
+		assertEquals(BaselineImageUploadValidator.MAX_FRAME_BYTES, maximumFrameSize);
+		assertTrue(BaselineImageUploadValidator.isWithinMaximumFrameSize(maximumFrameSize));
+		assertFalse(BaselineImageUploadValidator.isWithinMaximumFrameSize(maximumFrameSize + 1));
+		assertThrows(IllegalArgumentException.class,
+				() -> BaselineImageUploadValidator.frameLength(
+						BaselineImageUploadValidator.MAX_HEADER_BYTES + 1,
+						BaselineImageUploadValidator.MAX_IMAGE_BYTES));
 	}
 
 	private static BaselineImageUploadMetadata metadata(

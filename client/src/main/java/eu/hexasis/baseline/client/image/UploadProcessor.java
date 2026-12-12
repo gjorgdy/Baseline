@@ -1,7 +1,7 @@
 package eu.hexasis.baseline.client.image;
 
 import eu.hexasis.baseline.protocol.BaselineImageUploadChunk;
-import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.BaselineImageUploadValidator;
 
 import javax.imageio.ImageIO;
 import javax.imageio.stream.ImageOutputStream;
@@ -171,7 +171,7 @@ public final class UploadProcessor {
 			throw new IOException("The captured screenshot is no longer available");
 		}
 		long fileLength = Files.size(screenshot);
-		if (fileLength < 1 || fileLength > BaselineProtocol.MAX_IMAGE_UPLOAD_BYTES) {
+		if (fileLength < 1 || fileLength > BaselineImageUploadValidator.MAX_IMAGE_BYTES) {
 			throw new IOException("Screenshot exceeds the image upload size limit");
 		}
 		byte[] imageBytes = Files.readAllBytes(screenshot);
@@ -180,7 +180,7 @@ public final class UploadProcessor {
 
 	private static List<BaselineImageUploadChunk> createClipboardUploadChunks(byte[] imageBytes, String caption)
 			throws IOException {
-		if (imageBytes.length < 1 || imageBytes.length > BaselineProtocol.MAX_IMAGE_UPLOAD_BYTES) {
+		if (imageBytes.length < 1 || imageBytes.length > BaselineImageUploadValidator.MAX_IMAGE_BYTES) {
 			throw new IOException("Clipboard image exceeds the image upload size limit");
 		}
 		UUID imageId = UUID.randomUUID();
@@ -228,7 +228,8 @@ public final class UploadProcessor {
 			}
 
 			private void ensureCapacity(int additionalBytes) throws IOException {
-				if (additionalBytes < 0 || (long) imageBytes.size() + additionalBytes > BaselineProtocol.MAX_IMAGE_UPLOAD_BYTES) {
+				if (additionalBytes < 0
+						|| (long) imageBytes.size() + additionalBytes > BaselineImageUploadValidator.MAX_IMAGE_BYTES) {
 					throw new IOException("Clipboard image exceeds the image upload size limit");
 				}
 			}

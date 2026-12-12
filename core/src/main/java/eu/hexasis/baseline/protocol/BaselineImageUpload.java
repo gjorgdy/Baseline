@@ -8,10 +8,7 @@ public record BaselineImageUpload(BaselineImageUploadMetadata metadata, byte[] i
 		Objects.requireNonNull(metadata, "metadata");
 		Objects.requireNonNull(imageBytes, "imageBytes");
 		imageBytes = Arrays.copyOf(imageBytes, imageBytes.length);
-		if (imageBytes.length != metadata.byteLength()) {
-			throw new IllegalArgumentException("Image data length does not match metadata");
-		}
-		BaselineProtocol.validateImageSignature(metadata.contentType(), imageBytes);
+		BaselineImageUploadValidator.validateImageBytes(metadata.contentType(), metadata.byteLength(), imageBytes);
 	}
 
 	@Override
