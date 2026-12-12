@@ -389,6 +389,7 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 		BaselineEvent event = new BaselineEvent(serverId, currentConfig.serverName(), channel,
 				color, "Player joined", icon, null, content, content);
 		RUNTIME.messageHistory().add(event);
+		player.sendSystemMessage(formatEvent(currentConfig, event));
 		if (currentConnection != null && colorHex != null) {
 			RelayConnection.SendResult result = currentConnection.sendEvent(
 					color, "Player joined", icon, null, content, content);
