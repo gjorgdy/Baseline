@@ -35,6 +35,8 @@ final class ConfigTest {
 		assertTrue(config.whitelistEnabled());
 		assertNull(config.whitelistServerId());
 		assertEquals("whitelist", config.whitelistRoleId());
+		assertEquals("You are not on this server's Baseline whitelist.",
+				config.language().whitelistLoginDenied());
 		assertFalse(Files.exists(configFile));
 	}
 
@@ -78,6 +80,11 @@ final class ConfigTest {
 				    "enabled": true,
 				    "server_id": null,
 				    "role_id": "verified"
+				  },
+				  "language": {
+				    "whitelist_login_denied": "Access denied.",
+				    "whitelist_access_revoked": "Access removed.",
+				    "message_send_failed": "Message error: {reason}"
 				  }
 				}
 				""");
@@ -94,6 +101,12 @@ final class ConfigTest {
 		assertEquals("#456789", config.advancementEventColorHex());
 		assertEquals("server-access-token", config.serverToken());
 		assertTrue(config.whitelistEnabled());
+		assertEquals("Access denied.", config.language().whitelistLoginDenied());
+		assertEquals("Access removed.", config.language().whitelistAccessRevoked());
+		assertEquals("Message error: relay unavailable",
+				config.language().messageSendFailed("relay unavailable"));
+		assertEquals("Your image could not be shared: upload failed",
+				config.language().imageShareFailed("upload failed"));
 	}
 
 	@Test
@@ -109,9 +122,12 @@ final class ConfigTest {
 				config.getAsJsonObject("central_server").get("url").getAsString());
 		assertEquals("server", config.getAsJsonObject("this_server").get("id").getAsString());
 		assertTrue(config.has("events"));
+		assertTrue(config.has("language"));
 		assertTrue(config.getAsJsonObject("whitelist").get("enabled").getAsBoolean());
 		assertTrue(config.getAsJsonObject("whitelist").get("server_id").isJsonNull());
 		assertEquals("whitelist", config.getAsJsonObject("whitelist").get("role_id").getAsString());
+		assertEquals("Your Baseline whitelist access was revoked.",
+				config.getAsJsonObject("language").get("whitelist_access_revoked").getAsString());
 	}
 
 	@Test
@@ -181,5 +197,7 @@ final class ConfigTest {
 		assertNull(config.whitelistServerId());
 		assertEquals("whitelist", config.whitelistRoleId());
 		assertEquals("#55FF55", config.joinEventColorHex());
+		assertEquals("You are not on this server's Baseline whitelist.",
+				config.language().whitelistLoginDenied());
 	}
 }

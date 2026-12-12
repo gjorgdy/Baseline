@@ -25,7 +25,6 @@ import java.util.concurrent.TimeoutException;
 public final class MinecraftServerRuntime<S> {
 	private static final int STATUS_INTERVAL_TICKS = 200;
 	private static final int PLAYER_LOGIN_CHECK_TIMEOUT_SECONDS = 5;
-	private static final String WHITELIST_REVOKED_REASON = "Your Baseline whitelist access was revoked.";
 	private static volatile MinecraftServerRuntime<?> activeRuntime;
 
 	private final MessageHistory messageHistory = new MessageHistory();
@@ -217,7 +216,7 @@ public final class MinecraftServerRuntime<S> {
 		connectedWhitelistPlayers = Set.of();
 		connectedWhitelistLoaded = false;
 		connection = createConnection(server);
-		imageUploadReceiver = new UploadReceiver(connection);
+		imageUploadReceiver = new UploadReceiver(connection, config.language());
 		startupEventPending = true;
 		lastStatusTick = -STATUS_INTERVAL_TICKS;
 		serverStartedAtNanos = System.nanoTime();
@@ -245,7 +244,7 @@ public final class MinecraftServerRuntime<S> {
 				message -> host.execute(server, () -> host.deliverPrivateMessage(server, message)),
 				result -> host.execute(server, () -> host.displayPrivateMessageResult(server, result)),
 				revokedPlayerIds -> host.execute(server, () -> revokedPlayerIds.forEach(
-						playerId -> host.kickPlayer(server, playerId, WHITELIST_REVOKED_REASON))),
+						playerId -> host.kickPlayer(server, playerId, currentConfig.language().whitelistAccessRevoked()))),
 			this::updateConnectedWhitelist);
 	}
 

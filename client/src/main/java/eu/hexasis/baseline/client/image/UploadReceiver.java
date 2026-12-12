@@ -1,5 +1,6 @@
 package eu.hexasis.baseline.client.image;
 
+import eu.hexasis.baseline.client.config.LanguageConfig;
 import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.protocol.BaselineImageUpload;
 import eu.hexasis.baseline.protocol.BaselineImageUploadChunk;
@@ -20,6 +21,7 @@ public final class UploadReceiver implements AutoCloseable {
 	private static final int MAX_QUEUED_CHUNKS = 1024;
 	private static final int MAX_REPORTED_FAILURES = 256;
 	private final RelayConnection connection;
+	private final LanguageConfig language;
 	private final Set<UUID> reportedFailures = new HashSet<>();
 	private final ArrayDeque<UUID> reportedFailureOrder = new ArrayDeque<>();
 	private final ThreadPoolExecutor executor = new ThreadPoolExecutor(
@@ -35,7 +37,12 @@ public final class UploadReceiver implements AutoCloseable {
 	});
 
 	public UploadReceiver(RelayConnection connection) {
+		this(connection, LanguageConfig.defaults());
+	}
+
+	public UploadReceiver(RelayConnection connection, LanguageConfig language) {
 		this.connection = connection;
+		this.language = language;
 		cleanupExecutor.scheduleAtFixedRate(
 				connection::cleanupIncompleteImageUploads, 30, 30, TimeUnit.SECONDS);
 	}
@@ -57,7 +64,7 @@ public final class UploadReceiver implements AutoCloseable {
 		try {
 			executor.execute(() -> process(playerUuid, playerName, chunk, globalChannel, failureHandler));
 		} catch (RejectedExecutionException exception) {
-			reportFailure(chunk.uploadId(), "Image upload queue is full; try again shortly.", failureHandler);
+			reportFailure(chunk.uploadId(), language.imageUploadQueueFull(), failureHandler);
 		}
 	}
 
@@ -79,7 +86,7 @@ public final class UploadReceiver implements AutoCloseable {
 			boolean globalChannel,
 			Consumer<String> failureHandler) {
 		if (!connection.isConnected()) {
-			reportFailure(chunk.uploadId(), "Baseline is not connected.", failureHandler);
+			reportFailure(chunk.uploadId(), language.baselineNotConnected(), failureHandler);
 			return;
 		}
 		try {
@@ -91,10 +98,10 @@ public final class UploadReceiver implements AutoCloseable {
 			RelayConnection.SendResult result = connection.sendImageUpload(upload);
 			if (result != RelayConnection.SendResult.ACCEPTED) {
 				reportFailure(chunk.uploadId(), result == RelayConnection.SendResult.NOT_CONNECTED
-						? "Baseline is not connected." : "Baseline is busy; try again shortly.", failureHandler);
+						? language.baselineNotConnected() : language.imageUploadBusy(), failureHandler);
 			}
 		} catch (RuntimeException exception) {
-			reportFailure(chunk.uploadId(), exception.getMessage(), failureHandler);
+			reportFailure(chunk.uploadId(), language.imageUploadFailed(), failureHandler);
 		}
 	}
 
@@ -106,6 +113,6 @@ public final class UploadReceiver implements AutoCloseable {
 		while (reportedFailureOrder.size() > MAX_REPORTED_FAILURES) {
 			reportedFailures.remove(reportedFailureOrder.removeFirst());
 		}
-		failureHandler.accept(reason == null || reason.isBlank() ? "Unexpected image upload failure." : reason);
+		failureHandler.accept(reason == null || reason.isBlank() ? language.imageUploadFailed() : reason);
 	}
 }

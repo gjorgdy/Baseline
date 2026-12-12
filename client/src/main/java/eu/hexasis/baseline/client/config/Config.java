@@ -28,9 +28,28 @@ public record Config(
 		String serverToken,
 		boolean whitelistEnabled,
 		String whitelistServerId,
-		String whitelistRoleId) {
+		String whitelistRoleId,
+		LanguageConfig language) {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeNulls().create();
 	private static final Pattern ROLE_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
+
+	public Config(
+			URI endpoint,
+			String serverId,
+			String serverName,
+			String profilePictureUrl,
+			String channelLabel,
+			String channelColorHex,
+         String joinEventColorHex,
+         String leaveEventColorHex,
+         String deathEventColorHex,
+         String advancementEventColorHex,
+         String serverToken,
+         boolean whitelistEnabled) {
+		this(endpoint, serverId, serverName, profilePictureUrl, channelLabel, channelColorHex,
+				joinEventColorHex, leaveEventColorHex, deathEventColorHex, advancementEventColorHex,
+				serverToken, whitelistEnabled, null, "whitelist", LanguageConfig.defaults());
+	}
 
 	public Config(
 			URI endpoint,
@@ -44,10 +63,12 @@ public record Config(
 			String deathEventColorHex,
 			String advancementEventColorHex,
 			String serverToken,
-			boolean whitelistEnabled) {
+			boolean whitelistEnabled,
+			String whitelistServerId,
+			String whitelistRoleId) {
 		this(endpoint, serverId, serverName, profilePictureUrl, channelLabel, channelColorHex,
 				joinEventColorHex, leaveEventColorHex, deathEventColorHex, advancementEventColorHex,
-				serverToken, whitelistEnabled, null, "whitelist");
+				serverToken, whitelistEnabled, whitelistServerId, whitelistRoleId, LanguageConfig.defaults());
 	}
 
 	public Config {
@@ -83,6 +104,9 @@ public record Config(
 		}
 		if (whitelistRoleId == null || !ROLE_ID_PATTERN.matcher(whitelistRoleId).matches()) {
 			throw new IllegalArgumentException("Baseline whitelist role_id must be lowercase kebab case");
+		}
+		if (language == null) {
+			language = LanguageConfig.defaults();
 		}
 	}
 
@@ -202,6 +226,7 @@ public record Config(
 		whitelist.add("server_id", null);
 		whitelist.addProperty("role_id", "whitelist");
 		migrated.add("whitelist", whitelist);
+		migrated.add("language", languageJson(LanguageConfig.defaults()));
 		return migrated;
 	}
 
@@ -225,13 +250,16 @@ public record Config(
 			  // Embed colors used for Minecraft server events.
 			  "events": %s,
 			  // Role-based access control for Minecraft joins.
-			  "whitelist": %s
+			  "whitelist": %s,
+			  // Text displayed by Baseline in the Minecraft server.
+			  "language": %s
 			}
 				""".formatted(
 				indentJson(GSON.toJson(configuration.get("central_server"))),
 				indentJson(GSON.toJson(configuration.get("this_server"))),
 				indentJson(GSON.toJson(configuration.get("events"))),
-				indentJson(GSON.toJson(configuration.get("whitelist"))));
+				indentJson(GSON.toJson(configuration.get("whitelist"))),
+				indentJson(GSON.toJson(configuration.get("language"))));
 		Files.writeString(configFile, json5);
 	}
 
@@ -244,6 +272,7 @@ public record Config(
 		JsonObject thisServer = requireObject(config, "this_server");
 		JsonObject events = optionalObject(config, "events");
 		JsonObject whitelist = requireObject(config, "whitelist");
+		JsonObject language = optionalObject(config, "language");
 		return new Config(
 				URI.create(requireString(centralServer, "url")),
 				requireString(thisServer, "id"),
@@ -259,7 +288,32 @@ public record Config(
 				optionalBoolean(whitelist, "enabled", true),
 				optionalString(whitelist, "server_id"),
 				optionalString(whitelist, "role_id") == null
-						? "whitelist" : requireString(whitelist, "role_id"));
+						? "whitelist" : requireString(whitelist, "role_id"),
+				languageConfig(language));
+	}
+
+	private static LanguageConfig languageConfig(JsonObject language) {
+		LanguageConfig defaults = LanguageConfig.defaults();
+		return new LanguageConfig(
+				optionalString(language, "whitelist_login_denied", defaults.whitelistLoginDenied()),
+				optionalString(language, "whitelist_access_revoked", defaults.whitelistAccessRevoked()),
+				optionalString(language, "message_send_failed", defaults.messageSendFailedTemplate()),
+				optionalString(language, "image_share_failed", defaults.imageShareFailedTemplate()),
+				optionalString(language, "baseline_busy", defaults.baselineBusy()),
+				optionalString(language, "baseline_not_ready", defaults.baselineNotReady()),
+				optionalString(language, "baseline_not_connected", defaults.baselineNotConnected()),
+				optionalString(language, "image_upload_queue_full", defaults.imageUploadQueueFull()),
+				optionalString(language, "image_upload_busy", defaults.imageUploadBusy()),
+				optionalString(language, "image_upload_failed", defaults.imageUploadFailed()),
+				optionalString(language, "private_messaging_unavailable", defaults.privateMessagingUnavailable()),
+				optionalString(language, "private_message_send_failed", defaults.privateMessageSendFailed()),
+				optionalString(language, "private_message_sent", defaults.privateMessageSent()),
+				optionalString(language, "private_message_invalid_target", defaults.privateMessageInvalidTarget()),
+				optionalString(language, "private_message_sender_unavailable", defaults.privateMessageSenderUnavailable()),
+				optionalString(language, "private_message_recipient_unavailable",
+						defaults.privateMessageRecipientUnavailable()),
+				optionalString(language, "private_message_recipient_ambiguous",
+						defaults.privateMessageRecipientAmbiguous()));
 	}
 
 	private static JsonObject defaultConfig(
@@ -290,7 +344,31 @@ public record Config(
 		whitelist.add("server_id", null);
 		whitelist.addProperty("role_id", "whitelist");
 		config.add("whitelist", whitelist);
+
+		config.add("language", languageJson(LanguageConfig.defaults()));
 		return config;
+	}
+
+	private static JsonObject languageJson(LanguageConfig language) {
+		JsonObject json = new JsonObject();
+		json.addProperty("whitelist_login_denied", language.whitelistLoginDenied());
+		json.addProperty("whitelist_access_revoked", language.whitelistAccessRevoked());
+		json.addProperty("message_send_failed", language.messageSendFailedTemplate());
+		json.addProperty("image_share_failed", language.imageShareFailedTemplate());
+		json.addProperty("baseline_busy", language.baselineBusy());
+		json.addProperty("baseline_not_ready", language.baselineNotReady());
+		json.addProperty("baseline_not_connected", language.baselineNotConnected());
+		json.addProperty("image_upload_queue_full", language.imageUploadQueueFull());
+		json.addProperty("image_upload_busy", language.imageUploadBusy());
+		json.addProperty("image_upload_failed", language.imageUploadFailed());
+		json.addProperty("private_messaging_unavailable", language.privateMessagingUnavailable());
+		json.addProperty("private_message_send_failed", language.privateMessageSendFailed());
+		json.addProperty("private_message_sent", language.privateMessageSent());
+		json.addProperty("private_message_invalid_target", language.privateMessageInvalidTarget());
+		json.addProperty("private_message_sender_unavailable", language.privateMessageSenderUnavailable());
+		json.addProperty("private_message_recipient_unavailable", language.privateMessageRecipientUnavailable());
+		json.addProperty("private_message_recipient_ambiguous", language.privateMessageRecipientAmbiguous());
+		return json;
 	}
 
 	private static JsonObject requireObject(JsonObject config, String key) {
@@ -349,6 +427,11 @@ public record Config(
 			throw new IllegalArgumentException("Invalid '" + key + "'");
 		}
 		return value.getAsString();
+	}
+
+	private static String optionalString(JsonObject config, String key, String defaultValue) {
+		String value = optionalString(config, key);
+		return value == null ? defaultValue : value;
 	}
 
 	private static String requireString(JsonObject config, String key) {

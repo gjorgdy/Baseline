@@ -8,6 +8,7 @@ import eu.hexasis.baseline.client.chat.ChatTooltipText;
 import eu.hexasis.baseline.client.chat.MarkdownParser;
 import eu.hexasis.baseline.client.chat.PrivateMessageNameColor;
 import eu.hexasis.baseline.client.config.Config;
+import eu.hexasis.baseline.client.config.LanguageConfig;
 import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.client.image.UploadReceiver;
 import eu.hexasis.baseline.client.mention.MentionDirectory;
@@ -160,7 +161,7 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 			RelayConnection.SendResult result = RUNTIME.connection().sendChat(
 					sender.getUUID(), sender.getGameProfile().name(), message.signedContent());
 			if (result == RelayConnection.SendResult.QUEUE_FULL) {
-				sender.sendSystemMessage(sendWarning("Baseline is busy."));
+				sender.sendSystemMessage(sendWarning(RUNTIME.config(), language(RUNTIME.config()).baselineBusy()));
 			}
 			return false;
 		});
@@ -182,12 +183,13 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 			ServerPlayer player, BaselineImageUploadChunk chunk, boolean globalChannel) {
 		UploadReceiver receiver = RUNTIME.imageUploadReceiver();
 		if (receiver == null) {
-			player.sendSystemMessage(sendImageWarning("Baseline is not ready."));
+			player.sendSystemMessage(sendImageWarning(
+					RUNTIME.config(), language(RUNTIME.config()).baselineNotReady()));
 			return;
 		}
 		MinecraftServer server = player.level().getServer();
 		receiver.receive(player.getUUID(), player.getGameProfile().name(), chunk, globalChannel,
-				reason -> server.execute(() -> player.sendSystemMessage(sendImageWarning(reason))));
+				reason -> server.execute(() -> player.sendSystemMessage(sendImageWarning(RUNTIME.config(), reason))));
 	}
 
 	@Override
@@ -212,13 +214,17 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 		}
 	}
 
-	private static Component sendWarning(String reason) {
-		return Component.literal("Your message could not be sent to other servers: " + reason)
+	private static LanguageConfig language(Config config) {
+		return config == null ? LanguageConfig.defaults() : config.language();
+	}
+
+	private static Component sendWarning(Config config, String reason) {
+		return Component.literal(language(config).messageSendFailed(reason))
 				.withStyle(ChatFormatting.RED);
 	}
 
-	private static Component sendImageWarning(String reason) {
-		return Component.literal("Your image could not be shared: " + reason).withStyle(ChatFormatting.RED);
+	private static Component sendImageWarning(Config config, String reason) {
+		return Component.literal(language(config).imageShareFailed(reason)).withStyle(ChatFormatting.RED);
 	}
 
 	@Override
@@ -301,7 +307,7 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 			return null;
 		}
 		LOGGER.warn("Player '{}' is not permitted by the current Baseline whitelist check; denying login.", playerName);
-		return Component.literal("You are not on this server's Baseline whitelist.")
+		return Component.literal(config.language().whitelistLoginDenied())
 				.withStyle(ChatFormatting.RED);
 	}
 
@@ -421,7 +427,7 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 				&& playerId != null && RUNTIME.markOfflineWarning(playerId)) {
 			var player = server.getPlayerList().getPlayer(playerId);
 			if (player != null) {
-				player.sendSystemMessage(sendWarning("Baseline is not connected."));
+				player.sendSystemMessage(sendWarning(config, config.language().baselineNotConnected()));
 			}
 		}
 		server.getPlayerList().broadcastSystemMessage(formatMessage(config, message), false);
@@ -563,6 +569,7 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 	public void displayPrivateMessageResult(MinecraftServer server, BaselinePrivateMessageResult result) {
 		ServerPlayer sender = server.getPlayerList().getPlayer(result.senderId());
 		if (sender != null) {
+			LanguageConfig language = language(RUNTIME.config());
 			if (result.status().equals("sent")) {
 				if (result.privateMessage() != null && result.recipientName() != null) {
 					String recipientNickname = result.recipientId() == null
@@ -586,12 +593,24 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 					sender.sendSystemMessage(prefix.append(
 							Component.literal(result.privateMessage()).withStyle(ChatFormatting.GRAY)));
 				} else {
-					sender.sendSystemMessage(Component.literal("Message sent.").withStyle(ChatFormatting.GRAY));
+					sender.sendSystemMessage(Component.literal(language.privateMessageSent())
+							.withStyle(ChatFormatting.GRAY));
 				}
 			} else {
-				sender.sendSystemMessage(Component.literal(result.message()).withStyle(ChatFormatting.RED));
+				sender.sendSystemMessage(Component.literal(privateMessageError(language, result.status()))
+						.withStyle(ChatFormatting.RED));
 			}
 		}
+	}
+
+	private static String privateMessageError(LanguageConfig language, String status) {
+		return switch (status) {
+			case "invalid_sender" -> language.privateMessageSenderUnavailable();
+			case "invalid_target" -> language.privateMessageInvalidTarget();
+			case "unavailable" -> language.privateMessageRecipientUnavailable();
+			case "ambiguous" -> language.privateMessageRecipientAmbiguous();
+			default -> language.privateMessageSendFailed();
+		};
 	}
 
 	private static Component privateMessageLabel(String sourceServerName) {
@@ -624,11 +643,11 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 						})
 						.then(Commands.argument("message", StringArgumentType.greedyString())
 								.executes(context -> {
-									ServerPlayer sender = context.getSource().getPlayerOrException();
-									RelayConnection connection = RUNTIME.connection();
-									if (connection == null) {
-										sender.sendSystemMessage(Component.literal(
-												"Baseline private messaging is unavailable."));
+    					ServerPlayer sender = context.getSource().getPlayerOrException();
+    					RelayConnection connection = RUNTIME.connection();
+    					if (connection == null) {
+    						sender.sendSystemMessage(Component.literal(
+    								language(RUNTIME.config()).privateMessagingUnavailable()));
 										return 0;
 									}
 									RelayConnection.SendResult result;
@@ -636,13 +655,14 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 										result = connection.sendPrivateMessage(sender.getUUID(),
 												StringArgumentType.getString(context, "target"),
 												StringArgumentType.getString(context, "message"));
-									} catch (IllegalArgumentException e) {
-										sender.sendSystemMessage(Component.literal(e.getMessage()));
+    					} catch (IllegalArgumentException e) {
+    						sender.sendSystemMessage(Component.literal(
+    								language(RUNTIME.config()).privateMessageInvalidTarget()));
 										return 0;
 									}
-									if (result != RelayConnection.SendResult.ACCEPTED) {
-										sender.sendSystemMessage(Component.literal(
-												"Could not send private message to Baseline."));
+    					if (result != RelayConnection.SendResult.ACCEPTED) {
+    						sender.sendSystemMessage(Component.literal(
+    								language(RUNTIME.config()).privateMessageSendFailed()));
 										return 0;
 									}
 									return 1;
