@@ -65,17 +65,16 @@ final class CacheTest {
 
 	@Test
 	@Tag("TestID=VCS-UT-WLS-016")
-	void movesLegacyPlayerCacheIntoBaselineConfigFolder() throws Exception {
+	void doesNotLoadOrMoveLegacyPlayerCache() throws Exception {
 		Path legacyCacheFile = temporaryDirectory.resolve("player_cache.json");
 		Path cacheFile = temporaryDirectory.resolve("baseline").resolve("player_cache.json");
 		Files.writeString(legacyCacheFile,
 				"[{\"uuid\":\"" + ALLOWED_PLAYER + "\",\"nickname\":\"Nickname\",\"colour\":\"#336699\"}]");
 
-		Cache cache = new Cache(cacheFile, legacyCacheFile);
+		Cache cache = new Cache(cacheFile);
 
-		assertTrue(cache.allows(ALLOWED_PLAYER));
-		assertEquals("Nickname", cache.player(ALLOWED_PLAYER).nickname());
-		assertTrue(Files.exists(cacheFile));
-		assertFalse(Files.exists(legacyCacheFile));
+		assertFalse(cache.allows(ALLOWED_PLAYER));
+		assertFalse(Files.exists(cacheFile));
+		assertTrue(Files.exists(legacyCacheFile));
 	}
 }

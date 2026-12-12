@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class ConfigTest {
@@ -132,10 +133,9 @@ final class ConfigTest {
 
 	@Test
 	@Tag("TestID=VCS-UT-CFG-005")
-	void migratesLegacyFlatConfigurationToTheNewLocationAndShape() throws IOException {
-		Path configFile = tempDirectory.resolve("baseline").resolve("config.json5");
-		Path legacyConfigFile = tempDirectory.resolve("baseline.json");
-		Files.writeString(legacyConfigFile, """
+	void rejectsLegacyFlatConfigurationWithoutMigratingIt() throws IOException {
+		Path configFile = tempDirectory.resolve("config.json5");
+		Files.writeString(configFile, """
 				{
 				  "url": "wss://relay.example.com/baseline",
 				  "server_id": "legacy-server",
@@ -147,15 +147,9 @@ final class ConfigTest {
 				}
 				""");
 
-		Config config = Config.loadOrCreate(
-				configFile, legacyConfigFile, "fallback", "Fallback", "F", "#123456");
-
-		assertEquals(URI.create("wss://relay.example.com/baseline"), config.endpoint());
-		assertEquals("legacy-server", config.serverId());
-		assertEquals("legacy-token", config.serverToken());
-		assertFalse(config.whitelistEnabled());
-		assertTrue(Files.exists(configFile));
-		assertFalse(Files.exists(legacyConfigFile));
+		assertThrows(IOException.class, () -> Config.loadOrDefault(
+				configFile, "fallback", "Fallback", "F", "#123456"));
+		assertTrue(Files.readString(configFile).contains("\"server_id\": \"legacy-server\""));
 	}
 
 	@Test

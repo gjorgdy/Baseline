@@ -226,8 +226,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 	@Override
 	public Cache createWhitelistCache(MinecraftServer server, Config config) {
 		var configDirectory = FMLPaths.CONFIGDIR.get();
-		return new Cache(configDirectory.resolve("baseline").resolve("player_cache.json"),
-				configDirectory.resolve("player_cache.json"));
+		return new Cache(configDirectory.resolve("baseline").resolve("player_cache.json"));
 	}
 
 	@Override
@@ -235,7 +234,6 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		var configDirectory = FMLPaths.CONFIGDIR.get();
 		var baselineConfigDirectory = configDirectory.resolve("baseline");
 		var configFile = baselineConfigDirectory.resolve("config.json5");
-		var legacyConfigFile = configDirectory.resolve("baseline.json");
 		String serverId = "neoforge-server";
 		String serverName = "NeoForge Server";
 		String channelLabel = "N";
@@ -243,10 +241,10 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		try {
 			if (server.isSingleplayer()) {
 				return Config.loadOrDefault(
-						configFile, legacyConfigFile, serverId, serverName, channelLabel, channelColor);
+						configFile, serverId, serverName, channelLabel, channelColor);
 			}
 			return Config.loadOrCreate(
-					configFile, legacyConfigFile, serverId, serverName, channelLabel, channelColor);
+						configFile, serverId, serverName, channelLabel, channelColor);
 		} catch (IOException e) {
 			throw new IllegalStateException("Could not load Baseline config.", e);
 		}

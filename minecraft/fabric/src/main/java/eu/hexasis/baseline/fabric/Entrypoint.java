@@ -175,8 +175,7 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 	@Override
 	public Cache createWhitelistCache(MinecraftServer server, Config config) {
 		var configDirectory = FabricLoader.getInstance().getConfigDir();
-		return new Cache(configDirectory.resolve("baseline").resolve("player_cache.json"),
-				configDirectory.resolve("player_cache.json"));
+		return new Cache(configDirectory.resolve("baseline").resolve("player_cache.json"));
 	}
 
 	private static void receiveImageUploadChunk(
@@ -197,7 +196,6 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 		var configDirectory = FabricLoader.getInstance().getConfigDir();
 		var baselineConfigDirectory = configDirectory.resolve("baseline");
 		var configFile = baselineConfigDirectory.resolve("config.json5");
-		var legacyConfigFile = configDirectory.resolve("baseline.json");
 		String serverId = "fabric-server";
 		String serverName = "Fabric Server";
 		String channelLabel = "F";
@@ -205,10 +203,10 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 		try {
 			if (server.isSingleplayer()) {
 				return Config.loadOrDefault(
-						configFile, legacyConfigFile, serverId, serverName, channelLabel, channelColor);
+						configFile, serverId, serverName, channelLabel, channelColor);
 			}
 			return Config.loadOrCreate(
-					configFile, legacyConfigFile, serverId, serverName, channelLabel, channelColor);
+					configFile, serverId, serverName, channelLabel, channelColor);
 		} catch (IOException e) {
 			throw new IllegalStateException("Could not load Baseline config.", e);
 		}

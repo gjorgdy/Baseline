@@ -117,18 +117,7 @@ public record Config(
 			String defaultChannelLabel,
 			String defaultChannelColorHex) throws IOException {
 		return load(configFile, defaultConfig(
-				defaultServerId, defaultServerName, defaultChannelLabel, defaultChannelColorHex), null, true);
-	}
-
-	public static Config loadOrCreate(
-			Path configFile,
-			Path legacyConfigFile,
-			String defaultServerId,
-			String defaultServerName,
-			String defaultChannelLabel,
-			String defaultChannelColorHex) throws IOException {
-		return load(configFile, defaultConfig(
-				defaultServerId, defaultServerName, defaultChannelLabel, defaultChannelColorHex), legacyConfigFile, true);
+				defaultServerId, defaultServerName, defaultChannelLabel, defaultChannelColorHex), true);
 	}
 
 	public static Config loadOrDefault(
@@ -138,33 +127,13 @@ public record Config(
 			String defaultChannelLabel,
 			String defaultChannelColorHex) throws IOException {
 		return load(configFile, defaultConfig(
-				defaultServerId, defaultServerName, defaultChannelLabel, defaultChannelColorHex), null, false);
+				defaultServerId, defaultServerName, defaultChannelLabel, defaultChannelColorHex), false);
 	}
 
-	public static Config loadOrDefault(
-			Path configFile,
-			Path legacyConfigFile,
-			String defaultServerId,
-			String defaultServerName,
-			String defaultChannelLabel,
-			String defaultChannelColorHex) throws IOException {
-		return load(configFile, defaultConfig(
-				defaultServerId, defaultServerName, defaultChannelLabel, defaultChannelColorHex), legacyConfigFile, false);
-	}
-
-	private static Config load(
-			Path configFile, JsonObject defaultConfiguration, Path legacyConfigFile, boolean createIfMissing)
+	private static Config load(Path configFile, JsonObject defaultConfiguration, boolean createIfMissing)
 			throws IOException {
 		if (Files.exists(configFile)) {
 			return parseConfig(configFile);
-		}
-
-		if (legacyConfigFile != null && Files.exists(legacyConfigFile)) {
-			JsonObject migrated = migrateLegacyConfig(legacyConfigFile);
-			Config migratedConfig = fromJson(migrated);
-			writeConfig(configFile, migrated);
-			Files.delete(legacyConfigFile);
-			return migratedConfig;
 		}
 
 		if (createIfMissing) {
@@ -179,60 +148,9 @@ public record Config(
 			if (!parsed.isJsonObject()) {
 				throw new IllegalArgumentException("Config must be a JSON5 object");
 			}
-			JsonObject json = parsed.getAsJsonObject();
-			return fromJson(json.has("central_server") ? json : migrateLegacyConfig(json));
+			return fromJson(parsed.getAsJsonObject());
 		} catch (JsonParseException | IllegalArgumentException e) {
 			throw new IOException("Invalid Baseline client config at " + configFile + ": " + e.getMessage(), e);
-		}
-	}
-
-	private static JsonObject migrateLegacyConfig(Path legacyConfigFile) throws IOException {
-		try {
-			JsonElement parsed = JsonParser.parseString(Files.readString(legacyConfigFile));
-			if (!parsed.isJsonObject()) {
-				throw new IllegalArgumentException("Legacy config must be a JSON object");
-			}
-			return migrateLegacyConfig(parsed.getAsJsonObject());
-		} catch (JsonParseException | IllegalArgumentException e) {
-			throw new IOException("Invalid legacy Baseline client config at " + legacyConfigFile + ": "
-					+ e.getMessage(), e);
-		}
-	}
-
-	private static JsonObject migrateLegacyConfig(JsonObject legacy) {
-		JsonObject migrated = new JsonObject();
-		JsonObject centralServer = new JsonObject();
-		copyProperty(legacy, centralServer, "url", "url");
-		copyProperty(legacy, centralServer, "server_token", "access_token");
-		migrated.add("central_server", centralServer);
-
-		JsonObject thisServer = new JsonObject();
-		copyProperty(legacy, thisServer, "server_id", "id");
-		copyProperty(legacy, thisServer, "server_name", "display_name");
-		copyProperty(legacy, thisServer, "profile_picture_url", "profile_picture_url");
-		copyProperty(legacy, thisServer, "channel_label", "label");
-		copyProperty(legacy, thisServer, "channel_color", "color");
-		migrated.add("this_server", thisServer);
-
-		JsonObject events = new JsonObject();
-		copyProperty(legacy, events, "join_event_color", "join_color");
-		copyProperty(legacy, events, "leave_event_color", "leave_color");
-		copyProperty(legacy, events, "death_event_color", "death_color");
-		copyProperty(legacy, events, "advancement_event_color", "advancement_color");
-		migrated.add("events", events);
-
-		JsonObject whitelist = new JsonObject();
-		copyProperty(legacy, whitelist, "whitelist_enabled", "enabled");
-		whitelist.add("server_id", null);
-		whitelist.addProperty("role_id", "whitelist");
-		migrated.add("whitelist", whitelist);
-		migrated.add("language", languageJson(LanguageConfig.defaults()));
-		return migrated;
-	}
-
-	private static void copyProperty(JsonObject source, JsonObject destination, String sourceKey, String targetKey) {
-		if (source.has(sourceKey)) {
-			destination.add(targetKey, source.get(sourceKey).deepCopy());
 		}
 	}
 
