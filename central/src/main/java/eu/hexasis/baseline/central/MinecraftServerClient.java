@@ -31,14 +31,14 @@ public final class MinecraftServerClient {
 				(config.serverId() + ":" + config.serverName()).getBytes(StandardCharsets.UTF_8));
 		try (HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()) {
 			ClientListener listener = new ClientListener(
-					config.serverId(), config.serverName(), config.profilePictureUrl());
+					config.serverId(), config.serverName(), config.profilePictureUrl(), config.serverToken());
 			WebSocket socket = httpClient.newWebSocketBuilder()
 					.connectTimeout(Duration.ofSeconds(5))
 					.buildAsync(config.endpoint(), listener)
 					.get(10, TimeUnit.SECONDS);
 			listener.registered.get(10, TimeUnit.SECONDS);
 			System.out.printf("Connected to Baseline as %s (%s). Type a message or /quit.%n",
-					config.serverName(), config.serverId());
+					config.serverName(), listener.serverScope);
 			printHelp();
 
 			try (java.io.BufferedReader console = new java.io.BufferedReader(
@@ -116,6 +116,7 @@ public final class MinecraftServerClient {
 		private final String id;
 		private final String name;
 		private final String profilePictureUrl;
+		private final String serverToken;
 		private final CompletableFuture<Void> registered = new CompletableFuture<>();
 		private final StringBuilder text = new StringBuilder();
 		private boolean welcomed;
@@ -123,10 +124,11 @@ public final class MinecraftServerClient {
 		private String serverScope;
 		private String generalChannelName = "general";
 
-		private ClientListener(String id, String name, String profilePictureUrl) {
+		private ClientListener(String id, String name, String profilePictureUrl, String serverToken) {
 			this.id = id;
 			this.name = name;
 			this.profilePictureUrl = profilePictureUrl;
+			this.serverToken = serverToken;
 			this.serverScope = id;
 		}
 
@@ -141,9 +143,9 @@ public final class MinecraftServerClient {
 		@Override
 		public void onOpen(WebSocket webSocket) {
 			var registration = new com.google.gson.JsonObject();
-			registration.addProperty("server_id", id);
 			registration.addProperty("server_name", name);
 			registration.addProperty("profile_picture_url", profilePictureUrl);
+			registration.addProperty("server_token", serverToken);
 			webSocket.sendText(BaselineProtocol.frame("HELLO", registration), true);
 			webSocket.request(1);
 		}

@@ -84,8 +84,8 @@ sequenceDiagram
     participant Central as Central relay
     participant Database as Account database (SQLite)
 
-    Minecraft->>Central: HELLO with server ID and token
-    Central->>Database: Validate server and read mention/profile data
+    Minecraft->>Central: HELLO with server name and token
+    Central->>Database: Resolve token to registered server and read mention/profile data
     Database-->>Central: Registration and account data
     Central->>Central: Collect online players from connected server statuses
     Central-->>Minecraft: WELCOME

@@ -20,21 +20,20 @@ Every frame uses this envelope:
 
 Newly emitted JSON property names use lower snake case. For field-level compatibility, the central server accepts legacy camelCase spellings for `STATUS` fields; it does not emit them.
 
-Minecraft server authentication is required for every connection. Register each server through the central console to generate its random token; central stores only a hash and rejects unregistered server IDs, missing tokens, and mismatched tokens. Tokens are sent in `HELLO`, so use `wss://` across untrusted networks and keep the TLS-terminating proxy-to-central-server connection on a trusted network. This does not authenticate administrative console commands.
+Minecraft server authentication is required for every connection. Register each server through the central console to generate its random token; central stores only a hash and resolves the registered server identity from that token. Missing or unmatched tokens are rejected. Tokens are sent in `HELLO`, so use `wss://` across untrusted networks and keep the TLS-terminating proxy-to-central-server connection on a trusted network. This does not authenticate administrative console commands.
 
 ## Connection and registration
 
 ### `HELLO`
 
 **Direction:** Minecraft server/client → central server  
-**Data fields:** `server_id` (string), `server_name` (string), `server_token` (string), optional `profile_picture_url` (HTTP(S) image URL), `whitelist_server_id` (string or null), and `whitelist_role_id` (string); whitelist selectors are optional
+**Data fields:** `server_name` (string), `server_token` (string), optional `profile_picture_url` (HTTP(S) image URL), `whitelist_server_id` (string or null), and `whitelist_role_id` (string); whitelist selectors are optional
 
 ```json
 {
   "version": 5,
   "type": "HELLO",
   "data": {
-    "server_id": "survival",
     "server_name": "Survival",
     "profile_picture_url": "https://example.com/survival.png",
     "server_token": "generated-server-credential",
@@ -45,7 +44,7 @@ Minecraft server authentication is required for every connection. Register each 
 }
 ```
 
-The server ID must be 1–128 characters and match `[a-z0-9]+(?:-[a-z0-9]+)*`. The server name must be 1–128 non-blank characters. `server_token` must match the token generated when the server ID was registered; an unregistered server ID cannot connect. When present, `profile_picture_url` must be a valid HTTP(S) URL. The central server stores it in the registered server record for future Discord webhook use. A server ID must not already be connected. A successful token check marks only that connection as authenticated. Older clients may omit the whitelist selectors; central then uses the `whitelist` role in the authenticated server scope and global scope. `whitelist_server_id` set to `"*"` selects only the global scope; a concrete server ID selects that scope plus global roles.
+The server name must be 1–128 non-blank characters. `server_token` must match a token generated for a registered server; the central server uses it to determine the connection's server ID, and any client-supplied `server_id` is ignored. A registered server ID must not already be connected. A successful token check marks only that connection as authenticated. When present, `profile_picture_url` must be a valid HTTP(S) URL. The central server stores it in the registered server record for future Discord webhook use. Older clients may omit the whitelist selectors; central then uses the `whitelist` role in the authenticated server scope and global scope. `whitelist_server_id` set to `"*"` selects only the global scope; a concrete server ID selects that scope plus global roles.
 
 ### `WELCOME`
 

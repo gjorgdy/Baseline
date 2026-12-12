@@ -96,7 +96,6 @@ final class RelayClientConnection {
 	}
 
 	void register(Frame frame) throws IOException {
-		id = BaselineProtocol.requireString(frame.data(), "server_id");
 		name = BaselineProtocol.requireString(frame.data(), "server_name");
 		String profilePictureUrl = optionalString(frame.data(), "profile_picture_url");
 		String serverToken = optionalString(frame.data(), "server_token");
@@ -104,11 +103,6 @@ final class RelayClientConnection {
 		String configuredWhitelistRoleId = optionalString(frame.data(), "whitelist_role_id");
 		if (configuredWhitelistRoleId != null) {
 			whitelistRoleId = configuredWhitelistRoleId;
-		}
-		if (!BaselineProtocol.isValidServerId(id)) {
-			sendError("Server ID must be kebab case (lowercase letters, numbers, and single hyphens)");
-			socket.close();
-			return;
 		}
 		if (whitelistServerId != null && !"*".equals(whitelistServerId)
 				&& !BaselineProtocol.isValidServerId(whitelistServerId)) {
@@ -121,21 +115,26 @@ final class RelayClientConnection {
 			socket.close();
 			return;
 		}
-		if (id.equals(chatScopes.networkScope())) {
-			sendError("Server local scope cannot equal the network scope");
-			socket.close();
-			return;
-		}
-		if (name.isBlank() || name.length() > 128) {
-			sendError("Server name must be 1-128 characters");
-			socket.close();
-			return;
-		}
 		try {
-			authenticated = accountService.authenticateServer(id, serverToken);
-			if (!authenticated) {
-				id = null;
+			id = accountService.authenticateServer(serverToken);
+			if (id == null) {
 				sendError("Server authentication failed");
+				socket.close();
+				return;
+			}
+			authenticated = true;
+			if (!BaselineProtocol.isValidServerId(id)) {
+				sendError("Server ID must be kebab case (lowercase letters, numbers, and single hyphens)");
+				socket.close();
+				return;
+			}
+			if (id.equals(chatScopes.networkScope())) {
+				sendError("Server local scope cannot equal the network scope");
+				socket.close();
+				return;
+			}
+			if (name.isBlank() || name.length() > 128) {
+				sendError("Server name must be 1-128 characters");
 				socket.close();
 				return;
 			}

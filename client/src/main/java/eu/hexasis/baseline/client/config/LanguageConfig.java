@@ -22,8 +22,8 @@ public record LanguageConfig(
 		String privateMessageRecipientUnavailable,
 		String privateMessageRecipientAmbiguous) {
 	private static final LanguageConfig DEFAULTS = new LanguageConfig(
-			"You are not on this server's Baseline whitelist.",
-			"Your Baseline whitelist access was revoked.",
+			"You are not on this server's whitelist.",
+			"Your whitelist access was revoked.",
 			"Your message could not be sent to other servers: {reason}",
 			"Your image could not be shared: {reason}",
 			"Baseline is busy.",

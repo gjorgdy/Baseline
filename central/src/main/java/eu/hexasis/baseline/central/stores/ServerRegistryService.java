@@ -131,15 +131,11 @@ final class ServerRegistryService {
 		return token;
 	}
 
-	boolean authenticateServer(String serverId, String token) throws SQLException {
-		AccountService.validateServerId(serverId);
+	String authenticateServer(String token) throws SQLException {
 		if (token == null || token.isBlank() || token.length() > 256) {
-			return false;
+			return null;
 		}
-		String storedHash = store.serverAuthTokenHash(serverId);
-		return storedHash != null && MessageDigest.isEqual(
-				storedHash.getBytes(StandardCharsets.US_ASCII),
-				hashToken(token).getBytes(StandardCharsets.US_ASCII));
+		return store.serverIdByAuthTokenHash(hashToken(token));
 	}
 
 	boolean isRegisteredServer(String serverId) throws SQLException {

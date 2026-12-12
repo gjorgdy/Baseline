@@ -387,11 +387,12 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 		String colorHex = currentConfig.joinEventColorHex();
 		int color = colorHex == null ? 0xFFFF55 : Integer.parseInt(colorHex.substring(1), 16);
 		RelayConnection currentConnection = RUNTIME.connection();
+		String serverId = currentConnection == null ? currentConfig.serverId() : currentConnection.serverScope();
 		String channel = currentConnection == null
-				? BaselineProtocol.channelForScope(currentConfig.serverId(), "general")
+				? BaselineProtocol.channelForScope(serverId, "general")
 				: currentConnection.localChatChannel();
 		String icon = "https://render.crafty.gg/3d/head/" + player.getUUID();
-		BaselineEvent event = new BaselineEvent(currentConfig.serverId(), currentConfig.serverName(), channel,
+		BaselineEvent event = new BaselineEvent(serverId, currentConfig.serverName(), channel,
 				color, "Player joined", icon, null, content, content);
 		RUNTIME.messageHistory().add(event);
 		player.sendSystemMessage(formatEvent(currentConfig, event));

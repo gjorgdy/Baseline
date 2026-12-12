@@ -232,11 +232,14 @@ public final class MinecraftServerRuntime<S> {
 				}),
 				playerId -> host.execute(server, () -> host.refreshNickname(server, playerId)),
 				event -> host.execute(server, () -> {
-					if (EventDisplayPolicy.isLocallyPublishedJoin(event, currentConfig.serverId())) {
+					RelayConnection currentConnection = connection;
+					String currentServerId = currentConnection == null
+							? currentConfig.serverId() : currentConnection.serverScope();
+					if (EventDisplayPolicy.isLocallyPublishedJoin(event, currentServerId)) {
 						return;
 					}
 					messageHistory.add(event);
-					if (EventDisplayPolicy.shouldDisplayLive(event, currentConfig.serverId())) {
+					if (EventDisplayPolicy.shouldDisplayLive(event, currentServerId)) {
 						host.displayEvent(server, currentConfig, event);
 					}
 				}), whitelistCache,

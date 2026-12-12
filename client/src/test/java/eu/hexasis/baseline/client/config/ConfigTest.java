@@ -36,7 +36,7 @@ final class ConfigTest {
 		assertTrue(config.whitelistEnabled());
 		assertNull(config.whitelistServerId());
 		assertEquals("whitelist", config.whitelistRoleId());
-		assertEquals("You are not on this server's Baseline whitelist.",
+		assertEquals("You are not on this server's whitelist.",
 				config.language().whitelistLoginDenied());
 		assertFalse(Files.exists(configFile));
 	}
@@ -50,7 +50,8 @@ final class ConfigTest {
 		Config config = Config.loadOrDefault(
 				configFile, "fallback-server", "Fallback Server", "F", "#123456");
 
-		assertEquals("configured-server", config.serverId());
+		assertEquals("fallback-server", config.serverId());
+		assertEquals("Configured Server", config.serverName());
 		assertTrue(Files.exists(configFile));
 	}
 
@@ -66,7 +67,6 @@ final class ConfigTest {
 				    "access_token": "server-access-token"
 				  },
 				  "this_server": {
-				    "id": "configured-server",
 				    "display_name": "Configured Server",
 				    "label": "S",
 				    "color": "#654321"
@@ -94,7 +94,7 @@ final class ConfigTest {
 				configFile, "fallback-server", "Fallback Server", "F", "#123456");
 
 		assertEquals(URI.create("wss://relay.example.com/baseline"), config.endpoint());
-		assertEquals("configured-server", config.serverId());
+		assertEquals("fallback-server", config.serverId());
 		assertEquals("Configured Server", config.serverName());
 		assertEquals("#123456", config.joinEventColorHex());
 		assertEquals("#234567", config.leaveEventColorHex());
@@ -116,18 +116,24 @@ final class ConfigTest {
 		Path configFile = tempDirectory.resolve("baseline").resolve("config.json5");
 		Config.loadOrCreate(configFile, "server", "Server", "S", "#123456");
 
-		JsonObject config = JsonParser.parseString(Files.readString(configFile)).getAsJsonObject();
+		String configText = Files.readString(configFile);
+		assertTrue(configText.startsWith("{"));
+		JsonObject config = JsonParser.parseString(configText).getAsJsonObject();
 
 		assertTrue(config.has("central_server"));
 		assertEquals("ws://127.0.0.1:25579/baseline",
 				config.getAsJsonObject("central_server").get("url").getAsString());
-		assertEquals("server", config.getAsJsonObject("this_server").get("id").getAsString());
-		assertTrue(config.has("events"));
+		assertFalse(config.getAsJsonObject("this_server").has("id"));
+		JsonObject events = config.getAsJsonObject("events");
+		assertEquals("#55FF55", events.get("join_color").getAsString());
+		assertEquals("#FFAA00", events.get("leave_color").getAsString());
+		assertEquals("#FF5555", events.get("death_color").getAsString());
+		assertEquals("#AA55FF", events.get("advancement_color").getAsString());
 		assertTrue(config.has("language"));
 		assertTrue(config.getAsJsonObject("whitelist").get("enabled").getAsBoolean());
 		assertTrue(config.getAsJsonObject("whitelist").get("server_id").isJsonNull());
 		assertEquals("whitelist", config.getAsJsonObject("whitelist").get("role_id").getAsString());
-		assertEquals("Your Baseline whitelist access was revoked.",
+		assertEquals("Your whitelist access was revoked.",
 				config.getAsJsonObject("language").get("whitelist_access_revoked").getAsString());
 	}
 
@@ -165,7 +171,6 @@ final class ConfigTest {
 				  },
 				  // Registration of this server (the Minecraft server)
 				  "this_server": {
-				    "id": "survival",
 				    "display_name": "Survival",
 				    "label": "S",
 				    "color": "#63d0ff"
@@ -183,7 +188,7 @@ final class ConfigTest {
 				configFile, "fallback", "Fallback", "F", "#123456");
 
 		assertEquals(URI.create("wss://relay.example.com/baseline"), config.endpoint());
-		assertEquals("survival", config.serverId());
+		assertEquals("fallback", config.serverId());
 		assertEquals("S", config.channelLabel());
 		assertEquals("#63d0ff", config.channelColorHex());
 		assertEquals("access-token", config.serverToken());
@@ -191,7 +196,7 @@ final class ConfigTest {
 		assertNull(config.whitelistServerId());
 		assertEquals("whitelist", config.whitelistRoleId());
 		assertEquals("#55FF55", config.joinEventColorHex());
-		assertEquals("You are not on this server's Baseline whitelist.",
+		assertEquals("You are not on this server's whitelist.",
 				config.language().whitelistLoginDenied());
 	}
 }

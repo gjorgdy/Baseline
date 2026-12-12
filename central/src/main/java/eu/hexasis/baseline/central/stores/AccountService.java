@@ -479,9 +479,9 @@ public final class AccountService implements AutoCloseable {
 		return servers.createServerToken(serverId);
 	}
 
-	/** Checks a configured Minecraft-server credential without exposing its stored hash. */
-	public synchronized boolean authenticateServer(String serverId, String token) throws SQLException {
-		return servers.authenticateServer(serverId, token);
+	/** Resolves the registered server associated with a configured Minecraft-server credential. */
+	public synchronized String authenticateServer(String token) throws SQLException {
+		return servers.authenticateServer(token);
 	}
 
 	/**

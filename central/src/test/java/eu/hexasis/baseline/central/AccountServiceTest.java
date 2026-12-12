@@ -518,13 +518,12 @@ final class AccountServiceTest {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("server-tokens.sqlite"))) {
 			String token = accounts.registerServer("survival", "Survival");
 
-			assertTrue(accounts.authenticateServer("survival", token));
-			assertFalse(accounts.authenticateServer("survival", "incorrect-token"));
-			assertFalse(accounts.authenticateServer("survival", null));
-			assertFalse(accounts.authenticateServer("unregistered", token));
+			assertEquals("survival", accounts.authenticateServer(token));
+			assertNull(accounts.authenticateServer("incorrect-token"));
+			assertNull(accounts.authenticateServer(null));
 			String rotatedToken = accounts.createServerToken("survival");
-			assertFalse(accounts.authenticateServer("survival", token));
-			assertTrue(accounts.authenticateServer("survival", rotatedToken));
+			assertNull(accounts.authenticateServer(token));
+			assertEquals("survival", accounts.authenticateServer(rotatedToken));
 			assertThrows(IllegalArgumentException.class, () -> accounts.createServerToken("unregistered"));
 		}
 	}

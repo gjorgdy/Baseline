@@ -519,10 +519,10 @@ final class AccountStore implements AutoCloseable {
 		}
 	}
 
-	synchronized String serverAuthTokenHash(String serverId) throws SQLException {
+	synchronized String serverIdByAuthTokenHash(String tokenHash) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement(
-				"SELECT auth_token_hash FROM servers WHERE server_id = ?")) {
-			statement.setString(1, serverId);
+				"SELECT server_id FROM servers WHERE auth_token_hash = ?")) {
+			statement.setString(1, tokenHash);
 			try (ResultSet result = statement.executeQuery()) {
 				return result.next() ? result.getString(1) : null;
 			}

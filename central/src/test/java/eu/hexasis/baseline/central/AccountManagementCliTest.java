@@ -60,7 +60,7 @@ final class AccountManagementCliTest {
 					"Server token (save this in the Minecraft server config): "));
 			String token = outputLines[1].substring(outputLines[1].indexOf(": ") + 2);
 			assertEquals(43, token.length());
-			assertTrue(accounts.authenticateServer("survival", token));
+			assertEquals("survival", accounts.authenticateServer(token));
 		}
 	}
 }

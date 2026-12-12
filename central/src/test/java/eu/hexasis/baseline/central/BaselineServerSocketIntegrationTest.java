@@ -120,17 +120,31 @@ final class BaselineServerSocketIntegrationTest {
 	void rejectsMissingAndInvalidServerCredentials() throws Exception {
 		String token = accounts.registerServer("survival", "Survival");
 		TestWebSocketClient missingTokenClient = connectClient();
-		missingTokenClient.send(helloFrame("survival", "Survival", null));
+		missingTokenClient.send(helloFrame("Survival", null));
 
 		assertNotNull(missingTokenClient.awaitFrame("ERROR", FRAME_TIMEOUT));
 		assertTrue(missingTokenClient.awaitClosed(FRAME_TIMEOUT));
 
 		TestWebSocketClient invalidTokenClient = connectClient();
-		invalidTokenClient.send(helloFrame("survival", "Survival", "invalid-token"));
+		invalidTokenClient.send(helloFrame("Survival", "invalid-token"));
 
 		assertNotNull(invalidTokenClient.awaitFrame("ERROR", FRAME_TIMEOUT));
 		assertTrue(invalidTokenClient.awaitClosed(FRAME_TIMEOUT));
 		assertTrue(relay.connectedServerNames().isEmpty());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-AUT-004")
+	void resolvesRegisteredServerIdentityFromTokenWithoutClientSuppliedId() throws Exception {
+		String token = accounts.registerServer("token-owned", "Token Owned");
+		TestWebSocketClient client = connectClient();
+		client.send(BaselineProtocol.frame("HELLO", Map.of(
+				"server_name", "Token Owned",
+				"server_token", token)));
+
+		var welcome = BaselineProtocol.parseFrame(client.awaitFrame("WELCOME", FRAME_TIMEOUT));
+		assertEquals("token-owned", welcome.data().get("server_scope").getAsString());
+		assertNotNull(client.awaitFrame("SYNC", FRAME_TIMEOUT));
 	}
 
 	@Test
@@ -139,7 +153,7 @@ final class BaselineServerSocketIntegrationTest {
 		String token = accounts.registerServer("survival", "Survival");
 		TestWebSocketClient originalClient = connectAuthenticatedServer("survival", "Survival", token);
 		TestWebSocketClient duplicateClient = connectClient();
-		duplicateClient.send(helloFrame("survival", "Survival", token));
+		duplicateClient.send(helloFrame("Survival", token));
 
 		assertNotNull(duplicateClient.awaitFrame("ERROR", FRAME_TIMEOUT));
 		assertTrue(duplicateClient.awaitClosed(FRAME_TIMEOUT));
@@ -195,7 +209,7 @@ final class BaselineServerSocketIntegrationTest {
 		accounts.link(accountId, "discord", "123456789");
 		accounts.grantRole(accountId, null, "blue");
 		TestWebSocketClient survivalClient = connectClient();
-		survivalClient.send(helloFrame("survival", "Survival", accounts.createServerToken("survival")));
+		survivalClient.send(helloFrame("Survival", accounts.createServerToken("survival")));
 		assertNotNull(survivalClient.awaitFrame("WELCOME", FRAME_TIMEOUT));
 		var initialSync = BaselineProtocol.parseFrame(survivalClient.awaitFrame("SYNC", FRAME_TIMEOUT));
 		TestWebSocketClient creativeClient = connectAuthenticatedServer(
@@ -378,8 +392,9 @@ final class BaselineServerSocketIntegrationTest {
 
 	private TestWebSocketClient connectAuthenticatedServer(String serverId, String name, String token) throws Exception {
 		TestWebSocketClient client = connectClient();
-		client.send(helloFrame(serverId, name, token));
-		assertNotNull(client.awaitFrame("WELCOME", FRAME_TIMEOUT));
+		client.send(helloFrame(name, token));
+		var welcome = BaselineProtocol.parseFrame(client.awaitFrame("WELCOME", FRAME_TIMEOUT));
+		assertEquals(serverId, welcome.data().get("server_scope").getAsString());
 		assertNotNull(client.awaitFrame("SYNC", FRAME_TIMEOUT));
 		return client;
 	}
@@ -389,7 +404,6 @@ final class BaselineServerSocketIntegrationTest {
 			throws Exception {
 		TestWebSocketClient client = connectClient();
 		client.send(BaselineProtocol.frame("HELLO", Map.of(
-				"server_id", serverId,
 				"server_name", name,
 				"server_token", token,
 				"whitelist_server_id", whitelistServerId,
@@ -407,10 +421,10 @@ final class BaselineServerSocketIntegrationTest {
 		return client;
 	}
 
-	private static String helloFrame(String serverId, String name, String token) {
+	private static String helloFrame(String name, String token) {
 		Map<String, Object> registration = token == null
-				? Map.of("server_id", serverId, "server_name", name)
-				: Map.of("server_id", serverId, "server_name", name, "server_token", token);
+				? Map.of("server_name", name)
+				: Map.of("server_name", name, "server_token", token);
 		return BaselineProtocol.frame("HELLO", registration);
 	}
 

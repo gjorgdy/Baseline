@@ -227,7 +227,7 @@ public final class RelayConnection {
 		BaselineUser user = minecraftUser(playerUuid, displayName);
 		synchronized (connectionLock) {
 			if (!connected) {
-				chatHandler.accept(offlineChatMessage(config, playerUuid, originalUsername, text));
+				chatHandler.accept(offlineChatMessage(config, playerUuid, originalUsername, text, serverScope));
 				return SendResult.NOT_CONNECTED;
 			}
 			JsonObject data = new JsonObject();
@@ -241,7 +241,7 @@ public final class RelayConnection {
 			}
 		}
 		chatHandler.accept(new BaselineChatMessage(
-				config.serverId(), config.serverName(), channel, user, message, "Minecraft", originalUsername));
+				serverScope, config.serverName(), channel, user, message, "Minecraft", originalUsername));
 		return SendResult.ACCEPTED;
 	}
 
@@ -352,7 +352,7 @@ public final class RelayConnection {
 	public SendResult sendEvent(
 			int color, String title, String icon, String image, String content, String author, Integer authorColor) {
 		BaselineEvent event = new BaselineEvent(
-				config.serverId(), config.serverName(),
+				serverScope, config.serverName(),
 				localChatChannel(),
 				color, title, icon, image, content, author, authorColor);
 		BaselineProtocol.validateEvent(event);
@@ -370,7 +370,7 @@ public final class RelayConnection {
 
 	public SendResult sendStatus(long uptimeSeconds, int maxPlayers, List<BaselineServerStatus.Player> players) {
 		BaselineServerStatus status = new BaselineServerStatus(
-				config.serverId(), config.serverName(), uptimeSeconds, maxPlayers, players);
+				serverScope, config.serverName(), uptimeSeconds, maxPlayers, players);
 		String frame = BaselineProtocol.encodeServerStatus(status);
 		synchronized (connectionLock) {
 			if (!connected) {
@@ -383,6 +383,10 @@ public final class RelayConnection {
 
 	public String localChatChannel() {
 		return BaselineProtocol.channelForScope(serverScope, generalChannelName);
+	}
+
+	public String serverScope() {
+		return serverScope;
 	}
 
 	public String globalChannel() {
@@ -477,10 +481,15 @@ public final class RelayConnection {
 
 	public static BaselineChatMessage offlineChatMessage(
 			Config config, UUID playerUuid, String playerName, String text) {
+		return offlineChatMessage(config, playerUuid, playerName, text, config.serverId());
+	}
+
+	private static BaselineChatMessage offlineChatMessage(
+			Config config, UUID playerUuid, String playerName, String text, String serverId) {
 		String message = normalizeMessage(text);
 		String originalUsername = Registry.originalUsernameFor(playerUuid, playerName);
-		return new BaselineChatMessage(config.serverId(), config.serverName(),
-				BaselineProtocol.offlineChannelForServer(config.serverId()),
+		return new BaselineChatMessage(serverId, config.serverName(),
+				BaselineProtocol.offlineChannelForServer(serverId),
 				minecraftUser(playerUuid, Registry.displayNameFor(playerUuid, playerName)), message,
 				"Minecraft", originalUsername);
 	}
@@ -550,7 +559,7 @@ public final class RelayConnection {
 				}
 				failureWarningLogged = false;
 				logger.info("Connected to Baseline at " + config.endpoint()
-						+ " as " + config.serverId() + ".");
+						+ " as " + serverScope + ".");
 				Thread writerThread = startWriter(socket);
 				try {
 					listener.closed().get();
@@ -652,7 +661,7 @@ public final class RelayConnection {
 				try {
 					BaselineChatMessage received = BaselineProtocol.decodeChat(frame);
 					BaselineUser user = received.user();
-					if (config.serverId().equals(received.sourceServerId())) {
+					if (serverScope.equals(received.sourceServerId())) {
 						return;
 					}
 					chatHandler.accept(new BaselineChatMessage(
@@ -666,7 +675,7 @@ public final class RelayConnection {
 			case "EVENT" -> {
 				try {
 					BaselineEvent received = BaselineProtocol.decodeEvent(frame);
-					if (!config.serverId().equals(received.sourceServerId())) {
+					if (!serverScope.equals(received.sourceServerId())) {
 						eventHandler.accept(received);
 					}
 				} catch (IllegalArgumentException e) {
@@ -848,7 +857,7 @@ public final class RelayConnection {
 		}
 		try {
 			BaselineWhitelistSnapshot snapshot = BaselineProtocol.decodeWhitelistSnapshot(frame);
-			if (config.serverToken() == null || !config.serverId().equals(snapshot.serverId())) {
+			if (config.serverToken() == null || !serverScope.equals(snapshot.serverId())) {
 				throw new IllegalArgumentException("Whitelist snapshot is not for this authenticated server");
 			}
 			List<BaselinePlayerProfile> completeSnapshot = whitelistSnapshotAssembler.accept(

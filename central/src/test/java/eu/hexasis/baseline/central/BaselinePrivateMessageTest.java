@@ -180,7 +180,6 @@ final class BaselinePrivateMessageTest {
 		assertTrue(client.connectBlocking(2, java.util.concurrent.TimeUnit.SECONDS));
 		assertTrue(client.awaitOpen(Duration.ofSeconds(2)));
 		client.send(BaselineProtocol.frame("HELLO", Map.of(
-				"server_id", serverId,
 				"server_name", name,
 				"server_token", token)));
 		assertNotNull(client.awaitFrame("WELCOME", FRAME_TIMEOUT));

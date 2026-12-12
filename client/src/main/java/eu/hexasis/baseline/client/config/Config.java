@@ -117,7 +117,7 @@ public record Config(
 			String defaultChannelLabel,
 			String defaultChannelColorHex) throws IOException {
 		return load(configFile, defaultConfig(
-				defaultServerId, defaultServerName, defaultChannelLabel, defaultChannelColorHex), true);
+				defaultServerName, defaultChannelLabel, defaultChannelColorHex), defaultServerId, true);
 	}
 
 	public static Config loadOrDefault(
@@ -127,28 +127,29 @@ public record Config(
 			String defaultChannelLabel,
 			String defaultChannelColorHex) throws IOException {
 		return load(configFile, defaultConfig(
-				defaultServerId, defaultServerName, defaultChannelLabel, defaultChannelColorHex), false);
+				defaultServerName, defaultChannelLabel, defaultChannelColorHex), defaultServerId, false);
 	}
 
-	private static Config load(Path configFile, JsonObject defaultConfiguration, boolean createIfMissing)
+	private static Config load(
+			Path configFile, JsonObject defaultConfiguration, String fallbackServerId, boolean createIfMissing)
 			throws IOException {
 		if (Files.exists(configFile)) {
-			return parseConfig(configFile);
+			return parseConfig(configFile, fallbackServerId);
 		}
 
 		if (createIfMissing) {
 			writeConfig(configFile, defaultConfiguration);
 		}
-		return fromJson(defaultConfiguration);
+		return fromJson(defaultConfiguration, fallbackServerId);
 	}
 
-	private static Config parseConfig(Path configFile) throws IOException {
+	private static Config parseConfig(Path configFile, String fallbackServerId) throws IOException {
 		try {
 			JsonElement parsed = JsonParser.parseString(Files.readString(configFile));
 			if (!parsed.isJsonObject()) {
 				throw new IllegalArgumentException("Config must be a JSON5 object");
 			}
-			return fromJson(parsed.getAsJsonObject());
+			return fromJson(parsed.getAsJsonObject(), fallbackServerId);
 		} catch (JsonParseException | IllegalArgumentException e) {
 			throw new IOException("Invalid Baseline client config at " + configFile + ": " + e.getMessage(), e);
 		}
@@ -177,7 +178,7 @@ public record Config(
 				indentJson(GSON.toJson(configuration.get("this_server"))),
 				indentJson(GSON.toJson(configuration.get("events"))),
 				indentJson(GSON.toJson(configuration.get("whitelist"))),
-				indentJson(GSON.toJson(configuration.get("language"))));
+				indentJson(GSON.toJson(configuration.get("language")))).stripLeading();
 		Files.writeString(configFile, json5);
 	}
 
@@ -185,7 +186,7 @@ public record Config(
 		return json.replace("\n", "\n  ");
 	}
 
-	private static Config fromJson(JsonObject config) {
+	private static Config fromJson(JsonObject config, String fallbackServerId) {
 		JsonObject centralServer = requireObject(config, "central_server");
 		JsonObject thisServer = requireObject(config, "this_server");
 		JsonObject events = optionalObject(config, "events");
@@ -193,7 +194,7 @@ public record Config(
 		JsonObject language = optionalObject(config, "language");
 		return new Config(
 				URI.create(requireString(centralServer, "url")),
-				requireString(thisServer, "id"),
+				fallbackServerId,
 				requireString(thisServer, "display_name"),
 				optionalString(thisServer, "profile_picture_url"),
 				requireString(thisServer, "label"),
@@ -234,8 +235,7 @@ public record Config(
 						defaults.privateMessageRecipientAmbiguous()));
 	}
 
-	private static JsonObject defaultConfig(
-			String serverId, String serverName, String channelLabel, String channelColorHex) {
+	private static JsonObject defaultConfig(String serverName, String channelLabel, String channelColorHex) {
 		JsonObject config = new JsonObject();
 		JsonObject centralServer = new JsonObject();
 		centralServer.addProperty("url", "ws://127.0.0.1:25579/baseline");
@@ -243,7 +243,6 @@ public record Config(
 		config.add("central_server", centralServer);
 
 		JsonObject thisServer = new JsonObject();
-		thisServer.addProperty("id", serverId);
 		thisServer.addProperty("display_name", serverName);
 		thisServer.add("profile_picture_url", null);
 		thisServer.addProperty("label", channelLabel);
