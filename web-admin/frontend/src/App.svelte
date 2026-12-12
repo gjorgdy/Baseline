@@ -221,11 +221,12 @@
             <option value="30d">Last 30 days</option><option value="90d">Last 90 days</option>
           </select></label>
           <label>Server<select id="statistics-server" name="serverId"><option value="">All servers</option></select></label>
+          <label>Player<select id="statistics-user" name="userId"><option value="">All players</option></select></label>
           <button type="submit">Apply filters</button>
           <button id="refresh-statistics" class="quiet-button" type="button">Refresh</button>
         </form>
         <p id="statistics-status" class="muted" role="status" aria-live="polite">Loading player statistics…</p>
-        <p class="muted statistics-privacy-note">Aggregate data only. First-seen counts use the retained 180-day session history; no player identities are displayed. Active-session time is included up to now and clipped to the selected date range.</p>
+        <p class="muted statistics-privacy-note">Sessions are keyed by Baseline account; only Minecraft-linked accounts appear in the player filter. First-seen counts use the retained 180-day history. Chat and relay counts remain aggregate. Active-session time is included up to now and clipped to the selected date range.</p>
         <div id="statistics-summary" class="stats-grid" aria-live="polite"></div>
         <section class="card statistics-chart-card" aria-labelledby="statistics-activity-title">
           <div class="card-heading"><div><h2 id="statistics-activity-title">Joins and active players</h2><p class="muted">Hourly for 24 hours; daily for longer ranges, UTC.</p></div></div>

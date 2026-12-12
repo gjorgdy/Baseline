@@ -245,7 +245,7 @@ public final class AdminPanel implements AutoCloseable {
 		}
 		Map<String, String> parameters = queryParameters(exchange.getRequestURI());
 		sendJson(exchange, 200, service.playerStatistics(
-				parameters.getOrDefault("range", "7d"), parameters.get("serverId")));
+				parameters.getOrDefault("range", "7d"), parameters.get("serverId"), parameters.get("userId")));
 	}
 
 	private static Map<String, String> queryParameters(URI requestUri) {
@@ -263,7 +263,8 @@ public final class AdminPanel implements AutoCloseable {
 					StandardCharsets.UTF_8);
 			String value = URLDecoder.decode(separator < 0 ? "" : parameter.substring(separator + 1),
 					StandardCharsets.UTF_8);
-			if ((!name.equals("range") && !name.equals("serverId")) || parameters.putIfAbsent(name, value) != null) {
+			if ((!name.equals("range") && !name.equals("serverId") && !name.equals("userId"))
+					|| parameters.putIfAbsent(name, value) != null) {
 				throw new IllegalArgumentException("Statistics query parameters are invalid");
 			}
 		}

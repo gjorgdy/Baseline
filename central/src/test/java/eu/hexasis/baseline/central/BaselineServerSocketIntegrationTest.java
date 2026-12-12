@@ -81,17 +81,19 @@ final class BaselineServerSocketIntegrationTest {
 	@Test
 	@Tag("TestID=VCS-UT-SES-002")
 	void recordsSessionsFromPlayerSnapshotsAndClosesThemWhenTheServerDisconnects() throws Exception {
+		UUID accountId = accounts.create("Alex");
+		accounts.link(accountId, "minecraft", PLAYER_ID.toString());
 		TestWebSocketClient client = connectAuthenticatedServer(
 				"survival", "Survival", accounts.registerServer("survival", "Survival"));
 		client.send(BaselineProtocol.encodeServerStatus(new BaselineServerStatus(
 				"survival", "Survival", 10, 20, List.of(new BaselineServerStatus.Player(PLAYER_ID, "Alex")))));
 		assertNotNull(client.awaitFrame("PLAYER_PRESENCE", FRAME_TIMEOUT));
-		assertNull(accounts.playerSessionHistory(PLAYER_ID).getFirst().endedAtMillis());
+		assertNull(accounts.playerSessionHistory(accountId).getFirst().endedAtMillis());
 
 		client.send(BaselineProtocol.encodeServerStatus(
 				new BaselineServerStatus("survival", "Survival", 10, 20, List.of())));
 		assertNotNull(client.awaitFrame("PLAYER_PRESENCE", FRAME_TIMEOUT));
-		assertNotNull(accounts.playerSessionHistory(PLAYER_ID).getFirst().endedAtMillis());
+		assertNotNull(accounts.playerSessionHistory(accountId).getFirst().endedAtMillis());
 
 		client.send(BaselineProtocol.encodeServerStatus(new BaselineServerStatus(
 				"survival", "Survival", 10, 20, List.of(new BaselineServerStatus.Player(PLAYER_ID, "Alex")))));
@@ -99,12 +101,12 @@ final class BaselineServerSocketIntegrationTest {
 		client.closeBlocking();
 		assertTrue(awaitCondition(() -> {
 			try {
-				return accounts.playerSessionHistory(PLAYER_ID).getFirst().endedAtMillis() != null;
+				return accounts.playerSessionHistory(accountId).getFirst().endedAtMillis() != null;
 			} catch (SQLException exception) {
 				return false;
 			}
 		}, FRAME_TIMEOUT));
-		assertEquals(2, accounts.playerSessionHistory(PLAYER_ID).size());
+		assertEquals(2, accounts.playerSessionHistory(accountId).size());
 	}
 
 	@Test

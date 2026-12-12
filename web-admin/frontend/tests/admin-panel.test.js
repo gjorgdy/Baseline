@@ -20,6 +20,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports the audit workflow accessibly"
   }];
   const statistics = {
     range: "7d",
+    userId: null,
     dailyPeak: 3,
     weeklyPeak: 4,
     uniquePlayers: 5,
@@ -36,7 +37,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports the audit workflow accessibly"
     activity: [{ bucketStart: Date.now() - 3_600_000, label: "14:00", joins: 2, activePlayers: 3 }],
     serverEngagement: [{ serverId: "survival", name: "Survival", uniquePlayers: 5, sessions: 7, playtimeMillis: 3_600_000 }],
     chatRelayVolume: [{ serverId: "survival", platform: "Minecraft", messages: 12, fanoutFailures: 1 }],
-    serverOptions: [{ serverId: "survival", name: "Survival" }]
+    serverOptions: [{ serverId: "survival", name: "Survival" }],
+    userOptions: [{ userId: "123e4567-e89b-12d3-a456-426614174000", label: "Alex" }]
   };
   const fetchMock = vi.fn(async (input, options = {}) => {
     const url = String(input);
@@ -132,8 +134,10 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports the audit workflow accessibly"
 
     const statisticsRange = target.querySelector("#statistics-range");
     const statisticsServer = target.querySelector("#statistics-server");
+    const statisticsUser = target.querySelector("#statistics-user");
     statisticsRange.value = "30d";
     statisticsServer.value = "survival";
+    statisticsUser.value = "123e4567-e89b-12d3-a456-426614174000";
     target.querySelector("#statistics-filter").dispatchEvent(
       new Event("submit", { bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(requests.filter(request => request.url.startsWith("/api/statistics?")).length)
@@ -141,6 +145,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports the audit workflow accessibly"
     const statisticsRequest = requests.filter(request => request.url.startsWith("/api/statistics?")).at(-1);
     expect(statisticsRequest.url).toContain("range=30d");
     expect(statisticsRequest.url).toContain("serverId=survival");
+    expect(statisticsRequest.url).toContain("userId=123e4567-e89b-12d3-a456-426614174000");
+    expect(statisticsUser.options[1].textContent).toBe("Alex");
 
     const statisticsAccessibility = await axe.run(statisticsView, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },

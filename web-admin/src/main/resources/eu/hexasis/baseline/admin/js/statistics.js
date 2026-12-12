@@ -4,6 +4,7 @@ const statisticsView = document.querySelector("#view-statistics");
 const statisticsForm = document.querySelector("#statistics-filter");
 const statisticsRange = document.querySelector("#statistics-range");
 const statisticsServer = document.querySelector("#statistics-server");
+const statisticsUser = document.querySelector("#statistics-user");
 const statisticsStatus = document.querySelector("#statistics-status");
 const statisticsSummary = document.querySelector("#statistics-summary");
 const activityList = document.querySelector("#statistics-activity");
@@ -41,6 +42,21 @@ function updateServerOptions(options) {
   statisticsServer.replaceChildren(...serverOptions);
   if ([...statisticsServer.options].some(option => option.value === selectedServer)) {
     statisticsServer.value = selectedServer;
+  }
+}
+
+function updateUserOptions(options) {
+  const selectedUser = statisticsUser.value;
+  const userOptions = [node("option", "", "All players")];
+  userOptions[0].value = "";
+  for (const user of options) {
+    const option = node("option", "", user.label);
+    option.value = user.userId;
+    userOptions.push(option);
+  }
+  statisticsUser.replaceChildren(...userOptions);
+  if ([...statisticsUser.options].some(option => option.value === selectedUser)) {
+    statisticsUser.value = selectedUser;
   }
 }
 
@@ -155,18 +171,20 @@ async function refreshStatistics() {
   statisticsStatus.textContent = "Loading player statistics…";
   const query = new URLSearchParams({ range: statisticsRange.value });
   if (statisticsServer.value) query.set("serverId", statisticsServer.value);
+  if (statisticsUser.value) query.set("userId", statisticsUser.value);
   try {
     const response = await fetch(`/api/statistics?${query}`, { headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error("Player statistics could not be loaded");
     const statistics = await response.json();
     if (requestId !== latestRequest) return;
     updateServerOptions(statistics.serverOptions);
+    updateUserOptions(statistics.userOptions);
     renderSummary(statistics);
     renderActivity(statistics.activity);
     renderServerEngagement(statistics.serverEngagement);
     renderLiveServers(statistics.live);
     renderChatVolume(statistics.chatRelayVolume);
-    statisticsStatus.textContent = `Showing ${statistics.range} of aggregate activity; times are UTC.`;
+    statisticsStatus.textContent = `Showing ${statistics.range} of aggregate activity; times are UTC. Chat and relay volume is not filtered by player.`;
   } catch (error) {
     if (requestId !== latestRequest) return;
     statisticsStatus.textContent = error.message;

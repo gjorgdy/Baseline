@@ -2,9 +2,9 @@ package eu.hexasis.baseline.central.objects;
 
 import java.util.UUID;
 
-/** A persisted Minecraft player presence interval; null end time means the session is active. */
+/** A persisted Baseline account presence interval; null end time means the session is active. */
 public record PlayerSession(
-		UUID playerId,
+		UUID userId,
 		String serverId,
 		long startedAtMillis,
 		Long endedAtMillis,

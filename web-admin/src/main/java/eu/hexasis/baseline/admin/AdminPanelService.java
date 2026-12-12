@@ -37,11 +37,24 @@ public interface AdminPanelService {
 	 *
 	 * @param range one of the service-supported date ranges
 	 * @param serverId optional configured game-server identifier
-	 * @return aggregate statistics without individual player identities
+	 * @return aggregate statistics
 	 * @throws Exception if the statistics cannot be loaded
 	 */
 	default JsonObject playerStatistics(String range, String serverId) throws Exception {
 		return new JsonObject();
+	}
+
+	/**
+	 * Returns aggregate player statistics for the requested period and optional server and user filters.
+	 *
+	 * @param range one of the service-supported date ranges
+	 * @param serverId optional configured game-server identifier
+	 * @param userId optional Baseline account identifier
+	 * @return aggregate statistics and available filter options
+	 * @throws Exception if the statistics cannot be loaded
+	 */
+	default JsonObject playerStatistics(String range, String serverId, String userId) throws Exception {
+		return playerStatistics(range, serverId);
 	}
 
 	/**

@@ -841,10 +841,10 @@ public final class AccountService implements AutoCloseable {
 	}
 
 	/**
-	 * Reconciles a game server's online-player snapshot with persisted session history.
+	 * Reconciles a game server's Minecraft UUID snapshot with Baseline-account session history.
 	 *
 	 * @param serverId registered game-server identifier
-	 * @param playerIds UUIDs currently online on that server; usernames and message content are not recorded
+	 * @param playerIds Minecraft UUIDs currently online; only linked Baseline accounts are recorded
 	 * @param observedAtMillis snapshot observation time in epoch milliseconds
 	 * @throws IllegalArgumentException if the server, player list, or timestamp is invalid
 	 * @throws SQLException if the player snapshot cannot be persisted
@@ -853,7 +853,7 @@ public final class AccountService implements AutoCloseable {
 			throws SQLException {
 		validateServerId(serverId);
 		if (playerIds == null || playerIds.stream().anyMatch(Objects::isNull)) {
-			throw new IllegalArgumentException("Player session UUIDs must not be null");
+			throw new IllegalArgumentException("Minecraft player UUIDs must not be null");
 		}
 		if (observedAtMillis < 0) {
 			throw new IllegalArgumentException("Player session timestamp must not be negative");
@@ -892,16 +892,16 @@ public final class AccountService implements AutoCloseable {
 	}
 
 	/**
-	 * Returns a player's stored session history; caller access must remain restricted to trusted administration.
+	 * Returns a Baseline user's stored session history; caller access must remain restricted to trusted administration.
 	 *
-	 * @param playerId Minecraft UUID for which history is requested
+	 * @param userId Baseline account UUID for which history is requested
 	 * @return session history ordered newest first
 	 * @throws IllegalArgumentException if the UUID is null
 	 * @throws SQLException if session history cannot be read
 	 */
-	public synchronized List<PlayerSession> playerSessionHistory(UUID playerId) throws SQLException {
-		requireUserId(playerId);
-		return store.playerSessionHistory(playerId);
+	public synchronized List<PlayerSession> playerSessionHistory(UUID userId) throws SQLException {
+		requireUserId(userId);
+		return store.playerSessionHistory(userId);
 	}
 
 	/**
@@ -916,13 +916,19 @@ public final class AccountService implements AutoCloseable {
 	 */
 	public synchronized List<PlayerSession> playerSessionsBetween(long startMillis, long endMillis, String serverId)
 			throws SQLException {
+		return playerSessionsBetween(startMillis, endMillis, serverId, null);
+	}
+
+	/** Returns sessions overlapping a time range, optionally restricted to one server and Baseline user. */
+	public synchronized List<PlayerSession> playerSessionsBetween(
+			long startMillis, long endMillis, String serverId, UUID userId) throws SQLException {
 		if (startMillis < 0 || endMillis <= startMillis) {
 			throw new IllegalArgumentException("Player session time range is invalid");
 		}
 		if (serverId != null) {
 			validateServerId(serverId);
 		}
-		return store.playerSessionsBetween(startMillis, endMillis, serverId);
+		return store.playerSessionsBetween(startMillis, endMillis, serverId, userId);
 	}
 
 	/**

@@ -38,6 +38,7 @@ final class AdminPanelTest {
 	void parsesAndValidatesStatisticsFilterParameters() throws Exception {
 		String[] requestedRange = new String[1];
 		String[] requestedServer = new String[1];
+		String[] requestedUser = new String[1];
 		AdminPanelService service = new AdminPanelService() {
 			@Override
 			public JsonObject overview() {
@@ -50,9 +51,10 @@ final class AdminPanelTest {
 			}
 
 			@Override
-			public JsonObject playerStatistics(String range, String serverId) {
+			public JsonObject playerStatistics(String range, String serverId, String userId) {
 				requestedRange[0] = range;
 				requestedServer[0] = serverId;
+				requestedUser[0] = userId;
 				return new JsonObject();
 			}
 		};
@@ -61,16 +63,17 @@ final class AdminPanelTest {
 			panel.start();
 			HttpClient client = HttpClient.newHttpClient();
 			URI statisticsUri = URI.create("http://127.0.0.1:" + panel.port()
-					+ "/api/statistics?range=30d&serverId=survival-1");
+					+ "/api/statistics?range=30d&serverId=survival-1&userId=123e4567-e89b-12d3-a456-426614174000");
 
 			HttpResponse<String> response = client.send(
 					HttpRequest.newBuilder(statisticsUri).GET().build(), HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, response.statusCode());
 			assertEquals("30d", requestedRange[0]);
 			assertEquals("survival-1", requestedServer[0]);
+			assertEquals("123e4567-e89b-12d3-a456-426614174000", requestedUser[0]);
 
 			HttpResponse<String> invalidParameter = client.send(
-					HttpRequest.newBuilder(URI.create(statisticsUri + "&userId=private"))
+					HttpRequest.newBuilder(URI.create(statisticsUri + "&unexpected=private"))
 							.GET().build(), HttpResponse.BodyHandlers.ofString());
 			assertEquals(400, invalidParameter.statusCode());
 		}

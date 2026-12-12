@@ -228,6 +228,8 @@ final class AccountStore implements AutoCloseable {
 							""");
 					PreparedStatement deleteRoles = connection.prepareStatement(
 							"DELETE FROM user_roles WHERE user_id = ?");
+					PreparedStatement transferSessions = connection.prepareStatement(
+							"UPDATE player_sessions SET user_id = ? WHERE user_id = ?");
 					PreparedStatement deleteUser = connection.prepareStatement(
 							"DELETE FROM users WHERE user_id = ?")) {
 				moveLinks.setString(1, oldest.id().toString());
@@ -238,6 +240,9 @@ final class AccountStore implements AutoCloseable {
 				moveRoles.executeUpdate();
 				deleteRoles.setString(1, newer.id().toString());
 				deleteRoles.executeUpdate();
+				transferSessions.setString(1, oldest.id().toString());
+				transferSessions.setString(2, newer.id().toString());
+				transferSessions.executeUpdate();
 				deleteUser.setString(1, newer.id().toString());
 				deleteUser.executeUpdate();
 			}
@@ -693,18 +698,31 @@ final class AccountStore implements AutoCloseable {
 		}
 	}
 
-	/** Reconciles one server's current player snapshot with persisted session intervals. */
-	synchronized void updatePlayerSessions(String serverId, List<UUID> playerIds, long observedAtMillis)
+	/** Reconciles one server snapshot, storing sessions only for Minecraft identities linked to Baseline users. */
+	synchronized void updatePlayerSessions(String serverId, List<UUID> minecraftPlayerIds, long observedAtMillis)
 			throws SQLException {
-		Set<UUID> currentPlayers = new HashSet<>(playerIds);
 		inTransaction(() -> {
-			Map<UUID, Long> activeSessions = new HashMap<>();
+			Set<UUID> currentUsers = new HashSet<>();
+			try (PreparedStatement findLinkedUser = connection.prepareStatement(
+					"SELECT user_id FROM user_links WHERE platform = 'minecraft' AND external_id = ?")) {
+				for (UUID minecraftPlayerId : new HashSet<>(minecraftPlayerIds)) {
+					findLinkedUser.setString(1, minecraftPlayerId.toString());
+					try (ResultSet result = findLinkedUser.executeQuery()) {
+						if (result.next()) {
+							currentUsers.add(UUID.fromString(result.getString("user_id")));
+						}
+					}
+				}
+			}
+
+			Map<UUID, List<Long>> activeSessions = new HashMap<>();
 			try (PreparedStatement statement = connection.prepareStatement(
-					"SELECT session_id, player_uuid FROM player_sessions WHERE server_id = ? AND ended_at IS NULL")) {
+					"SELECT session_id, user_id FROM player_sessions WHERE server_id = ? AND ended_at IS NULL")) {
 				statement.setString(1, serverId);
 				try (ResultSet result = statement.executeQuery()) {
 					while (result.next()) {
-						activeSessions.put(UUID.fromString(result.getString("player_uuid")), result.getLong("session_id"));
+						activeSessions.computeIfAbsent(UUID.fromString(result.getString("user_id")),
+								ignored -> new ArrayList<>()).add(result.getLong("session_id"));
 					}
 				}
 			}
@@ -714,21 +732,23 @@ final class AccountStore implements AutoCloseable {
 					PreparedStatement closeSession = connection.prepareStatement(
 							"UPDATE player_sessions SET ended_at = MAX(started_at, ?) WHERE session_id = ? AND ended_at IS NULL");
 					PreparedStatement insertSession = connection.prepareStatement("""
-						INSERT INTO player_sessions (player_uuid, server_id, started_at, last_seen_at)
+						INSERT INTO player_sessions (user_id, server_id, started_at, last_seen_at)
 						VALUES (?, ?, ?, ?)
 						""")) {
-				for (Map.Entry<UUID, Long> activeSession : activeSessions.entrySet()) {
-					PreparedStatement statement = currentPlayers.contains(activeSession.getKey())
+				for (Map.Entry<UUID, List<Long>> activeSession : activeSessions.entrySet()) {
+					PreparedStatement statement = currentUsers.contains(activeSession.getKey())
 							? updateLastSeen : closeSession;
-					statement.setLong(1, observedAtMillis);
-					statement.setLong(2, activeSession.getValue());
-					statement.executeUpdate();
+					for (long sessionId : activeSession.getValue()) {
+						statement.setLong(1, observedAtMillis);
+						statement.setLong(2, sessionId);
+						statement.executeUpdate();
+					}
 				}
-				for (UUID playerId : currentPlayers) {
-					if (activeSessions.containsKey(playerId)) {
+				for (UUID userId : currentUsers) {
+					if (activeSessions.containsKey(userId)) {
 						continue;
 					}
-					insertSession.setString(1, playerId.toString());
+					insertSession.setString(1, userId.toString());
 					insertSession.setString(2, serverId);
 					insertSession.setLong(3, observedAtMillis);
 					insertSession.setLong(4, observedAtMillis);
@@ -763,14 +783,14 @@ final class AccountStore implements AutoCloseable {
 		purgeExpiredPlayerSessions(endedAtMillis);
 	}
 
-	/** Returns stored session history for one player, newest session first. */
-	synchronized List<PlayerSession> playerSessionHistory(UUID playerId) throws SQLException {
+	/** Returns stored session history for one Baseline user, newest session first. */
+	synchronized List<PlayerSession> playerSessionHistory(UUID userId) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("""
-				SELECT player_uuid, server_id, started_at, ended_at, last_seen_at
-				FROM player_sessions WHERE player_uuid = ?
+				SELECT user_id, server_id, started_at, ended_at, last_seen_at
+				FROM player_sessions WHERE user_id = ?
 				ORDER BY started_at DESC, session_id DESC
 				""")) {
-			statement.setString(1, playerId.toString());
+			statement.setString(1, userId.toString());
 			return readPlayerSessions(statement);
 		}
 	}
@@ -778,19 +798,32 @@ final class AccountStore implements AutoCloseable {
 	/** Loads retained sessions overlapping a requested period, optionally limited to one server. */
 	synchronized List<PlayerSession> playerSessionsBetween(long startMillis, long endMillis, String serverId)
 			throws SQLException {
+		return playerSessionsBetween(startMillis, endMillis, serverId, null);
+	}
+
+	/** Loads retained sessions overlapping a requested period, optionally limited to one user and server. */
+	synchronized List<PlayerSession> playerSessionsBetween(
+			long startMillis, long endMillis, String serverId, UUID userId) throws SQLException {
 		String query = """
-				SELECT player_uuid, server_id, started_at, ended_at, last_seen_at
+				SELECT user_id, server_id, started_at, ended_at, last_seen_at
 				FROM player_sessions WHERE started_at < ? AND (ended_at IS NULL OR ended_at > ?)
 				""";
 		if (serverId != null) {
 			query += " AND server_id = ?";
 		}
+		if (userId != null) {
+			query += " AND user_id = ?";
+		}
 		query += " ORDER BY started_at, session_id";
 		try (PreparedStatement statement = connection.prepareStatement(query)) {
 			statement.setLong(1, endMillis);
 			statement.setLong(2, startMillis);
+			int parameterIndex = 3;
 			if (serverId != null) {
-				statement.setString(3, serverId);
+				statement.setString(parameterIndex++, serverId);
+			}
+			if (userId != null) {
+				statement.setString(parameterIndex, userId.toString());
 			}
 			return readPlayerSessions(statement);
 		}
@@ -803,7 +836,7 @@ final class AccountStore implements AutoCloseable {
 				long endedAt = result.getLong("ended_at");
 				Long endedAtMillis = result.wasNull() ? null : endedAt;
 				sessions.add(new PlayerSession(
-						UUID.fromString(result.getString("player_uuid")),
+						UUID.fromString(result.getString("user_id")),
 						result.getString("server_id"),
 						result.getLong("started_at"),
 						endedAtMillis,

@@ -47,25 +47,38 @@ final class AccountServiceTest {
 		UUID continuingPlayer = UUID.randomUUID();
 		UUID joiningPlayer = UUID.randomUUID();
 		UUID interruptedPlayer = UUID.randomUUID();
+		UUID firstUser;
+		UUID continuingUser;
+		UUID joiningUser;
+		UUID interruptedUser;
 		long startedAt = System.currentTimeMillis() - 10_000;
 		try (AccountService accounts = new AccountService(database)) {
+			firstUser = accounts.create("First");
+			continuingUser = accounts.create("Continuing");
+			joiningUser = accounts.create("Joining");
+			interruptedUser = accounts.create("Interrupted");
+			accounts.link(firstUser, "minecraft", firstPlayer.toString());
+			accounts.link(continuingUser, "minecraft", continuingPlayer.toString());
+			accounts.link(joiningUser, "minecraft", joiningPlayer.toString());
+			accounts.link(interruptedUser, "minecraft", interruptedPlayer.toString());
 			accounts.updatePlayerSessions("survival", List.of(firstPlayer, continuingPlayer), startedAt);
 			accounts.updatePlayerSessions(
 					"survival", List.of(continuingPlayer, joiningPlayer), startedAt + 5_000);
 
-			var firstSession = accounts.playerSessionHistory(firstPlayer).getFirst();
+			var firstSession = accounts.playerSessionHistory(firstUser).getFirst();
+			assertEquals(firstUser, firstSession.userId());
 			assertEquals(startedAt, firstSession.startedAtMillis());
 			assertEquals(startedAt + 5_000, firstSession.endedAtMillis());
 			assertEquals(5_000, firstSession.durationMillis(startedAt + 8_000));
-			assertNull(accounts.playerSessionHistory(continuingPlayer).getFirst().endedAtMillis());
+			assertNull(accounts.playerSessionHistory(continuingUser).getFirst().endedAtMillis());
 
 			accounts.closePlayerSessions("survival", startedAt + 9_000);
 			assertEquals(startedAt + 9_000,
-					accounts.playerSessionHistory(continuingPlayer).getFirst().endedAtMillis());
+					accounts.playerSessionHistory(continuingUser).getFirst().endedAtMillis());
 			accounts.updatePlayerSessions("creative", List.of(interruptedPlayer), startedAt + 10_000);
 		}
 		try (AccountService accounts = new AccountService(database)) {
-			var interruptedSession = accounts.playerSessionHistory(interruptedPlayer).getFirst();
+			var interruptedSession = accounts.playerSessionHistory(interruptedUser).getFirst();
 			assertEquals(startedAt + 10_000, interruptedSession.endedAtMillis());
 			assertEquals(startedAt + 10_000, interruptedSession.lastSeenAtMillis());
 		}

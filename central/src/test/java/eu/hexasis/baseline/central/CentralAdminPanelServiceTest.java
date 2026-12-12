@@ -41,14 +41,23 @@ final class CentralAdminPanelServiceTest {
 			accounts.registerServer("creative", "Creative");
 			UUID firstPlayer = UUID.randomUUID();
 			UUID secondPlayer = UUID.randomUUID();
+			UUID firstUser = accounts.create("Alex");
+			UUID secondUser = accounts.create(null);
+			accounts.link(firstUser, "minecraft", firstPlayer.toString());
+			accounts.link(secondUser, "minecraft", secondPlayer.toString());
 			long start = System.currentTimeMillis() - 20_000;
 			accounts.updatePlayerSessions("survival", List.of(firstPlayer, secondPlayer), start);
 			accounts.updatePlayerSessions("survival", List.of(firstPlayer), start + 10_000);
 			accounts.updatePlayerSessions("creative", List.of(firstPlayer), start + 15_000);
+			assertEquals(2, accounts.playerSessionHistory(firstUser).size());
+			assertTrue(accounts.playerSessionHistory(firstUser).stream()
+					.allMatch(session -> session.userId().equals(firstUser)));
+			assertEquals(1, accounts.playerSessionHistory(secondUser).size());
 			accounts.recordChatRelayVolume("survival", "Minecraft", start + 19_000, 3, 1);
 			accounts.recordChatRelayVolume("discord", "Discord", start + 19_000, 2, 0);
 
-			JsonObject statistics = createService(accounts).playerStatistics("7d", null);
+			CentralAdminPanelService service = createService(accounts);
+			JsonObject statistics = service.playerStatistics("7d", null, null);
 			assertEquals(2, statistics.get("uniquePlayers").getAsLong());
 			assertEquals(2, statistics.get("firstTimePlayers").getAsLong());
 			assertEquals(0, statistics.get("returningPlayers").getAsLong());
@@ -66,13 +75,26 @@ final class CentralAdminPanelServiceTest {
 			assertEquals(2, survival.get("sessions").getAsLong());
 			assertEquals(2, statistics.getAsJsonArray("chatRelayVolume").size());
 
-			JsonObject filtered = createService(accounts).playerStatistics("7d", "survival");
+			JsonObject filtered = service.playerStatistics("7d", "survival", null);
 			assertEquals(2, filtered.get("uniquePlayers").getAsLong());
 			assertEquals(2, filtered.get("sessionCount").getAsLong());
 			assertEquals(1, filtered.getAsJsonArray("chatRelayVolume").size());
 			assertEquals("survival",
 					filtered.getAsJsonArray("chatRelayVolume").get(0).getAsJsonObject()
 							.get("serverId").getAsString());
+
+			JsonObject userFiltered = service.playerStatistics("7d", null, firstUser.toString());
+			assertEquals(1, userFiltered.get("uniquePlayers").getAsLong());
+			assertEquals(2, userFiltered.get("sessionCount").getAsLong());
+			assertEquals(1, userFiltered.get("firstTimePlayers").getAsLong());
+			assertEquals(firstUser.toString(), userFiltered.get("userId").getAsString());
+			assertTrue(userFiltered.getAsJsonArray("userOptions").toString().contains("Alex"));
+			assertThrows(IllegalArgumentException.class,
+					() -> service.playerStatistics("7d", null, "not-a-uuid"));
+			assertEquals(0, service.playerStatistics("7d", null, UUID.randomUUID().toString())
+					.get("uniquePlayers").getAsLong());
+			assertEquals(firstUser, accounts.merge(firstUser, secondUser));
+			assertEquals(3, accounts.playerSessionHistory(firstUser).size());
 		}
 	}
 
