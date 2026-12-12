@@ -8,17 +8,19 @@ import net.minecraft.server.players.PlayerList;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.net.SocketAddress;
 
 @Mixin(PlayerList.class)
 public abstract class PlayerListMixin {
-	@ModifyVariable(method = "broadcastSystemMessage(Lnet/minecraft/network/chat/Component;Z)V",
-			at = @At("HEAD"), argsOnly = true, ordinal = 0, remap = false)
-	private Component baseline$formatVanillaLifecycleMessage(Component message) {
-		return PlayerLifecycleMessage.formatVanillaMessage(message);
+	@Redirect(method = {"placeNewPlayer", "remove"}, at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/server/players/PlayerList;broadcastSystemMessage("
+					+ "Lnet/minecraft/network/chat/Component;Z)V"), remap = false)
+	private void baseline$formatVanillaLifecycleMessage(
+			PlayerList playerList, Component message, boolean overlay) {
+		playerList.broadcastSystemMessage(PlayerLifecycleMessage.formatVanillaMessage(message), overlay);
 	}
 
 	@Inject(method = "canPlayerLogin", at = @At("RETURN"), cancellable = true, remap = false)

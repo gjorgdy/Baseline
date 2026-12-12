@@ -2,9 +2,11 @@ package eu.hexasis.baseline.fabric;
 
 import eu.hexasis.baseline.minecraft.chat.PlayerLifecycleMessage;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.players.PlayerList;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Redirect;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -48,18 +50,24 @@ final class PlayerLifecycleMessageTest {
 
 	@Test
 	@Tag("TestID=VCS-UT-LIF-003")
-	void interceptsVanillaLifecycleMessagesOnTheServer() throws ReflectiveOperationException {
+	void wrapsVanillaLifecycleBroadcastCallsOnTheServer() throws ReflectiveOperationException {
 		Class<?> mixin = Class.forName(
 				"eu.hexasis.baseline.fabric.mixin.PlayerListMixin", false,
 				getClass().getClassLoader());
-		ModifyVariable injection = mixin
-				.getDeclaredMethod("baseline$formatVanillaLifecycleMessage", Component.class)
-				.getAnnotation(ModifyVariable.class);
+		Redirect injection = mixin
+				.getDeclaredMethod("baseline$formatVanillaLifecycleMessage",
+						PlayerList.class, Component.class, boolean.class)
+				.getAnnotation(Redirect.class);
 
 		assertNotNull(injection);
 		assertArrayEquals(
-				new String[]{"broadcastSystemMessage(Lnet/minecraft/network/chat/Component;Z)V"},
+				new String[]{"placeNewPlayer", "remove"},
 				injection.method());
+		assertEquals("INVOKE", injection.at()[0].value());
+		assertEquals(
+				"Lnet/minecraft/server/players/PlayerList;broadcastSystemMessage("
+						+ "Lnet/minecraft/network/chat/Component;Z)V",
+				injection.at()[0].target());
 	}
 
 	@Test
