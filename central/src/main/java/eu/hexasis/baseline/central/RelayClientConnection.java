@@ -404,9 +404,9 @@ final class RelayClientConnection {
 				return;
 			}
 			BaselineUser user = resolveUser(suppliedUser);
-			relay.broadcastFrame(BaselineProtocol.encodeChat(new BaselineChatMessage(
+			relay.broadcastChat(new BaselineChatMessage(
 					id, name, channel, user, message, "Minecraft",
-					sourceUsername == null ? suppliedUser.displayName() : sourceUsername)));
+					sourceUsername == null ? suppliedUser.displayName() : sourceUsername), true);
 		} catch (IllegalArgumentException e) {
 			sendError(e.getMessage());
 		}

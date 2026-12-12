@@ -59,6 +59,7 @@ final class RelaySocketServer extends WebSocketServer {
 	private final AccountService accountService;
 	private final Supplier<Integration> discordModule;
 	private final Consumer<String> logicMessageLogger;
+	private final RelayPerformanceMetrics performanceMetrics = new RelayPerformanceMetrics();
 	private final CountDownLatch started = new CountDownLatch(1);
 	private final Semaphore connectionPermits;
 	private final ScheduledExecutorService registrationTimeoutExecutor;
@@ -74,6 +75,8 @@ final class RelaySocketServer extends WebSocketServer {
 			}, new ThreadPoolExecutor.AbortPolicy());
 	private final int maxConnections;
 	private final Duration registrationTimeout;
+	private long lastReportedMessageSamples;
+	private long lastReportedRelaySamples;
 
 	RelaySocketServer(InetSocketAddress address, ChatScopeConfiguration chatScopes,
 			AccountService accountService, Supplier<Integration> discordModule) {
@@ -110,6 +113,8 @@ final class RelaySocketServer extends WebSocketServer {
 			thread.setDaemon(true);
 			return thread;
 		});
+		registrationTimeoutExecutor.scheduleAtFixedRate(this::reportRelayPerformance,
+				1, 1, TimeUnit.MINUTES);
 		if (accountService != null) {
 			accountService.addRoleAssignmentChangeListener(this::refreshWhitelistsForRoleScope);
 			accountService.addAccountChangeListener(this::refreshSubscribedUsers);
@@ -207,6 +212,7 @@ final class RelaySocketServer extends WebSocketServer {
 
 	@Override
 	public void onMessage(WebSocket socket, String json) {
+		long receivedAtNanos = System.nanoTime();
 		RelayClientConnection client = connections.get(socket);
 		if (client == null) {
 			socket.close();
@@ -227,7 +233,16 @@ final class RelaySocketServer extends WebSocketServer {
 					client.register(frame);
 				}
 			} else {
-				client.handleFrame(frame);
+				if (frame.type().equals("MESSAGE")) {
+					performanceMetrics.beginMessageProcessing(receivedAtNanos);
+					try {
+						client.handleFrame(frame);
+					} finally {
+						performanceMetrics.finishMessageProcessing();
+					}
+				} else {
+					client.handleFrame(frame);
+				}
 			}
 		} catch (IllegalArgumentException e) {
 			client.sendError(e.getMessage());
@@ -313,25 +328,46 @@ final class RelaySocketServer extends WebSocketServer {
 	}
 
 	void broadcastChat(BaselineChatMessage message, boolean publishToDiscord) {
-		String json = BaselineProtocol.encodeChat(message);
-		ArrayList<RelayClientConnection> recipients;
-		synchronized (clients) {
-			recipients = new ArrayList<>(clients.values());
-		}
-		for (RelayClientConnection client : recipients) {
-			if (!chatScopes.canReceive(client.id, message.channel())) {
-				continue;
+		long fanoutStartedAt = System.nanoTime();
+		try {
+			String json = BaselineProtocol.encodeChat(message);
+			ArrayList<RelayClientConnection> recipients;
+			synchronized (clients) {
+				recipients = new ArrayList<>(clients.values());
 			}
-			try {
-				client.send(json);
-			} catch (RuntimeException e) {
-				client.socket.close();
+			for (RelayClientConnection client : recipients) {
+				if (!chatScopes.canReceive(client.id, message.channel())) {
+					continue;
+				}
+				try {
+					client.send(json);
+				} catch (RuntimeException e) {
+					client.socket.close();
+				}
 			}
+		} finally {
+			performanceMetrics.recordRelayFanout(System.nanoTime() - fanoutStartedAt);
 		}
 		Integration discord = discordModule.get();
 		if (publishToDiscord && discord != null) {
 			discord.publishChat(message);
 		}
+	}
+
+	RelayPerformanceMetrics.Snapshot performanceSnapshot() {
+		return performanceMetrics.snapshot();
+	}
+
+	private synchronized void reportRelayPerformance() {
+		RelayPerformanceMetrics.Snapshot snapshot = performanceMetrics.snapshot();
+		long messageSamples = snapshot.messageProcessing().totalSamples();
+		long relaySamples = snapshot.relayFanout().totalSamples();
+		if (messageSamples == lastReportedMessageSamples && relaySamples == lastReportedRelaySamples) {
+			return;
+		}
+		lastReportedMessageSamples = messageSamples;
+		lastReportedRelaySamples = relaySamples;
+		logLogicMessage("Relay performance over the latest sample window: " + snapshot.summary());
 	}
 
 	private void broadcastEvent(BaselineEvent event) {

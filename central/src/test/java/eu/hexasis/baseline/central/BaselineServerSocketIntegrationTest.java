@@ -413,6 +413,37 @@ final class BaselineServerSocketIntegrationTest {
 		assertTrue(client.awaitClosed(FRAME_TIMEOUT));
 	}
 
+	@Test
+	@Tag("TestID=VCS-UT-LAT-001")
+	void recordsMessageProcessingAndRelayFanoutWithoutLosingOrReorderingMessages() throws Exception {
+		TestWebSocketClient sender = connectAuthenticatedServer(
+				"survival", "Survival", accounts.registerServer("survival", "Survival"));
+		TestWebSocketClient recipient = connectAuthenticatedServer(
+				"creative", "Creative", accounts.registerServer("creative", "Creative"));
+
+		int messageCount = 100;
+		for (int index = 0; index < messageCount; index++) {
+			sender.send(messageFrame("baseline/general", "latency-" + index));
+		}
+		for (int index = 0; index < messageCount; index++) {
+			BaselineChatMessage message = readChat(recipient.awaitFrame("CHAT", FRAME_TIMEOUT));
+			assertEquals("latency-" + index, message.message());
+		}
+
+		RelayPerformanceMetrics.Snapshot snapshot = relay.performanceSnapshot();
+		assertEquals(messageCount, snapshot.messageProcessing().totalSamples());
+		assertEquals(messageCount, snapshot.messageProcessing().recentSamples());
+		assertEquals(messageCount, snapshot.relayFanout().totalSamples());
+		assertEquals(messageCount, snapshot.relayFanout().recentSamples());
+		assertTrue(snapshot.messageProcessing().p50Nanos() > 0);
+		assertTrue(snapshot.messageProcessing().p95Nanos() >= snapshot.messageProcessing().p50Nanos());
+		assertTrue(snapshot.messageProcessing().p99Nanos() >= snapshot.messageProcessing().p95Nanos());
+		assertTrue(snapshot.relayFanout().p50Nanos() > 0);
+		assertTrue(snapshot.relayFanout().p95Nanos() >= snapshot.relayFanout().p50Nanos());
+		assertTrue(snapshot.relayFanout().p99Nanos() >= snapshot.relayFanout().p95Nanos());
+		assertTrue(snapshot.summary().contains("p99="));
+	}
+
 	private TestWebSocketClient connectAuthenticatedServer(String serverId, String name, String token) throws Exception {
 		TestWebSocketClient client = connectClient();
 		client.send(helloFrame(name, token));
