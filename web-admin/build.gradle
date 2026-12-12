@@ -33,8 +33,21 @@ tasks.register('buildFrontend', Exec) {
 	outputs.dir(generatedFrontendResources)
 }
 
+tasks.register('testFrontend', Exec) {
+	dependsOn tasks.named('installFrontendDependencies')
+	workingDir frontendDirectory
+	commandLine npmExecutable, 'test'
+	inputs.files(fileTree(frontendDirectory) {
+		include 'package.json', 'package-lock.json', 'vitest.config.js', 'tests/**', 'src/**'
+	})
+}
+
 tasks.named('processResources') {
 	dependsOn tasks.named('buildFrontend')
+}
+
+tasks.named('test') {
+	dependsOn tasks.named('testFrontend')
 }
 
 tasks.withType(Test).configureEach {

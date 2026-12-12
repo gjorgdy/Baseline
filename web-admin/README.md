@@ -10,7 +10,7 @@ Use the header theme selector to switch between the Blade Runner terminal, Minec
 
 The panel exposes administrative actions without remote authentication, so it only accepts loopback bind addresses. Use a trusted local browser or a secure SSH tunnel rather than changing the bind address.
 
-Building the web-admin module requires a supported Node.js/npm pair (for example, Node.js 22.22 or newer with npm 12). Gradle installs the locked frontend dependencies with `npm ci` and runs the Vite production build before packaging resources. Run module tests from the repository root:
+Building the web-admin module requires a supported Node.js/npm pair (for example, Node.js 22.22 or newer with npm 12). Gradle installs the locked frontend dependencies with `npm ci` and runs the Vite production build before packaging resources. `:web-admin:test` runs both the Java API tests and Vitest browser-environment behavior/accessibility tests.
 
 ```powershell
 .\gradlew.bat :web-admin:test
