@@ -154,6 +154,23 @@ final class AccountDatabaseSchema {
 					""");
 			statement.execute("CREATE INDEX IF NOT EXISTS admin_action_audit_by_time "
 					+ "ON admin_action_audit(occurred_at DESC, audit_id DESC)");
+			statement.execute("""
+					CREATE TABLE IF NOT EXISTS player_sessions (
+						session_id INTEGER PRIMARY KEY AUTOINCREMENT,
+						player_uuid TEXT NOT NULL,
+						server_id TEXT NOT NULL,
+						started_at INTEGER NOT NULL,
+						last_seen_at INTEGER NOT NULL,
+						ended_at INTEGER,
+						CHECK (ended_at IS NULL OR ended_at >= started_at)
+					)
+					""");
+			statement.execute("CREATE UNIQUE INDEX IF NOT EXISTS player_sessions_active_player_server "
+					+ "ON player_sessions(player_uuid, server_id) WHERE ended_at IS NULL");
+			statement.execute("CREATE INDEX IF NOT EXISTS player_sessions_by_player_time "
+					+ "ON player_sessions(player_uuid, started_at DESC)");
+			statement.execute("CREATE INDEX IF NOT EXISTS player_sessions_by_server_time "
+					+ "ON player_sessions(server_id, started_at DESC)");
 		}
 	}
 }

@@ -12,6 +12,7 @@ import eu.hexasis.baseline.protocol.BaselineServerStatus;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.sql.SQLException;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.function.Predicate;
@@ -123,7 +124,15 @@ final class BaselineServer {
 			if (discordModule != null) {
 				discordModule.close();
 			}
-			relay.stop(1000);
+			try {
+				relay.stop(1000);
+			} finally {
+				try {
+					accountService.closeAllPlayerSessions(System.currentTimeMillis());
+				} catch (SQLException exception) {
+					System.err.println("Could not close active player sessions: " + exception.getMessage());
+				}
+			}
 		}
 	}
 

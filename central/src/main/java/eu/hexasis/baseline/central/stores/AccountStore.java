@@ -4,6 +4,7 @@ import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.AdminActionAuditEntry;
 import eu.hexasis.baseline.central.objects.Channel;
 import eu.hexasis.baseline.central.objects.Link;
+import eu.hexasis.baseline.central.objects.PlayerSession;
 import eu.hexasis.baseline.central.objects.RoleDefinition;
 import eu.hexasis.baseline.central.objects.RoleDetails;
 import eu.hexasis.baseline.central.objects.UserRole;
@@ -24,6 +25,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +36,7 @@ import java.util.UUID;
 final class AccountStore implements AutoCloseable {
 	private static final long ADMIN_AUDIT_RETENTION_MILLIS = 180L * 24 * 60 * 60 * 1000;
 	private static final int RECENT_ADMIN_AUDIT_LIMIT = 200;
+	private static final long PLAYER_SESSION_RETENTION_MILLIS = 180L * 24 * 60 * 60 * 1000;
 	private static final Set<PosixFilePermission> PRIVATE_DIRECTORY_PERMISSIONS =
 			PosixFilePermissions.fromString("rwx------");
 	private static final Set<PosixFilePermission> PRIVATE_FILE_PERMISSIONS =
@@ -64,6 +68,8 @@ final class AccountStore implements AutoCloseable {
 		try {
 			AccountDatabaseSchema.initialize(connection);
 			purgeExpiredAdminActions(System.currentTimeMillis());
+			recoverInterruptedPlayerSessions();
+			purgeExpiredPlayerSessions(System.currentTimeMillis());
 			restrictDatabaseFilePermissions(absolutePath);
 		} catch (SQLException e) {
 			connection.close();
@@ -679,6 +685,120 @@ final class AccountStore implements AutoCloseable {
 				}
 				return result.getLong(1);
 			}
+		}
+	}
+
+	/** Reconciles one server's current player snapshot with persisted session intervals. */
+	synchronized void updatePlayerSessions(String serverId, List<UUID> playerIds, long observedAtMillis)
+			throws SQLException {
+		Set<UUID> currentPlayers = new HashSet<>(playerIds);
+		inTransaction(() -> {
+			Map<UUID, Long> activeSessions = new HashMap<>();
+			try (PreparedStatement statement = connection.prepareStatement(
+					"SELECT session_id, player_uuid FROM player_sessions WHERE server_id = ? AND ended_at IS NULL")) {
+				statement.setString(1, serverId);
+				try (ResultSet result = statement.executeQuery()) {
+					while (result.next()) {
+						activeSessions.put(UUID.fromString(result.getString("player_uuid")), result.getLong("session_id"));
+					}
+				}
+			}
+
+			try (PreparedStatement updateLastSeen = connection.prepareStatement(
+					"UPDATE player_sessions SET last_seen_at = MAX(last_seen_at, ?) WHERE session_id = ?");
+					PreparedStatement closeSession = connection.prepareStatement(
+							"UPDATE player_sessions SET ended_at = MAX(started_at, ?) WHERE session_id = ? AND ended_at IS NULL");
+					PreparedStatement insertSession = connection.prepareStatement("""
+						INSERT INTO player_sessions (player_uuid, server_id, started_at, last_seen_at)
+						VALUES (?, ?, ?, ?)
+						""")) {
+				for (Map.Entry<UUID, Long> activeSession : activeSessions.entrySet()) {
+					PreparedStatement statement = currentPlayers.contains(activeSession.getKey())
+							? updateLastSeen : closeSession;
+					statement.setLong(1, observedAtMillis);
+					statement.setLong(2, activeSession.getValue());
+					statement.executeUpdate();
+				}
+				for (UUID playerId : currentPlayers) {
+					if (activeSessions.containsKey(playerId)) {
+						continue;
+					}
+					insertSession.setString(1, playerId.toString());
+					insertSession.setString(2, serverId);
+					insertSession.setLong(3, observedAtMillis);
+					insertSession.setLong(4, observedAtMillis);
+					insertSession.executeUpdate();
+				}
+			}
+			return null;
+		});
+		purgeExpiredPlayerSessions(observedAtMillis);
+	}
+
+	/** Closes active sessions for one disconnected game server. */
+	synchronized void closePlayerSessions(String serverId, long endedAtMillis) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement("""
+				UPDATE player_sessions SET ended_at = MAX(started_at, ?)
+				WHERE server_id = ? AND ended_at IS NULL
+				""")) {
+			statement.setLong(1, endedAtMillis);
+			statement.setString(2, serverId);
+			statement.executeUpdate();
+		}
+		purgeExpiredPlayerSessions(endedAtMillis);
+	}
+
+	/** Closes every active session during central shutdown. */
+	synchronized void closeAllPlayerSessions(long endedAtMillis) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"UPDATE player_sessions SET ended_at = MAX(started_at, ?) WHERE ended_at IS NULL")) {
+			statement.setLong(1, endedAtMillis);
+			statement.executeUpdate();
+		}
+		purgeExpiredPlayerSessions(endedAtMillis);
+	}
+
+	/** Returns stored session history for one player, newest session first. */
+	synchronized List<PlayerSession> playerSessionHistory(UUID playerId) throws SQLException {
+		List<PlayerSession> sessions = new ArrayList<>();
+		try (PreparedStatement statement = connection.prepareStatement("""
+				SELECT player_uuid, server_id, started_at, ended_at, last_seen_at
+				FROM player_sessions WHERE player_uuid = ?
+				ORDER BY started_at DESC, session_id DESC
+				""")) {
+			statement.setString(1, playerId.toString());
+			try (ResultSet result = statement.executeQuery()) {
+				while (result.next()) {
+					long endedAt = result.getLong("ended_at");
+					Long endedAtMillis = result.wasNull() ? null : endedAt;
+					sessions.add(new PlayerSession(
+							UUID.fromString(result.getString("player_uuid")),
+							result.getString("server_id"),
+							result.getLong("started_at"),
+							endedAtMillis,
+							result.getLong("last_seen_at")));
+				}
+			}
+		}
+		return List.copyOf(sessions);
+	}
+
+	private void recoverInterruptedPlayerSessions() throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement("""
+				UPDATE player_sessions SET ended_at = MAX(started_at, last_seen_at)
+				WHERE ended_at IS NULL
+				""")) {
+			statement.executeUpdate();
+		}
+	}
+
+	private void purgeExpiredPlayerSessions(long nowMillis) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement("""
+				DELETE FROM player_sessions
+				WHERE ended_at IS NOT NULL AND ended_at < ?
+				""")) {
+			statement.setLong(1, nowMillis - PLAYER_SESSION_RETENTION_MILLIS);
+			statement.executeUpdate();
 		}
 	}
 

@@ -199,6 +199,7 @@ final class RelaySocketServer extends WebSocketServer {
 			if (client.id != null) {
 				removeUserSubscriptions(client);
 				if (clients.remove(client.id, client)) {
+					closePlayerSessions(client.id, System.currentTimeMillis());
 					publishOfflinePlayers(client);
 					Integration discord = discordModule.get();
 					if (discord != null) {
@@ -592,6 +593,16 @@ final class RelaySocketServer extends WebSocketServer {
 			RelayClientConnection source,
 			BaselineServerStatus previousStatus,
 			BaselineServerStatus currentStatus) {
+		if (accountService != null) {
+			try {
+				accountService.updatePlayerSessions(currentStatus.serverId(),
+						currentStatus.players().stream().map(BaselineServerStatus.Player::id).toList(),
+						System.currentTimeMillis());
+			} catch (SQLException exception) {
+				logLogicMessage("Could not record player sessions for " + currentStatus.serverId()
+						+ ": " + exception.getMessage());
+			}
+		}
 		Map<UUID, BaselineServerStatus.Player> previousPlayers = playersById(previousStatus);
 		Map<UUID, BaselineServerStatus.Player> currentPlayers = playersById(currentStatus);
 		for (BaselineServerStatus.Player previousPlayer : previousPlayers.values()) {
@@ -686,6 +697,17 @@ final class RelaySocketServer extends WebSocketServer {
 		}
 		for (BaselineServerStatus.Player player : status.players()) {
 			publishPlayerPresence(new BaselineOnlinePlayer(status.serverId(), player.id(), player.username()), false);
+		}
+	}
+
+	private void closePlayerSessions(String serverId, long endedAtMillis) {
+		if (accountService == null) {
+			return;
+		}
+		try {
+			accountService.closePlayerSessions(serverId, endedAtMillis);
+		} catch (SQLException exception) {
+			logLogicMessage("Could not close player sessions for " + serverId + ": " + exception.getMessage());
 		}
 	}
 

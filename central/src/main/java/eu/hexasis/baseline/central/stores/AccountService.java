@@ -3,6 +3,7 @@ package eu.hexasis.baseline.central.stores;
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.AdminActionAuditEntry;
 import eu.hexasis.baseline.central.objects.Channel;
+import eu.hexasis.baseline.central.objects.PlayerSession;
 import eu.hexasis.baseline.central.objects.RoleDefinition;
 import eu.hexasis.baseline.central.objects.RoleDetails;
 import eu.hexasis.baseline.discord.AccountStore.ChannelMapping;
@@ -836,6 +837,70 @@ public final class AccountService implements AutoCloseable {
 	 */
 	public synchronized List<AdminActionAuditEntry> recentAdminActions() throws SQLException {
 		return store.recentAdminActions();
+	}
+
+	/**
+	 * Reconciles a game server's online-player snapshot with persisted session history.
+	 *
+	 * @param serverId registered game-server identifier
+	 * @param playerIds UUIDs currently online on that server; usernames and message content are not recorded
+	 * @param observedAtMillis snapshot observation time in epoch milliseconds
+	 * @throws IllegalArgumentException if the server, player list, or timestamp is invalid
+	 * @throws SQLException if the player snapshot cannot be persisted
+	 */
+	public synchronized void updatePlayerSessions(String serverId, List<UUID> playerIds, long observedAtMillis)
+			throws SQLException {
+		validateServerId(serverId);
+		if (playerIds == null || playerIds.stream().anyMatch(Objects::isNull)) {
+			throw new IllegalArgumentException("Player session UUIDs must not be null");
+		}
+		if (observedAtMillis < 0) {
+			throw new IllegalArgumentException("Player session timestamp must not be negative");
+		}
+		store.updatePlayerSessions(serverId, playerIds, observedAtMillis);
+	}
+
+	/**
+	 * Ends every active session associated with a disconnected game server.
+	 *
+	 * @param serverId registered game-server identifier
+	 * @param endedAtMillis disconnect observation time in epoch milliseconds
+	 * @throws IllegalArgumentException if the server or timestamp is invalid
+	 * @throws SQLException if active sessions cannot be closed
+	 */
+	public synchronized void closePlayerSessions(String serverId, long endedAtMillis) throws SQLException {
+		validateServerId(serverId);
+		if (endedAtMillis < 0) {
+			throw new IllegalArgumentException("Player session timestamp must not be negative");
+		}
+		store.closePlayerSessions(serverId, endedAtMillis);
+	}
+
+	/**
+	 * Ends all active sessions during central-service shutdown.
+	 *
+	 * @param endedAtMillis shutdown observation time in epoch milliseconds
+	 * @throws IllegalArgumentException if the timestamp is invalid
+	 * @throws SQLException if active sessions cannot be closed
+	 */
+	public synchronized void closeAllPlayerSessions(long endedAtMillis) throws SQLException {
+		if (endedAtMillis < 0) {
+			throw new IllegalArgumentException("Player session timestamp must not be negative");
+		}
+		store.closeAllPlayerSessions(endedAtMillis);
+	}
+
+	/**
+	 * Returns a player's stored session history; caller access must remain restricted to trusted administration.
+	 *
+	 * @param playerId Minecraft UUID for which history is requested
+	 * @return session history ordered newest first
+	 * @throws IllegalArgumentException if the UUID is null
+	 * @throws SQLException if session history cannot be read
+	 */
+	public synchronized List<PlayerSession> playerSessionHistory(UUID playerId) throws SQLException {
+		requireUserId(playerId);
+		return store.playerSessionHistory(playerId);
 	}
 
 	public synchronized boolean isRegisteredServer(String serverId) throws SQLException {

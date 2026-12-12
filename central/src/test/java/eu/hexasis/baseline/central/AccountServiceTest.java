@@ -22,6 +22,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -37,6 +38,38 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 final class AccountServiceTest {
 	@TempDir
 	Path temporaryDirectory;
+
+	@Test
+	@Tag("TestID=VCS-UT-SES-001")
+	void reconcilesSessionTransitionsAndRecoversInterruptedSessions() throws Exception {
+		Path database = temporaryDirectory.resolve("player-sessions.sqlite");
+		UUID firstPlayer = UUID.randomUUID();
+		UUID continuingPlayer = UUID.randomUUID();
+		UUID joiningPlayer = UUID.randomUUID();
+		UUID interruptedPlayer = UUID.randomUUID();
+		long startedAt = System.currentTimeMillis() - 10_000;
+		try (AccountService accounts = new AccountService(database)) {
+			accounts.updatePlayerSessions("survival", List.of(firstPlayer, continuingPlayer), startedAt);
+			accounts.updatePlayerSessions(
+					"survival", List.of(continuingPlayer, joiningPlayer), startedAt + 5_000);
+
+			var firstSession = accounts.playerSessionHistory(firstPlayer).getFirst();
+			assertEquals(startedAt, firstSession.startedAtMillis());
+			assertEquals(startedAt + 5_000, firstSession.endedAtMillis());
+			assertEquals(5_000, firstSession.durationMillis(startedAt + 8_000));
+			assertNull(accounts.playerSessionHistory(continuingPlayer).getFirst().endedAtMillis());
+
+			accounts.closePlayerSessions("survival", startedAt + 9_000);
+			assertEquals(startedAt + 9_000,
+					accounts.playerSessionHistory(continuingPlayer).getFirst().endedAtMillis());
+			accounts.updatePlayerSessions("creative", List.of(interruptedPlayer), startedAt + 10_000);
+		}
+		try (AccountService accounts = new AccountService(database)) {
+			var interruptedSession = accounts.playerSessionHistory(interruptedPlayer).getFirst();
+			assertEquals(startedAt + 10_000, interruptedSession.endedAtMillis());
+			assertEquals(startedAt + 10_000, interruptedSession.lastSeenAtMillis());
+		}
+	}
 
 	@Test
 	@Tag("TestID=VCS-UT-AUD-003")
