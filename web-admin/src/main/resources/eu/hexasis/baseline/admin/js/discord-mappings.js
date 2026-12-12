@@ -44,7 +44,7 @@ function renderMappingRows(container, mappings, sourceKey, destinationKey, editA
     form.dataset.draftKind = draftKind;
     form.querySelector("button[type=submit]").textContent = "Create";
     sourceCell.append(resourceEditInput(form.id, sourceKey, "", sourceKey === "baselineChannel"
-      ? "Baseline channel" : "Baseline role", {
+      ? "Channel" : "Role", {
       required: true, list: sourceKey === "baselineChannel" ? "channel-options" : "role-options"
     }));
     destinationCell.append(resourceEditInput(form.id, destinationKey, "",

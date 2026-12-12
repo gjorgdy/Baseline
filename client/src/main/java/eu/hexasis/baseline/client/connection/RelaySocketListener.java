@@ -53,7 +53,7 @@ final class RelaySocketListener implements WebSocket.Listener {
 		String hello = BaselineProtocol.frame("HELLO", registrationData);
 		webSocket.sendText(hello, true).whenComplete((ignored, error) -> {
 			if (error != null) {
-				fail(new IOException("Could not send Baseline registration", error));
+				fail(new IOException("Could not send server registration", error));
 			}
 		});
 		webSocket.request(1);
@@ -63,7 +63,7 @@ final class RelaySocketListener implements WebSocket.Listener {
 	public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
 		text.append(data);
 		if (text.length() > BaselineProtocol.MAX_FRAME_LENGTH) {
-			fail(new IOException("Baseline frame is too long"));
+			fail(new IOException("Relay frame is too long"));
 			webSocket.abort();
 			return CompletableFuture.completedFuture(null);
 		}
@@ -83,7 +83,7 @@ final class RelaySocketListener implements WebSocket.Listener {
 					} else if (frame.type().equals("ERROR")) {
 						throw new IOException(BaselineProtocol.requireString(frame.data(), "message"));
 					} else {
-						throw new IOException("Expected WELCOME from Baseline");
+						throw new IOException("Expected WELCOME from the relay");
 					}
 				} else if (frame.type().equals("SYNC")) {
 					if (connection.handleSyncSnapshot(frame)) {
@@ -93,7 +93,7 @@ final class RelaySocketListener implements WebSocket.Listener {
 					connection.handleServerFrame(frame);
 				}
 			} catch (IllegalArgumentException | IOException e) {
-				fail(e instanceof IOException io ? io : new IOException("Malformed frame from Baseline", e));
+				fail(e instanceof IOException io ? io : new IOException("Malformed frame from the relay", e));
 				webSocket.abort();
 			}
 		}
@@ -103,14 +103,14 @@ final class RelaySocketListener implements WebSocket.Listener {
 
 	@Override
 	public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
-		fail(new IOException("Baseline closed the connection: " + reason));
+		fail(new IOException("Relay closed the connection: " + reason));
 		closed.complete(null);
 		return CompletableFuture.completedFuture(null);
 	}
 
 	@Override
 	public void onError(WebSocket webSocket, Throwable error) {
-		fail(new IOException("Baseline WebSocket error", error));
+		fail(new IOException("Relay WebSocket error", error));
 		closed.complete(null);
 	}
 

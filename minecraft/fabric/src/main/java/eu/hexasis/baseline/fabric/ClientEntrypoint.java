@@ -16,7 +16,7 @@ public final class ClientEntrypoint implements ClientModInitializer {
 					try {
 						MentionDirectory.acceptSnapshotFrame(payload.frame());
 					} catch (IllegalArgumentException e) {
-						LOGGER.warn("Ignoring malformed Baseline mention snapshot.", e);
+						LOGGER.warn("Ignoring malformed mention snapshot from the relay.", e);
 					}
 				}));
 	}

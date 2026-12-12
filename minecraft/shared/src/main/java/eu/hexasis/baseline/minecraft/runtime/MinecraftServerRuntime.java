@@ -120,7 +120,7 @@ public final class MinecraftServerRuntime<S> {
 				(System.nanoTime() - serverStartedAtNanos) / 1_000_000_000L,
 				host.maxPlayers(server), players);
 		if (result == RelayConnection.SendResult.QUEUE_FULL) {
-			host.warn("Could not send Baseline server status because the outbound queue is full.");
+			host.warn("Could not send server status because the outbound queue is full.");
 		}
 	}
 
@@ -155,7 +155,7 @@ public final class MinecraftServerRuntime<S> {
 	}
 
 	/**
-	 * Checks current Baseline access and refreshes the player's profile before allowing a login.
+		 * Checks current access and refreshes the player's profile before allowing a login.
 	 * The local player cache is consulted only while the relay is disconnected.
 	 */
 	public boolean isPlayerAllowedToJoin(String username, UUID playerId) {
@@ -175,21 +175,21 @@ public final class MinecraftServerRuntime<S> {
 				loginCheck.cancel(false);
 				Thread.currentThread().interrupt();
 				if (whitelistEnabled) {
-					host.warn("Interrupted while verifying the Baseline whitelist for " + username + ".");
+					host.warn("Interrupted while verifying the whitelist for " + username + ".");
 				}
 				return !whitelistEnabled;
 			} catch (TimeoutException e) {
 				loginCheck.cancel(false);
 				if (currentConnection.isConnected()) {
 					if (whitelistEnabled) {
-						host.warn("Could not verify the Baseline whitelist for " + username + ".");
+						host.warn("Could not verify the whitelist for " + username + ".");
 					}
 					return !whitelistEnabled;
 				}
 			} catch (ExecutionException e) {
 				if (currentConnection.isConnected()) {
 					if (whitelistEnabled) {
-						host.warn("Could not verify the Baseline whitelist for " + username + ".");
+						host.warn("Could not verify the whitelist for " + username + ".");
 					}
 					return !whitelistEnabled;
 				}

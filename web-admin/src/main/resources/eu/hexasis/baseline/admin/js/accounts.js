@@ -146,7 +146,7 @@ function createAccountLinkDraftRow(accounts, platform) {
   accountSelect.name = "accountId";
   accountSelect.required = true;
   accountSelect.setAttribute("form", form.id);
-  accountSelect.setAttribute("aria-label", "Baseline account");
+  accountSelect.setAttribute("aria-label", "Account");
   accountSelect.className = "resource-edit-input";
   const placeholder = document.createElement("option");
   placeholder.value = "";

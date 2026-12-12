@@ -33,10 +33,10 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 	void start() {
 		synchronizeMappedRoleDefinitions();
 		if (!context.guild().getSelfMember().hasPermission(Permission.MANAGE_ROLES)) {
-			context.warnings().warn("Bot lacks Manage Roles; mapped Baseline roles cannot be synchronized.");
+			context.warnings().warn("Bot lacks Manage Roles; mapped roles cannot be synchronized.");
 		}
 		if (!context.guild().getSelfMember().hasPermission(Permission.NICKNAME_MANAGE)) {
-			context.warnings().warn("Bot lacks Manage Nicknames; Baseline account nicknames cannot be synchronized.");
+			context.warnings().warn("Bot lacks Manage Nicknames; account nicknames cannot be synchronized.");
 		}
 		warnMappedPermissions();
 		context.eventTasks().execute("reconcile Discord account roles and nicknames", this::reconcileAccounts);
@@ -64,7 +64,7 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 			try {
 				baselineRole = BaselineRoleReference.parse(mapping.getKey());
 			} catch (IllegalArgumentException e) {
-				context.warnings().warn("Ignoring invalid Baseline role mapping key: " + mapping.getKey());
+				context.warnings().warn("Ignoring invalid role mapping key: " + mapping.getKey());
 				continue;
 			}
 			Role discordRole = context.guild().getRoleById(mapping.getValue());
@@ -79,18 +79,18 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 				context.accounts().synchronizeRoleDefinition(
 						baselineRole.serverId(), baselineRole.roleId(), discordRole.getName(), color);
 			} catch (SQLException e) {
-				context.warnings().warn("Could not synchronize Baseline role "
+				context.warnings().warn("Could not synchronize role "
 						+ mapping.getKey() + ": " + e.getMessage());
 				return;
 			} catch (IllegalArgumentException e) {
-				context.warnings().warn("Could not synchronize Baseline role "
+				context.warnings().warn("Could not synchronize role "
 						+ mapping.getKey() + ": " + e.getMessage());
 			}
 		}
 	}
 
 	void synchronize(UUID accountId) {
-		context.eventTasks().execute("synchronize Baseline account " + accountId + " with Discord",
+		context.eventTasks().execute("synchronize account " + accountId + " with Discord",
 				() -> synchronizeAccount(accountId));
 	}
 
@@ -166,7 +166,7 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 				continue;
 			}
 			context.guild().retrieveMemberById(discordId).queue(member -> context.eventTasks().execute(
-					"synchronize Baseline account " + account.id() + " with Discord", () -> {
+					"synchronize account " + account.id() + " with Discord", () -> {
 					if (member.getRoles().stream().anyMatch(role -> role.getId().equals(discordRoleId))) {
 						Role role = context.guild().getRoleById(discordRoleId);
 						if (role != null) {
@@ -215,7 +215,7 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 				try {
 					baselineRole = BaselineRoleReference.parse(mapping.getKey());
 				} catch (IllegalArgumentException failure) {
-					context.warnings().warn("Ignoring invalid Baseline role mapping key: " + mapping.getKey());
+					context.warnings().warn("Ignoring invalid role mapping key: " + mapping.getKey());
 					continue;
 				}
 				context.accounts().revokeRoleIfPresent(
@@ -231,9 +231,9 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 			return;
 		}
 		String discordId = event.getUser().getId();
-		context.eventTasks().execute("remove Baseline account for departing Discord user " + discordId, () -> {
+		context.eventTasks().execute("remove account for departing Discord user " + discordId, () -> {
 			if (context.accounts().deleteDiscordAccount(discordId)) {
-				System.out.printf("Removed Baseline account linked to departing Discord user %s%n", discordId);
+				System.out.printf("Removed account linked to departing Discord user %s%n", discordId);
 			}
 		});
 	}
@@ -254,12 +254,12 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 			try {
 				baselineRole = BaselineRoleReference.parse(mapping.getKey());
 			} catch (IllegalArgumentException e) {
-				context.warnings().warn("Ignoring invalid Baseline role mapping key: " + mapping.getKey());
+				context.warnings().warn("Ignoring invalid role mapping key: " + mapping.getKey());
 				continue;
 			}
 			if (context.accounts().grantRoleIfAbsent(
 					account.id(), baselineRole.serverId(), baselineRole.roleId())) {
-				System.out.printf("Granted Baseline role %s to account %s from Discord role %s%n",
+				System.out.printf("Granted role %s to account %s from Discord role %s%n",
 						mapping.getKey(), account.id(), mapping.getValue());
 			}
 		}
@@ -280,7 +280,7 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 		}
 		context.guild().retrieveMemberById(discordIdentity.externalId()).queue(
 				member -> context.eventTasks().execute(
-						"synchronize Baseline account " + account.id() + " with Discord",
+						"synchronize account " + account.id() + " with Discord",
 						() -> synchronizeMember(account, member)),
 				failure -> context.warnings().warnDiscordFailure(
 						"find linked Discord member " + discordIdentity.externalId(), failure));

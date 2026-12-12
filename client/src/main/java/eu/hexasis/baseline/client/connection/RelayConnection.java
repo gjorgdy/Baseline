@@ -332,9 +332,9 @@ public final class RelayConnection {
 		pendingPlayerLoginChecks.put(requestId, result);
 		synchronized (connectionLock) {
 			if (!connected) {
-				result.completeExceptionally(new IllegalStateException("Baseline is not connected"));
+				result.completeExceptionally(new IllegalStateException("Relay is not connected"));
 			} else if (!outbound.offer(frame)) {
-				result.completeExceptionally(new IllegalStateException("Baseline outbound queue is full"));
+				result.completeExceptionally(new IllegalStateException("Outbound queue is full"));
 			}
 		}
 		return result;
@@ -512,7 +512,7 @@ public final class RelayConnection {
 			outbound.clear();
 			outboundImages.clear();
 		}
-		failPendingPlayerLoginChecks(new IllegalStateException("Baseline connection stopped"));
+		failPendingPlayerLoginChecks(new IllegalStateException("Relay connection stopped"));
 		MentionDirectory.clear();
 		WebSocket socket = activeSocket;
 		if (socket != null) {
@@ -533,11 +533,11 @@ public final class RelayConnection {
 		}
 		try {
 			if (!gracefulStopComplete.await(3, TimeUnit.SECONDS)) {
-				logger.warn("Timed out while sending the final Baseline server event.");
+				logger.warn("Timed out while sending the final server event.");
 			}
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
-			logger.warn("Interrupted while sending the final Baseline server event.");
+			logger.warn("Interrupted while sending the final server event.");
 		}
 	}
 
@@ -558,7 +558,7 @@ public final class RelayConnection {
 					enqueuePendingUserSubscriptions();
 				}
 				failureWarningLogged = false;
-				logger.info("Connected to Baseline at " + config.endpoint()
+				logger.info("Connected to the relay at " + config.endpoint()
 						+ " as " + serverScope + ".");
 				Thread writerThread = startWriter(socket);
 				try {
@@ -571,7 +571,7 @@ public final class RelayConnection {
 						pendingUserSubscriptions.clear();
 						requestedUserSubscriptions.clear();
 					}
-					failPendingPlayerLoginChecks(new IllegalStateException("Baseline connection closed"));
+					failPendingPlayerLoginChecks(new IllegalStateException("Relay connection closed"));
 					socket.abort();
 					writerThread.interrupt();
 					writerThread.join(1000);
@@ -582,12 +582,12 @@ public final class RelayConnection {
 			} catch (ExecutionException | TimeoutException e) {
 				listener.abort();
 				if (running && !failureWarningLogged) {
-					logger.warn("Baseline connection failed: " + e.getMessage());
+					logger.warn("Relay connection failed: " + e.getMessage());
 					failureWarningLogged = true;
 				}
 			} finally {
 				whitelistSnapshotHandler.accept(Optional.empty());
-				failPendingPlayerLoginChecks(new IllegalStateException("Baseline connection unavailable"));
+				failPendingPlayerLoginChecks(new IllegalStateException("Relay connection unavailable"));
 				activeSocket = null;
 				MentionDirectory.clear();
 				onlinePlayers.clear();
@@ -637,7 +637,7 @@ public final class RelayConnection {
 				}
 			} catch (RuntimeException | InterruptedException e) {
 				if (running && !socket.isOutputClosed()) {
-					logger.warn("Failed to send queued message to Baseline: " + e.getMessage());
+					logger.warn("Failed to send queued message to the relay: " + e.getMessage());
 				}
 				socket.abort();
 				if (e instanceof InterruptedException) {
@@ -669,7 +669,7 @@ public final class RelayConnection {
 							user, received.message(), received.sourcePlatform(), received.sourceUsername(),
 							received.replyToNickname(), received.replyToMessage()));
 				} catch (IllegalArgumentException e) {
-					logger.warn("Ignoring malformed chat from Baseline.", e);
+					logger.warn("Ignoring malformed chat from the relay.", e);
 				}
 			}
 			case "EVENT" -> {
@@ -679,10 +679,10 @@ public final class RelayConnection {
 						eventHandler.accept(received);
 					}
 				} catch (IllegalArgumentException e) {
-					logger.warn("Ignoring malformed event from Baseline.", e);
+					logger.warn("Ignoring malformed event from the relay.", e);
 				}
 			}
-			case "ERROR" -> logger.warn("Baseline: " + BaselineProtocol.requireString(data, "message"));
+			case "ERROR" -> logger.warn("Relay: " + BaselineProtocol.requireString(data, "message"));
 			case "WHITELIST_SYNC" -> handleWhitelistSnapshot(frame);
 			case "PLAYER_LOGIN_RESULT" -> handlePlayerLoginResult(frame);
 			case "MENTION_SYNC" -> handleMentionSnapshot(frame);
@@ -706,7 +706,7 @@ public final class RelayConnection {
 			}
 			applyPlayerPresence(presence);
 		} catch (IllegalArgumentException e) {
-			logger.warn("Ignoring malformed Baseline player presence.", e);
+			logger.warn("Ignoring malformed player presence from the relay.", e);
 		}
 	}
 
@@ -743,7 +743,7 @@ public final class RelayConnection {
 				nicknameUpdateHandler.accept(update.playerId());
 			}
 		} catch (IllegalArgumentException e) {
-			logger.warn("Ignoring malformed Baseline user update.", e);
+			logger.warn("Ignoring malformed user update from the relay.", e);
 		}
 	}
 
@@ -777,7 +777,7 @@ public final class RelayConnection {
 		try {
 			privateMessageHandler.accept(BaselineProtocol.decodePrivateMessage(frame));
 		} catch (IllegalArgumentException e) {
-			logger.warn("Ignoring malformed Baseline private message.", e);
+			logger.warn("Ignoring malformed private message from the relay.", e);
 		}
 	}
 
@@ -785,7 +785,7 @@ public final class RelayConnection {
 		try {
 			privateMessageResultHandler.accept(BaselineProtocol.decodePrivateMessageResult(frame));
 		} catch (IllegalArgumentException e) {
-			logger.warn("Ignoring malformed Baseline private message result.", e);
+			logger.warn("Ignoring malformed private message result from the relay.", e);
 		}
 	}
 
@@ -806,7 +806,7 @@ public final class RelayConnection {
 							new BaselinePlayerProfile(result.playerId(), result.nickname(), result.colour()),
 							result.whitelisted());
 				} catch (IOException e) {
-					logger.warn("Could not persist the latest Baseline player profile: " + e.getMessage());
+					logger.warn("Could not persist the latest player profile: " + e.getMessage());
 				}
 			}
 			if (changed) {
@@ -814,7 +814,7 @@ public final class RelayConnection {
 			}
 			pending.complete(result);
 		} catch (IllegalArgumentException e) {
-			logger.warn("Ignoring malformed Baseline player login result.", e);
+			logger.warn("Ignoring malformed player login result from the relay.", e);
 		}
 	}
 
@@ -834,7 +834,7 @@ public final class RelayConnection {
 				MentionDirectory.snapshotFrames().forEach(mentionSyncHandler);
 			}
 		} catch (IllegalArgumentException e) {
-			logger.warn("Ignoring malformed Baseline mention snapshot.", e);
+			logger.warn("Ignoring malformed mention snapshot from the relay.", e);
 		}
 	}
 
@@ -869,7 +869,7 @@ public final class RelayConnection {
 			try {
 				whitelistCache.replacePlayers(completeSnapshot);
 			} catch (IOException e) {
-				logger.warn("Could not persist the latest Baseline player cache: " + e.getMessage());
+				logger.warn("Could not persist the latest player cache: " + e.getMessage());
 			}
 			revokedPlayers.removeAll(whitelistCache.allowedPlayers());
 			if (!revokedPlayers.isEmpty()) {
@@ -877,7 +877,7 @@ public final class RelayConnection {
 			}
 			whitelistSnapshotHandler.accept(Optional.of(whitelistCache.allowedPlayers()));
 		} catch (IllegalArgumentException e) {
-			logger.warn("Ignoring malformed Baseline whitelist snapshot.", e);
+			logger.warn("Ignoring malformed whitelist snapshot from the relay.", e);
 		}
 	}
 

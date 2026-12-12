@@ -183,7 +183,7 @@ public final class AccountManagementCli {
 
 	static String statisticsSummary(BaselineStatistics statistics) {
 		return String.join(System.lineSeparator(),
-				"Baseline integration statistics",
+				"Integration statistics",
 				"  Linked accounts: " + statistics.linkedAccounts(),
 				"  Linked channels: " + statistics.linkedChannels(),
 				"  Linked roles: " + statistics.linkedRoles(),
@@ -239,7 +239,7 @@ public final class AccountManagementCli {
 
 	static void printHelp(PrintStream output) {
 		output.println("""
-				Baseline account management
+				Account management
 
 				Usage: :central:run --args="account [--database <path>] <command>"
 

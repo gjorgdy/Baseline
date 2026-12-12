@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Baseline Admin | Central Systems</title>
+  <title>Server Admin | Central Systems</title>
   <link rel="stylesheet" href="/app.css">
   <link id="theme-stylesheet" rel="stylesheet" href="/themes/clean-dark.css">
   <script type="module" src="/js/app.js"></script>
 </head>
 <body>
   <header class="topbar">
-    <div class="brand-mark">B</div>
-    <div class="brand-copy"><strong>Baseline</strong><span>Central systems // admin</span></div>
+    <div class="brand-mark">C</div>
+    <div class="brand-copy"><strong>Central</strong><span>Server administration</span></div>
     <div class="topbar-actions">
       <span id="connection-status" class="connection-status" role="status" aria-live="polite" data-state="connecting">Connecting to live updates</span>
     </div>
@@ -71,7 +71,7 @@
             <section class="card">
               <div class="card-heading"><div><h2>Users</h2></div><div class="heading-actions"><input id="account-filter" type="search" data-table-search="#accounts" placeholder="Search users" aria-label="Search users"><button class="quiet-button" type="button" data-create-resource="account">Create user</button></div></div>
               <div class="table-scroll"><table class="account-identity-table">
-                <thead><tr><th>Baseline ID</th><th>Nickname</th><th>Roles</th><th>Created</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Account ID</th><th>Nickname</th><th>Roles</th><th>Created</th><th>Actions</th></tr></thead>
                 <tbody id="accounts"><tr><td colspan="5" class="muted">Loading users…</td></tr></tbody>
               </table></div>
             </section>
@@ -84,21 +84,21 @@
             <section class="card">
               <div class="card-heading"><div><h2>Discord links</h2></div><div class="heading-actions"><input type="search" data-table-search="#discord-account-links" placeholder="Search Discord links" aria-label="Search Discord links"><button class="quiet-button" type="button" data-create-resource="account-link-discord">Create link</button></div></div>
               <div class="table-scroll"><table class="account-identity-table">
-                <thead><tr><th>Baseline ID</th><th>Nickname</th><th>Discord username</th><th>Discord user ID</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Account ID</th><th>Nickname</th><th>Discord username</th><th>Discord user ID</th><th>Actions</th></tr></thead>
                 <tbody id="discord-account-links"><tr><td colspan="5" class="muted">Loading Discord links…</td></tr></tbody>
               </table></div>
             </section>
             <section class="card">
               <div class="card-heading"><div><h2>Minecraft links</h2></div><div class="heading-actions"><input type="search" data-table-search="#minecraft-account-links" placeholder="Search Minecraft links" aria-label="Search Minecraft links"><button class="quiet-button" type="button" data-create-resource="account-link-minecraft">Create link</button></div></div>
               <div class="table-scroll"><table class="account-identity-table">
-                <thead><tr><th>Baseline ID</th><th>Nickname</th><th>Minecraft username</th><th>Minecraft UUID</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Account ID</th><th>Nickname</th><th>Minecraft username</th><th>Minecraft UUID</th><th>Actions</th></tr></thead>
                 <tbody id="minecraft-account-links"><tr><td colspan="5" class="muted">Loading Minecraft links…</td></tr></tbody>
               </table></div>
             </section>
             <section class="card">
               <div class="card-heading"><div><h2>Hytale links</h2></div><div class="heading-actions"><input type="search" data-table-search="#hytale-account-links" placeholder="Search Hytale links" aria-label="Search Hytale links"></div></div>
               <div class="table-scroll"><table class="account-identity-table">
-                <thead><tr><th>Baseline ID</th><th>Nickname</th><th>Hytale username</th><th>Hytale UUID</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Account ID</th><th>Nickname</th><th>Hytale username</th><th>Hytale UUID</th><th>Actions</th></tr></thead>
                 <tbody id="hytale-account-links"><tr><td colspan="5" class="muted">Hytale links will be available in a future implementation.</td></tr></tbody>
               </table></div>
             </section>
@@ -117,11 +117,11 @@
               <p id="server-details-empty" class="empty-state">No server selected.</p>
               <div id="server-details-content" hidden>
                 <div class="server-detail-metrics">
-                  <div><span>Baseline users online</span><strong id="server-online-count">—</strong></div>
+                  <div><span>Users online</span><strong id="server-online-count">—</strong></div>
                   <div><span>Uptime</span><strong id="server-uptime">—</strong></div>
                 </div>
                 <section class="server-detail-group" aria-labelledby="online-players-title">
-                  <h3 id="online-players-title">Online Baseline users</h3>
+                  <h3 id="online-players-title">Online users</h3>
                   <div id="server-online-players" class="server-player-list"></div>
                 </section>
                 <section class="server-detail-group" aria-labelledby="whitelisted-players-title">
@@ -160,10 +160,10 @@
           <div class="resource-grid single-resource-grid">
             <div class="discord-mapping-list">
               <section class="card"><div class="card-heading"><div><h2>Channel mappings</h2></div><div class="heading-actions"><input type="search" data-table-search="#channel-mappings" placeholder="Search channel mappings" aria-label="Search channel mappings"><button class="quiet-button" type="button" data-create-resource="channel-mapping">Create mapping</button></div></div>
-                <div class="table-scroll"><table class="discord-mapping-table"><thead><tr><th>Baseline channel</th><th>Discord channel ID</th><th>Actions</th></tr></thead><tbody id="channel-mappings"><tr><td colspan="3" class="muted">Loading mappings…</td></tr></tbody></table></div>
+                <div class="table-scroll"><table class="discord-mapping-table"><thead><tr><th>Channel</th><th>Discord channel ID</th><th>Actions</th></tr></thead><tbody id="channel-mappings"><tr><td colspan="3" class="muted">Loading mappings…</td></tr></tbody></table></div>
               </section>
               <section class="card"><div class="card-heading"><div><h2>Role mappings</h2></div><div class="heading-actions"><input type="search" data-table-search="#discord-role-mappings" placeholder="Search role mappings" aria-label="Search role mappings"><button class="quiet-button" type="button" data-create-resource="role-mapping">Create mapping</button></div></div>
-                <div class="table-scroll"><table class="discord-mapping-table"><thead><tr><th>Baseline role</th><th>Discord role ID</th><th>Actions</th></tr></thead><tbody id="discord-role-mappings"><tr><td colspan="3" class="muted">Loading mappings…</td></tr></tbody></table></div>
+                <div class="table-scroll"><table class="discord-mapping-table"><thead><tr><th>Role</th><th>Discord role ID</th><th>Actions</th></tr></thead><tbody id="discord-role-mappings"><tr><td colspan="3" class="muted">Loading mappings…</td></tr></tbody></table></div>
               </section>
             </div>
           </div>

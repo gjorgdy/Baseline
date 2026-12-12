@@ -57,7 +57,7 @@ final class WebhookSender {
 					.toList();
 			return DiscordMentionFormatter.toDiscordMentions(normalizedMessage, mentionUsers);
 		} catch (SQLException e) {
-			context.warnings().warn("Could not load Baseline users for chat mentions: " + e.getMessage());
+			context.warnings().warn("Could not load linked users for chat mentions: " + e.getMessage());
 			return DiscordMentionFormatter.toDiscordMentions(normalizedMessage, List.of());
 		}
 	}
@@ -183,7 +183,7 @@ final class WebhookSender {
 			}
 			if (!mapping.hasWebhook()) {
 				context.warnings().warn("Channel " + reference.format()
-						+ " has no configured webhook; run /baseline channel link again to create one.");
+						+ " has no configured webhook; run the channel link command again to create one.");
 				return null;
 			}
 			return WebhookClient.createClient(jda, mapping.webhookId(), mapping.webhookToken());

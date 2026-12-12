@@ -37,7 +37,7 @@ public final class MinecraftServerClient {
 					.buildAsync(config.endpoint(), listener)
 					.get(10, TimeUnit.SECONDS);
 			listener.registered.get(10, TimeUnit.SECONDS);
-			System.out.printf("Connected to Baseline as %s (%s). Type a message or /quit.%n",
+			System.out.printf("Connected to the relay as %s (%s). Type a message or /quit.%n",
 					config.serverName(), listener.serverScope);
 			printHelp();
 
@@ -180,7 +180,7 @@ public final class MinecraftServerClient {
 										? "" : ": " + event.content());
 					} else if (frame.type().equals("ERROR")) {
 						String message = BaselineProtocol.requireString(frame.data(), "message");
-						System.err.println("Baseline server: " + message);
+						System.err.println("Relay server: " + message);
 						if (!welcomed) {
 							registered.completeExceptionally(new IllegalStateException(message));
 						}
@@ -201,7 +201,7 @@ public final class MinecraftServerClient {
 		@Override
 		public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
 			registered.completeExceptionally(
-					new IllegalStateException("Baseline closed the connection: " + reason));
+					new IllegalStateException("Relay closed the connection: " + reason));
 			return CompletableFuture.completedFuture(null);
 		}
 

@@ -166,12 +166,12 @@ final class AccountServiceTest {
 		try (AccountService accounts = new AccountService(database)) {
 			accounts.registerServer("survival", "Survival Games");
 
-			assertEquals(new Channel(null, "general", "Baseline General"), findChannel(accounts, null, "general"));
+			assertEquals(new Channel(null, "general", "Global General"), findChannel(accounts, null, "general"));
 			assertEquals(new Channel("survival", "general", "Survival Games General"),
 					findChannel(accounts, "survival", "general"));
 			assertEquals(new Channel("survival", "staff_chat", "Survival Games Staff chat"),
 					accounts.createChannel("survival", "staff_chat", null));
-			assertEquals(new Channel(null, "announcements", "Baseline Announcements"),
+			assertEquals(new Channel(null, "announcements", "Global Announcements"),
 					accounts.createChannel(null, "announcements", null));
 			accounts.updateChannelDisplayName(null, "general", "Community Chat");
 		}

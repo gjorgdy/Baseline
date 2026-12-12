@@ -74,25 +74,25 @@ public record Config(
 	public Config {
 		if (endpoint == null || !("ws".equalsIgnoreCase(endpoint.getScheme())
 				|| "wss".equalsIgnoreCase(endpoint.getScheme())) || endpoint.getHost() == null) {
-			throw new IllegalArgumentException("Baseline URL must be a ws:// or wss:// URL with a host");
+			throw new IllegalArgumentException("Central server URL must be a ws:// or wss:// URL with a host");
 		}
 		if (!BaselineProtocol.isValidServerId(serverId)) {
-			throw new IllegalArgumentException("Baseline server_id must be lowercase kebab case");
+			throw new IllegalArgumentException("Server ID must be lowercase kebab case");
 		}
 		if (serverName == null || serverName.isBlank() || serverName.length() > 128) {
-			throw new IllegalArgumentException("Baseline server_name must be 1-128 non-blank characters");
+			throw new IllegalArgumentException("Server name must be 1-128 non-blank characters");
 		}
 		if (serverToken != null && (serverToken.isBlank() || serverToken.length() > 256)) {
-			throw new IllegalArgumentException("Baseline server_token must be 1-256 non-blank characters");
+			throw new IllegalArgumentException("Server token must be 1-256 non-blank characters");
 		}
 		if (profilePictureUrl != null) {
 			BaselineProtocol.validateImageUrl(profilePictureUrl, "server profile picture");
 		}
 		if (channelLabel == null || channelLabel.isBlank()) {
-			throw new IllegalArgumentException("Baseline channel_label must not be blank");
+			throw new IllegalArgumentException("Channel label must not be blank");
 		}
 		if (channelColorHex == null || !channelColorHex.matches("#[0-9a-fA-F]{6}")) {
-			throw new IllegalArgumentException("Baseline channel_color must be a hex value in #RRGGBB format");
+			throw new IllegalArgumentException("Channel color must be a hex value in #RRGGBB format");
 		}
 		validateColor(joinEventColorHex, "join_event_color");
 		validateColor(leaveEventColorHex, "leave_event_color");
@@ -100,10 +100,10 @@ public record Config(
 		validateColor(advancementEventColorHex, "advancement_event_color");
 		if (whitelistServerId != null && !"*".equals(whitelistServerId)
 				&& !BaselineProtocol.isValidServerId(whitelistServerId)) {
-			throw new IllegalArgumentException("Baseline whitelist server_id must be '*' or lowercase kebab case");
+			throw new IllegalArgumentException("Whitelist server ID must be '*' or lowercase kebab case");
 		}
 		if (whitelistRoleId == null || !ROLE_ID_PATTERN.matcher(whitelistRoleId).matches()) {
-			throw new IllegalArgumentException("Baseline whitelist role_id must be lowercase kebab case");
+			throw new IllegalArgumentException("Whitelist role ID must be lowercase kebab case");
 		}
 		if (language == null) {
 			language = LanguageConfig.defaults();
@@ -151,7 +151,7 @@ public record Config(
 			}
 			return fromJson(parsed.getAsJsonObject(), fallbackServerId);
 		} catch (JsonParseException | IllegalArgumentException e) {
-			throw new IOException("Invalid Baseline client config at " + configFile + ": " + e.getMessage(), e);
+			throw new IOException("Invalid client config at " + configFile + ": " + e.getMessage(), e);
 		}
 	}
 
@@ -162,7 +162,7 @@ public record Config(
 		}
 		String json5 = """
 				{
-			  // Connection details for the central Baseline server.
+			  // Connection details for the central server.
 			  "central_server": %s,
 			  // Identity and chat presentation for this Minecraft server.
 			  "this_server": %s,
@@ -170,7 +170,7 @@ public record Config(
 			  "events": %s,
 			  // Role-based access control for Minecraft joins.
 			  "whitelist": %s,
-			  // Text displayed by Baseline in the Minecraft server.
+			  // Text displayed in the Minecraft server.
 			  "language": %s
 			}
 				""".formatted(
@@ -320,7 +320,7 @@ public record Config(
 
 	private static void validateColor(String color, String key) {
 		if (color == null || !color.matches("#[0-9a-fA-F]{6}")) {
-			throw new IllegalArgumentException("Baseline " + key + " must be a hex value in #RRGGBB format");
+			throw new IllegalArgumentException(key + " must be a hex value in #RRGGBB format");
 		}
 	}
 

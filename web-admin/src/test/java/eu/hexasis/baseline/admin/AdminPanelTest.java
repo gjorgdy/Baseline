@@ -57,7 +57,8 @@ final class AdminPanelTest {
 			HttpResponse<String> page = client.send(
 					HttpRequest.newBuilder(baseUri).GET().build(), HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, page.statusCode());
-			assertTrue(page.body().contains("Baseline Admin"));
+			assertTrue(page.body().contains("Server Admin"));
+			assertFalse(page.body().contains("Baseline"));
 			assertFalse(page.body().contains("id=\"command\""));
 			assertTrue(page.body().contains("data-action=\"event.broadcast\"><label>Event type"));
 			assertTrue(page.body().contains("<select name=\"channel\" required><option value=\"global\">global</option></select>"));
@@ -78,7 +79,7 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("data-view-target=\"accounts\""));
 			assertTrue(page.body().contains("data-view-target=\"accounts\">Users <span id=\"account-count\""));
 			assertTrue(page.body().contains("<h2 id=\"users-title\">Users</h2>"));
-			assertTrue(page.body().contains("<th>Baseline ID</th><th>Nickname</th><th>Roles</th><th>Created</th><th>Actions</th>"));
+			assertTrue(page.body().contains("<th>Account ID</th><th>Nickname</th><th>Roles</th><th>Created</th><th>Actions</th>"));
 			assertTrue(page.body().contains("data-table-search=\"#accounts\""));
 			assertTrue(page.body().contains("data-view-target=\"links\""));
 			assertTrue(page.body().contains("id=\"view-links\""));
@@ -93,9 +94,9 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("data-table-search=\"#roles\""));
 			assertTrue(page.body().contains("data-table-search=\"#channel-mappings\""));
 			assertTrue(page.body().contains("data-table-search=\"#discord-role-mappings\""));
-			assertTrue(page.body().contains("<th>Baseline ID</th><th>Nickname</th><th>Discord username</th><th>Discord user ID</th><th>Actions</th>"));
-			assertTrue(page.body().contains("<th>Baseline ID</th><th>Nickname</th><th>Minecraft username</th><th>Minecraft UUID</th><th>Actions</th>"));
-			assertTrue(page.body().contains("<th>Baseline ID</th><th>Nickname</th><th>Hytale username</th><th>Hytale UUID</th><th>Actions</th>"));
+			assertTrue(page.body().contains("<th>Account ID</th><th>Nickname</th><th>Discord username</th><th>Discord user ID</th><th>Actions</th>"));
+			assertTrue(page.body().contains("<th>Account ID</th><th>Nickname</th><th>Minecraft username</th><th>Minecraft UUID</th><th>Actions</th>"));
+			assertTrue(page.body().contains("<th>Account ID</th><th>Nickname</th><th>Hytale username</th><th>Hytale UUID</th><th>Actions</th>"));
 			assertTrue(page.body().contains("<th>Server ID</th><th>Display Name</th><th>Profile picture URL</th><th>Connection</th><th>Actions</th>"));
 			assertTrue(page.body().contains("class=\"server-inventory-layout\""));
 			assertTrue(page.body().contains("id=\"server-online-count\""));
@@ -104,8 +105,8 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("<th>Scope</th><th>Channel ID</th><th>Display name</th><th>Actions</th>"));
 			assertTrue(page.body().contains("<th>Scope</th><th>Role ID</th><th>Display name</th><th>Color</th><th>Priority</th><th>Parent role</th><th>Actions</th>"));
 			assertEquals(2, page.body().split("class=\"scope-resource-table\"", -1).length - 1);
-			assertTrue(page.body().contains("<th>Baseline channel</th><th>Discord channel ID</th><th>Actions</th>"));
-			assertTrue(page.body().contains("<th>Baseline role</th><th>Discord role ID</th><th>Actions</th>"));
+			assertTrue(page.body().contains("<th>Channel</th><th>Discord channel ID</th><th>Actions</th>"));
+			assertTrue(page.body().contains("<th>Role</th><th>Discord role ID</th><th>Actions</th>"));
 			assertEquals(2, page.body().split("class=\"discord-mapping-table\"", -1).length - 1);
 			assertTrue(page.body().contains("id=\"hytale-account-links\""));
 			assertTrue(page.body().contains("Hytale links will be available in a future implementation."));

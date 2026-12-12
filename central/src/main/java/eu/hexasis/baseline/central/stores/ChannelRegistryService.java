@@ -81,7 +81,7 @@ final class ChannelRegistryService {
 	}
 
 	private String serverName(String serverId) throws SQLException {
-		return serverId == null ? "Baseline" : store.serverDisplayName(serverId);
+		return serverId == null ? "Global" : store.serverDisplayName(serverId);
 	}
 
 	private static BaselineChannelReference validateReference(String serverId, String channelId) {

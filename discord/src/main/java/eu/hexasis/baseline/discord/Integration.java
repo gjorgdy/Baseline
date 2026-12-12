@@ -90,7 +90,7 @@ public final class Integration implements AutoCloseable {
 	private void printStatistics() {
 		try {
 			BaselineStatistics statistics = accounts.statistics();
-			System.out.printf("Baseline integration statistics%n"
+			System.out.printf("Integration statistics%n"
 					+ "  Linked accounts: %d%n"
 					+ "  Linked channels: %d%n"
 					+ "  Linked roles: %d%n"
@@ -98,7 +98,7 @@ public final class Integration implements AutoCloseable {
 					statistics.linkedAccounts(), statistics.linkedChannels(),
 					statistics.linkedRoles(), statistics.parentRoles());
 		} catch (SQLException e) {
-			warnings.warn("Could not load Baseline integration statistics: " + e.getMessage());
+			warnings.warn("Could not load integration statistics: " + e.getMessage());
 		}
 	}
 

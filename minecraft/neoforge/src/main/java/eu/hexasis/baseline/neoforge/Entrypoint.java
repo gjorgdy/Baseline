@@ -93,7 +93,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 					try {
 						MentionDirectory.acceptSnapshotFrame(payload.frame());
 					} catch (IllegalArgumentException e) {
-						LOGGER.warn("Ignoring malformed Baseline mention snapshot.", e);
+						LOGGER.warn("Ignoring malformed mention snapshot from the relay.", e);
 					}
 				}));
 	}
@@ -250,7 +250,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 			return Config.loadOrCreate(
 						configFile, serverId, serverName, channelLabel, channelColor);
 		} catch (IOException e) {
-			throw new IllegalStateException("Could not load Baseline config.", e);
+			throw new IllegalStateException("Could not load server config.", e);
 		}
 	}
 
@@ -333,10 +333,10 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		RelayConnection connection = currentRuntime == null ? null : currentRuntime.connection();
 		String serverId = connection != null ? connection.serverScope()
 				: config == null ? "unknown" : config.serverId();
-		LOGGER.info("Checking Baseline whitelist for player '{}' ({}) on server '{}'.",
+		LOGGER.info("Checking whitelist for player '{}' ({}) on server '{}'.",
 				playerName, playerId, serverId);
 		if (config == null) {
-			LOGGER.warn("Whitelist verification skipped because Baseline config is unavailable; allowing player '{}'.",
+			LOGGER.warn("Whitelist verification skipped because server config is unavailable; allowing player '{}'.",
 					playerName);
 			return null;
 		}
@@ -348,7 +348,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		if (allowed) {
 			return null;
 		}
-		LOGGER.warn("Player '{}' is not permitted by the current Baseline whitelist check; denying login.", playerName);
+		LOGGER.warn("Player '{}' is not permitted by the current whitelist check; denying login.", playerName);
 		return Component.literal(config.language().whitelistLoginDenied())
 				.withStyle(ChatFormatting.RED);
 	}
@@ -402,7 +402,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		RelayConnection.SendResult result =
 				connection.sendEvent(color, title, icon, image, content, author, authorColor);
 		if (result == RelayConnection.SendResult.QUEUE_FULL) {
-			LOGGER.warn("Could not send Baseline event because the outbound queue is full: {}", title);
+			LOGGER.warn("Could not send event because the outbound queue is full: {}", title);
 		}
 	}
 
@@ -432,7 +432,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 				return;
 			}
 			if (result == RelayConnection.SendResult.QUEUE_FULL) {
-				LOGGER.warn("Could not send Baseline event because the outbound queue is full: Player joined");
+				LOGGER.warn("Could not send event because the outbound queue is full: Player joined");
 			}
 		}
 	}
@@ -470,7 +470,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 			switch (frame.type()) {
 				case "CHAT" -> player.sendSystemMessage(formatMessage(config, BaselineProtocol.decodeChat(frame)));
 				case "EVENT" -> player.sendSystemMessage(formatEvent(config, BaselineProtocol.decodeEvent(frame)));
-				default -> LOGGER.warn("Ignoring unexpected frame in Baseline message history: {}", frame.type());
+				default -> LOGGER.warn("Ignoring unexpected frame in message history: {}", frame.type());
 			}
 		}
 	}

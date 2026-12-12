@@ -52,7 +52,7 @@ public final class Main {
 			new BaselineServer(host, port, adminPort, new ChatScopeConfiguration(channelPrefix, generalChannelName),
 					accounts, discordConfiguration).run();
 		} catch (SQLException e) {
-			throw new IllegalStateException("Could not open Baseline account database.", e);
+			throw new IllegalStateException("Could not open account database.", e);
 		}
 	}
 

@@ -202,7 +202,7 @@ final class AdminCommandsTest {
 		MessageEmbed embed = AdminCommands.statisticsEmbed(new BaselineStatistics(8, 3, 5, 2));
 
 		assertEquals("stats", AdminCommands.statisticsCommand().getName());
-		assertEquals("Baseline integration statistics", embed.getTitle());
+		assertEquals("Integration statistics", embed.getTitle());
 		assertEquals(List.of("Linked accounts", "Linked channels", "Linked roles", "Parent roles"),
 				embed.getFields().stream().map(MessageEmbed.Field::getName).toList());
 		assertEquals(List.of("8", "3", "5", "2"),

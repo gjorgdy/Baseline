@@ -85,10 +85,10 @@ function renderServerDetails(server) {
   if (liveStatus) {
     onlinePlayerList.replaceChildren(...(onlineUsers.length
       ? onlineUsers.map(userId => node("div", "server-player-row", userId))
-      : [node("p", "muted", "No linked Baseline users are online.")]));
+      : [node("p", "muted", "No linked users are online.")]));
   } else {
     onlinePlayerList.replaceChildren(node("p", "muted", server.online
-      ? "Waiting for live Baseline user data…" : "Server is offline."));
+      ? "Waiting for live user data…" : "Server is offline."));
   }
 
   const whitelistedPlayers = server.whitelistedPlayers || [];

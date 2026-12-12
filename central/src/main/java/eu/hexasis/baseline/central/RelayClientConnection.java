@@ -250,7 +250,7 @@ final class RelayClientConnection {
 		int chunkCount = Math.max(1, (users.size() + MENTION_SNAPSHOT_CHUNK_SIZE - 1)
 				/ MENTION_SNAPSHOT_CHUNK_SIZE);
 		if (chunkCount > MAX_MENTION_SNAPSHOT_CHUNKS) {
-			throw new IOException("Baseline mention directory exceeds the supported snapshot size");
+			throw new IOException("Mention directory exceeds the supported snapshot size");
 		}
 		String snapshotId = UUID.randomUUID().toString();
 		for (int chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++) {
@@ -319,7 +319,7 @@ final class RelayClientConnection {
 		} catch (IllegalArgumentException e) {
 			sendError(e.getMessage());
 		} catch (IOException e) {
-			relay.logLogicMessage("Could not process Baseline image upload: " + e.getMessage());
+			relay.logLogicMessage("Could not process image upload: " + e.getMessage());
 			sendError("Could not process image upload");
 		}
 	}

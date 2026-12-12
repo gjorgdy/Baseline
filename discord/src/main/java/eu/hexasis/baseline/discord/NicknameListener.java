@@ -63,7 +63,7 @@ final class NicknameListener extends ListenerAdapter {
 					? event.getUser().getEffectiveName()
 					: event.getNewNickname();
 			if (context.accounts().updateDiscordNickname(discordId, nickname)) {
-				System.out.printf("Updated Baseline nickname from Discord for user %s%n", discordId);
+				System.out.printf("Updated account nickname from Discord for user %s%n", discordId);
 			}
 		});
 	}
@@ -88,7 +88,7 @@ final class NicknameListener extends ListenerAdapter {
 			String nickname = member != null && member.getNickname() != null
 					? member.getNickname() : user.getEffectiveName();
 			if (context.accounts().updateDiscordNickname(discordId, nickname)) {
-				System.out.printf("Updated Baseline nickname from Discord for user %s%n", discordId);
+				System.out.printf("Updated account nickname from Discord for user %s%n", discordId);
 			}
 		});
 	}

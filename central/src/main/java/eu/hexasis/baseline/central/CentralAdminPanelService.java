@@ -595,7 +595,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 	private String linkDiscordChannel(List<String> arguments) throws Exception {
 		if (arguments.size() < 5 || arguments.size() > 6) {
 			throw new IllegalArgumentException(
-					"Usage: discord channel link <baseline-channel> <discord-channel-id> [display-name]");
+					"Usage: discord channel link <channel> <discord-channel-id> [display-name]");
 		}
 		Integration integration = requireDiscordIntegration();
 		String displayName = arguments.size() == 6 ? arguments.get(5) : null;
@@ -605,7 +605,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 
 	private String unlinkDiscordChannel(List<String> arguments) throws SQLException {
 		if (arguments.size() != 4) {
-			throw new IllegalArgumentException("Usage: discord channel unlink <baseline-channel>");
+			throw new IllegalArgumentException("Usage: discord channel unlink <channel>");
 		}
 		boolean removed = accounts.unlinkDiscordChannel(arguments.get(3));
 		return removed ? "Removed Discord channel mapping for " + arguments.get(3)
@@ -634,7 +634,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 				? accounts.linkDiscordToMinecraftWithResult(arguments.get(3), minecraftId)
 				: awaitDiscordAccount(integration.linkDiscordAccount(arguments.get(3), minecraftId));
 		return "Linked Discord " + arguments.get(3) + " to Minecraft " + minecraftId
-				+ " (Baseline account " + result.accountId() + ")";
+				+ " (account " + result.accountId() + ")";
 	}
 
 	private String linkDiscordAccountByUsername(List<String> arguments) throws Exception {
@@ -647,7 +647,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 				? accounts.linkDiscordToMinecraftWithResult(arguments.get(3), minecraftId)
 				: awaitDiscordAccount(integration.linkDiscordAccount(arguments.get(3), minecraftId));
 		return "Linked Discord " + arguments.get(3) + " to Minecraft username " + arguments.get(4)
-				+ " (" + minecraftId + "; Baseline account " + result.accountId() + ")";
+				+ " (" + minecraftId + "; account " + result.accountId() + ")";
 	}
 
 	private UUID resolveMinecraftUsername(String username) throws Exception {
@@ -672,10 +672,10 @@ final class CentralAdminPanelService implements AdminPanelService {
 		String discordId = arguments.get(3);
 		Account account = accounts.find("discord", discordId);
 		if (account == null) {
-			return "That Discord user is not linked to a Baseline account.";
+			return "That Discord user is not linked to an account.";
 		}
 		accounts.unlink(account.id(), "discord", discordId);
-		return "Unlinked Discord " + discordId + " from Baseline; other links and roles were preserved.";
+		return "Unlinked Discord " + discordId + "; other links and roles were preserved.";
 	}
 
 	private String executeDiscordRole(List<String> arguments) throws Exception {

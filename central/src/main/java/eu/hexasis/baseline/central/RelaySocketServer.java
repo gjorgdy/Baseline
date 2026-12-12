@@ -165,7 +165,7 @@ final class RelaySocketServer extends WebSocketServer {
 		try {
 			mentionUsers = accountService.mentionUsers();
 		} catch (SQLException e) {
-			logLogicMessage("Could not refresh Baseline mention users: " + e.getMessage());
+			logLogicMessage("Could not refresh mention users: " + e.getMessage());
 			return;
 		}
 		if (!updateMentionUserSnapshot(mentionUsers)) {
@@ -175,7 +175,7 @@ final class RelaySocketServer extends WebSocketServer {
 			try {
 				client.sendMentionSnapshot(mentionUsers);
 			} catch (IOException e) {
-				logLogicMessage("Could not send Baseline mention users to " + client.id + ": " + e.getMessage());
+				logLogicMessage("Could not send mention users to " + client.id + ": " + e.getMessage());
 				client.socket.close();
 			}
 		}
@@ -268,7 +268,7 @@ final class RelaySocketServer extends WebSocketServer {
 				socket.close();
 			}
 		} catch (IOException e) {
-			logLogicMessage("Baseline request failed: " + e.getMessage());
+			logLogicMessage("Relay request failed: " + e.getMessage());
 			socket.close();
 		}
 	}
@@ -294,13 +294,13 @@ final class RelaySocketServer extends WebSocketServer {
 		try {
 			imageUploadExecutor.execute(() -> client.handleImageUpload(uploadFrame));
 		} catch (RejectedExecutionException e) {
-			client.sendError("Baseline image upload queue is full");
+			client.sendError("Image upload queue is full");
 		}
 	}
 
 	@Override
 	public void onError(WebSocket socket, Exception error) {
-		logLogicMessage("Baseline WebSocket error: " + error.getMessage());
+		logLogicMessage("WebSocket error: " + error.getMessage());
 	}
 
 	@Override
@@ -416,7 +416,7 @@ final class RelaySocketServer extends WebSocketServer {
 		try {
 			mentionUsers = accountService.mentionUsers();
 		} catch (SQLException e) {
-			throw new IOException("Could not load Baseline initial sync data", e);
+			throw new IOException("Could not load initial sync data", e);
 		}
 		updateMentionUserSnapshot(mentionUsers);
 		List<BaselineOnlinePlayer> onlinePlayers = onlinePlayers();

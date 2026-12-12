@@ -31,7 +31,7 @@ final class AccountManagementCliTest {
 		}
 
 		assertEquals(String.join(System.lineSeparator(),
-				"Baseline integration statistics",
+				"Integration statistics",
 				"  Linked accounts: 0",
 				"  Linked channels: 0",
 				"  Linked roles: 0",

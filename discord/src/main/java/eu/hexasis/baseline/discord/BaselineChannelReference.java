@@ -21,7 +21,7 @@ public record BaselineChannelReference(String serverId, String channelId) {
 	public static BaselineChannelReference parse(String reference, String globalChannel) {
 		if (reference == null || reference.indexOf('/') <= 0
 				|| reference.indexOf('/') != reference.lastIndexOf('/')) {
-			throw new IllegalArgumentException("Baseline channel must use server-id/channel-id format");
+			throw new IllegalArgumentException("Channel must use server-id/channel-id format");
 		}
 		String serverId = reference.substring(0, reference.indexOf('/'));
 		String channelId = reference.substring(reference.indexOf('/') + 1);

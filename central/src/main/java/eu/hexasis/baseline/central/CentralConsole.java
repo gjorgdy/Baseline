@@ -17,7 +17,7 @@ import java.util.function.Supplier;
 
 final class CentralConsole {
 	private static final String CONSOLE_SERVER_ID = "baseline-central";
-	private static final String CONSOLE_SERVER_NAME = "Baseline";
+	private static final String CONSOLE_SERVER_NAME = "Console";
 	private static final UUID CONSOLE_PLAYER_UUID =
 			UUID.nameUUIDFromBytes("baseline-central-console".getBytes(StandardCharsets.UTF_8));
 

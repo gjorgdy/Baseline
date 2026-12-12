@@ -71,17 +71,17 @@ final class AdminCommands extends ListenerAdapter {
 	}
 
 	static SlashCommandData baselineCommand() {
-		return Commands.slash("baseline", "Administer Baseline Discord integration")
+		return Commands.slash("baseline", "Manage server accounts, roles, and channel mappings")
 				.addSubcommandGroups(channelCommands(true, false), accountCommands(), roleCommands());
 	}
 
 	static SlashCommandData statisticsCommand() {
-		return Commands.slash("stats", "Show Baseline account and Discord-link statistics");
+		return Commands.slash("stats", "Show account and Discord-link statistics");
 	}
 
 	static MessageEmbed statisticsEmbed(BaselineStatistics statistics) {
 		return new EmbedBuilder()
-				.setTitle("Baseline integration statistics")
+				.setTitle("Integration statistics")
 				.setColor(new Color(0x5865F2))
 				.addField("Linked accounts", Long.toString(statistics.linkedAccounts()), true)
 				.addField("Linked channels", Long.toString(statistics.linkedChannels()), true)
@@ -91,86 +91,86 @@ final class AdminCommands extends ListenerAdapter {
 	}
 
 	static SlashCommandData serverCommand() {
-		return Commands.slash("server", "Manage a registered Baseline server's Discord chat channel")
+		return Commands.slash("server", "Manage a registered server's Discord chat channel")
 				.addSubcommandGroups(channelCommands(false, true));
 	}
 
 	private static SubcommandGroupData channelCommands(boolean includeBaselineChannel, boolean includeServerId) {
-		SubcommandData link = new SubcommandData("link", "Link a Baseline channel to a Discord text channel");
+		SubcommandData link = new SubcommandData("link", "Link a channel to a Discord text channel");
 		if (includeServerId) {
 			link.addOptions(serverIdOption());
 		}
 		if (includeBaselineChannel) {
 			link.addOptions(new OptionData(OptionType.STRING, "baseline-channel",
-					"Baseline channel, e.g. */general or survival/general", true).setAutoComplete(true));
+                "Channel, e.g. */general or survival/general", true).setAutoComplete(true));
 		}
 		link.addOptions(new OptionData(OptionType.CHANNEL, "discord-channel",
 				"Discord text channel", true).setChannelTypes(ChannelType.TEXT));
 		link.addOptions(new OptionData(OptionType.STRING, "display-name",
-				"Optional Baseline channel display name", false).setMinLength(1).setMaxLength(100));
-		SubcommandData unlink = new SubcommandData("unlink", "Remove this Baseline channel's Discord link");
+				"Optional channel display name", false).setMinLength(1).setMaxLength(100));
+		SubcommandData unlink = new SubcommandData("unlink", "Remove this channel's Discord link");
 		if (includeServerId) {
 			unlink.addOptions(serverIdOption());
 		}
 		if (includeBaselineChannel) {
 			unlink.addOptions(new OptionData(OptionType.STRING, "baseline-channel",
-					"Baseline channel identifier", true).setAutoComplete(true));
+                "Channel identifier", true).setAutoComplete(true));
 		}
 		SubcommandData list = new SubcommandData("list", "List mapped Discord channels");
 		if (includeServerId) {
 			list.addOptions(serverIdOption());
 		}
-		return new SubcommandGroupData("channel", "Manage the Baseline chat channel mapping")
+		return new SubcommandGroupData("channel", "Manage chat channel mappings")
 				.addSubcommands(link, unlink, list);
 	}
 
 	private static OptionData serverIdOption() {
-		return new OptionData(OptionType.STRING, "server-id", "Registered Baseline server", true)
+		return new OptionData(OptionType.STRING, "server-id", "Registered server", true)
 				.setAutoComplete(true);
 	}
 
 	private static SubcommandGroupData accountCommands() {
 		SubcommandData link = new SubcommandData("link",
-				"Link a Discord user and Minecraft UUID; creates the Baseline account if needed")
+				"Link a Discord user and Minecraft UUID; creates an account if needed")
 				.addOptions(
 						new OptionData(OptionType.USER, "discord-user", "Discord user", true),
 						new OptionData(OptionType.STRING, "minecraft-uuid", "Minecraft player UUID", true));
 		SubcommandData linkUsername = new SubcommandData("link-username",
-				"Link a Discord user and Minecraft username; creates the Baseline account if needed")
+				"Link a Discord user and Minecraft username; creates an account if needed")
 				.addOptions(
 						new OptionData(OptionType.USER, "discord-user", "Discord user", true),
 						new OptionData(OptionType.STRING, "minecraft-username", "Minecraft player username", true)
 								.setMinLength(3).setMaxLength(16));
-		SubcommandData unlink = new SubcommandData("unlink", "Unlink a Discord user from Baseline")
+		SubcommandData unlink = new SubcommandData("unlink", "Unlink a Discord user from their account")
 				.addOption(OptionType.USER, "discord-user", "Discord user", true);
-		SubcommandData importMembers = new SubcommandData("import", "Import Discord guild members as Baseline accounts")
+		SubcommandData importMembers = new SubcommandData("import", "Import Discord guild members as accounts")
 				.addOptions(
 						new OptionData(OptionType.ROLE, "role", "Only import members with this Discord role", false),
 						new OptionData(OptionType.BOOLEAN, "link-minecraft",
 								"Link Minecraft accounts matching Discord nicknames", false));
-		return new SubcommandGroupData("account", "Manage linked Baseline accounts")
+		return new SubcommandGroupData("account", "Manage linked accounts")
 				.addSubcommands(link, linkUsername, unlink, importMembers);
 	}
 
 	private static SubcommandGroupData roleCommands() {
-		SubcommandData link = new SubcommandData("link", "Map a Baseline role to a Discord role")
+		SubcommandData link = new SubcommandData("link", "Map a role to a Discord role")
 				.addOptions(
 						new OptionData(OptionType.STRING, "baseline-role",
-								"Role, e.g. survival/moderator or */member for a global role", true).setAutoComplete(true),
+                            "Role, e.g. survival/moderator or */member for a global role", true).setAutoComplete(true),
 						new OptionData(OptionType.ROLE, "discord-role", "Discord role", true));
-		SubcommandData unlink = new SubcommandData("unlink", "Remove a Baseline-to-Discord role link")
+		SubcommandData unlink = new SubcommandData("unlink", "Remove a role-to-Discord link")
 				.addOptions(new OptionData(OptionType.STRING, "baseline-role",
-						"Baseline role, e.g. survival/moderator or */member", true).setAutoComplete(true));
-		SubcommandData parent = new SubcommandData("parent", "Make a Baseline role inherit another role")
+						"Role, e.g. survival/moderator or */member", true).setAutoComplete(true));
+		SubcommandData parent = new SubcommandData("parent", "Make a role inherit another role")
 				.addOptions(
 						new OptionData(OptionType.STRING, "child-role", "Child role, e.g. survival/helper", true)
 								.setAutoComplete(true),
 						new OptionData(OptionType.STRING, "parent-role", "Parent role, e.g. survival/member", true)
 								.setAutoComplete(true));
-		SubcommandData parentUnlink = new SubcommandData("parent-unlink", "Remove a Baseline role's parent relation")
+		SubcommandData parentUnlink = new SubcommandData("parent-unlink", "Remove a role's parent relation")
 				.addOptions(new OptionData(OptionType.STRING, "child-role",
 						"Child role, e.g. survival/helper", true).setAutoComplete(true));
-		return new SubcommandGroupData("role", "Manage Baseline roles")
+		return new SubcommandGroupData("role", "Manage roles")
 				.addSubcommands(link, unlink, parent, parentUnlink);
 	}
 
@@ -260,7 +260,7 @@ final class AdminCommands extends ListenerAdapter {
 			event.replyChoices(List.of()).queue();
 			return;
 		}
-		context.eventTasks().execute("load Baseline autocomplete suggestions", () -> {
+		context.eventTasks().execute("load autocomplete suggestions", () -> {
 			String currentInput = event.getFocusedOption().getValue();
 			List<Command.Choice> suggestions = switch (event.getFocusedOption().getName()) {
 				case "server-id" -> availableServerChoices(context.accounts().serverDisplayNames(), currentInput);
@@ -272,10 +272,10 @@ final class AdminCommands extends ListenerAdapter {
 			};
 			event.replyChoices(suggestions)
 					.queue(ignored -> { }, failure -> context.warnings().warnDiscordFailure(
-							"reply to Baseline autocomplete", failure));
+                        "reply to autocomplete", failure));
 		}, failure -> event.replyChoices(List.of()).queue(
 				ignored -> { }, responseFailure -> context.warnings().warnDiscordFailure(
-						"reply to Baseline autocomplete", responseFailure)));
+						"reply to autocomplete", responseFailure)));
 	}
 
 	private static List<Command.Choice> stringChoices(List<String> choices) {
@@ -289,11 +289,11 @@ final class AdminCommands extends ListenerAdapter {
 			return;
 		}
 		if (!event.isFromGuild() || !event.getGuild().getId().equals(context.configuration().guildId())) {
-			reply(event, "This command is only available in the configured Baseline guild.");
+			reply(event, "This command is only available in the configured guild.");
 			return;
 		}
 		if (!context.configuration().adminUserIds().contains(event.getUser().getId())) {
-			reply(event, "You are not authorized to administer Baseline's Discord integration.");
+			reply(event, "You are not authorized to administer the Discord integration.");
 			return;
 		}
 		event.deferReply(true).queue(ignored -> context.eventTasks().execute(
@@ -327,7 +327,7 @@ final class AdminCommands extends ListenerAdapter {
 					case "link-username" -> linkAccountByUsername(event);
 					case "unlink" -> unlinkAccount(event);
 					case "import" -> importGuildMembers(event);
-					default -> reply(event, "Unknown Baseline account command.");
+					default -> reply(event, "Unknown account command.");
 				}
 			} else if (event.getName().equals("baseline") && "role".equals(group)) {
 				switch (command) {
@@ -335,10 +335,10 @@ final class AdminCommands extends ListenerAdapter {
 					case "unlink" -> unlinkRole(event);
 					case "parent" -> linkParentRole(event);
 					case "parent-unlink" -> unlinkParentRole(event);
-					default -> reply(event, "Unknown Baseline role command.");
+					default -> reply(event, "Unknown role command.");
 				}
 			} else {
-				reply(event, "Unknown Baseline command.");
+				reply(event, "Unknown command.");
 			}
 		} catch (IllegalArgumentException e) {
 			reply(event, "Command failed: " + e.getMessage());
@@ -348,7 +348,7 @@ final class AdminCommands extends ListenerAdapter {
 	private void handleChannelCommand(SlashCommandInteractionEvent event, String serverId, String command)
 			throws SQLException {
 		if (!event.getName().equals("baseline") && serverId == null) {
-			reply(event, "This Baseline server is no longer registered.");
+			reply(event, "This server is no longer registered.");
 			return;
 		}
 		String baselineChannel = serverId == null
@@ -362,7 +362,7 @@ final class AdminCommands extends ListenerAdapter {
 					? event.getOption("baseline-channel").getAsString()
 					: baselineChannel);
 			case "list" -> listChannels(event, serverId, baselineChannel);
-			default -> reply(event, "Unknown Baseline channel command.");
+			default -> reply(event, "Unknown channel command.");
 		}
 	}
 
@@ -372,7 +372,7 @@ final class AdminCommands extends ListenerAdapter {
 		if (serverId != null) {
 			AccountStore.ChannelMapping mapping = mappings.get(baselineChannel);
 			if (mapping == null) {
-				reply(event, "No Discord channel link exists for Baseline `" + baselineChannel + "`.");
+				reply(event, "No Discord channel link exists for `" + baselineChannel + "`.");
 				return;
 			}
 			mappings = Map.of(baselineChannel, mapping);
@@ -391,7 +391,7 @@ final class AdminCommands extends ListenerAdapter {
 		TextChannel target = event.getOption("discord-channel").getAsChannel().asTextChannel();
 		context.warnings().checkChannel(target);
 		String webhookName = reference.serverId() == null
-				? "Baseline" : context.accounts().serverDisplayName(reference.serverId());
+				? "Network" : context.accounts().serverDisplayName(reference.serverId());
 		if (webhookName.length() > 100) {
 			webhookName = webhookName.substring(0, 100);
 		}
@@ -422,7 +422,7 @@ final class AdminCommands extends ListenerAdapter {
 		}
 		context.warnings().checkChannel(target);
 		String webhookName = reference.serverId() == null
-				? "Baseline" : context.accounts().serverDisplayName(reference.serverId());
+				? "Network" : context.accounts().serverDisplayName(reference.serverId());
 		String configuredWebhookName = webhookName.length() > 100
 				? webhookName.substring(0, 100) : webhookName;
 		return target.createWebhook(configuredWebhookName).submit().thenApply(webhook -> {
@@ -468,14 +468,14 @@ final class AdminCommands extends ListenerAdapter {
 					.queue();
 			return;
 		}
-		context.eventTasks().execute("save Discord webhook mapping for Baseline channel " + reference.format(), () -> {
+		context.eventTasks().execute("save Discord webhook mapping for channel " + reference.format(), () -> {
 			boolean replaced = context.accounts().linkDiscordChannel(
 				reference.serverId(), reference.channelId(), displayName,
 					channel.getId(), webhook.getId(), token);
 			System.out.printf("Discord admin %s linked %s to #%s using webhook %s%n",
 					event.getUser().getId(), reference.format(), channel.getName(), webhook.getId());
-			String message = replaced ? "Replaced the existing Discord channel mapping for Baseline `"
-					+ reference.format() + "` with " : "Linked Baseline `" + reference.format() + "` to ";
+			String message = replaced ? "Replaced the existing Discord channel mapping for `"
+					+ reference.format() + "` with " : "Linked `" + reference.format() + "` to ";
 			event.getHook().editOriginal(message + channel.getAsMention() + " with a dedicated webhook.").queue();
 		}, failure -> {
 			webhook.delete().queue(
@@ -502,13 +502,13 @@ final class AdminCommands extends ListenerAdapter {
 		synchronizer.synchronizeMappedRole(target.getId());
 		context.warnings().checkRole(target);
 		String roleReference = BaselineRoleReference.format(baselineRole.serverId(), baselineRole.roleId());
-		System.out.printf("Discord admin %s linked Baseline role %s to %s (%s)%n",
+		System.out.printf("Discord admin %s linked role %s to %s (%s)%n",
 				event.getUser().getId(), roleReference, target.getName(), target.getId());
 		String reply = created
-				? "Created Baseline role `" + roleReference
+				? "Created role `" + roleReference
 						+ "` from **" + target.getName() + "** and linked it."
-				: (replaced ? "Replaced the existing Discord role mapping for Baseline role `"
-						: "Linked Baseline role `") + roleReference
+				: (replaced ? "Replaced the existing Discord role mapping for role `"
+						: "Linked role `") + roleReference
 						+ "` to **" + target.getName() + "**.";
 		reply(event, reply);
 	}
@@ -529,7 +529,7 @@ final class AdminCommands extends ListenerAdapter {
 			throw new IllegalArgumentException("Minecraft UUID must be a canonical UUID");
 		}
 		AccountStore.LinkResult result = linkDiscordUser(discordUser.getId(), minecraftId);
-		System.out.printf("Discord admin %s linked Discord user %s to Minecraft %s (Baseline %s)%n",
+		System.out.printf("Discord admin %s linked Discord user %s to Minecraft %s (account %s)%n",
 				event.getUser().getId(), discordUser.getId(), minecraftId, result.accountId());
 		reply(event, accountLinkMessage(discordUser, "Minecraft account `" + minecraftId + "`", result));
 	}
@@ -560,7 +560,7 @@ final class AdminCommands extends ListenerAdapter {
 			context.eventTasks().execute("link Discord user " + discordUser.getId()
 					+ " to Minecraft username " + minecraftUsername, () -> {
 				AccountStore.LinkResult result = linkDiscordUser(discordUser.getId(), resolvedMinecraftId);
-				System.out.printf("Discord admin %s linked Discord user %s to Minecraft username %s (%s; Baseline %s)%n",
+				System.out.printf("Discord admin %s linked Discord user %s to Minecraft username %s (%s; account %s)%n",
 						event.getUser().getId(), discordUser.getId(), minecraftUsername,
 						resolvedMinecraftId, result.accountId());
 				String minecraftIdentity = "Minecraft username `" + minecraftUsername
@@ -689,7 +689,7 @@ final class AdminCommands extends ListenerAdapter {
 		String message = result.replacedAccountId() != null
 				? "Replaced the existing Minecraft link for " + discordUser.getAsMention() + " with "
 				: "Linked " + discordUser.getAsMention() + " to ";
-		return message + minecraftIdentity + " (Baseline account `" + result.accountId() + "`).";
+		return message + minecraftIdentity + " (account `" + result.accountId() + "`).";
 	}
 
 	private static Throwable rootCause(Throwable failure) {
@@ -704,9 +704,9 @@ final class AdminCommands extends ListenerAdapter {
 	private void unlinkChannel(SlashCommandInteractionEvent event, String channel) throws SQLException {
 		BaselineChannelReference reference = validateBaselineChannel(channel);
 		if (context.accounts().unlinkDiscordChannel(reference.serverId(), reference.channelId())) {
-			reply(event, "Removed the Discord channel link for Baseline `" + reference.format() + "`.");
+			reply(event, "Removed the Discord channel link for `" + reference.format() + "`.");
 		} else {
-			reply(event, "No Discord channel link exists for Baseline `" + reference.format() + "`.");
+			reply(event, "No Discord channel link exists for `" + reference.format() + "`.");
 		}
 	}
 
@@ -714,10 +714,10 @@ final class AdminCommands extends ListenerAdapter {
 		BaselineRoleReference role = BaselineRoleReference.parse(
 				event.getOption("baseline-role").getAsString());
 		if (context.accounts().unlinkDiscordRole(role.serverId(), role.roleId())) {
-			reply(event, "Removed the Discord role link for Baseline `"
+			reply(event, "Removed the Discord role link for `"
 					+ BaselineRoleReference.format(role.serverId(), role.roleId()) + "`.");
 		} else {
-			reply(event, "No Discord role link exists for Baseline `"
+			reply(event, "No Discord role link exists for `"
 					+ BaselineRoleReference.format(role.serverId(), role.roleId()) + "`.");
 		}
 	}
@@ -726,12 +726,12 @@ final class AdminCommands extends ListenerAdapter {
 		String discordId = event.getOption("discord-user").getAsUser().getId();
 		AccountStore.LinkedAccount account = context.accounts().find("discord", discordId);
 		if (account == null) {
-			reply(event, "That Discord user is not linked to a Baseline account.");
+			reply(event, "That Discord user is not linked to an account.");
 			return;
 		}
 		context.accounts().unlink(account.id(), "discord", discordId);
 		reply(event, "Unlinked " + event.getOption("discord-user").getAsUser().getAsMention()
-				+ " from Baseline; other account links and roles were preserved.");
+				+ "; other account links and roles were preserved.");
 	}
 
 	private void linkParentRole(SlashCommandInteractionEvent event) throws SQLException {
@@ -741,7 +741,7 @@ final class AdminCommands extends ListenerAdapter {
 				event.getOption("parent-role").getAsString());
 		context.accounts().setRoleParent(
 				child.serverId(), child.roleId(), parent.serverId(), parent.roleId());
-		reply(event, "Baseline role `" + BaselineRoleReference.format(child.serverId(), child.roleId())
+		reply(event, "Role `" + BaselineRoleReference.format(child.serverId(), child.roleId())
 				+ "` now inherits `" + BaselineRoleReference.format(parent.serverId(), parent.roleId()) + "`.");
 	}
 
@@ -749,10 +749,10 @@ final class AdminCommands extends ListenerAdapter {
 		BaselineRoleReference child = BaselineRoleReference.parse(
 				event.getOption("child-role").getAsString());
 		if (context.accounts().removeRoleParent(child.serverId(), child.roleId())) {
-			reply(event, "Removed the parent role from Baseline `"
+			reply(event, "Removed the parent role from `"
 					+ BaselineRoleReference.format(child.serverId(), child.roleId()) + "`.");
 		} else {
-			reply(event, "Baseline `" + BaselineRoleReference.format(child.serverId(), child.roleId())
+			reply(event, "`" + BaselineRoleReference.format(child.serverId(), child.roleId())
 					+ "` has no parent role.");
 		}
 	}
@@ -760,7 +760,7 @@ final class AdminCommands extends ListenerAdapter {
 	private BaselineChannelReference validateBaselineChannel(String channel) throws SQLException {
 		BaselineChannelReference reference = BaselineChannelReference.parse(channel, context.globalChannel());
 		if (reference.serverId() != null && !context.accounts().isRegisteredServer(reference.serverId())) {
-			throw new IllegalArgumentException("Baseline channel must belong to a registered server ID");
+			throw new IllegalArgumentException("Channel must belong to a registered server ID");
 		}
 		return reference;
 	}

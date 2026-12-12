@@ -92,10 +92,10 @@ final class BaselineServer {
 		relay.start();
 		if (!relay.awaitStarted()) {
 			relay.stop(1000);
-			throw new IOException("Timed out starting Baseline WebSocket server");
+			throw new IOException("Timed out starting WebSocket server");
 		}
 		try {
-			System.out.printf("Baseline WebSocket server listening on %s:%d%n", host, port);
+			System.out.printf("WebSocket server listening on %s:%d%n", host, port);
 			if (discordConfiguration.enabled()) {
 				discordModule = new Integration(
 						discordConfiguration, new AccountServiceDiscordAdapter(accountService),
@@ -108,7 +108,7 @@ final class BaselineServer {
 			adminPanel = new AdminPanel(new InetSocketAddress("127.0.0.1", adminPort),
 					new CentralAdminPanelService(accountService, this, () -> discordModule));
 			adminPanel.start();
-			System.out.printf("Baseline admin panel listening on http://127.0.0.1:%d%n", adminPanel.port());
+			System.out.printf("Admin panel listening on http://127.0.0.1:%d%n", adminPanel.port());
 			System.out.println("Type /help to see available console commands.");
 			console.start();
 			new CountDownLatch(1).await();
