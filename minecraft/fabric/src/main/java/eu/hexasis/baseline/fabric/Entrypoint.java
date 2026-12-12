@@ -3,6 +3,7 @@ package eu.hexasis.baseline.fabric;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.logging.LogUtils;
+import eu.hexasis.baseline.client.chat.AdvancementMessageType;
 import eu.hexasis.baseline.client.chat.ChannelPolicy;
 import eu.hexasis.baseline.client.chat.ChatTooltipText;
 import eu.hexasis.baseline.client.chat.MarkdownParser;
@@ -328,14 +329,17 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 
 	public static void onAdvancementGranted(ServerPlayer player, AdvancementHolder advancement) {
 		var display = advancement.value().display().orElse(null);
-		if (display != null) {
+		if (display != null && display.announceToChat()) {
 			Config currentConfig = RUNTIME.config();
+			AdvancementMessageType messageType = AdvancementMessageType.fromFrameName(display.type().name());
+			Component displayName = player.getDisplayName();
+			var nameColor = displayName.getStyle().getColor();
 			String advancementTitle = display.title().getString();
 			String content = "## " + advancementTitle + "\n" + display.description().getString();
-			publishPlayerEvent("Advancement earned", content,
+			publishPlayerEvent(messageType.eventTitle(), content,
 					currentConfig == null ? null : currentConfig.advancementEventColorHex(),
-					player.getGameProfile().name() + " has made the advancement",
-					player.getUUID(), advancementIconUrl(display.icon().item().value()));
+					displayName.getString(), player.getUUID(), advancementIconUrl(display.icon().item().value()),
+					nameColor == null ? null : nameColor.getValue());
 		}
 	}
 
@@ -380,7 +384,6 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 		String content = playerName + " joined the game";
 		Config currentConfig = RUNTIME.config();
 		if (currentConfig == null) {
-			player.sendSystemMessage(Component.literal(content).withStyle(ChatFormatting.YELLOW));
 			return;
 		}
 
@@ -395,7 +398,6 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 		BaselineEvent event = new BaselineEvent(serverId, currentConfig.serverName(), channel,
 				color, "Player joined", icon, null, content, content);
 		RUNTIME.messageHistory().add(event);
-		player.sendSystemMessage(formatEvent(currentConfig, event));
 		if (currentConnection != null && colorHex != null) {
 			RelayConnection.SendResult result = currentConnection.sendEvent(
 					color, "Player joined", icon, null, content, content);
@@ -682,6 +684,10 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 		if (event.title().equals("Player died") && event.content() != null && !event.content().isBlank()) {
 			return formatDeathMessage(event);
 		}
+		var advancementMessageType = AdvancementMessageType.fromEventTitle(event.title());
+		if (advancementMessageType.isPresent() && event.author() != null && event.content() != null) {
+			return formatAdvancementEvent(event, advancementMessageType.orElseThrow());
+		}
 		String networkScope = connection == null ? "baseline" : connection.networkScope();
 		String generalChannelName = connection == null ? "general" : connection.generalChannelName();
 		String labelText = BaselineProtocol.channelLabel(event.channel(), networkScope, generalChannelName);
@@ -712,6 +718,20 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 			message = message.append(Component.literal(": " + event.content()));
 		}
 		return message;
+	}
+
+	private static Component formatAdvancementEvent(BaselineEvent event, AdvancementMessageType messageType) {
+		String content = event.content();
+		int descriptionStart = content.indexOf('\n');
+		String title = content.startsWith("## ") ? content.substring(3,
+				descriptionStart < 0 ? content.length() : descriptionStart) : content;
+		MutableComponent author = Component.literal(event.author());
+		if (event.authorColor() != null) {
+			author = author.withStyle(style -> style.withColor(event.authorColor()));
+		}
+		Component advancementTitle = Component.literal("[" + title + "]")
+				.withStyle(style -> style.withColor(messageType.chatColor()));
+		return Component.translatable(messageType.translationKey(), author, advancementTitle);
 	}
 
 	private static Component formatDeathMessage(BaselineEvent event) {

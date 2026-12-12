@@ -17,11 +17,6 @@ public final class EventDisplayPolicy {
 	public static boolean shouldDisplayLive(BaselineEvent event, String localServerId) {
 		Objects.requireNonNull(event);
 		Objects.requireNonNull(localServerId);
-		if (event.title().equals("Player died")) {
-			return false;
-		}
-		boolean locallyHandledLifecycleEvent = event.sourceServerId().equals(localServerId)
-				&& (event.title().equals("Player joined") || event.title().equals("Player left"));
-		return !locallyHandledLifecycleEvent;
+		return false;
 	}
 }

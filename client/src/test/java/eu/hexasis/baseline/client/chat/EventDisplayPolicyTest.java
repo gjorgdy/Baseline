@@ -10,21 +10,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class EventDisplayPolicyTest {
 	@Test
 	@Tag("TestID=VCS-UT-EVT-002")
-	void leavesNativeLifecycleMessagesLocalAndRetainsDeathsForRecapOnly() {
+	void keepsAllEventsForJoinRecapInsteadOfDisplayingThemLive() {
 		BaselineEvent ownJoin = event("survival", "Player joined");
 		BaselineEvent ownLeave = event("survival", "Player left");
 		BaselineEvent ownDeath = event("survival", "Player died");
+		BaselineEvent ownAdvancement = event("survival", "Advancement earned");
 		BaselineEvent remoteJoin = event("creative", "Player joined");
 		BaselineEvent remoteLeave = event("creative", "Player left");
 		BaselineEvent remoteDeath = event("creative", "Player died");
+		BaselineEvent remoteChallenge = event("creative", "Challenge completed");
 
 		assertTrue(EventDisplayPolicy.isLocallyPublishedJoin(ownJoin, "survival"));
 		assertFalse(EventDisplayPolicy.shouldDisplayLive(ownJoin, "survival"));
 		assertFalse(EventDisplayPolicy.shouldDisplayLive(ownLeave, "survival"));
 		assertFalse(EventDisplayPolicy.shouldDisplayLive(ownDeath, "survival"));
-		assertTrue(EventDisplayPolicy.shouldDisplayLive(remoteJoin, "survival"));
-		assertTrue(EventDisplayPolicy.shouldDisplayLive(remoteLeave, "survival"));
+		assertFalse(EventDisplayPolicy.shouldDisplayLive(ownAdvancement, "survival"));
+		assertFalse(EventDisplayPolicy.shouldDisplayLive(remoteJoin, "survival"));
+		assertFalse(EventDisplayPolicy.shouldDisplayLive(remoteLeave, "survival"));
 		assertFalse(EventDisplayPolicy.shouldDisplayLive(remoteDeath, "survival"));
+		assertFalse(EventDisplayPolicy.shouldDisplayLive(remoteChallenge, "survival"));
 	}
 
 	private static BaselineEvent event(String sourceServerId, String title) {
