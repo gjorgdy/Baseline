@@ -51,6 +51,7 @@ import net.minecraft.ChatFormatting;
 import org.slf4j.Logger;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -291,8 +292,20 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 	@Override
 	public List<BaselineServerStatus.Player> players(MinecraftServer server) {
 		return server.getPlayerList().getPlayers().stream()
-				.map(player -> new BaselineServerStatus.Player(player.getUUID(), player.getGameProfile().name()))
+				.map(player -> new BaselineServerStatus.Player(
+						player.getUUID(), player.getGameProfile().name(), playerIpAddress(player)))
 				.toList();
+	}
+
+	private static String playerIpAddress(ServerPlayer player) {
+		var remoteAddress = player.connection.getRemoteAddress();
+		if (!(remoteAddress instanceof InetSocketAddress socketAddress)
+				|| socketAddress.getAddress() == null) {
+			return null;
+		}
+		String address = socketAddress.getAddress().getHostAddress();
+		int scopeSeparator = address.indexOf('%');
+		return scopeSeparator < 0 ? address : address.substring(0, scopeSeparator);
 	}
 
 	@Override

@@ -53,6 +53,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import org.slf4j.Logger;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.UUID;
 
@@ -327,8 +328,20 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 	@Override
 	public List<BaselineServerStatus.Player> players(MinecraftServer server) {
 		return server.getPlayerList().getPlayers().stream()
-				.map(player -> new BaselineServerStatus.Player(player.getUUID(), player.getGameProfile().getName()))
+				.map(player -> new BaselineServerStatus.Player(
+						player.getUUID(), player.getGameProfile().getName(), playerIpAddress(player)))
 				.toList();
+	}
+
+	private static String playerIpAddress(net.minecraft.server.level.ServerPlayer player) {
+		var remoteAddress = player.connection.getRemoteAddress();
+		if (!(remoteAddress instanceof InetSocketAddress socketAddress)
+				|| socketAddress.getAddress() == null) {
+			return null;
+		}
+		String address = socketAddress.getAddress().getHostAddress();
+		int scopeSeparator = address.indexOf('%');
+		return scopeSeparator < 0 ? address : address.substring(0, scopeSeparator);
 	}
 
 	@Override

@@ -626,9 +626,10 @@ final class RelaySocketServer extends WebSocketServer {
 			BaselineServerStatus currentStatus) {
 		if (accountService != null) {
 			try {
-				accountService.updatePlayerSessions(currentStatus.serverId(),
-						currentStatus.players().stream().map(BaselineServerStatus.Player::id).toList(),
-						System.currentTimeMillis());
+				Map<UUID, String> playerIpAddresses = new HashMap<>();
+				currentStatus.players().forEach(player -> playerIpAddresses.put(player.id(), player.ipAddress()));
+				accountService.updatePlayerSessions(
+						currentStatus.serverId(), playerIpAddresses, System.currentTimeMillis());
 			} catch (SQLException exception) {
 				logLogicMessage("Could not record player sessions for " + currentStatus.serverId()
 						+ ": " + exception.getMessage());

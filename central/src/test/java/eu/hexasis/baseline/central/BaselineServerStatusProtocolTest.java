@@ -15,11 +15,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 final class BaselineServerStatusProtocolTest {
 	@Test
+	@Tag("TestID=VCS-UT-STS-004")
 	void serverStatusRoundTripsPlayerAndCapacityDetails() {
 		BaselineServerStatus status = new BaselineServerStatus(
 				"survival", "Survival", 3_661, 20,
 				List.of(new BaselineServerStatus.Player(
-						UUID.fromString("00000000-0000-0000-0000-000000000001"), "Alex")));
+						UUID.fromString("00000000-0000-0000-0000-000000000001"), "Alex", "203.0.113.42")));
 
 		assertEquals(status, BaselineProtocol.decodeServerStatus(
 				BaselineProtocol.parseFrame(BaselineProtocol.encodeServerStatus(status))));
@@ -69,6 +70,32 @@ final class BaselineServerStatusProtocolTest {
 
 		assertThrows(IllegalArgumentException.class,
 				() -> BaselineProtocol.decodeServerStatus(BaselineProtocol.parseFrame(frame)));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-STS-005")
+	void encodesAndDecodesPlayerIpAddressWhenAvailable() {
+		BaselineServerStatus status = new BaselineServerStatus(
+				"survival", "Survival", 3_661, 20,
+				List.of(new BaselineServerStatus.Player(
+						UUID.fromString("00000000-0000-0000-0000-000000000001"), "Alex", "2001:db8::1")));
+
+		String frame = BaselineProtocol.encodeServerStatus(status);
+		var player = BaselineProtocol.parseFrame(frame).data().getAsJsonArray("players").get(0).getAsJsonObject();
+
+		assertEquals("2001:db8::1", player.get("ip_address").getAsString());
+		assertEquals(status, BaselineProtocol.decodeServerStatus(BaselineProtocol.parseFrame(frame)));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-STS-006")
+	void rejectsInvalidPlayerIpAddress() {
+		BaselineServerStatus status = new BaselineServerStatus(
+				"survival", "Survival", 3_661, 20,
+				List.of(new BaselineServerStatus.Player(
+						UUID.fromString("00000000-0000-0000-0000-000000000001"), "Alex", "example.com")));
+
+		assertThrows(IllegalArgumentException.class, () -> BaselineProtocol.encodeServerStatus(status));
 	}
 
 	@Test

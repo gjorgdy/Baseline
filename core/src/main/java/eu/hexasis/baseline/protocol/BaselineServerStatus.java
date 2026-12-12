@@ -13,6 +13,9 @@ public record BaselineServerStatus(
 		players = List.copyOf(players);
 	}
 
-	public record Player(UUID id, String username) {
+	public record Player(UUID id, String username, String ipAddress) {
+		public Player(UUID id, String username) {
+			this(id, username, null);
+		}
 	}
 }

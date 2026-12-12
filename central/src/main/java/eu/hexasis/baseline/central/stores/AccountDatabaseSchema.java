@@ -161,6 +161,7 @@ final class AccountDatabaseSchema {
 						server_id TEXT NOT NULL,
 						started_at INTEGER NOT NULL,
 						last_seen_at INTEGER NOT NULL,
+						ip_address TEXT,
 						ended_at INTEGER,
 						CHECK (ended_at IS NULL OR ended_at >= started_at)
 					)

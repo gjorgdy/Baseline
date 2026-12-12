@@ -10,6 +10,7 @@ import eu.hexasis.baseline.central.objects.RoleDetails;
 import eu.hexasis.baseline.discord.AccountStore.ChannelMapping;
 import eu.hexasis.baseline.discord.AccountStore.LinkResult;
 import eu.hexasis.baseline.discord.BaselineChannelReference;
+import eu.hexasis.baseline.protocol.BaselineIpAddress;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselinePlayerLoginRequest;
 import eu.hexasis.baseline.protocol.BaselinePlayerLoginResult;
@@ -844,21 +845,24 @@ public final class AccountService implements AutoCloseable {
 	 * Reconciles a game server's Minecraft UUID snapshot with Baseline-account session history.
 	 *
 	 * @param serverId registered game-server identifier
-	 * @param playerIds Minecraft UUIDs currently online; only linked Baseline accounts are recorded
+	 * @param playerIpAddresses online Minecraft UUIDs and their socket IP addresses, or null when unavailable
 	 * @param observedAtMillis snapshot observation time in epoch milliseconds
+	 * @return the distinct IP addresses belonging to linked Baseline users in the snapshot
 	 * @throws IllegalArgumentException if the server, player list, or timestamp is invalid
 	 * @throws SQLException if the player snapshot cannot be persisted
 	 */
-	public synchronized void updatePlayerSessions(String serverId, List<UUID> playerIds, long observedAtMillis)
-			throws SQLException {
+	public synchronized List<String> updatePlayerSessions(
+			String serverId, Map<UUID, String> playerIpAddresses, long observedAtMillis) throws SQLException {
 		validateServerId(serverId);
-		if (playerIds == null || playerIds.stream().anyMatch(Objects::isNull)) {
-			throw new IllegalArgumentException("Minecraft player UUIDs must not be null");
+		if (playerIpAddresses == null || playerIpAddresses.keySet().stream().anyMatch(Objects::isNull)
+				|| playerIpAddresses.values().stream().anyMatch(
+						ipAddress -> ipAddress != null && !BaselineIpAddress.isValid(ipAddress))) {
+			throw new IllegalArgumentException("Player IP addresses must be valid IPv4 or IPv6 literals");
 		}
 		if (observedAtMillis < 0) {
 			throw new IllegalArgumentException("Player session timestamp must not be negative");
 		}
-		store.updatePlayerSessions(serverId, playerIds, observedAtMillis);
+		return store.updatePlayerSessions(serverId, playerIpAddresses, observedAtMillis);
 	}
 
 	/**

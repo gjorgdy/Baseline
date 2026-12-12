@@ -11,6 +11,7 @@ import eu.hexasis.baseline.central.objects.RoleDetails;
 import eu.hexasis.baseline.central.objects.UserRole;
 import eu.hexasis.baseline.discord.AccountStore.ChannelMapping;
 import eu.hexasis.baseline.discord.AccountStore.LinkResult;
+import eu.hexasis.baseline.protocol.BaselineIpAddress;
 import eu.hexasis.baseline.stats.BaselineStatistics;
 
 import java.io.IOException;
@@ -699,17 +700,28 @@ final class AccountStore implements AutoCloseable {
 	}
 
 	/** Reconciles one server snapshot, storing sessions only for Minecraft identities linked to Baseline users. */
-	synchronized void updatePlayerSessions(String serverId, List<UUID> minecraftPlayerIds, long observedAtMillis)
-			throws SQLException {
+	synchronized List<String> updatePlayerSessions(
+			String serverId, Map<UUID, String> playerIpAddresses, long observedAtMillis) throws SQLException {
+		Set<String> observedIpAddresses = new HashSet<>();
 		inTransaction(() -> {
 			Set<UUID> currentUsers = new HashSet<>();
+			Map<UUID, String> currentUserIpAddresses = new HashMap<>();
 			try (PreparedStatement findLinkedUser = connection.prepareStatement(
 					"SELECT user_id FROM user_links WHERE platform = 'minecraft' AND external_id = ?")) {
-				for (UUID minecraftPlayerId : new HashSet<>(minecraftPlayerIds)) {
+				for (UUID minecraftPlayerId : playerIpAddresses.keySet()) {
+					String ipAddress = playerIpAddresses.get(minecraftPlayerId);
+					if (ipAddress != null && !BaselineIpAddress.isValid(ipAddress)) {
+						throw new IllegalArgumentException("Player IP addresses must be valid IPv4 or IPv6 literals");
+					}
 					findLinkedUser.setString(1, minecraftPlayerId.toString());
 					try (ResultSet result = findLinkedUser.executeQuery()) {
 						if (result.next()) {
-							currentUsers.add(UUID.fromString(result.getString("user_id")));
+							UUID userId = UUID.fromString(result.getString("user_id"));
+							currentUsers.add(userId);
+							if (ipAddress != null) {
+								currentUserIpAddresses.putIfAbsent(userId, ipAddress);
+								observedIpAddresses.add(ipAddress);
+							}
 						}
 					}
 				}
@@ -728,20 +740,26 @@ final class AccountStore implements AutoCloseable {
 			}
 
 			try (PreparedStatement updateLastSeen = connection.prepareStatement(
-					"UPDATE player_sessions SET last_seen_at = MAX(last_seen_at, ?) WHERE session_id = ?");
+					"UPDATE player_sessions SET last_seen_at = MAX(last_seen_at, ?), "
+							+ "ip_address = COALESCE(ip_address, ?) WHERE session_id = ?");
 					PreparedStatement closeSession = connection.prepareStatement(
 							"UPDATE player_sessions SET ended_at = MAX(started_at, ?) WHERE session_id = ? AND ended_at IS NULL");
 					PreparedStatement insertSession = connection.prepareStatement("""
-						INSERT INTO player_sessions (user_id, server_id, started_at, last_seen_at)
-						VALUES (?, ?, ?, ?)
+						INSERT INTO player_sessions (user_id, server_id, started_at, last_seen_at, ip_address)
+						VALUES (?, ?, ?, ?, ?)
 						""")) {
 				for (Map.Entry<UUID, List<Long>> activeSession : activeSessions.entrySet()) {
-					PreparedStatement statement = currentUsers.contains(activeSession.getKey())
-							? updateLastSeen : closeSession;
 					for (long sessionId : activeSession.getValue()) {
-						statement.setLong(1, observedAtMillis);
-						statement.setLong(2, sessionId);
-						statement.executeUpdate();
+						if (currentUsers.contains(activeSession.getKey())) {
+							updateLastSeen.setLong(1, observedAtMillis);
+							updateLastSeen.setString(2, currentUserIpAddresses.get(activeSession.getKey()));
+							updateLastSeen.setLong(3, sessionId);
+							updateLastSeen.executeUpdate();
+						} else {
+							closeSession.setLong(1, observedAtMillis);
+							closeSession.setLong(2, sessionId);
+							closeSession.executeUpdate();
+						}
 					}
 				}
 				for (UUID userId : currentUsers) {
@@ -752,12 +770,14 @@ final class AccountStore implements AutoCloseable {
 					insertSession.setString(2, serverId);
 					insertSession.setLong(3, observedAtMillis);
 					insertSession.setLong(4, observedAtMillis);
+					insertSession.setString(5, currentUserIpAddresses.get(userId));
 					insertSession.executeUpdate();
 				}
 			}
 			return null;
 		});
 		purgeExpiredPlayerSessions(observedAtMillis);
+		return List.copyOf(observedIpAddresses);
 	}
 
 	/** Closes active sessions for one disconnected game server. */
@@ -786,7 +806,7 @@ final class AccountStore implements AutoCloseable {
 	/** Returns stored session history for one Baseline user, newest session first. */
 	synchronized List<PlayerSession> playerSessionHistory(UUID userId) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("""
-				SELECT user_id, server_id, started_at, ended_at, last_seen_at
+				SELECT user_id, server_id, started_at, ended_at, last_seen_at, ip_address
 				FROM player_sessions WHERE user_id = ?
 				ORDER BY started_at DESC, session_id DESC
 				""")) {
@@ -805,7 +825,7 @@ final class AccountStore implements AutoCloseable {
 	synchronized List<PlayerSession> playerSessionsBetween(
 			long startMillis, long endMillis, String serverId, UUID userId) throws SQLException {
 		String query = """
-				SELECT user_id, server_id, started_at, ended_at, last_seen_at
+				SELECT user_id, server_id, started_at, ended_at, last_seen_at, ip_address
 				FROM player_sessions WHERE started_at < ? AND (ended_at IS NULL OR ended_at > ?)
 				""";
 		if (serverId != null) {
@@ -840,7 +860,8 @@ final class AccountStore implements AutoCloseable {
 						result.getString("server_id"),
 						result.getLong("started_at"),
 						endedAtMillis,
-						result.getLong("last_seen_at")));
+						result.getLong("last_seen_at"),
+						result.getString("ip_address")));
 			}
 		}
 		return List.copyOf(sessions);

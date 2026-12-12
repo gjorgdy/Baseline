@@ -6,13 +6,13 @@ Every frame uses this envelope:
 
 ```json
 {
-  "version": 6,
+  "version": 7,
   "type": "MESSAGE",
   "data": {}
 }
 ```
 
-- `version` is the protocol version. The current version is `6`; older protocol versions are rejected.
+- `version` is the protocol version. The current version is `7`; older protocol versions are rejected.
 - `type` is the frame type.
 - `data` is an object containing the frame data.
 
@@ -29,7 +29,7 @@ Minecraft server authentication is required for every connection. Register each 
 
 ```json
 {
-  "version": 6,
+  "version": 7,
   "type": "HELLO",
   "data": {
     "server_name": "Survival",
@@ -133,7 +133,7 @@ The `:core` module defines the shared `BaselineChatMessage` record and `Baseline
 
 ```json
 {
-  "version": 6,
+  "version": 7,
   "type": "EVENT",
   "data": {
     "source_server_id": "survival",
@@ -154,11 +154,11 @@ The central server replaces the source identity with the identity registered for
 
 **Direction:** authenticated Minecraft server → central server
 
-**Data fields:** `server_id`, `server_name`, `uptime_seconds`, `max_players`, and `players` are required. Each `players` entry contains a canonical UUID string `id` and a `username` string.
+**Data fields:** `server_id`, `server_name`, `uptime_seconds`, `max_players`, and `players` are required. Each `players` entry contains a canonical UUID string `id` and a `username` string, with optional numeric IP literal `ip_address`.
 
 ```json
 {
-  "version": 6,
+  "version": 7,
   "type": "STATUS",
   "data": {
     "server_id": "survival",
@@ -168,14 +168,15 @@ The central server replaces the source identity with the identity registered for
     "players": [
       {
         "id": "00000000-0000-0000-0000-000000000001",
-        "username": "Alex"
+        "username": "Alex",
+        "ip_address": "203.0.113.42"
       }
     ]
   }
 }
 ```
 
-`server_id` must match the ID authenticated by `HELLO`. `server_name` and each `username` must be 1–128 non-blank characters. `uptime_seconds` is a non-negative integer, `max_players` is a non-negative integer, and `players` must be an array. The central server consumes the frame to update its status integration and uses its player list for initial `SYNC` snapshots and subsequent `PLAYER_PRESENCE` events; it does not broadcast `STATUS` frames. All field names must use lower snake case.
+`server_id` must match the ID authenticated by `HELLO`. `server_name` and each `username` must be 1–128 non-blank characters. `ip_address`, when present, must be a numeric IPv4 or IPv6 literal and is the peer address observed by the Minecraft server runtime; behind a proxy, this may be the proxy address unless the server runtime exposes the forwarded client address. `uptime_seconds` and `max_players` are non-negative integers, and `players` must be an array. The central server stores addresses for linked-player sessions and uses the player list for initial `SYNC` snapshots and subsequent `PLAYER_PRESENCE` events; it does not broadcast `STATUS` frames or player IP addresses. All field names must use lower snake case.
 
 ## Private messages
 

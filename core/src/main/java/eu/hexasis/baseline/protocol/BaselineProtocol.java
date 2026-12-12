@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 
 public final class BaselineProtocol {
 	private static final int MAX_ROLE_COUNT = 32;
-	public static final int VERSION = 6;
+	public static final int VERSION = 7;
 	public static final String GLOBAL_CHANNEL = "baseline/general";
 	public static final String GLOBAL_COLOR_HEX = "#55FFFF";
 	public static final String OFFLINE_COLOR_HEX = "#FF5555";

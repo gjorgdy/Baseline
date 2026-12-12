@@ -8,7 +8,8 @@ public record PlayerSession(
 		String serverId,
 		long startedAtMillis,
 		Long endedAtMillis,
-		long lastSeenAtMillis) {
+		long lastSeenAtMillis,
+		String ipAddress) {
 	public long durationMillis(long nowMillis) {
 		long end = endedAtMillis == null ? nowMillis : endedAtMillis;
 		return Math.max(0, end - startedAtMillis);

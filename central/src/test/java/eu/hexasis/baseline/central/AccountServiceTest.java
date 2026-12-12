@@ -61,13 +61,16 @@ final class AccountServiceTest {
 			accounts.link(continuingUser, "minecraft", continuingPlayer.toString());
 			accounts.link(joiningUser, "minecraft", joiningPlayer.toString());
 			accounts.link(interruptedUser, "minecraft", interruptedPlayer.toString());
-			accounts.updatePlayerSessions("survival", List.of(firstPlayer, continuingPlayer), startedAt);
+			Map<UUID, String> firstSnapshot = playerIpAddresses(firstPlayer, continuingPlayer);
+			firstSnapshot.put(firstPlayer, "203.0.113.42");
+			accounts.updatePlayerSessions("survival", firstSnapshot, startedAt);
 			accounts.updatePlayerSessions(
-					"survival", List.of(continuingPlayer, joiningPlayer), startedAt + 5_000);
+					"survival", playerIpAddresses(continuingPlayer, joiningPlayer), startedAt + 5_000);
 
 			var firstSession = accounts.playerSessionHistory(firstUser).getFirst();
 			assertEquals(firstUser, firstSession.userId());
 			assertEquals(startedAt, firstSession.startedAtMillis());
+			assertEquals("203.0.113.42", firstSession.ipAddress());
 			assertEquals(startedAt + 5_000, firstSession.endedAtMillis());
 			assertEquals(5_000, firstSession.durationMillis(startedAt + 8_000));
 			assertNull(accounts.playerSessionHistory(continuingUser).getFirst().endedAtMillis());
@@ -75,13 +78,21 @@ final class AccountServiceTest {
 			accounts.closePlayerSessions("survival", startedAt + 9_000);
 			assertEquals(startedAt + 9_000,
 					accounts.playerSessionHistory(continuingUser).getFirst().endedAtMillis());
-			accounts.updatePlayerSessions("creative", List.of(interruptedPlayer), startedAt + 10_000);
+			accounts.updatePlayerSessions("creative", playerIpAddresses(interruptedPlayer), startedAt + 10_000);
 		}
 		try (AccountService accounts = new AccountService(database)) {
 			var interruptedSession = accounts.playerSessionHistory(interruptedUser).getFirst();
 			assertEquals(startedAt + 10_000, interruptedSession.endedAtMillis());
 			assertEquals(startedAt + 10_000, interruptedSession.lastSeenAtMillis());
 		}
+	}
+
+	private static Map<UUID, String> playerIpAddresses(UUID... playerIds) {
+		Map<UUID, String> addresses = new HashMap<>();
+		for (UUID playerId : playerIds) {
+			addresses.put(playerId, null);
+		}
+		return addresses;
 	}
 
 	@Test

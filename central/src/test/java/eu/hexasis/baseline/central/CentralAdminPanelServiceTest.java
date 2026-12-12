@@ -46,9 +46,10 @@ final class CentralAdminPanelServiceTest {
 			accounts.link(firstUser, "minecraft", firstPlayer.toString());
 			accounts.link(secondUser, "minecraft", secondPlayer.toString());
 			long start = System.currentTimeMillis() - 20_000;
-			accounts.updatePlayerSessions("survival", List.of(firstPlayer, secondPlayer), start);
-			accounts.updatePlayerSessions("survival", List.of(firstPlayer), start + 10_000);
-			accounts.updatePlayerSessions("creative", List.of(firstPlayer), start + 15_000);
+			accounts.updatePlayerSessions("survival", Map.of(
+					firstPlayer, "203.0.113.1", secondPlayer, "203.0.113.2"), start);
+			accounts.updatePlayerSessions("survival", Map.of(firstPlayer, "203.0.113.1"), start + 10_000);
+			accounts.updatePlayerSessions("creative", Map.of(firstPlayer, "203.0.113.1"), start + 15_000);
 			assertEquals(2, accounts.playerSessionHistory(firstUser).size());
 			assertTrue(accounts.playerSessionHistory(firstUser).stream()
 					.allMatch(session -> session.userId().equals(firstUser)));
@@ -474,7 +475,7 @@ final class CentralAdminPanelServiceTest {
 			accounts.link(baselineId, "minecraft", minecraftId.toString());
 			Account account = accounts.find(baselineId);
 			BaselineServerStatus liveStatus = new BaselineServerStatus("survival", "Survival", 10, 20, List.of(
-					new BaselineServerStatus.Player(minecraftId, "MinecraftName"),
+					new BaselineServerStatus.Player(minecraftId, "MinecraftName", "198.51.100.42"),
 					new BaselineServerStatus.Player(
 							UUID.fromString("123e4567-e89b-12d3-a456-426614174002"), "UnlinkedPlayer")));
 
@@ -485,6 +486,7 @@ final class CentralAdminPanelServiceTest {
 			assertEquals(1, statusJson.getAsJsonArray("online_users").size());
 			assertEquals(baselineId.toString(), statusJson.getAsJsonArray("online_users").get(0).getAsString());
 			assertFalse(statusJson.toString().contains("MinecraftName"));
+			assertFalse(statusJson.toString().contains("198.51.100.42"));
 			assertFalse(statusJson.toString().contains("Private Nickname"));
 			assertFalse(statusJson.toString().contains("UnlinkedPlayer"));
 		}

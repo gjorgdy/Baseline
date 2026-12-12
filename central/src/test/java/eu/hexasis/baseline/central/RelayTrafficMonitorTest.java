@@ -22,7 +22,7 @@ final class RelayTrafficMonitorTest {
 		monitor.addListener(listener);
 
 		monitor.record("inbound", "Survival (survival)", """
-				{"type":"HELLO","data":{"server_token":"secret-token", "details":{"password":"secret"},"server_name":"Survival"}}
+				{"type":"HELLO","data":{"server_token":"secret-token", "details":{"password":"secret"},"server_name":"Survival", "ip_address":"203.0.113.42"}}
 				""");
 		monitor.removeListener(listener);
 
@@ -35,6 +35,8 @@ final class RelayTrafficMonitorTest {
 		assertEquals("[redacted]", event.getAsJsonObject("data").get("server_token").getAsString());
 		assertEquals("[redacted]", event.getAsJsonObject("data").getAsJsonObject("details")
 				.get("password").getAsString());
+		assertEquals("[redacted]", event.getAsJsonObject("data").get("ip_address").getAsString());
 		assertFalse(event.toString().contains("secret-token"));
+		assertFalse(event.toString().contains("203.0.113.42"));
 	}
 }

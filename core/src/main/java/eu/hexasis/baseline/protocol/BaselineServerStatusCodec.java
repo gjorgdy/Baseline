@@ -24,6 +24,9 @@ final class BaselineServerStatusCodec {
 			JsonObject playerData = new JsonObject();
 			playerData.addProperty("id", player.id().toString());
 			playerData.addProperty("username", player.username());
+			if (player.ipAddress() != null) {
+				playerData.addProperty("ip_address", player.ipAddress());
+			}
 			players.add(playerData);
 		}
 		data.add("players", players);
@@ -59,7 +62,9 @@ final class BaselineServerStatusCodec {
 			if (!playerId.toString().equals(id)) {
 				throw new IllegalArgumentException("Status player ID must be canonical");
 			}
-			players.add(new BaselineServerStatus.Player(playerId, BaselineProtocol.requireString(player, "username")));
+			String ipAddress = optionalString(player, "ip_address");
+			players.add(new BaselineServerStatus.Player(
+					playerId, BaselineProtocol.requireString(player, "username"), ipAddress));
 		}
 		BaselineServerStatus status = new BaselineServerStatus(
 				serverId, serverName, uptimeSeconds, maxPlayers, players);
@@ -82,6 +87,20 @@ final class BaselineServerStatusCodec {
 					|| player.username().isBlank() || player.username().length() > 128) {
 				throw new IllegalArgumentException("Status player identity is invalid");
 			}
+			if (player.ipAddress() != null && !BaselineIpAddress.isValid(player.ipAddress())) {
+				throw new IllegalArgumentException("Status player IP address is invalid");
+			}
 		}
+	}
+
+	private static String optionalString(JsonObject data, String key) {
+		JsonElement value = data.get(key);
+		if (value == null || value.isJsonNull()) {
+			return null;
+		}
+		if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+			throw new IllegalArgumentException("Frame field '" + key + "' must be a string or null");
+		}
+		return value.getAsString();
 	}
 }

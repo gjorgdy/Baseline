@@ -72,6 +72,9 @@ final class RelayTrafficMonitor {
 				if (normalizedKey.contains("token") || normalizedKey.contains("password")
 						|| normalizedKey.contains("secret") || normalizedKey.contains("authorization")) {
 					object.addProperty(key, "[redacted]");
+				} else if (normalizedKey.equals("ip") || normalizedKey.contains("ip_address")
+						|| normalizedKey.equals("ipaddress")) {
+					object.addProperty(key, "[redacted]");
 				} else {
 					redactSensitiveFields(object.get(key));
 				}
