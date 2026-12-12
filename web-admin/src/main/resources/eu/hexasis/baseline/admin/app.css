@@ -146,6 +146,19 @@ summary { color: var(--summary-color); font-size: 11px; cursor: pointer; }
 .resource-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(330px, .85fr); gap: 12px; align-items: start; }
 .single-resource-grid { grid-template-columns: minmax(0, 1fr); }
 .relay-traffic-layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(280px, .7fr); gap: 12px; align-items: start; }
+.world-map-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(260px, .65fr); gap: 12px; align-items: start; }
+.world-map-card { min-width: 0; overflow: hidden; }
+.world-map-svg { display: block; width: 100%; height: auto; border: 1px solid var(--border); background: var(--surface); }
+.world-map-background { fill: var(--surface); }
+.world-map-grid { fill: none; stroke: var(--border); stroke-width: 1; stroke-opacity: .55; }
+.world-map-land { fill: var(--nav-background); stroke: var(--border); stroke-width: 1.4; stroke-linejoin: round; }
+.world-map-marker { fill: var(--accent); fill-opacity: .5; stroke: var(--accent); stroke-width: 2; cursor: help; }
+.world-map-marker:focus { stroke: var(--text); stroke-width: 3; outline: none; }
+.world-map-privacy-note { max-width: 900px; margin: -6px 0 12px; line-height: 1.6; }
+.world-map-location-list { display: grid; gap: 7px; max-height: calc(100vh - 280px); margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.world-map-location { display: grid; gap: 4px; padding: 9px; border: 1px solid var(--border); background: var(--surface); }
+.world-map-location strong { color: var(--text); font-size: 11px; font-weight: 500; }
+.world-map-location span { color: var(--muted); font-size: 10px; }
 .relay-traffic-list { display: grid; max-height: calc(100vh - 300px); min-height: 120px; overflow-y: auto; }
 .traffic-list-header, .traffic-entry { display: grid; grid-template-columns: minmax(145px, .9fr) minmax(90px, .55fr) minmax(85px, .5fr) minmax(120px, 1fr); align-items: center; gap: 9px; }
 .traffic-list-header { padding: 8px; color: var(--muted); border-bottom: 1px solid var(--border); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
@@ -229,6 +242,8 @@ td:last-child:not([colspan]) > .resource-actions, td:last-child:not([colspan]) >
   .server-details-panel { position: static; max-height: none; }
   .relay-traffic-layout { grid-template-columns: minmax(0, 1fr); }
   .relay-traffic-details-panel { position: static; max-height: none; }
+  .world-map-layout { grid-template-columns: minmax(0, 1fr); }
+  .world-map-location-list { max-height: 320px; }
 }
 @media (max-width: 760px) {
   .workspace { grid-template-columns: 1fr; }

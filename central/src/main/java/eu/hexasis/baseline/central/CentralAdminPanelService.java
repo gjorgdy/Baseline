@@ -232,6 +232,11 @@ final class CentralAdminPanelService implements AdminPanelService {
 	}
 
 	@Override
+	public JsonObject sessionGeography(String range, String serverId) throws SQLException {
+		return playerStatistics.sessionGeography(range, serverId);
+	}
+
+	@Override
 	public String perform(String action, JsonObject fields) throws Exception {
 		return perform(action, fields, null);
 	}

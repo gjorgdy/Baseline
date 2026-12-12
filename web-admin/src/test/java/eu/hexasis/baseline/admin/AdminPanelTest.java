@@ -83,6 +83,50 @@ final class AdminPanelTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-GEO-005")
+	void servesSessionGeographyWithOnlySupportedFilters() throws Exception {
+		String[] requestedRange = new String[1];
+		String[] requestedServer = new String[1];
+		AdminPanelService service = new AdminPanelService() {
+			@Override
+			public JsonObject overview() {
+				return new JsonObject();
+			}
+
+			@Override
+			public String perform(String action, JsonObject fields) {
+				return "";
+			}
+
+			@Override
+			public JsonObject sessionGeography(String range, String serverId) {
+				requestedRange[0] = range;
+				requestedServer[0] = serverId;
+				return JsonParser.parseString("{\"locations\":[]}").getAsJsonObject();
+			}
+		};
+		try (AdminPanel panel = new AdminPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
+			panel.start();
+			HttpClient client = HttpClient.newHttpClient();
+			URI geographyUri = URI.create("http://127.0.0.1:" + panel.port()
+					+ "/api/geography?range=30d&serverId=survival-1");
+
+			HttpResponse<String> response = client.send(
+					HttpRequest.newBuilder(geographyUri).GET().build(), HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, response.statusCode());
+		assertTrue(JsonParser.parseString(response.body()).getAsJsonObject().get("locations").isJsonArray());
+		assertEquals("30d", requestedRange[0]);
+		assertEquals("survival-1", requestedServer[0]);
+
+		HttpResponse<String> invalidParameter = client.send(
+				HttpRequest.newBuilder(URI.create(geographyUri + "&userId=private"))
+						.GET().build(), HttpResponse.BodyHandlers.ofString());
+		assertEquals(400, invalidParameter.statusCode());
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-AUD-001")
 	void exposesRecentAuditRecordsThroughReadOnlyEndpoint() throws Exception {
 		try (AdminPanel panel = new AdminPanel(
@@ -603,7 +647,7 @@ final class AdminPanelTest {
 		Map<String, String> scripts = new LinkedHashMap<>();
 		for (String moduleName : List.of("app.js", "audit.js", "statistics.js", "state.js", "dom.js", "theme.js", "table-search.js",
 				"accounts.js", "servers.js", "channels.js", "roles.js", "discord-mappings.js", "overview.js", "actions.js",
-				"relay-traffic.js", "resource-drafts.js")) {
+				"relay-traffic.js", "world-map.js", "resource-drafts.js")) {
 			HttpResponse<String> script = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/js/" + moduleName)).GET().build(),
 					HttpResponse.BodyHandlers.ofString());

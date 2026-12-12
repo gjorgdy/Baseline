@@ -6,6 +6,7 @@ import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.ChatRelayVolume;
 import eu.hexasis.baseline.central.objects.Link;
 import eu.hexasis.baseline.central.objects.PlayerSession;
+import eu.hexasis.baseline.central.objects.PlayerSessionLocation;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.protocol.BaselineOnlinePlayer;
 
@@ -128,6 +129,38 @@ final class PlayerStatisticsService {
 		response.add("chatRelayVolume", chatRelayVolume(accounts.chatRelayVolume(rangeStart, now + 1, serverId)));
 		response.add("serverOptions", serverOptions());
 		response.add("userOptions", userOptions);
+		return response;
+	}
+
+	JsonObject sessionGeography(String range, String serverId) throws SQLException {
+		Long rangeMillis = RANGE_MILLIS.get(range);
+		if (rangeMillis == null) {
+			throw new IllegalArgumentException("Geography range must be 24h, 7d, 30d, or 90d");
+		}
+		if (serverId != null && !accounts.isRegisteredServer(serverId)) {
+			throw new IllegalArgumentException("Geography server is not registered");
+		}
+		long now = System.currentTimeMillis();
+		JsonObject response = new JsonObject();
+		response.addProperty("range", range);
+		if (serverId != null) {
+			response.addProperty("serverId", serverId);
+		}
+		JsonArray locations = new JsonArray();
+		for (PlayerSessionLocation location : accounts.playerSessionLocationsBetween(
+				now - rangeMillis, now + 1, serverId)) {
+			JsonObject point = new JsonObject();
+			point.addProperty("city", location.city());
+			point.addProperty("region", location.region());
+			point.addProperty("country", location.country());
+			point.addProperty("countryCode", location.countryCode());
+			point.addProperty("latitude", location.latitude());
+			point.addProperty("longitude", location.longitude());
+			point.addProperty("sessionCount", location.sessionCount());
+			point.addProperty("playerCount", location.playerCount());
+			locations.add(point);
+		}
+		response.add("locations", locations);
 		return response;
 	}
 

@@ -170,6 +170,30 @@ final class AccountDatabaseSchema {
 					+ "ON player_sessions(user_id, started_at DESC)");
 			statement.execute("CREATE INDEX IF NOT EXISTS player_sessions_by_server_time "
 					+ "ON player_sessions(server_id, started_at DESC)");
+			statement.execute("CREATE INDEX IF NOT EXISTS player_sessions_by_ip "
+					+ "ON player_sessions(ip_address)");
+			statement.execute("""
+					CREATE TABLE IF NOT EXISTS ip_geolocations (
+						ip_address TEXT PRIMARY KEY NOT NULL,
+						city TEXT NOT NULL,
+						region TEXT NOT NULL,
+						country TEXT NOT NULL,
+						country_code TEXT NOT NULL,
+						latitude REAL NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+						longitude REAL NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+						updated_at INTEGER NOT NULL
+					)
+					""");
+			statement.execute("""
+					CREATE TRIGGER IF NOT EXISTS remove_unused_ip_geolocation
+					AFTER DELETE ON player_sessions
+					WHEN OLD.ip_address IS NOT NULL
+					BEGIN
+						DELETE FROM ip_geolocations
+						WHERE ip_address = OLD.ip_address
+						AND NOT EXISTS (SELECT 1 FROM player_sessions WHERE ip_address = OLD.ip_address);
+					END
+					""");
 			statement.execute("""
 					CREATE TABLE IF NOT EXISTS relay_volume_minutely (
 						minute_start INTEGER NOT NULL,

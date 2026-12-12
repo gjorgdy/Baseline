@@ -93,48 +93,50 @@ final class BaselineServer {
 	}
 
 	void run() throws IOException, InterruptedException {
-		relay = new RelaySocketServer(
-				new InetSocketAddress(host, port), chatScopes, accountService, () -> discordModule);
-		relay.start();
-		if (!relay.awaitStarted()) {
-			relay.stop(1000);
-			throw new IOException("Timed out starting WebSocket server");
-		}
-		try {
-			System.out.printf("WebSocket server listening on %s:%d%n", host, port);
-			if (discordConfiguration.enabled()) {
-				discordModule = new Integration(
-						discordConfiguration, new AccountServiceDiscordAdapter(accountService),
-						globalChannel(), relay::broadcastDiscordMessage);
-				discordModule.start();
-				relay.publishConnectedStatuses();
-			} else {
-				System.out.println("Discord integration is disabled (set DISCORD_ENABLED=true to enable).");
-			}
-			adminPanel = new AdminPanel(new InetSocketAddress("127.0.0.1", adminPort),
-					new CentralAdminPanelService(accountService, this, () -> discordModule));
-			adminPanel.start();
-			System.out.printf("Admin panel listening on http://127.0.0.1:%d%n", adminPanel.port());
-			ready = true;
-			System.out.println("Type /help to see available console commands.");
-			console.start();
-			new CountDownLatch(1).await();
-		} finally {
-			ready = false;
-			if (adminPanel != null) {
-				adminPanel.close();
-			}
-			relay.shutdownImageUploads();
-			if (discordModule != null) {
-				discordModule.close();
+		try (PlayerGeolocationService geolocationService = new PlayerGeolocationService(accountService)) {
+			relay = new RelaySocketServer(new InetSocketAddress(host, port), chatScopes, accountService,
+					() -> discordModule, geolocationService::geolocate);
+			relay.start();
+			if (!relay.awaitStarted()) {
+				relay.stop(1000);
+				throw new IOException("Timed out starting WebSocket server");
 			}
 			try {
-				relay.stop(1000);
+				System.out.printf("WebSocket server listening on %s:%d%n", host, port);
+				if (discordConfiguration.enabled()) {
+					discordModule = new Integration(
+							discordConfiguration, new AccountServiceDiscordAdapter(accountService),
+							globalChannel(), relay::broadcastDiscordMessage);
+					discordModule.start();
+					relay.publishConnectedStatuses();
+				} else {
+					System.out.println("Discord integration is disabled (set DISCORD_ENABLED=true to enable).");
+				}
+				adminPanel = new AdminPanel(new InetSocketAddress("127.0.0.1", adminPort),
+						new CentralAdminPanelService(accountService, this, () -> discordModule));
+				adminPanel.start();
+				System.out.printf("Admin panel listening on http://127.0.0.1:%d%n", adminPanel.port());
+				ready = true;
+				System.out.println("Type /help to see available console commands.");
+				console.start();
+				new CountDownLatch(1).await();
 			} finally {
+				ready = false;
+				if (adminPanel != null) {
+					adminPanel.close();
+				}
+				relay.shutdownImageUploads();
+				if (discordModule != null) {
+					discordModule.close();
+				}
 				try {
-					accountService.closeAllPlayerSessions(System.currentTimeMillis());
-				} catch (SQLException exception) {
-					System.err.println("Could not close active player sessions: " + exception.getMessage());
+					relay.stop(1000);
+				} finally {
+					try {
+						accountService.closeAllPlayerSessions(System.currentTimeMillis());
+					} catch (SQLException exception) {
+						System.err.println("Could not close active player sessions: " + exception.getMessage());
+					}
 				}
 			}
 		}

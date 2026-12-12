@@ -17,6 +17,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
@@ -126,6 +127,7 @@ public final class AdminPanel implements AutoCloseable {
 				case "/js/discord-mappings.js" -> serveAsset(exchange, "js/discord-mappings.js", "text/javascript; charset=utf-8");
 				case "/js/overview.js" -> serveAsset(exchange, "js/overview.js", "text/javascript; charset=utf-8");
 				case "/js/relay-traffic.js" -> serveAsset(exchange, "js/relay-traffic.js", "text/javascript; charset=utf-8");
+				case "/js/world-map.js" -> serveAsset(exchange, "js/world-map.js", "text/javascript; charset=utf-8");
 				case "/js/actions.js" -> serveAsset(exchange, "js/actions.js", "text/javascript; charset=utf-8");
 				case "/js/resource-drafts.js" -> serveAsset(exchange, "js/resource-drafts.js", "text/javascript; charset=utf-8");
 				case "/js/admin-app.js" -> serveAsset(exchange, "js/admin-app.js", "text/javascript; charset=utf-8");
@@ -133,6 +135,7 @@ public final class AdminPanel implements AutoCloseable {
 				case "/api/overview" -> serveOverview(exchange);
 				case "/api/audit" -> serveAuditLog(exchange);
 				case "/api/statistics" -> servePlayerStatistics(exchange);
+				case "/api/geography" -> serveSessionGeography(exchange);
 				case "/api/action" -> performAction(exchange);
 				default -> sendJson(exchange, 404, error("Not found"));
 			}
@@ -277,18 +280,30 @@ public final class AdminPanel implements AutoCloseable {
 			sendJson(exchange, 405, error("Use GET to read player statistics"));
 			return;
 		}
-		Map<String, String> parameters = queryParameters(exchange.getRequestURI());
+		Map<String, String> parameters = queryParameters(
+				exchange.getRequestURI(), Set.of("range", "serverId", "userId"), "Statistics");
 		sendJson(exchange, 200, service.playerStatistics(
 				parameters.getOrDefault("range", "7d"), parameters.get("serverId"), parameters.get("userId")));
 	}
 
-	private static Map<String, String> queryParameters(URI requestUri) {
+	private void serveSessionGeography(HttpExchange exchange) throws Exception {
+		if (!exchange.getRequestMethod().equals("GET")) {
+			sendJson(exchange, 405, error("Use GET to read session geography"));
+			return;
+		}
+		Map<String, String> parameters = queryParameters(
+				exchange.getRequestURI(), Set.of("range", "serverId"), "Geography");
+		sendJson(exchange, 200, service.sessionGeography(
+				parameters.getOrDefault("range", "7d"), parameters.get("serverId")));
+	}
+
+	private static Map<String, String> queryParameters(URI requestUri, Set<String> allowedNames, String queryName) {
 		String query = requestUri.getRawQuery();
 		if (query == null || query.isEmpty()) {
 			return Map.of();
 		}
 		if (query.length() > 1024) {
-			throw new IllegalArgumentException("Statistics query is too long");
+			throw new IllegalArgumentException(queryName + " query is too long");
 		}
 		Map<String, String> parameters = new LinkedHashMap<>();
 		for (String parameter : query.split("&")) {
@@ -297,9 +312,9 @@ public final class AdminPanel implements AutoCloseable {
 					StandardCharsets.UTF_8);
 			String value = URLDecoder.decode(separator < 0 ? "" : parameter.substring(separator + 1),
 					StandardCharsets.UTF_8);
-			if ((!name.equals("range") && !name.equals("serverId") && !name.equals("userId"))
+			if (!allowedNames.contains(name)
 					|| parameters.putIfAbsent(name, value) != null) {
-				throw new IllegalArgumentException("Statistics query parameters are invalid");
+				throw new IllegalArgumentException(queryName + " query parameters are invalid");
 			}
 		}
 		return parameters;

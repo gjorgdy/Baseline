@@ -14,4 +14,11 @@ public record PlayerSession(
 		long end = endedAtMillis == null ? nowMillis : endedAtMillis;
 		return Math.max(0, end - startedAtMillis);
 	}
+
+	@Override
+	public String toString() {
+		return "PlayerSession[userId=" + userId + ", serverId=" + serverId + ", startedAtMillis="
+				+ startedAtMillis + ", endedAtMillis=" + endedAtMillis + ", lastSeenAtMillis="
+				+ lastSeenAtMillis + ", ipAddress=[redacted]]";
+	}
 }

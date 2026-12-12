@@ -6,6 +6,7 @@ import { node, showToast } from "./dom.js";
 import { renderRoles } from "./roles.js";
 import { renderServers } from "./servers.js";
 import { appendRelayTraffic } from "./relay-traffic.js";
+import { updateWorldMapServerOptions } from "./world-map.js";
 
 const statsElement = document.querySelector("#stats");
 
@@ -98,6 +99,7 @@ export function renderOverview(data) {
   renderServers(data.servers);
   renderChannels(data.channels || [], data.servers);
   renderRoles(data);
+  updateWorldMapServerOptions(data.servers);
   renderList(document.querySelector("#overview-servers"), data.servers.map(server => [server.name, server.online ? "Online" : "Offline"]), "No servers registered.");
   const mappings = [
     ...data.discordChannels.map(mapping => [mapping.baselineChannel, `#${mapping.discordChannelId}`]),

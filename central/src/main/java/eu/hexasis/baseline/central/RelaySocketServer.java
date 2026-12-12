@@ -61,6 +61,7 @@ final class RelaySocketServer extends WebSocketServer {
 	private final ChatScopeConfiguration chatScopes;
 	private final AccountService accountService;
 	private final Supplier<Integration> discordModule;
+	private final Consumer<List<String>> playerIpAddressListener;
 	private final Consumer<String> logicMessageLogger;
 	private final RelayPerformanceMetrics performanceMetrics = new RelayPerformanceMetrics();
 	private final RelayTrafficMonitor trafficMonitor = new RelayTrafficMonitor();
@@ -85,19 +86,34 @@ final class RelaySocketServer extends WebSocketServer {
 	RelaySocketServer(InetSocketAddress address, ChatScopeConfiguration chatScopes,
 			AccountService accountService, Supplier<Integration> discordModule) {
 		this(address, MAX_RELAY_CONNECTIONS, REGISTRATION_TIMEOUT,
-				chatScopes, accountService, discordModule, CentralConsole::printLogicMessage);
+				chatScopes, accountService, discordModule, CentralConsole::printLogicMessage, ignored -> { });
+	}
+
+	RelaySocketServer(InetSocketAddress address, ChatScopeConfiguration chatScopes,
+			AccountService accountService, Supplier<Integration> discordModule,
+			Consumer<List<String>> playerIpAddressListener) {
+		this(address, MAX_RELAY_CONNECTIONS, REGISTRATION_TIMEOUT,
+				chatScopes, accountService, discordModule, CentralConsole::printLogicMessage, playerIpAddressListener);
 	}
 
 	RelaySocketServer(InetSocketAddress address, int maxConnections, Duration registrationTimeout,
 			ChatScopeConfiguration chatScopes, AccountService accountService,
 			Supplier<Integration> discordModule) {
 		this(address, maxConnections, registrationTimeout, chatScopes, accountService,
-				discordModule, CentralConsole::printLogicMessage);
+				discordModule, CentralConsole::printLogicMessage, ignored -> { });
 	}
 
 	RelaySocketServer(InetSocketAddress address, int maxConnections, Duration registrationTimeout,
 			ChatScopeConfiguration chatScopes, AccountService accountService,
 			Supplier<Integration> discordModule, Consumer<String> logicMessageLogger) {
+		this(address, maxConnections, registrationTimeout, chatScopes, accountService, discordModule,
+				logicMessageLogger, ignored -> { });
+	}
+
+	RelaySocketServer(InetSocketAddress address, int maxConnections, Duration registrationTimeout,
+			ChatScopeConfiguration chatScopes, AccountService accountService,
+			Supplier<Integration> discordModule, Consumer<String> logicMessageLogger,
+			Consumer<List<String>> playerIpAddressListener) {
 		super(address, List.of(new Draft_6455(List.of(), BaselineImageUploadValidator.MAX_FRAME_BYTES)));
 		if (maxConnections < 1) {
 			throw new IllegalArgumentException("Maximum relay connections must be positive");
@@ -111,6 +127,7 @@ final class RelaySocketServer extends WebSocketServer {
 		this.accountService = accountService;
 		this.discordModule = discordModule;
 		this.logicMessageLogger = java.util.Objects.requireNonNull(logicMessageLogger);
+		this.playerIpAddressListener = java.util.Objects.requireNonNull(playerIpAddressListener);
 		connectionPermits = new Semaphore(maxConnections);
 		registrationTimeoutExecutor = Executors.newSingleThreadScheduledExecutor(runnable -> {
 			Thread thread = new Thread(runnable, "baseline-registration-timeout");
@@ -628,8 +645,9 @@ final class RelaySocketServer extends WebSocketServer {
 			try {
 				Map<UUID, String> playerIpAddresses = new HashMap<>();
 				currentStatus.players().forEach(player -> playerIpAddresses.put(player.id(), player.ipAddress()));
-				accountService.updatePlayerSessions(
+				List<String> linkedPlayerIpAddresses = accountService.updatePlayerSessions(
 						currentStatus.serverId(), playerIpAddresses, System.currentTimeMillis());
+				playerIpAddressListener.accept(linkedPlayerIpAddresses);
 			} catch (SQLException exception) {
 				logLogicMessage("Could not record player sessions for " + currentStatus.serverId()
 						+ ": " + exception.getMessage());

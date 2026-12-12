@@ -40,11 +40,25 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     serverOptions: [{ serverId: "survival", name: "Survival" }],
     userOptions: [{ userId: "123e4567-e89b-12d3-a456-426614174000", label: "Alex" }]
   };
+  const geography = {
+    range: "7d",
+    locations: [{
+      city: "San Jose",
+      region: "California",
+      country: "United States",
+      countryCode: "US",
+      latitude: 37.3,
+      longitude: -121.9,
+      sessionCount: 3,
+      playerCount: 2
+    }]
+  };
   const fetchMock = vi.fn(async (input, options = {}) => {
     const url = String(input);
     requests.push({ url, options });
     if (url === "/api/audit") return jsonResponse(auditEntries);
     if (url.startsWith("/api/statistics?")) return jsonResponse(statistics);
+    if (url.startsWith("/api/geography?")) return jsonResponse(geography);
     if (url === "/api/action") {
       const request = JSON.parse(options.body);
       auditEntries = [{
@@ -94,7 +108,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const navigationGroups = [...target.querySelectorAll(".nav-group")];
     expect(navigationGroups.map(group => [...group.querySelectorAll(".nav-button")]
       .map(button => button.dataset.viewTarget))).toEqual([
-      ["overview", "statistics"],
+      ["overview", "statistics", "world-map"],
       ["accounts", "links", "roles", "servers", "channels", "discord"],
       ["operations", "traffic", "audit", "settings"]
     ]);
@@ -123,6 +137,20 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       rules: { "color-contrast": { enabled: false } }
     });
     expect(trafficAccessibility.violations).toEqual([]);
+
+    target.querySelector('[data-view-target="world-map"]').click();
+    const worldMapView = target.querySelector("#view-world-map");
+    expect(worldMapView.hidden).toBe(false);
+    await vi.waitFor(() => expect(target.querySelector("#world-map-locations").textContent).toContain("San Jose"));
+    expect(target.querySelectorAll("#world-map-markers circle")).toHaveLength(1);
+    expect(target.querySelector("#world-map-locations").textContent).toContain("3 sessions");
+    const geographyRequest = requests.find(request => request.url.startsWith("/api/geography?"));
+    expect(geographyRequest.url).toContain("range=7d");
+    const mapAccessibility = await axe.run(worldMapView, {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
+      rules: { "color-contrast": { enabled: false } }
+    });
+    expect(mapAccessibility.violations).toEqual([]);
 
     target.querySelector('[data-view-target="audit"]').click();
     const auditView = target.querySelector("#view-audit");

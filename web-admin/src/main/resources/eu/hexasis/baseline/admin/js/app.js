@@ -9,6 +9,7 @@ import { cancelResourceDraft, addResourceDraft } from "./resource-drafts.js";
 import { renderServers } from "./servers.js";
 import { initializeTableSearch } from "./table-search.js";
 import { initializeTheme } from "./theme.js";
+import { initializeWorldMap } from "./world-map.js";
 
 const accountsElement = document.querySelector("#accounts");
 const serversElement = document.querySelector("#servers");
@@ -29,6 +30,7 @@ initializeTableSearch();
 connectOverviewEvents();
 document.querySelectorAll("[data-view-target]").forEach(button => button.addEventListener("click", () => setView(button.dataset.viewTarget)));
 document.querySelectorAll("[data-open-view]").forEach(button => button.addEventListener("click", () => setView(button.dataset.openView)));
+initializeWorldMap();
 accountsElement.addEventListener("click", event => {
   const addButton = event.target.closest("[data-add-association]");
   if (addButton) {

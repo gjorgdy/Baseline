@@ -27,9 +27,10 @@
   </section>
   <div class="workspace">
     <nav class="sidebar" aria-label="Administration sections">
-      <div class="nav-group" role="group" aria-label="Overview and player statistics">
+      <div class="nav-group" role="group" aria-label="Overview, player statistics, and session map">
         <button class="nav-button active" type="button" data-view-target="overview">Overview</button>
         <button class="nav-button" type="button" data-view-target="statistics">Player Stats</button>
+        <button class="nav-button" type="button" data-view-target="world-map">World Map</button>
       </div>
       <div class="nav-group" role="group" aria-label="Users and integrations">
         <button class="nav-button" type="button" data-view-target="accounts">Users <span id="account-count" class="nav-count">0</span></button>
@@ -271,6 +272,32 @@
             <div class="card-heading"><div><h2 id="statistics-volume-title">Chat and relay volume</h2><p class="muted">Counts only; message bodies and private messages are not retained.</p></div></div>
             <div class="table-scroll"><table><thead><tr><th>Server</th><th>Platform</th><th>Messages</th><th>Fan-out failures</th></tr></thead>
               <tbody id="statistics-chat-volume"><tr><td colspan="4" class="muted">Loading volume…</td></tr></tbody></table></div>
+          </section>
+        </div>
+      </section>
+
+      <section id="view-world-map" class="view" aria-labelledby="world-map-title" hidden>
+        <div class="view-heading"><div><h2 id="world-map-title">Player session world map</h2></div></div>
+        <form id="world-map-filter" class="statistics-filter">
+          <label>Date range<select id="world-map-range" name="range">
+            <option value="24h">Last 24 hours</option><option value="7d" selected>Last 7 days</option>
+            <option value="30d">Last 30 days</option><option value="90d">Last 90 days</option>
+          </select></label>
+          <label>Server<select id="world-map-server" name="serverId"><option value="">All servers</option></select></label>
+          <button type="submit">Apply filters</button>
+        </form>
+        <p class="muted world-map-privacy-note">Approximate city-level IP geolocation is provided by ipwho.is. Only public IPs are looked up; map coordinates are rounded and raw addresses are never shown here.</p>
+        <p id="world-map-status" class="muted" role="status" aria-live="polite">Select World Map to load session locations.</p>
+        <div class="world-map-layout">
+          <section class="card world-map-card" aria-label="World map of player session concentrations">
+            <svg id="world-map-svg" class="world-map-svg" viewBox="0 0 1000 500" role="img"
+                 aria-labelledby="world-map-svg-title world-map-svg-description"></svg>
+          </section>
+          <section class="card" aria-labelledby="world-map-locations-title">
+            <div class="card-heading"><div><h2 id="world-map-locations-title">Session locations</h2><p class="muted">Locations are grouped by rounded coordinates.</p></div></div>
+            <ul id="world-map-locations" class="world-map-location-list">
+              <li class="empty-state">Locations will appear here after geolocation completes.</li>
+            </ul>
           </section>
         </div>
       </section>

@@ -4,7 +4,9 @@ import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.AdminActionAuditEntry;
 import eu.hexasis.baseline.central.objects.Channel;
 import eu.hexasis.baseline.central.objects.ChatRelayVolume;
+import eu.hexasis.baseline.central.objects.IpGeolocation;
 import eu.hexasis.baseline.central.objects.PlayerSession;
+import eu.hexasis.baseline.central.objects.PlayerSessionLocation;
 import eu.hexasis.baseline.central.objects.RoleDefinition;
 import eu.hexasis.baseline.central.objects.RoleDetails;
 import eu.hexasis.baseline.discord.AccountStore.ChannelMapping;
@@ -933,6 +935,69 @@ public final class AccountService implements AutoCloseable {
 			validateServerId(serverId);
 		}
 		return store.playerSessionsBetween(startMillis, endMillis, serverId, userId);
+	}
+
+	/**
+	 * Checks whether a cached geolocation exists for a validated numeric IP address.
+	 *
+	 * @param ipAddress numeric IPv4 or IPv6 address
+	 * @return true when the address has a cached location
+	 * @throws IllegalArgumentException if the address is invalid
+	 * @throws SQLException if the cache cannot be read
+	 */
+	public synchronized boolean hasIpGeolocation(String ipAddress) throws SQLException {
+		if (!BaselineIpAddress.isValid(ipAddress)) {
+			throw new IllegalArgumentException("Player IP address must be a valid IPv4 or IPv6 literal");
+		}
+		return store.hasIpGeolocation(ipAddress);
+	}
+
+	/**
+	 * Returns retained player session IP addresses that have not yet been geolocated.
+	 *
+	 * @return unique addresses for background geolocation; must not be returned from an admin endpoint
+	 * @throws SQLException if the pending addresses cannot be read
+	 */
+	public synchronized List<String> playerSessionIpAddressesWithoutGeolocation() throws SQLException {
+		return store.playerSessionIpAddressesWithoutGeolocation();
+	}
+
+	/**
+	 * Stores a privacy-rounded location for a retained player-session IP address.
+	 *
+	 * @param ipAddress numeric IPv4 or IPv6 address associated with a retained session
+	 * @param location approximate geolocation returned by the lookup provider
+	 * @param updatedAtMillis location lookup time in epoch milliseconds
+	 * @throws IllegalArgumentException if the address, location, or timestamp is invalid
+	 * @throws SQLException if the geolocation cannot be persisted
+	 */
+	public synchronized void saveIpGeolocation(String ipAddress, IpGeolocation location, long updatedAtMillis)
+			throws SQLException {
+		if (!BaselineIpAddress.isValid(ipAddress) || location == null || updatedAtMillis < 0) {
+			throw new IllegalArgumentException("Player IP geolocation is invalid");
+		}
+		store.saveIpGeolocation(ipAddress, location, updatedAtMillis);
+	}
+
+	/**
+	 * Returns session counts grouped by rounded location for the requested interval.
+	 *
+	 * @param startMillis inclusive range start in epoch milliseconds
+	 * @param endMillis exclusive range end in epoch milliseconds
+	 * @param serverId optional configured game-server identifier
+	 * @return aggregate location counts without player identifiers or IP addresses
+	 * @throws IllegalArgumentException if the time range or server ID is invalid
+	 * @throws SQLException if the location aggregates cannot be read
+	 */
+	public synchronized List<PlayerSessionLocation> playerSessionLocationsBetween(
+			long startMillis, long endMillis, String serverId) throws SQLException {
+		if (startMillis < 0 || endMillis <= startMillis) {
+			throw new IllegalArgumentException("Player session time range is invalid");
+		}
+		if (serverId != null) {
+			validateServerId(serverId);
+		}
+		return store.playerSessionLocationsBetween(startMillis, endMillis, serverId);
 	}
 
 	/**

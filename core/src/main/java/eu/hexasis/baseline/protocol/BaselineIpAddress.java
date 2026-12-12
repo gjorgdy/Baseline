@@ -30,7 +30,7 @@ public final class BaselineIpAddress {
 		}
 		for (String octet : octets) {
 			if (octet.isEmpty() || (octet.length() > 1 && octet.charAt(0) == '0')
-					|| !octet.chars().allMatch(Character::isDigit)) {
+					|| !octet.chars().allMatch(digit -> digit >= '0' && digit <= '9')) {
 				return false;
 			}
 			try {

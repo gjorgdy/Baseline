@@ -3,6 +3,7 @@ package eu.hexasis.baseline.central;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import eu.hexasis.baseline.central.objects.Account;
+import eu.hexasis.baseline.central.objects.IpGeolocation;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.discord.Configuration;
 import eu.hexasis.baseline.discord.MinecraftProfileNameResolver;
@@ -50,6 +51,10 @@ final class CentralAdminPanelServiceTest {
 					firstPlayer, "203.0.113.1", secondPlayer, "203.0.113.2"), start);
 			accounts.updatePlayerSessions("survival", Map.of(firstPlayer, "203.0.113.1"), start + 10_000);
 			accounts.updatePlayerSessions("creative", Map.of(firstPlayer, "203.0.113.1"), start + 15_000);
+			accounts.saveIpGeolocation("203.0.113.1",
+					new IpGeolocation("San Jose", "California", "United States", "US", 37.3361, -121.8905), start);
+			accounts.saveIpGeolocation("203.0.113.2",
+					new IpGeolocation("London", "England", "United Kingdom", "GB", 51.5072, -0.1276), start);
 			assertEquals(2, accounts.playerSessionHistory(firstUser).size());
 			assertTrue(accounts.playerSessionHistory(firstUser).stream()
 					.allMatch(session -> session.userId().equals(firstUser)));
@@ -90,6 +95,10 @@ final class CentralAdminPanelServiceTest {
 			assertEquals(1, userFiltered.get("firstTimePlayers").getAsLong());
 			assertEquals(firstUser.toString(), userFiltered.get("userId").getAsString());
 			assertTrue(userFiltered.getAsJsonArray("userOptions").toString().contains("Alex"));
+			JsonObject geography = service.sessionGeography("7d", "survival");
+			assertEquals(2, geography.getAsJsonArray("locations").size());
+			assertFalse(geography.toString().contains("203.0.113.1"));
+			assertFalse(geography.toString().contains(firstPlayer.toString()));
 			assertThrows(IllegalArgumentException.class,
 					() -> service.playerStatistics("7d", null, "not-a-uuid"));
 			assertEquals(0, service.playerStatistics("7d", null, UUID.randomUUID().toString())

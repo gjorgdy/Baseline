@@ -94,8 +94,14 @@ final class BaselineServerStatusProtocolTest {
 				"survival", "Survival", 3_661, 20,
 				List.of(new BaselineServerStatus.Player(
 						UUID.fromString("00000000-0000-0000-0000-000000000001"), "Alex", "example.com")));
+		BaselineServerStatus nonAsciiAddressStatus = new BaselineServerStatus(
+				"survival", "Survival", 3_661, 20,
+				List.of(new BaselineServerStatus.Player(
+						UUID.fromString("00000000-0000-0000-0000-000000000001"), "Alex", "１２.0.0.1")));
 
 		assertThrows(IllegalArgumentException.class, () -> BaselineProtocol.encodeServerStatus(status));
+		assertThrows(IllegalArgumentException.class,
+				() -> BaselineProtocol.encodeServerStatus(nonAsciiAddressStatus));
 	}
 
 	@Test

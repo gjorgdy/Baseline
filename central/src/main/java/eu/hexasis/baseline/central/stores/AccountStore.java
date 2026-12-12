@@ -5,7 +5,9 @@ import eu.hexasis.baseline.central.objects.AdminActionAuditEntry;
 import eu.hexasis.baseline.central.objects.ChatRelayVolume;
 import eu.hexasis.baseline.central.objects.Channel;
 import eu.hexasis.baseline.central.objects.Link;
+import eu.hexasis.baseline.central.objects.IpGeolocation;
 import eu.hexasis.baseline.central.objects.PlayerSession;
+import eu.hexasis.baseline.central.objects.PlayerSessionLocation;
 import eu.hexasis.baseline.central.objects.RoleDefinition;
 import eu.hexasis.baseline.central.objects.RoleDetails;
 import eu.hexasis.baseline.central.objects.UserRole;
@@ -41,6 +43,7 @@ final class AccountStore implements AutoCloseable {
 	private static final long PLAYER_SESSION_RETENTION_MILLIS = 180L * 24 * 60 * 60 * 1000;
 	private static final long RELAY_VOLUME_RETENTION_MILLIS = 180L * 24 * 60 * 60 * 1000;
 	private static final long RELAY_VOLUME_BUCKET_MILLIS = 60L * 1000;
+	private static final int MAX_PENDING_IP_GEOLOCATIONS = 1_000;
 	private static final Set<PosixFilePermission> PRIVATE_DIRECTORY_PERMISSIONS =
 			PosixFilePermissions.fromString("rwx------");
 	private static final Set<PosixFilePermission> PRIVATE_FILE_PERMISSIONS =
@@ -846,6 +849,112 @@ final class AccountStore implements AutoCloseable {
 				statement.setString(parameterIndex, userId.toString());
 			}
 			return readPlayerSessions(statement);
+		}
+	}
+
+	/** Returns whether a cached location exists for one player-session IP address. */
+	synchronized boolean hasIpGeolocation(String ipAddress) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"SELECT 1 FROM ip_geolocations WHERE ip_address = ?")) {
+			statement.setString(1, ipAddress);
+			try (ResultSet result = statement.executeQuery()) {
+				return result.next();
+			}
+		}
+	}
+
+	/** Returns retained session IPs that still need a geolocation lookup. */
+	synchronized List<String> playerSessionIpAddressesWithoutGeolocation() throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement("""
+				SELECT DISTINCT session.ip_address
+				FROM player_sessions session
+				LEFT JOIN ip_geolocations location ON location.ip_address = session.ip_address
+				WHERE session.ip_address IS NOT NULL AND location.ip_address IS NULL
+				ORDER BY session.ip_address
+				LIMIT ?
+			""")) {
+			statement.setInt(1, MAX_PENDING_IP_GEOLOCATIONS);
+			List<String> ipAddresses = new ArrayList<>();
+			try (ResultSet result = statement.executeQuery()) {
+				while (result.next()) {
+					ipAddresses.add(result.getString("ip_address"));
+				}
+			}
+			return List.copyOf(ipAddresses);
+		}
+	}
+
+	/** Stores a location only while at least one retained player session uses its address. */
+	synchronized void saveIpGeolocation(String ipAddress, IpGeolocation location, long updatedAtMillis)
+			throws SQLException {
+		try (PreparedStatement session = connection.prepareStatement(
+				"SELECT 1 FROM player_sessions WHERE ip_address = ? LIMIT 1")) {
+			session.setString(1, ipAddress);
+			try (ResultSet result = session.executeQuery()) {
+				if (!result.next()) {
+					return;
+				}
+			}
+		}
+		try (PreparedStatement statement = connection.prepareStatement("""
+				INSERT INTO ip_geolocations
+					(ip_address, city, region, country, country_code, latitude, longitude, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+				ON CONFLICT(ip_address) DO UPDATE SET
+					city = excluded.city,
+					region = excluded.region,
+					country = excluded.country,
+					country_code = excluded.country_code,
+					latitude = excluded.latitude,
+					longitude = excluded.longitude,
+					updated_at = excluded.updated_at
+				""")) {
+			statement.setString(1, ipAddress);
+			statement.setString(2, location.city());
+			statement.setString(3, location.region());
+			statement.setString(4, location.country());
+			statement.setString(5, location.countryCode());
+			statement.setDouble(6, location.latitude());
+			statement.setDouble(7, location.longitude());
+			statement.setLong(8, updatedAtMillis);
+			statement.executeUpdate();
+		}
+	}
+
+	/** Aggregates geolocated player sessions over an interval without selecting player or IP identifiers. */
+	synchronized List<PlayerSessionLocation> playerSessionLocationsBetween(
+			long startMillis, long endMillis, String serverId) throws SQLException {
+		String query = """
+				SELECT location.city, location.region, location.country, location.country_code,
+					location.latitude, location.longitude, COUNT(session.session_id) AS session_count,
+					COUNT(DISTINCT session.user_id) AS player_count
+				FROM player_sessions session
+				JOIN ip_geolocations location ON location.ip_address = session.ip_address
+				WHERE session.started_at < ? AND (session.ended_at IS NULL OR session.ended_at > ?)
+				""";
+		if (serverId != null) {
+			query += " AND session.server_id = ?";
+		}
+		query += " GROUP BY location.city, location.region, location.country, location.country_code, "
+				+ "location.latitude, location.longitude "
+				+ "ORDER BY session_count DESC, location.country, location.city";
+		try (PreparedStatement statement = connection.prepareStatement(query)) {
+			statement.setLong(1, endMillis);
+			statement.setLong(2, startMillis);
+			if (serverId != null) {
+				statement.setString(3, serverId);
+			}
+			List<PlayerSessionLocation> locations = new ArrayList<>();
+			try (ResultSet result = statement.executeQuery()) {
+				while (result.next()) {
+					locations.add(new PlayerSessionLocation(
+							result.getString("city"), result.getString("region"), result.getString("country"),
+							result.getString("country_code"), result.getDouble("latitude"),
+							result.getDouble("longitude"), result.getLong("session_count"),
+							result.getLong("player_count")));
+				}
+			}
+			return List.copyOf(locations);
 		}
 	}
 

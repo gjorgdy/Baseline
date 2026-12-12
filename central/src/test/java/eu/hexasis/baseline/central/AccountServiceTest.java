@@ -71,6 +71,7 @@ final class AccountServiceTest {
 			assertEquals(firstUser, firstSession.userId());
 			assertEquals(startedAt, firstSession.startedAtMillis());
 			assertEquals("203.0.113.42", firstSession.ipAddress());
+			assertFalse(firstSession.toString().contains("203.0.113.42"));
 			assertEquals(startedAt + 5_000, firstSession.endedAtMillis());
 			assertEquals(5_000, firstSession.durationMillis(startedAt + 8_000));
 			assertNull(accounts.playerSessionHistory(continuingUser).getFirst().endedAtMillis());
