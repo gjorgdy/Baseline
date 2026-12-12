@@ -5,6 +5,7 @@ import { renderDiscordMappings } from "./discord-mappings.js";
 import { node, showToast } from "./dom.js";
 import { renderRoles } from "./roles.js";
 import { renderServers } from "./servers.js";
+import { appendRelayTraffic } from "./relay-traffic.js";
 
 const statsElement = document.querySelector("#stats");
 
@@ -132,6 +133,13 @@ export function connectOverviewEvents() {
     } catch {
       connectionStatus.textContent = "Update data unavailable";
       connectionStatus.dataset.state = "error";
+    }
+  });
+  events.addEventListener("relay-traffic", event => {
+    try {
+      appendRelayTraffic(JSON.parse(event.data));
+    } catch {
+      // Ignore malformed live traffic events without interrupting overview updates.
     }
   });
   events.addEventListener("admin-error", () => {

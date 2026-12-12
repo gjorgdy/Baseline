@@ -41,6 +41,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -191,6 +192,16 @@ final class CentralAdminPanelService implements AdminPanelService {
 	@Override
 	public boolean isReady() {
 		return server.isReady();
+	}
+
+	@Override
+	public void addRelayTrafficListener(Consumer<JsonObject> listener) {
+		server.addRelayTrafficListener(listener);
+	}
+
+	@Override
+	public void removeRelayTrafficListener(Consumer<JsonObject> listener) {
+		server.removeRelayTrafficListener(listener);
 	}
 
 	@Override

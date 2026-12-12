@@ -17,11 +17,14 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 /** Hosts the local web admin panel and its same-origin JSON API. */
 public final class AdminPanel implements AutoCloseable {
@@ -29,6 +32,7 @@ public final class AdminPanel implements AutoCloseable {
 	static final int MAX_EVENT_STREAMS = 16;
 	private static final long OVERVIEW_POLL_INTERVAL_MILLIS = 1_000;
 	private static final long STREAM_KEEP_ALIVE_INTERVAL_MILLIS = 15_000;
+	private static final int MAX_PENDING_RELAY_TRAFFIC_EVENTS = 128;
 	private static final String RESOURCE_ROOT = "/eu/hexasis/baseline/admin/";
 	private final HttpServer server;
 	private final AdminPanelService service;
@@ -121,6 +125,7 @@ public final class AdminPanel implements AutoCloseable {
 				case "/js/roles.js" -> serveAsset(exchange, "js/roles.js", "text/javascript; charset=utf-8");
 				case "/js/discord-mappings.js" -> serveAsset(exchange, "js/discord-mappings.js", "text/javascript; charset=utf-8");
 				case "/js/overview.js" -> serveAsset(exchange, "js/overview.js", "text/javascript; charset=utf-8");
+				case "/js/relay-traffic.js" -> serveAsset(exchange, "js/relay-traffic.js", "text/javascript; charset=utf-8");
 				case "/js/actions.js" -> serveAsset(exchange, "js/actions.js", "text/javascript; charset=utf-8");
 				case "/js/resource-drafts.js" -> serveAsset(exchange, "js/resource-drafts.js", "text/javascript; charset=utf-8");
 				case "/js/admin-app.js" -> serveAsset(exchange, "js/admin-app.js", "text/javascript; charset=utf-8");
@@ -172,35 +177,55 @@ public final class AdminPanel implements AutoCloseable {
 	}
 
 	private void streamOverview(HttpExchange exchange) {
+		BlockingQueue<JsonObject> relayTrafficEvents = new ArrayBlockingQueue<>(MAX_PENDING_RELAY_TRAFFIC_EVENTS);
+		Consumer<JsonObject> relayTrafficListener = event -> enqueueRelayTrafficEvent(relayTrafficEvents, event);
+		service.addRelayTrafficListener(relayTrafficListener);
 		try (var writer = new BufferedWriter(new OutputStreamWriter(
 				exchange.getResponseBody(), StandardCharsets.UTF_8))) {
 			String lastOverview = null;
 			long lastHeartbeat = System.nanoTime();
+			long nextOverviewPoll = 0;
 			while (!Thread.currentThread().isInterrupted()) {
-				try {
-					String currentOverview = service.overview().toString();
-					if (!currentOverview.equals(lastOverview)) {
-						writeSseEvent(writer, "overview", currentOverview);
-						lastOverview = currentOverview;
-						lastHeartbeat = System.nanoTime();
-					} else if (TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - lastHeartbeat)
-							>= STREAM_KEEP_ALIVE_INTERVAL_MILLIS) {
-						writer.write(": keepalive\n\n");
-						writer.flush();
-						lastHeartbeat = System.nanoTime();
-					}
-				} catch (IOException exception) {
-					throw exception;
-				} catch (Exception exception) {
-					if (exception instanceof InterruptedException) {
-						Thread.currentThread().interrupt();
-						break;
-					}
-					writeSseEvent(writer, "admin-error",
-						error("Overview update failed: " + safeMessage(exception)).toString());
+				int drainedEvents = 0;
+				JsonObject relayTrafficEvent;
+				while (drainedEvents++ < 64 && (relayTrafficEvent = relayTrafficEvents.poll()) != null) {
+					writeSseEvent(writer, "relay-traffic", relayTrafficEvent.toString());
+					lastHeartbeat = System.nanoTime();
 				}
+				long now = System.nanoTime();
+				if (now >= nextOverviewPoll) {
+					try {
+						String currentOverview = service.overview().toString();
+						if (!currentOverview.equals(lastOverview)) {
+							writeSseEvent(writer, "overview", currentOverview);
+							lastOverview = currentOverview;
+							lastHeartbeat = System.nanoTime();
+						}
+					} catch (Exception exception) {
+						if (exception instanceof InterruptedException) {
+							Thread.currentThread().interrupt();
+							break;
+						}
+						writeSseEvent(writer, "admin-error",
+							error("Overview update failed: " + safeMessage(exception)).toString());
+					}
+					nextOverviewPoll = System.nanoTime()
+							+ TimeUnit.MILLISECONDS.toNanos(OVERVIEW_POLL_INTERVAL_MILLIS);
+					continue;
+				}
+				if (TimeUnit.NANOSECONDS.toMillis(now - lastHeartbeat) >= STREAM_KEEP_ALIVE_INTERVAL_MILLIS) {
+					writer.write(": keepalive\n\n");
+					writer.flush();
+					lastHeartbeat = System.nanoTime();
+				}
+				long waitMillis = Math.max(1, Math.min(OVERVIEW_POLL_INTERVAL_MILLIS,
+						TimeUnit.NANOSECONDS.toMillis(nextOverviewPoll - System.nanoTime())));
 				try {
-					Thread.sleep(OVERVIEW_POLL_INTERVAL_MILLIS);
+					JsonObject incomingTrafficEvent = relayTrafficEvents.poll(waitMillis, TimeUnit.MILLISECONDS);
+					if (incomingTrafficEvent != null) {
+						writeSseEvent(writer, "relay-traffic", incomingTrafficEvent.toString());
+						lastHeartbeat = System.nanoTime();
+					}
 				} catch (InterruptedException exception) {
 					Thread.currentThread().interrupt();
 				}
@@ -208,8 +233,17 @@ public final class AdminPanel implements AutoCloseable {
 		} catch (IOException ignored) {
 			// A closed browser connection ends its event stream.
 		} finally {
+			service.removeRelayTrafficListener(relayTrafficListener);
 			exchange.close();
 			eventStreamPermits.release();
+		}
+	}
+
+	private static void enqueueRelayTrafficEvent(BlockingQueue<JsonObject> events, JsonObject event) {
+		JsonObject copy = event.deepCopy();
+		if (!events.offer(copy)) {
+			events.poll();
+			events.offer(copy);
 		}
 	}
 

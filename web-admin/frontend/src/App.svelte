@@ -39,8 +39,9 @@
         <button class="nav-button" type="button" data-view-target="channels">Channels <span id="channel-count" class="nav-count">0</span></button>
         <button class="nav-button" type="button" data-view-target="discord">Mappings <span id="discord-mapping-count" class="nav-count">0</span></button>
       </div>
-      <div class="nav-group" role="group" aria-label="Operations and settings">
+      <div class="nav-group" role="group" aria-label="Operations, relay traffic, and settings">
         <button class="nav-button" type="button" data-view-target="operations">Operations</button>
+        <button class="nav-button" type="button" data-view-target="traffic">Relay Traffic</button>
         <button class="nav-button" type="button" data-view-target="audit">Audit Log</button>
         <button class="nav-button" type="button" data-view-target="settings">Settings</button>
       </div>
@@ -189,6 +190,29 @@
             <tbody id="audit-entries"><tr><td colspan="6" class="muted">Loading audit history…</td></tr></tbody>
           </table></div>
         </section>
+      </section>
+
+      <section id="view-traffic" class="view" aria-labelledby="traffic-title" hidden>
+        <div class="view-heading">
+          <div>
+            <h2 id="traffic-title">Live relay traffic</h2>
+            <p id="relay-traffic-status" class="muted" role="status" aria-live="polite">Waiting for relay messages…</p>
+          </div>
+        </div>
+        <div class="relay-traffic-layout">
+          <section class="card" aria-labelledby="relay-traffic-list-title">
+            <div class="card-heading"><div><h2 id="relay-traffic-list-title">Messages</h2><p class="muted">Most recent messages appear first.</p></div></div>
+            <div class="traffic-list-header" aria-hidden="true"><span>Timestamp</span><span>Type</span><span>Direction</span><span>Source</span></div>
+            <div id="relay-traffic-list" class="relay-traffic-list" role="list" aria-label="Recent relay messages">
+              <p class="empty-state">Relay messages will appear here as they arrive.</p>
+            </div>
+          </section>
+          <aside class="card relay-traffic-details-panel" aria-labelledby="relay-traffic-details-title">
+            <div class="card-heading"><div><h2 id="relay-traffic-details-title">Message data</h2></div></div>
+            <p id="relay-traffic-detail-meta" class="muted" role="status">Select a message to inspect its data.</p>
+            <pre id="relay-traffic-details" hidden></pre>
+          </aside>
+        </div>
       </section>
 
       <section id="view-settings" class="view" aria-labelledby="settings-title" hidden>

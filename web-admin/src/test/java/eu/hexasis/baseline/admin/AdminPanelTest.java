@@ -23,9 +23,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -518,6 +521,55 @@ final class AdminPanelTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-WEB-006")
+	void streamsRelayTrafficEventsToConnectedAdminPanels() throws Exception {
+		CountDownLatch subscribed = new CountDownLatch(1);
+		AtomicReference<Consumer<JsonObject>> listener = new AtomicReference<>();
+		AdminPanelService service = new AdminPanelService() {
+			@Override
+			public JsonObject overview() {
+				return new JsonObject();
+			}
+
+			@Override
+			public String perform(String action, JsonObject fields) {
+				return "";
+			}
+
+			@Override
+			public void addRelayTrafficListener(Consumer<JsonObject> trafficListener) {
+				listener.set(trafficListener);
+				subscribed.countDown();
+			}
+		};
+		try (AdminPanel panel = new AdminPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
+			panel.start();
+			URI eventsUri = URI.create("http://127.0.0.1:" + panel.port() + "/api/events");
+			HttpResponse<InputStream> response = HttpClient.newHttpClient().send(
+					HttpRequest.newBuilder(eventsUri).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+			assertEquals(200, response.statusCode());
+			try (InputStream eventStream = response.body()) {
+				CompletableFuture<String> trafficEvent = CompletableFuture.supplyAsync(
+						() -> readNamedEventData(eventStream, "relay-traffic"));
+				assertTrue(subscribed.await(2, TimeUnit.SECONDS));
+				JsonObject message = new JsonObject();
+				message.addProperty("timestamp", "2026-12-12T18:05:00Z");
+				message.addProperty("direction", "inbound");
+				message.addProperty("source", "Survival (survival)");
+				message.addProperty("type", "MESSAGE");
+				message.add("data", JsonParser.parseString("{\"message\":\"hello\"}"));
+				listener.get().accept(message);
+				String eventData = trafficEvent.get(2, TimeUnit.SECONDS);
+				assertEquals("MESSAGE", JsonParser.parseString(eventData).getAsJsonObject()
+						.get("type").getAsString());
+				assertEquals("hello", JsonParser.parseString(eventData).getAsJsonObject()
+						.getAsJsonObject("data").get("message").getAsString());
+			}
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-WEB-005")
 	void rejectsEventStreamsWhenSubscriberLimitIsReached() throws Exception {
 		try (AdminPanel panel = new AdminPanel(
@@ -551,7 +603,7 @@ final class AdminPanelTest {
 		Map<String, String> scripts = new LinkedHashMap<>();
 		for (String moduleName : List.of("app.js", "audit.js", "statistics.js", "state.js", "dom.js", "theme.js", "table-search.js",
 				"accounts.js", "servers.js", "channels.js", "roles.js", "discord-mappings.js", "overview.js", "actions.js",
-				"resource-drafts.js")) {
+				"relay-traffic.js", "resource-drafts.js")) {
 			HttpResponse<String> script = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/js/" + moduleName)).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
@@ -573,6 +625,26 @@ final class AdminPanelTest {
 				if (line.startsWith("data: ")) eventData.add(line.substring("data: ".length()));
 			}
 			return eventData;
+		} catch (IOException exception) {
+			throw new UncheckedIOException(exception);
+		}
+	}
+
+	private static String readNamedEventData(InputStream eventStream, String expectedEventName) {
+		BufferedReader reader = new BufferedReader(new InputStreamReader(eventStream, StandardCharsets.UTF_8));
+		try {
+			boolean matchingEvent = false;
+			String line;
+			while ((line = reader.readLine()) != null) {
+				if (line.equals("event: " + expectedEventName)) {
+					matchingEvent = true;
+				} else if (matchingEvent && line.startsWith("data: ")) {
+					return line.substring("data: ".length());
+				} else if (line.isEmpty()) {
+					matchingEvent = false;
+				}
+			}
+			throw new IllegalStateException("Event stream closed before " + expectedEventName + " arrived");
 		} catch (IOException exception) {
 			throw new UncheckedIOException(exception);
 		}

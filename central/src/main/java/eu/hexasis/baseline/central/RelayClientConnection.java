@@ -262,6 +262,7 @@ final class RelayClientConnection {
 		try {
 			BaselineImageUpload upload = BaselineImageUploadCodec.decode(binaryMessage);
 			BaselineImageUploadMetadata metadata = upload.metadata();
+			relay.recordTraffic(this, "inbound", "IMAGE_UPLOAD", imageUploadTrafficData(metadata));
 			if (!BaselineServer.isAllowedImageUploadChannel(metadata.channel(), chatScopes, id)) {
 				sendError("Channel is not available to this server");
 				return;
@@ -420,6 +421,20 @@ final class RelayClientConnection {
 		return value.getAsJsonObject();
 	}
 
+	private static JsonObject imageUploadTrafficData(BaselineImageUploadMetadata metadata) {
+		JsonObject data = new JsonObject();
+		data.addProperty("channel", metadata.channel());
+		data.addProperty("fileName", metadata.fileName());
+		data.addProperty("contentType", metadata.contentType());
+		data.addProperty("caption", metadata.caption());
+		data.addProperty("byteLength", metadata.byteLength());
+		JsonObject user = new JsonObject();
+		user.addProperty("id", metadata.user().id().toString());
+		user.addProperty("nickname", metadata.user().nickname());
+		data.add("user", user);
+		return data;
+	}
+
 	private BaselineUser resolveUser(BaselineUser suppliedUser) throws IOException {
 		try {
 			return accountService.resolveChatUser(suppliedUser);
@@ -432,6 +447,7 @@ final class RelayClientConnection {
 	synchronized void send(String json) {
 		if (socket.isOpen()) {
 			socket.send(json);
+			relay.recordTraffic(this, "outbound", json);
 		}
 	}
 

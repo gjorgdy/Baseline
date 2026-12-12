@@ -7,7 +7,7 @@ function jsonResponse(body, ok = true) {
   return { ok, json: async () => body };
 }
 
-it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports the audit workflow accessibly", async () => {
+it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflows accessibly", async () => {
   const requests = [];
   let auditEntries = [{
     id: 1,
@@ -67,10 +67,21 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports the audit workflow accessibly"
   vi.stubGlobal("EventSource", class {
     constructor(url) {
       this.url = url;
+      this.listeners = new Map();
       eventSources.push(this);
     }
 
-    addEventListener() {}
+    addEventListener(eventName, listener) {
+      const listeners = this.listeners.get(eventName) || [];
+      listeners.push(listener);
+      this.listeners.set(eventName, listeners);
+    }
+
+    emit(eventName, data) {
+      for (const listener of this.listeners.get(eventName) || []) {
+        listener({ data: JSON.stringify(data) });
+      }
+    }
   });
 
   document.head.replaceChildren(Object.assign(document.createElement("link"), { id: "theme-stylesheet" }));
@@ -85,11 +96,33 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports the audit workflow accessibly"
       .map(button => button.dataset.viewTarget))).toEqual([
       ["overview", "statistics"],
       ["accounts", "links", "roles", "servers", "channels", "discord"],
-      ["operations", "audit", "settings"]
+      ["operations", "traffic", "audit", "settings"]
     ]);
     target.querySelector('[data-view-target="settings"]').click();
     expect(target.querySelector("#view-settings").hidden).toBe(false);
     expect(target.querySelector("#view-settings #theme-select")).not.toBeNull();
+
+    target.querySelector('[data-view-target="traffic"]').click();
+    const trafficView = target.querySelector("#view-traffic");
+    expect(trafficView.hidden).toBe(false);
+    eventSources[0].emit("relay-traffic", {
+      id: 1,
+      timestamp: "2026-10-01T10:02:00Z",
+      direction: "inbound",
+      source: "Survival (survival)",
+      type: "MESSAGE",
+      data: { channel: "general", message: "hello relay" }
+    });
+    await vi.waitFor(() => expect(target.querySelector("#relay-traffic-list").textContent)
+      .toContain("MESSAGE"));
+    expect(target.querySelector("#relay-traffic-list").textContent).toContain("Survival (survival)");
+    target.querySelector("#relay-traffic-list button").click();
+    expect(target.querySelector("#relay-traffic-details").textContent).toContain('"message": "hello relay"');
+    const trafficAccessibility = await axe.run(trafficView, {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
+      rules: { "color-contrast": { enabled: false } }
+    });
+    expect(trafficAccessibility.violations).toEqual([]);
 
     target.querySelector('[data-view-target="audit"]').click();
     const auditView = target.querySelector("#view-audit");

@@ -3,6 +3,8 @@ package eu.hexasis.baseline.admin;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
+import java.util.function.Consumer;
+
 /** Supplies the central server data and operations displayed by the admin panel. */
 public interface AdminPanelService {
 	/**
@@ -30,6 +32,22 @@ public interface AdminPanelService {
 	 */
 	default JsonArray auditLog() throws Exception {
 		return new JsonArray();
+	}
+
+	/**
+	 * Registers a listener for sanitized relay-traffic events while an admin event stream is connected.
+	 *
+	 * @param listener callback that receives each live relay event
+	 */
+	default void addRelayTrafficListener(Consumer<JsonObject> listener) {
+	}
+
+	/**
+	 * Removes a listener previously registered for live relay traffic.
+	 *
+	 * @param listener callback to remove
+	 */
+	default void removeRelayTrafficListener(Consumer<JsonObject> listener) {
 	}
 
 	/**

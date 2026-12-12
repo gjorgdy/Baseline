@@ -1,5 +1,7 @@
 package eu.hexasis.baseline.central;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.discord.Integration;
@@ -61,6 +63,7 @@ final class RelaySocketServer extends WebSocketServer {
 	private final Supplier<Integration> discordModule;
 	private final Consumer<String> logicMessageLogger;
 	private final RelayPerformanceMetrics performanceMetrics = new RelayPerformanceMetrics();
+	private final RelayTrafficMonitor trafficMonitor = new RelayTrafficMonitor();
 	private final CountDownLatch started = new CountDownLatch(1);
 	private final Semaphore connectionPermits;
 	private final ScheduledExecutorService registrationTimeoutExecutor;
@@ -141,6 +144,29 @@ final class RelaySocketServer extends WebSocketServer {
 
 	void logLogicMessage(String message) {
 		logicMessageLogger.accept(message);
+	}
+
+	void addTrafficListener(Consumer<JsonObject> listener) {
+		trafficMonitor.addListener(listener);
+	}
+
+	void removeTrafficListener(Consumer<JsonObject> listener) {
+		trafficMonitor.removeListener(listener);
+	}
+
+	void recordTraffic(RelayClientConnection client, String direction, String frameJson) {
+		trafficMonitor.record(direction, trafficSource(client), frameJson);
+	}
+
+	void recordTraffic(RelayClientConnection client, String direction, String type, JsonElement data) {
+		trafficMonitor.record(direction, trafficSource(client), type, data);
+	}
+
+	private static String trafficSource(RelayClientConnection client) {
+		if (client.name == null) {
+			return String.valueOf(client.socket.getRemoteSocketAddress());
+		}
+		return client.name + (client.id == null ? " (unregistered)" : " (" + client.id + ")");
 	}
 
 	private void refreshWhitelistsForRoleScope(String serverId) {
@@ -227,6 +253,7 @@ final class RelaySocketServer extends WebSocketServer {
 		}
 		try {
 			Frame frame = BaselineProtocol.parseFrame(json);
+			recordTraffic(client, "inbound", json);
 			if (client.id == null) {
 				if (!frame.type().equals("HELLO")) {
 					client.sendError("Expected HELLO before other frames");

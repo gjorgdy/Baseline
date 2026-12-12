@@ -1,5 +1,6 @@
 package eu.hexasis.baseline.central;
 
+import com.google.gson.JsonObject;
 import eu.hexasis.baseline.admin.AdminPanel;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.discord.Configuration;
@@ -17,6 +18,7 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 final class BaselineServer {
@@ -175,6 +177,18 @@ final class BaselineServer {
 
 	Map<String, String> connectedServerNames() {
 		return relay == null ? Map.of() : relay.connectedServerNames();
+	}
+
+	void addRelayTrafficListener(Consumer<JsonObject> listener) {
+		if (relay != null) {
+			relay.addTrafficListener(listener);
+		}
+	}
+
+	void removeRelayTrafficListener(Consumer<JsonObject> listener) {
+		if (relay != null) {
+			relay.removeTrafficListener(listener);
+		}
 	}
 
 	List<BaselineOnlinePlayer> onlinePlayers() {
