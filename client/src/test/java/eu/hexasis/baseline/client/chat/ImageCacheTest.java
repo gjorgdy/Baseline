@@ -180,22 +180,7 @@ class ImageCacheTest {
 	@Tag("TestID=VCS-UT-MVW-004")
 	void preservesOriginalVideoFrameResolution() throws Exception {
 		Path video = temporaryDirectory.resolve("preview.mp4");
-		AWTSequenceEncoder encoder = AWTSequenceEncoder.create25Fps(video.toFile());
-		try {
-			for (int index = 0; index < 6; index++) {
-				BufferedImage frame = new BufferedImage(640, 480, BufferedImage.TYPE_3BYTE_BGR);
-				Graphics2D graphics = frame.createGraphics();
-				try {
-					graphics.setColor(index % 2 == 0 ? Color.RED : Color.BLUE);
-					graphics.fillRect(0, 0, frame.getWidth(), frame.getHeight());
-				} finally {
-					graphics.dispose();
-				}
-				encoder.encodeImage(frame);
-			}
-		} finally {
-			encoder.finish();
-		}
+		writeVideo(video);
 
 		ImageData preview = ImageCache.decodeMp4(Files.readAllBytes(video));
 		BufferedImage fullFrame = ImageIO.read(new ByteArrayInputStream(preview.sourceFramePngBytes(0)));
@@ -208,6 +193,35 @@ class ImageCacheTest {
 		assertNotNull(ImageIO.read(new ByteArrayInputStream(preview.framePngBytes(0))));
 		assertEquals(640, fullFrame.getWidth());
 		assertEquals(480, fullFrame.getHeight());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-MVW-014")
+	void downloadsDiscordProxiedVideoPreview() throws Exception {
+		Path video = temporaryDirectory.resolve("proxy-preview.mp4");
+		writeVideo(video);
+		byte[] videoBytes = Files.readAllBytes(video);
+		HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
+		server.createContext("/external/", exchange -> {
+			exchange.getResponseHeaders().add("Content-Type", "video/mp4");
+			exchange.sendResponseHeaders(200, videoBytes.length);
+			exchange.getResponseBody().write(videoBytes);
+			exchange.close();
+		});
+		server.start();
+		try {
+			InetAddress loopbackAddress = InetAddress.getByName("127.0.0.1");
+			PinnedHttpClient httpClient = new PinnedHttpClient(
+					host -> new InetAddress[]{loopbackAddress}, InetAddress::isLoopbackAddress);
+			String proxyUrl = "http://media.discordapp.net:" + server.getAddress().getPort()
+					+ "/external/hash/https/media.tenor.com/example.mp4";
+
+			ImageData preview = ImageCache.download(proxyUrl, httpClient);
+
+			assertEquals(6, preview.frameCount());
+		} finally {
+			server.stop(0);
+		}
 	}
 
 	@Test
@@ -252,5 +266,24 @@ class ImageCacheTest {
 		ByteArrayOutputStream output = new ByteArrayOutputStream();
 		ImageIO.write(image, "png", output);
 		return output.toByteArray();
+	}
+
+	private static void writeVideo(Path video) throws IOException {
+		AWTSequenceEncoder encoder = AWTSequenceEncoder.create25Fps(video.toFile());
+		try {
+			for (int index = 0; index < 6; index++) {
+				BufferedImage frame = new BufferedImage(640, 480, BufferedImage.TYPE_3BYTE_BGR);
+				Graphics2D graphics = frame.createGraphics();
+				try {
+					graphics.setColor(index % 2 == 0 ? Color.RED : Color.BLUE);
+					graphics.fillRect(0, 0, frame.getWidth(), frame.getHeight());
+				} finally {
+					graphics.dispose();
+				}
+				encoder.encodeImage(frame);
+			}
+		} finally {
+			encoder.finish();
+		}
 	}
 }

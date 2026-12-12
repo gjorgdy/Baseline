@@ -225,7 +225,7 @@ final class ImageCache {
 			}
 			contentType = contentType.toLowerCase(java.util.Locale.ROOT);
 			boolean video = contentType.startsWith("video/mp4");
-			if (video && (isKlipyHost(uri.getHost()) || isDiscordProxyVideo(uri))) {
+			if (video && isKlipyHost(uri.getHost())) {
 				throw new IOException("This video source requires an approved direct-delivery method.");
 			}
 			if (!video && !contentType.startsWith("image/")) {
@@ -256,12 +256,6 @@ final class ImageCache {
 	private static boolean isKlipyHost(String host) {
 		return host != null && ("klipy.com".equalsIgnoreCase(host)
 				|| host.toLowerCase(java.util.Locale.ROOT).endsWith(".klipy.com"));
-	}
-
-	private static boolean isDiscordProxyVideo(URI uri) {
-		String path = uri.getRawPath();
-		return "media.discordapp.net".equalsIgnoreCase(uri.getHost())
-				&& path != null && path.startsWith("/external/");
 	}
 
 	static void validateRemoteUri(URI uri) throws IOException {

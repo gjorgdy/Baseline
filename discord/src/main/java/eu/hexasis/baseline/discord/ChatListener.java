@@ -270,9 +270,7 @@ final class ChatListener extends ListenerAdapter {
 			boolean gifProviderVideo = gifProviderEmbed
 					|| isGifProviderUrl(originalVideoUrl)
 					|| isGifProviderUrl(proxyVideoUrl);
-			String videoUrl = gifProviderVideo
-					? proxyUrlOrOriginal(originalVideoUrl, proxyVideoUrl)
-					: proxyUrlOrOriginal(proxyVideoUrl, originalVideoUrl);
+			String videoUrl = proxyUrlOrOriginal(proxyVideoUrl, originalVideoUrl);
 			if ((embed.getType() == EmbedType.GIFV || gifProviderVideo) && isPreviewMediaUrl(videoUrl)) {
 				return videoUrl;
 			}

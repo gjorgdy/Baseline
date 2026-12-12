@@ -15,13 +15,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class ChatListenerTest {
 	@Test
 	@Tag("TestID:VCS-UT-DIS-012")
-	void prefersDirectTenorVideoUrlOverDiscordProxy() {
+	void prefersDiscordProxyTenorVideoUrl() {
 		String mediaUrl = "https://media.tenor.com/example/tenor.mp4";
 		String proxyUrl = "https://media.discordapp.net/external/abc123/https/media.tenor.com/example/tenor.mp4"
 				+ "?width=640&height=360";
 		var embed = tenorVideoEmbed("https://tenor.com/view/dance-gif-123", mediaUrl, proxyUrl);
 
-		assertEquals(mediaUrl, ChatListener.gifMediaUrl(embed));
+		assertEquals(proxyUrl, ChatListener.gifMediaUrl(embed));
 	}
 
 	@Test
@@ -38,15 +38,15 @@ final class ChatListenerTest {
 	void removesResolvedTenorSourceLinkFromMessage() {
 		String sourceUrl = "https://tenor.com/view/titanfall-titanfall2-titanfall-bread-cooper-jack-cooper-gif-24660089";
 		String mediaUrl = "https://media.tenor.com/vgVZZ1Cka3oAAAPo/titanfall-titanfall2.mp4";
-		var embed = tenorVideoEmbed(sourceUrl, mediaUrl,
-				"https://media.discordapp.net/external/example/https/media.tenor.com/video.mp4?width=640&height=360");
+		String proxyUrl = "https://media.discordapp.net/external/example/https/media.tenor.com/video.mp4?width=640&height=360";
+		var embed = tenorVideoEmbed(sourceUrl, mediaUrl, proxyUrl);
 		List<MediaLink> mediaLinks = new ArrayList<>();
 
 		String message = ChatListener.collectEmbedMediaAndRemoveSourceLinks(
 				sourceUrl, List.of(embed), mediaLinks);
 
 		assertEquals("", message);
-		assertEquals(List.of(new MediaLink("titanfall-titanfall2.mp4", mediaUrl)), mediaLinks);
+		assertEquals(List.of(new MediaLink("video.mp4", proxyUrl)), mediaLinks);
 	}
 
 	@Test
@@ -54,15 +54,15 @@ final class ChatListenerTest {
 	void removesResolvedGiphySourceLinkAndPreservesOtherLinks() {
 		String sourceUrl = "https://giphy.com/gifs/example-gif-abc123";
 		String mediaUrl = "https://media0.giphy.com/media/abc123/giphy.mp4";
-		var embed = tenorVideoEmbed(sourceUrl, mediaUrl,
-				"https://media.discordapp.net/external/example/https/media0.giphy.com/giphy.mp4?width=640&height=360");
+		String proxyUrl = "https://media.discordapp.net/external/example/https/media0.giphy.com/giphy.mp4?width=640&height=360";
+		var embed = tenorVideoEmbed(sourceUrl, mediaUrl, proxyUrl);
 		List<MediaLink> mediaLinks = new ArrayList<>();
 
 		String message = ChatListener.collectEmbedMediaAndRemoveSourceLinks(
 				"See https://example.com and " + sourceUrl, List.of(embed), mediaLinks);
 
 		assertEquals("See https://example.com and", message);
-		assertEquals(List.of(new MediaLink("giphy.mp4", mediaUrl)), mediaLinks);
+		assertEquals(List.of(new MediaLink("giphy.mp4", proxyUrl)), mediaLinks);
 	}
 
 	@Test
@@ -70,15 +70,15 @@ final class ChatListenerTest {
 	void removesResolvedKlipySourceLinkAndKeepsPlayableMediaUrl() {
 		String sourceUrl = "https://klipy.com/gifs/cute-cat-cat-cute-animals-gif-123";
 		String mediaUrl = "https://media.klipy.com/example/cute-cat.mp4";
-		var embed = tenorVideoEmbed(sourceUrl, mediaUrl,
-				"https://media.discordapp.net/external/example/https/media.klipy.com/example/cute-cat.mp4?width=640&height=360");
+		String proxyUrl = "https://media.discordapp.net/external/example/https/media.klipy.com/example/cute-cat.mp4?width=640&height=360";
+		var embed = tenorVideoEmbed(sourceUrl, mediaUrl, proxyUrl);
 		List<MediaLink> mediaLinks = new ArrayList<>();
 
 		String message = ChatListener.collectEmbedMediaAndRemoveSourceLinks(
 				"Watch this " + sourceUrl, List.of(embed), mediaLinks);
 
 		assertEquals("Watch this", message);
-		assertEquals(List.of(new MediaLink("cute-cat.mp4", mediaUrl)), mediaLinks);
+		assertEquals(List.of(new MediaLink("cute-cat.mp4", proxyUrl)), mediaLinks);
 	}
 
 	@Test
