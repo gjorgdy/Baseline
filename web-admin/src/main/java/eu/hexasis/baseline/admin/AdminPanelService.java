@@ -33,6 +33,18 @@ public interface AdminPanelService {
 	}
 
 	/**
+	 * Returns aggregate player statistics for the requested period and optional server filter.
+	 *
+	 * @param range one of the service-supported date ranges
+	 * @param serverId optional configured game-server identifier
+	 * @return aggregate statistics without individual player identities
+	 * @throws Exception if the statistics cannot be loaded
+	 */
+	default JsonObject playerStatistics(String range, String serverId) throws Exception {
+		return new JsonObject();
+	}
+
+	/**
 	 * Performs one named administrative action with its structured form fields.
 	 *
 	 * @param action allow-listed action identifier selected by the panel

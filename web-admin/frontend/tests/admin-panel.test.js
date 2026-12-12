@@ -18,10 +18,31 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports the audit workflow accessibly"
     operatorIdentity: "unauthenticated",
     sourceAddress: "127.0.0.1"
   }];
+  const statistics = {
+    range: "7d",
+    dailyPeak: 3,
+    weeklyPeak: 4,
+    uniquePlayers: 5,
+    firstTimePlayers: 2,
+    returningPlayers: 3,
+    totalPlaytimeMillis: 3_600_000,
+    averageSessionMillis: 1_800_000,
+    medianSessionMillis: 1_200_000,
+    live: {
+      playersNow: 2,
+      connectedGameServers: 1,
+      byServer: [{ serverId: "survival", name: "Survival", playersNow: 2, connected: true }]
+    },
+    activity: [{ bucketStart: Date.now() - 3_600_000, label: "14:00", joins: 2, activePlayers: 3 }],
+    serverEngagement: [{ serverId: "survival", name: "Survival", uniquePlayers: 5, sessions: 7, playtimeMillis: 3_600_000 }],
+    chatRelayVolume: [{ serverId: "survival", platform: "Minecraft", messages: 12, fanoutFailures: 1 }],
+    serverOptions: [{ serverId: "survival", name: "Survival" }]
+  };
   const fetchMock = vi.fn(async (input, options = {}) => {
     const url = String(input);
     requests.push({ url, options });
     if (url === "/api/audit") return jsonResponse(auditEntries);
+    if (url.startsWith("/api/statistics?")) return jsonResponse(statistics);
     if (url === "/api/action") {
       const request = JSON.parse(options.body);
       auditEntries = [{
@@ -88,6 +109,33 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports the audit workflow accessibly"
       fields: { serverId: "lobby" }
     });
     expect(requests.some(request => request.url === "/api/audit")).toBe(true);
+
+    target.querySelector('[data-view-target="statistics"]').click();
+    const statisticsView = target.querySelector("#view-statistics");
+    expect(statisticsView.hidden).toBe(false);
+    await vi.waitFor(() => expect(target.querySelector("#statistics-summary").textContent)
+      .toContain("Players online"));
+    expect(target.querySelector("#statistics-summary").textContent).toContain("Unique players");
+    expect(target.querySelector("#statistics-server-engagement").textContent).toContain("Survival");
+    expect(target.querySelector("#statistics-activity").textContent).toContain("Active players: 3");
+
+    const statisticsRange = target.querySelector("#statistics-range");
+    const statisticsServer = target.querySelector("#statistics-server");
+    statisticsRange.value = "30d";
+    statisticsServer.value = "survival";
+    target.querySelector("#statistics-filter").dispatchEvent(
+      new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(requests.filter(request => request.url.startsWith("/api/statistics?")).length)
+      .toBeGreaterThanOrEqual(2));
+    const statisticsRequest = requests.filter(request => request.url.startsWith("/api/statistics?")).at(-1);
+    expect(statisticsRequest.url).toContain("range=30d");
+    expect(statisticsRequest.url).toContain("serverId=survival");
+
+    const statisticsAccessibility = await axe.run(statisticsView, {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
+      rules: { "color-contrast": { enabled: false } }
+    });
+    expect(statisticsAccessibility.violations).toEqual([]);
   } finally {
     unmount(component);
     target.remove();

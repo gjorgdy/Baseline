@@ -472,6 +472,11 @@ final class BaselineServerSocketIntegrationTest {
 		assertTrue(snapshot.relayFanout().p95Nanos() >= snapshot.relayFanout().p50Nanos());
 		assertTrue(snapshot.relayFanout().p99Nanos() >= snapshot.relayFanout().p95Nanos());
 		assertTrue(snapshot.summary().contains("p99="));
+		var chatVolume = accounts.chatRelayVolume(
+				System.currentTimeMillis() - 60_000, System.currentTimeMillis() + 1, "survival");
+		assertEquals(1, chatVolume.size());
+		assertEquals(messageCount, chatVolume.getFirst().messages());
+		assertEquals(0, chatVolume.getFirst().fanoutFailures());
 	}
 
 	private TestWebSocketClient connectAuthenticatedServer(String serverId, String name, String token) throws Exception {

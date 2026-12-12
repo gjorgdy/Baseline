@@ -7,12 +7,14 @@ import eu.hexasis.baseline.discord.Integration;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineImageUploadMetadata;
+import eu.hexasis.baseline.protocol.BaselineOnlinePlayer;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.function.Predicate;
@@ -173,6 +175,10 @@ final class BaselineServer {
 
 	Map<String, String> connectedServerNames() {
 		return relay == null ? Map.of() : relay.connectedServerNames();
+	}
+
+	List<BaselineOnlinePlayer> onlinePlayers() {
+		return relay == null ? List.of() : relay.onlinePlayers();
 	}
 
 	BaselineServerStatus connectedServerStatus(String serverId) {

@@ -3,6 +3,7 @@ package eu.hexasis.baseline.central.stores;
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.AdminActionAuditEntry;
 import eu.hexasis.baseline.central.objects.Channel;
+import eu.hexasis.baseline.central.objects.ChatRelayVolume;
 import eu.hexasis.baseline.central.objects.PlayerSession;
 import eu.hexasis.baseline.central.objects.RoleDefinition;
 import eu.hexasis.baseline.central.objects.RoleDetails;
@@ -901,6 +902,74 @@ public final class AccountService implements AutoCloseable {
 	public synchronized List<PlayerSession> playerSessionHistory(UUID playerId) throws SQLException {
 		requireUserId(playerId);
 		return store.playerSessionHistory(playerId);
+	}
+
+	/**
+	 * Returns sessions overlapping a time range for aggregate statistics; individual UUIDs must not be serialized.
+	 *
+	 * @param startMillis inclusive range start in epoch milliseconds
+	 * @param endMillis exclusive range end in epoch milliseconds
+	 * @param serverId optional server filter
+	 * @return sessions overlapping the requested range
+	 * @throws IllegalArgumentException if the time range or server ID is invalid
+	 * @throws SQLException if sessions cannot be read
+	 */
+	public synchronized List<PlayerSession> playerSessionsBetween(long startMillis, long endMillis, String serverId)
+			throws SQLException {
+		if (startMillis < 0 || endMillis <= startMillis) {
+			throw new IllegalArgumentException("Player session time range is invalid");
+		}
+		if (serverId != null) {
+			validateServerId(serverId);
+		}
+		return store.playerSessionsBetween(startMillis, endMillis, serverId);
+	}
+
+	/**
+	 * Adds aggregate message and recipient-failure counts without storing chat or private-message content.
+	 *
+	 * @param serverId source server identifier, including the reserved Discord source
+	 * @param platform source platform label
+	 * @param recordedAtMillis observation time in epoch milliseconds
+	 * @param messages number of relayed chat messages to add
+	 * @param fanoutFailures number of recipient enqueue/transport failures to add
+	 * @throws IllegalArgumentException if identifiers, timestamp, or counts are invalid
+	 * @throws SQLException if the aggregate count cannot be persisted
+	 */
+	public synchronized void recordChatRelayVolume(
+			String serverId, String platform, long recordedAtMillis, long messages, long fanoutFailures)
+			throws SQLException {
+		validateServerId(serverId);
+		if (platform == null || !platform.matches("[A-Za-z0-9._-]{1,32}")) {
+			throw new IllegalArgumentException("Chat platform label is invalid");
+		}
+		if (recordedAtMillis < 0 || messages < 0 || fanoutFailures < 0) {
+			throw new IllegalArgumentException("Chat relay metric values must not be negative");
+		}
+		if (messages > 0 || fanoutFailures > 0) {
+			store.recordChatRelayVolume(serverId, platform, recordedAtMillis, messages, fanoutFailures);
+		}
+	}
+
+	/**
+	 * Returns chat and relay-failure aggregates for a time range, optionally limited to one server.
+	 *
+	 * @param startMillis inclusive range start in epoch milliseconds
+	 * @param endMillis exclusive range end in epoch milliseconds
+	 * @param serverId optional server filter
+	 * @return aggregate counts grouped by source server and platform
+	 * @throws IllegalArgumentException if the time range or server ID is invalid
+	 * @throws SQLException if aggregates cannot be read
+	 */
+	public synchronized List<ChatRelayVolume> chatRelayVolume(long startMillis, long endMillis, String serverId)
+			throws SQLException {
+		if (startMillis < 0 || endMillis <= startMillis) {
+			throw new IllegalArgumentException("Chat relay time range is invalid");
+		}
+		if (serverId != null) {
+			validateServerId(serverId);
+		}
+		return store.chatRelayVolume(startMillis, endMillis, serverId);
 	}
 
 	public synchronized boolean isRegisteredServer(String serverId) throws SQLException {

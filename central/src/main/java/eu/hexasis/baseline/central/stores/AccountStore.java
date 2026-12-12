@@ -2,6 +2,7 @@ package eu.hexasis.baseline.central.stores;
 
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.AdminActionAuditEntry;
+import eu.hexasis.baseline.central.objects.ChatRelayVolume;
 import eu.hexasis.baseline.central.objects.Channel;
 import eu.hexasis.baseline.central.objects.Link;
 import eu.hexasis.baseline.central.objects.PlayerSession;
@@ -37,6 +38,8 @@ final class AccountStore implements AutoCloseable {
 	private static final long ADMIN_AUDIT_RETENTION_MILLIS = 180L * 24 * 60 * 60 * 1000;
 	private static final int RECENT_ADMIN_AUDIT_LIMIT = 200;
 	private static final long PLAYER_SESSION_RETENTION_MILLIS = 180L * 24 * 60 * 60 * 1000;
+	private static final long RELAY_VOLUME_RETENTION_MILLIS = 180L * 24 * 60 * 60 * 1000;
+	private static final long RELAY_VOLUME_BUCKET_MILLIS = 60L * 1000;
 	private static final Set<PosixFilePermission> PRIVATE_DIRECTORY_PERMISSIONS =
 			PosixFilePermissions.fromString("rwx------");
 	private static final Set<PosixFilePermission> PRIVATE_FILE_PERMISSIONS =
@@ -44,6 +47,7 @@ final class AccountStore implements AutoCloseable {
 	private final Connection connection;
 	private final RoleStore roleStore;
 	private final ChannelStore channelStore;
+	private long lastRelayVolumePurgeMinute = Long.MIN_VALUE;
 
 	/**
 	 * Opens the SQLite database and ensures that its tables and indexes exist.
@@ -70,6 +74,7 @@ final class AccountStore implements AutoCloseable {
 			purgeExpiredAdminActions(System.currentTimeMillis());
 			recoverInterruptedPlayerSessions();
 			purgeExpiredPlayerSessions(System.currentTimeMillis());
+			purgeExpiredRelayVolume(System.currentTimeMillis());
 			restrictDatabaseFilePermissions(absolutePath);
 		} catch (SQLException e) {
 			connection.close();
@@ -760,24 +765,49 @@ final class AccountStore implements AutoCloseable {
 
 	/** Returns stored session history for one player, newest session first. */
 	synchronized List<PlayerSession> playerSessionHistory(UUID playerId) throws SQLException {
-		List<PlayerSession> sessions = new ArrayList<>();
 		try (PreparedStatement statement = connection.prepareStatement("""
 				SELECT player_uuid, server_id, started_at, ended_at, last_seen_at
 				FROM player_sessions WHERE player_uuid = ?
 				ORDER BY started_at DESC, session_id DESC
 				""")) {
 			statement.setString(1, playerId.toString());
-			try (ResultSet result = statement.executeQuery()) {
-				while (result.next()) {
-					long endedAt = result.getLong("ended_at");
-					Long endedAtMillis = result.wasNull() ? null : endedAt;
-					sessions.add(new PlayerSession(
-							UUID.fromString(result.getString("player_uuid")),
-							result.getString("server_id"),
-							result.getLong("started_at"),
-							endedAtMillis,
-							result.getLong("last_seen_at")));
-				}
+			return readPlayerSessions(statement);
+		}
+	}
+
+	/** Loads retained sessions overlapping a requested period, optionally limited to one server. */
+	synchronized List<PlayerSession> playerSessionsBetween(long startMillis, long endMillis, String serverId)
+			throws SQLException {
+		String query = """
+				SELECT player_uuid, server_id, started_at, ended_at, last_seen_at
+				FROM player_sessions WHERE started_at < ? AND (ended_at IS NULL OR ended_at > ?)
+				""";
+		if (serverId != null) {
+			query += " AND server_id = ?";
+		}
+		query += " ORDER BY started_at, session_id";
+		try (PreparedStatement statement = connection.prepareStatement(query)) {
+			statement.setLong(1, endMillis);
+			statement.setLong(2, startMillis);
+			if (serverId != null) {
+				statement.setString(3, serverId);
+			}
+			return readPlayerSessions(statement);
+		}
+	}
+
+	private static List<PlayerSession> readPlayerSessions(PreparedStatement statement) throws SQLException {
+		List<PlayerSession> sessions = new ArrayList<>();
+		try (ResultSet result = statement.executeQuery()) {
+			while (result.next()) {
+				long endedAt = result.getLong("ended_at");
+				Long endedAtMillis = result.wasNull() ? null : endedAt;
+				sessions.add(new PlayerSession(
+						UUID.fromString(result.getString("player_uuid")),
+						result.getString("server_id"),
+						result.getLong("started_at"),
+						endedAtMillis,
+						result.getLong("last_seen_at")));
 			}
 		}
 		return List.copyOf(sessions);
@@ -798,6 +828,72 @@ final class AccountStore implements AutoCloseable {
 				WHERE ended_at IS NOT NULL AND ended_at < ?
 				""")) {
 			statement.setLong(1, nowMillis - PLAYER_SESSION_RETENTION_MILLIS);
+			statement.executeUpdate();
+		}
+	}
+
+	/** Records aggregate chat and per-recipient relay failures without persisting message content. */
+	synchronized void recordChatRelayVolume(
+			String serverId, String platform, long recordedAtMillis, long messages, long fanoutFailures)
+			throws SQLException {
+		long bucketStart = Math.floorDiv(recordedAtMillis, RELAY_VOLUME_BUCKET_MILLIS) * RELAY_VOLUME_BUCKET_MILLIS;
+		try (PreparedStatement statement = connection.prepareStatement("""
+				INSERT INTO relay_volume_minutely (minute_start, server_id, platform, message_count, fanout_failures)
+				VALUES (?, ?, ?, ?, ?)
+				ON CONFLICT(minute_start, server_id, platform) DO UPDATE SET
+					message_count = message_count + excluded.message_count,
+					fanout_failures = fanout_failures + excluded.fanout_failures
+				""")) {
+			statement.setLong(1, bucketStart);
+			statement.setString(2, serverId);
+			statement.setString(3, platform);
+			statement.setLong(4, messages);
+			statement.setLong(5, fanoutFailures);
+			statement.executeUpdate();
+		}
+		if (bucketStart != lastRelayVolumePurgeMinute) {
+			purgeExpiredRelayVolume(recordedAtMillis);
+			lastRelayVolumePurgeMinute = bucketStart;
+		}
+	}
+
+	/** Loads aggregate chat volume for a selected period, grouped by source server and platform. */
+	synchronized List<ChatRelayVolume> chatRelayVolume(long startMillis, long endMillis, String serverId)
+			throws SQLException {
+		long firstBucket = Math.floorDiv(startMillis, RELAY_VOLUME_BUCKET_MILLIS) * RELAY_VOLUME_BUCKET_MILLIS;
+		String query = """
+				SELECT server_id, platform, SUM(message_count) AS messages, SUM(fanout_failures) AS failures
+				FROM relay_volume_minutely
+				WHERE minute_start >= ? AND minute_start < ?
+				""";
+		if (serverId != null) {
+			query += " AND server_id = ?";
+		}
+		query += " GROUP BY server_id, platform ORDER BY server_id, platform";
+		List<ChatRelayVolume> volume = new ArrayList<>();
+		try (PreparedStatement statement = connection.prepareStatement(query)) {
+			statement.setLong(1, firstBucket);
+			statement.setLong(2, endMillis);
+			if (serverId != null) {
+				statement.setString(3, serverId);
+			}
+			try (ResultSet result = statement.executeQuery()) {
+				while (result.next()) {
+					volume.add(new ChatRelayVolume(
+							result.getString("server_id"),
+							result.getString("platform"),
+							result.getLong("messages"),
+							result.getLong("failures")));
+				}
+			}
+		}
+		return List.copyOf(volume);
+	}
+
+	private void purgeExpiredRelayVolume(long nowMillis) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"DELETE FROM relay_volume_minutely WHERE minute_start < ?")) {
+			statement.setLong(1, nowMillis - RELAY_VOLUME_RETENTION_MILLIS);
 			statement.executeUpdate();
 		}
 	}

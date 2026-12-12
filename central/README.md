@@ -10,6 +10,8 @@ The panel provides `GET /health/live` and `GET /health/ready`; readiness returns
 
 Player session history is collected from server status snapshots and stored as player UUID, server ID, and start/last-seen/end timestamps only; usernames and chat are excluded. Completed sessions are retained for up to 180 days. Central startup reconciles sessions left active by a crash using their last-seen timestamp, while server and central shutdowns close active sessions normally. Session data remains in the central persistence layer and is not exposed as individual records by the web-admin API; player-statistics views use aggregate results.
 
+The player-statistics page reports live and peak concurrency, active/first-seen/returning players, period-clipped session durations, joins and active-player trends, and engagement by server. It also reports chat message counts and recipient fan-out failures grouped by source server and platform. These volume metrics are stored as per-minute aggregates for up to 180 days; chat text and private-message contents are never stored in the statistics tables. First-seen means first recorded within the retained history, and active sessions contribute through the current query time.
+
 ## Database security and backups
 
 The SQLite database stores Discord webhook tokens in plaintext because the relay needs them to deliver messages; Minecraft server authentication tokens are stored as hashes. SQLite is not encrypted at rest, so access to the database, its `-wal`/`-shm` sidecars, or a backup is equivalent to access to the stored webhook credentials. Treat the service account, host, and persistent volume as trusted.

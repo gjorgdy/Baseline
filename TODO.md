@@ -24,10 +24,10 @@ Open work is ordered by priority, then estimated effort. Each item describes an 
 ## P2 — Player statistics
 
 - [x] **[P2 · M] Record player session history.** Store player UUID, server, start/end timestamps, and duration; reconcile sessions left open by shutdowns or missing disconnect events, avoid chat content, and define access and retention controls.
-- [ ] **[P2 · M] Add player statistics pages to the current admin panel.** Provide operator-facing summaries and visualizations of collected player statistics, with date-range and server filters and aggregate data by default.
-- [ ] **[P2 · S] Track live and peak concurrency.** Show players online now by server and network-wide, plus daily and weekly peaks, distinguishing player counts from connected game-server counts.
-- [ ] **[P2 · M] Report active and returning players.** For selectable periods, count unique players, first-time players, and returning players without conflating them with registered Baseline or linked Discord accounts.
-- [ ] **[P2 · S] Summarize play time.** Show total, average, and median session duration for clear date ranges, with an explicit rule for sessions still in progress.
-- [ ] **[P2 · M] Visualize activity trends.** Chart joins and active players over time, optionally grouped by hour or day, without exposing individual behavior by default.
-- [ ] **[P2 · M] Compare server engagement.** Report unique players, sessions, and play time per server; optionally track transitions between connected servers.
-- [ ] **[P2 · S] Track chat and relay volume (optional).** Count messages by server or platform and relay failures without storing message bodies or private-message contents.
+- [x] **[P2 · M] Add player statistics pages to the current admin panel.** Provide operator-facing summaries and visualizations of collected player statistics, with date-range and server filters and aggregate data by default.
+- [x] **[P2 · S] Track live and peak concurrency.** Show players online now by server and network-wide, plus daily and weekly peaks, distinguishing player counts from connected game-server counts.
+- [x] **[P2 · M] Report active and returning players.** For selectable periods, count unique players, first-time players, and returning players without conflating them with registered Baseline or linked Discord accounts.
+- [x] **[P2 · S] Summarize play time.** Show total, average, and median session duration for clear date ranges, with an explicit rule for sessions still in progress.
+- [x] **[P2 · M] Visualize activity trends.** Chart joins and active players over time, optionally grouped by hour or day, without exposing individual behavior by default.
+- [x] **[P2 · M] Compare server engagement.** Report unique players, sessions, and play time per server; optionally track transitions between connected servers.
+- [x] **[P2 · S] Track chat and relay volume (optional).** Count messages by server or platform and relay failures without storing message bodies or private-message contents.

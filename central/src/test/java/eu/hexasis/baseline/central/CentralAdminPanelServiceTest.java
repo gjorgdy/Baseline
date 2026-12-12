@@ -34,6 +34,49 @@ final class CentralAdminPanelServiceTest {
 	Path temporaryDirectory;
 
 	@Test
+	@Tag("TestID=VCS-UT-STA-003")
+	void summarizesPrivacySafeActivityAndEngagementAcrossServers() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("player-statistics.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+			accounts.registerServer("creative", "Creative");
+			UUID firstPlayer = UUID.randomUUID();
+			UUID secondPlayer = UUID.randomUUID();
+			long start = System.currentTimeMillis() - 20_000;
+			accounts.updatePlayerSessions("survival", List.of(firstPlayer, secondPlayer), start);
+			accounts.updatePlayerSessions("survival", List.of(firstPlayer), start + 10_000);
+			accounts.updatePlayerSessions("creative", List.of(firstPlayer), start + 15_000);
+			accounts.recordChatRelayVolume("survival", "Minecraft", start + 19_000, 3, 1);
+			accounts.recordChatRelayVolume("discord", "Discord", start + 19_000, 2, 0);
+
+			JsonObject statistics = createService(accounts).playerStatistics("7d", null);
+			assertEquals(2, statistics.get("uniquePlayers").getAsLong());
+			assertEquals(2, statistics.get("firstTimePlayers").getAsLong());
+			assertEquals(0, statistics.get("returningPlayers").getAsLong());
+			assertEquals(3, statistics.get("sessionCount").getAsLong());
+			assertEquals(2, statistics.get("dailyPeak").getAsLong());
+			assertEquals(2, statistics.get("weeklyPeak").getAsLong());
+			assertFalse(statistics.toString().contains(firstPlayer.toString()));
+			assertFalse(statistics.toString().contains(secondPlayer.toString()));
+			assertTrue(statistics.getAsJsonArray("activity").size() >= 7);
+			JsonObject survival = statistics.getAsJsonArray("serverEngagement").asList().stream()
+					.map(element -> element.getAsJsonObject())
+					.filter(server -> server.get("serverId").getAsString().equals("survival"))
+					.findFirst().orElseThrow();
+			assertEquals(2, survival.get("uniquePlayers").getAsLong());
+			assertEquals(2, survival.get("sessions").getAsLong());
+			assertEquals(2, statistics.getAsJsonArray("chatRelayVolume").size());
+
+			JsonObject filtered = createService(accounts).playerStatistics("7d", "survival");
+			assertEquals(2, filtered.get("uniquePlayers").getAsLong());
+			assertEquals(2, filtered.get("sessionCount").getAsLong());
+			assertEquals(1, filtered.getAsJsonArray("chatRelayVolume").size());
+			assertEquals("survival",
+					filtered.getAsJsonArray("chatRelayVolume").get(0).getAsJsonObject()
+							.get("serverId").getAsString());
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-AUD-002")
 	void auditsSuccessfulAndFailedActionsWithoutPersistingSensitiveFields() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("admin-audit-service.sqlite"))) {

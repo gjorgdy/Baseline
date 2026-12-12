@@ -171,6 +171,18 @@ final class AccountDatabaseSchema {
 					+ "ON player_sessions(player_uuid, started_at DESC)");
 			statement.execute("CREATE INDEX IF NOT EXISTS player_sessions_by_server_time "
 					+ "ON player_sessions(server_id, started_at DESC)");
+			statement.execute("""
+					CREATE TABLE IF NOT EXISTS relay_volume_minutely (
+						minute_start INTEGER NOT NULL,
+						server_id TEXT NOT NULL,
+						platform TEXT NOT NULL,
+						message_count INTEGER NOT NULL DEFAULT 0,
+						fanout_failures INTEGER NOT NULL DEFAULT 0,
+						PRIMARY KEY (minute_start, server_id, platform)
+					)
+					""");
+			statement.execute("CREATE INDEX IF NOT EXISTS relay_volume_by_server_time "
+					+ "ON relay_volume_minutely(server_id, minute_start DESC)");
 		}
 	}
 }

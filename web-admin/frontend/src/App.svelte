@@ -28,6 +28,7 @@
   <div class="workspace">
     <nav class="sidebar" aria-label="Administration sections">
       <button class="nav-button active" type="button" data-view-target="overview">Overview</button>
+      <button class="nav-button" type="button" data-view-target="statistics">Player stats</button>
       <button class="nav-button" type="button" data-view-target="accounts">Users <span id="account-count" class="nav-count">0</span></button>
       <button class="nav-button" type="button" data-view-target="links">Links <span id="account-link-count" class="nav-count">0</span></button>
       <button class="nav-button" type="button" data-view-target="servers">Servers <span id="server-count" class="nav-count">0</span></button>
@@ -196,6 +197,43 @@
             <tbody id="audit-entries"><tr><td colspan="6" class="muted">Loading audit history…</td></tr></tbody>
           </table></div>
         </section>
+      </section>
+
+      <section id="view-statistics" class="view" aria-labelledby="statistics-title" hidden>
+        <div class="view-heading"><div><h2 id="statistics-title">Player statistics</h2></div></div>
+        <form id="statistics-filter" class="statistics-filter">
+          <label>Date range<select id="statistics-range" name="range">
+            <option value="24h">Last 24 hours</option><option value="7d" selected>Last 7 days</option>
+            <option value="30d">Last 30 days</option><option value="90d">Last 90 days</option>
+          </select></label>
+          <label>Server<select id="statistics-server" name="serverId"><option value="">All servers</option></select></label>
+          <button type="submit">Apply filters</button>
+          <button id="refresh-statistics" class="quiet-button" type="button">Refresh</button>
+        </form>
+        <p id="statistics-status" class="muted" role="status" aria-live="polite">Loading player statistics…</p>
+        <p class="muted statistics-privacy-note">Aggregate data only. First-seen counts use the retained 180-day session history; no player identities are displayed. Active-session time is included up to now and clipped to the selected date range.</p>
+        <div id="statistics-summary" class="stats-grid" aria-live="polite"></div>
+        <section class="card statistics-chart-card" aria-labelledby="statistics-activity-title">
+          <div class="card-heading"><div><h2 id="statistics-activity-title">Joins and active players</h2><p class="muted">Hourly for 24 hours; daily for longer ranges, UTC.</p></div></div>
+          <ol id="statistics-activity" class="activity-chart" aria-label="Player joins and activity by time bucket"></ol>
+        </section>
+        <div class="management-grid statistics-tables">
+          <section class="card" aria-labelledby="statistics-server-title">
+            <div class="card-heading"><div><h2 id="statistics-server-title">Server engagement</h2><p class="muted">Unique players, sessions, and play time.</p></div></div>
+            <div class="table-scroll"><table><thead><tr><th>Server</th><th>Unique</th><th>Sessions</th><th>Play time</th></tr></thead>
+              <tbody id="statistics-server-engagement"><tr><td colspan="4" class="muted">Loading statistics…</td></tr></tbody></table></div>
+          </section>
+          <section class="card" aria-labelledby="statistics-live-title">
+            <div class="card-heading"><div><h2 id="statistics-live-title">Live players</h2><p class="muted">Player and connected-server counts are separate.</p></div></div>
+            <div class="table-scroll"><table><thead><tr><th>Server</th><th>Players</th><th>Connection</th></tr></thead>
+              <tbody id="statistics-live-servers"><tr><td colspan="3" class="muted">Loading live counts…</td></tr></tbody></table></div>
+          </section>
+          <section class="card" aria-labelledby="statistics-volume-title">
+            <div class="card-heading"><div><h2 id="statistics-volume-title">Chat and relay volume</h2><p class="muted">Counts only; message bodies and private messages are not retained.</p></div></div>
+            <div class="table-scroll"><table><thead><tr><th>Server</th><th>Platform</th><th>Messages</th><th>Fan-out failures</th></tr></thead>
+              <tbody id="statistics-chat-volume"><tr><td colspan="4" class="muted">Loading volume…</td></tr></tbody></table></div>
+          </section>
+        </div>
       </section>
     </div>
   </div>

@@ -34,6 +34,49 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class AdminPanelTest {
 	@Test
+	@Tag("TestID=VCS-UT-STA-001")
+	void parsesAndValidatesStatisticsFilterParameters() throws Exception {
+		String[] requestedRange = new String[1];
+		String[] requestedServer = new String[1];
+		AdminPanelService service = new AdminPanelService() {
+			@Override
+			public JsonObject overview() {
+				return new JsonObject();
+			}
+
+			@Override
+			public String perform(String action, JsonObject fields) {
+				return "";
+			}
+
+			@Override
+			public JsonObject playerStatistics(String range, String serverId) {
+				requestedRange[0] = range;
+				requestedServer[0] = serverId;
+				return new JsonObject();
+			}
+		};
+		try (AdminPanel panel = new AdminPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
+			panel.start();
+			HttpClient client = HttpClient.newHttpClient();
+			URI statisticsUri = URI.create("http://127.0.0.1:" + panel.port()
+					+ "/api/statistics?range=30d&serverId=survival-1");
+
+			HttpResponse<String> response = client.send(
+					HttpRequest.newBuilder(statisticsUri).GET().build(), HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, response.statusCode());
+			assertEquals("30d", requestedRange[0]);
+			assertEquals("survival-1", requestedServer[0]);
+
+			HttpResponse<String> invalidParameter = client.send(
+					HttpRequest.newBuilder(URI.create(statisticsUri + "&userId=private"))
+							.GET().build(), HttpResponse.BodyHandlers.ofString());
+			assertEquals(400, invalidParameter.statusCode());
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-AUD-001")
 	void exposesRecentAuditRecordsThroughReadOnlyEndpoint() throws Exception {
 		try (AdminPanel panel = new AdminPanel(
@@ -501,7 +544,7 @@ final class AdminPanelTest {
 
 	private static Map<String, String> fetchJavaScriptModules(HttpClient client, URI baseUri) throws Exception {
 		Map<String, String> scripts = new LinkedHashMap<>();
-		for (String moduleName : List.of("app.js", "audit.js", "state.js", "dom.js", "theme.js", "table-search.js",
+		for (String moduleName : List.of("app.js", "audit.js", "statistics.js", "state.js", "dom.js", "theme.js", "table-search.js",
 				"accounts.js", "servers.js", "channels.js", "roles.js", "discord-mappings.js", "overview.js", "actions.js",
 				"resource-drafts.js")) {
 			HttpResponse<String> script = client.send(

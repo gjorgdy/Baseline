@@ -52,6 +52,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 			"parentRoleReference");
 	private final AccountService accounts;
 	private final BaselineServer server;
+	private final PlayerStatisticsService playerStatistics;
 	private final Supplier<Integration> discordIntegration;
 	private final MinecraftUsernameResolver profileResolver;
 	private final ExternalUsernameCache discordUsernameCache;
@@ -75,6 +76,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 			Function<String, CompletableFuture<Optional<String>>> discordUsernameResolver) {
 		this.accounts = accounts;
 		this.server = server;
+		playerStatistics = new PlayerStatisticsService(accounts, server);
 		this.discordIntegration = discordIntegration;
 		this.profileResolver = profileResolver;
 		discordUsernameCache = new ExternalUsernameCache(discordUsernameResolver);
@@ -206,6 +208,11 @@ final class CentralAdminPanelService implements AdminPanelService {
 			entries.add(entryJson);
 		}
 		return entries;
+	}
+
+	@Override
+	public JsonObject playerStatistics(String range, String serverId) throws SQLException {
+		return playerStatistics.statistics(range, serverId);
 	}
 
 	@Override

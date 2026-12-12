@@ -13,7 +13,10 @@ import java.io.OutputStreamWriter;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -107,6 +110,7 @@ public final class AdminPanel implements AutoCloseable {
 				case "/themes/ice-cubes.css" -> serveAsset(exchange, "themes/ice-cubes.css", "text/css; charset=utf-8");
 				case "/js/app.js" -> serveAsset(exchange, "js/app.js", "text/javascript; charset=utf-8");
 				case "/js/audit.js" -> serveAsset(exchange, "js/audit.js", "text/javascript; charset=utf-8");
+				case "/js/statistics.js" -> serveAsset(exchange, "js/statistics.js", "text/javascript; charset=utf-8");
 				case "/js/state.js" -> serveAsset(exchange, "js/state.js", "text/javascript; charset=utf-8");
 				case "/js/dom.js" -> serveAsset(exchange, "js/dom.js", "text/javascript; charset=utf-8");
 				case "/js/theme.js" -> serveAsset(exchange, "js/theme.js", "text/javascript; charset=utf-8");
@@ -123,6 +127,7 @@ public final class AdminPanel implements AutoCloseable {
 				case "/js/legacy-admin.js" -> serveAsset(exchange, "js/legacy-admin.js", "text/javascript; charset=utf-8");
 				case "/api/overview" -> serveOverview(exchange);
 				case "/api/audit" -> serveAuditLog(exchange);
+				case "/api/statistics" -> servePlayerStatistics(exchange);
 				case "/api/action" -> performAction(exchange);
 				default -> sendJson(exchange, 404, error("Not found"));
 			}
@@ -231,6 +236,38 @@ public final class AdminPanel implements AutoCloseable {
 			return;
 		}
 		sendJson(exchange, 200, service.auditLog());
+	}
+
+	private void servePlayerStatistics(HttpExchange exchange) throws Exception {
+		if (!exchange.getRequestMethod().equals("GET")) {
+			sendJson(exchange, 405, error("Use GET to read player statistics"));
+			return;
+		}
+		Map<String, String> parameters = queryParameters(exchange.getRequestURI());
+		sendJson(exchange, 200, service.playerStatistics(
+				parameters.getOrDefault("range", "7d"), parameters.get("serverId")));
+	}
+
+	private static Map<String, String> queryParameters(URI requestUri) {
+		String query = requestUri.getRawQuery();
+		if (query == null || query.isEmpty()) {
+			return Map.of();
+		}
+		if (query.length() > 1024) {
+			throw new IllegalArgumentException("Statistics query is too long");
+		}
+		Map<String, String> parameters = new LinkedHashMap<>();
+		for (String parameter : query.split("&")) {
+			int separator = parameter.indexOf('=');
+			String name = URLDecoder.decode(separator < 0 ? parameter : parameter.substring(0, separator),
+					StandardCharsets.UTF_8);
+			String value = URLDecoder.decode(separator < 0 ? "" : parameter.substring(separator + 1),
+					StandardCharsets.UTF_8);
+			if ((!name.equals("range") && !name.equals("serverId")) || parameters.putIfAbsent(name, value) != null) {
+				throw new IllegalArgumentException("Statistics query parameters are invalid");
+			}
+		}
+		return parameters;
 	}
 
 	private static void serveHealth(HttpExchange exchange, String status, int responseCode) throws IOException {

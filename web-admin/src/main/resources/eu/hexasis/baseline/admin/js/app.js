@@ -4,6 +4,7 @@ import { openAssociationDialog, openMergeDialog, performAction } from "./actions
 import "./audit.js";
 import { showToast } from "./dom.js";
 import { connectOverviewEvents } from "./overview.js";
+import "./statistics.js";
 import { cancelResourceDraft, addResourceDraft } from "./resource-drafts.js";
 import { renderServers } from "./servers.js";
 import { initializeTableSearch } from "./table-search.js";

@@ -332,6 +332,7 @@ final class RelaySocketServer extends WebSocketServer {
 		long fanoutStartedAt = System.nanoTime();
 		try {
 			String json = BaselineProtocol.encodeChat(message);
+			int fanoutFailures = 0;
 			ArrayList<RelayClientConnection> recipients;
 			synchronized (clients) {
 				recipients = new ArrayList<>(clients.values());
@@ -343,9 +344,11 @@ final class RelaySocketServer extends WebSocketServer {
 				try {
 					client.send(json);
 				} catch (RuntimeException e) {
+					fanoutFailures++;
 					client.socket.close();
 				}
 			}
+			recordChatRelayVolume(message, fanoutFailures);
 		} finally {
 			performanceMetrics.recordRelayFanout(System.nanoTime() - fanoutStartedAt);
 		}
@@ -676,7 +679,7 @@ final class RelaySocketServer extends WebSocketServer {
 				"Message sent.", recipient.playerId(), request.message());
 	}
 
-	private List<BaselineOnlinePlayer> onlinePlayers() {
+	List<BaselineOnlinePlayer> onlinePlayers() {
 		ArrayList<BaselineOnlinePlayer> onlinePlayers = new ArrayList<>();
 		for (RelayClientConnection client : List.copyOf(clients.values())) {
 			BaselineServerStatus status = client.latestStatus;
@@ -708,6 +711,18 @@ final class RelaySocketServer extends WebSocketServer {
 			accountService.closePlayerSessions(serverId, endedAtMillis);
 		} catch (SQLException exception) {
 			logLogicMessage("Could not close player sessions for " + serverId + ": " + exception.getMessage());
+		}
+	}
+
+	private void recordChatRelayVolume(BaselineChatMessage message, int fanoutFailures) {
+		if (accountService == null) {
+			return;
+		}
+		try {
+			accountService.recordChatRelayVolume(
+					message.sourceServerId(), message.sourcePlatform(), System.currentTimeMillis(), 1, fanoutFailures);
+		} catch (IllegalArgumentException | SQLException exception) {
+			logLogicMessage("Could not record relay chat volume: " + exception.getMessage());
 		}
 	}
 
