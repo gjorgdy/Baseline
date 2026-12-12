@@ -27,6 +27,7 @@ final class BaselineServer {
 	private volatile RelaySocketServer relay;
 	private volatile Integration discordModule;
 	private AdminPanel adminPanel;
+	private volatile boolean ready;
 
 	BaselineServer(
 			String host, int port, int adminPort, ChatScopeConfiguration chatScopes, AccountService accountService,
@@ -109,10 +110,12 @@ final class BaselineServer {
 					new CentralAdminPanelService(accountService, this, () -> discordModule));
 			adminPanel.start();
 			System.out.printf("Admin panel listening on http://127.0.0.1:%d%n", adminPanel.port());
+			ready = true;
 			System.out.println("Type /help to see available console commands.");
 			console.start();
 			new CountDownLatch(1).await();
 		} finally {
+			ready = false;
 			if (adminPanel != null) {
 				adminPanel.close();
 			}
@@ -122,6 +125,10 @@ final class BaselineServer {
 			}
 			relay.stop(1000);
 		}
+	}
+
+	boolean isReady() {
+		return ready;
 	}
 
 	static BaselineEvent consoleEvent(String type, String channel, String details) {

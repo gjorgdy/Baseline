@@ -182,6 +182,11 @@ final class CentralAdminPanelService implements AdminPanelService {
 	}
 
 	@Override
+	public boolean isReady() {
+		return server.isReady();
+	}
+
+	@Override
 	public String perform(String action, JsonObject fields) throws Exception {
 		if (action == null || action.isBlank() || fields == null) {
 			throw new IllegalArgumentException("An action and its fields are required");

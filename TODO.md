@@ -17,7 +17,7 @@ Open work is ordered by priority, then estimated effort. Each item describes an 
 
 ## P2 — Administration and operations
 
-- [ ] **[P2 · S] Add deployment health and readiness checks.** Expose a health signal for the central service and add a Docker `HEALTHCHECK` that distinguishes startup/readiness from process failure without exposing administrative operations.
+- [x] **[P2 · S] Add deployment health and readiness checks.** Expose a health signal for the central service and add a Docker `HEALTHCHECK` that distinguishes startup/readiness from process failure without exposing administrative operations.
 - [ ] **[P2 · M] Make administrative actions auditable.** Persist each action, target, timestamp, outcome, and available operator identity; define a retention policy and redact credentials and one-time tokens.
 - [ ] **[P2 · M] Add automated web-admin behavior tests.** Add browser or component coverage for key admin workflows and accessibility checks, while retaining Java tests for the embedded server and APIs.
 

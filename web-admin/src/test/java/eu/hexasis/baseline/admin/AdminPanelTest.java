@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -32,6 +33,62 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class AdminPanelTest {
+	@Test
+	@Tag("TestID=VCS-UT-HLT-001")
+	void exposesOnlyReadinessSignalsOnHealthRoutes() throws Exception {
+		AtomicBoolean ready = new AtomicBoolean(false);
+		AdminPanelService service = new AdminPanelService() {
+			@Override
+			public JsonObject overview() {
+				return new JsonObject();
+			}
+
+			@Override
+			public String perform(String action, JsonObject fields) {
+				return "";
+			}
+
+			@Override
+			public boolean isReady() {
+				return ready.get();
+			}
+		};
+		try (AdminPanel panel = new AdminPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
+			panel.start();
+			HttpClient client = HttpClient.newHttpClient();
+			URI baseUri = URI.create("http://127.0.0.1:" + panel.port());
+
+			HttpResponse<String> liveness = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/health/live")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, liveness.statusCode());
+			assertEquals("live", JsonParser.parseString(liveness.body()).getAsJsonObject()
+					.get("status").getAsString());
+
+			HttpResponse<String> readiness = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/health/ready")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(503, readiness.statusCode());
+			assertEquals("starting", JsonParser.parseString(readiness.body()).getAsJsonObject()
+					.get("status").getAsString());
+
+			ready.set(true);
+			HttpResponse<String> readyResponse = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/health/ready")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, readyResponse.statusCode());
+			assertEquals("ready", JsonParser.parseString(readyResponse.body()).getAsJsonObject()
+					.get("status").getAsString());
+
+			HttpResponse<String> rejectedMethod = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/health/ready"))
+							.POST(HttpRequest.BodyPublishers.noBody()).build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(405, rejectedMethod.statusCode());
+		}
+	}
+
 	@Test
 	@Tag("TestID=VCS-UT-WEB-001")
 	void servesDashboardAndSameOriginActionApi() throws Exception {

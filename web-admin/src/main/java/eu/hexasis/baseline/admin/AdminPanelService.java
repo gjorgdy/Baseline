@@ -13,6 +13,15 @@ public interface AdminPanelService {
 	JsonObject overview() throws Exception;
 
 	/**
+	 * Reports whether the central service can accept normal operations.
+	 *
+	 * @return true when the service is ready, otherwise false
+	 */
+	default boolean isReady() {
+		return true;
+	}
+
+	/**
 	 * Performs one named administrative action with its structured form fields.
 	 *
 	 * @param action allow-listed action identifier selected by the panel

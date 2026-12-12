@@ -15,5 +15,7 @@ USER 10001:10001
 VOLUME ["/data"]
 EXPOSE 25579
 
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD ["java", "-cp", "/app/lib/*", "eu.hexasis.baseline.central.HealthCheck"]
+
 ENTRYPOINT ["/app/bin/central"]
 CMD ["--host", "0.0.0.0", "--port", "25579", "--database", "/data/baseline.sqlite"]

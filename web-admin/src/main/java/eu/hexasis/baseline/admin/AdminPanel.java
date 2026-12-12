@@ -89,6 +89,8 @@ public final class AdminPanel implements AutoCloseable {
 		try {
 			String path = exchange.getRequestURI().getPath();
 			switch (path) {
+				case "/health/live" -> serveHealth(exchange, "live", 200);
+				case "/health/ready" -> serveReadiness(exchange);
 				case "/" -> serveAsset(exchange, "index.html", "text/html; charset=utf-8");
 				case "/app.css" -> serveAsset(exchange, "app.css", "text/css; charset=utf-8");
 				case "/themes/blade-runner.css" -> serveAsset(exchange, "themes/blade-runner.css", "text/css; charset=utf-8");
@@ -218,6 +220,21 @@ public final class AdminPanel implements AutoCloseable {
 			return;
 		}
 		sendJson(exchange, 200, service.overview());
+	}
+
+	private static void serveHealth(HttpExchange exchange, String status, int responseCode) throws IOException {
+		if (!exchange.getRequestMethod().equals("GET")) {
+			sendJson(exchange, 405, error("Use GET for health checks"));
+			return;
+		}
+		JsonObject response = new JsonObject();
+		response.addProperty("status", status);
+		sendJson(exchange, responseCode, response);
+	}
+
+	private void serveReadiness(HttpExchange exchange) throws IOException {
+		boolean ready = service.isReady();
+		serveHealth(exchange, ready ? "ready" : "starting", ready ? 200 : 503);
 	}
 
 	private void performAction(HttpExchange exchange) throws Exception {
