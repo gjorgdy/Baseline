@@ -100,14 +100,25 @@ final class WebhookSender {
 		if (webhook == null) {
 			return;
 		}
-		MessageEmbed embed = createEventEmbed(event, botAvatarUrl());
-		webhook.sendMessageEmbeds(embed)
+		String serverProfilePictureUrl = serverProfilePictureUrl(event.sourceServerId());
+		MessageEmbed embed = createEventEmbed(
+				event, resolveEventAvatarUrl(serverProfilePictureUrl, botAvatarUrl()));
+		var action = webhook.sendMessageEmbeds(embed)
 				.setUsername(event.sourceServerName())
-				.setAllowedMentions(EnumSet.noneOf(Message.MentionType.class))
-				.queue(
+				.setAllowedMentions(EnumSet.noneOf(Message.MentionType.class));
+		String avatarUrl = resolveEventAvatarUrl(serverProfilePictureUrl, null);
+		if (avatarUrl != null) {
+			action.setAvatarUrl(avatarUrl);
+		}
+		action.queue(
 				ignored -> { },
 				failure -> context.warnings().warnDiscordFailure(
 						"send event for " + event.channel(), failure));
+	}
+
+	static String resolveEventAvatarUrl(String serverProfilePictureUrl, String fallbackAvatarUrl) {
+		return serverProfilePictureUrl == null || serverProfilePictureUrl.isBlank()
+				? fallbackAvatarUrl : serverProfilePictureUrl;
 	}
 
 	static MessageEmbed createEventEmbed(BaselineEvent event, String defaultAvatarUrl) {
@@ -182,6 +193,15 @@ final class WebhookSender {
 
 	private String botAvatarUrl() {
 		return jda.getSelfUser().getEffectiveAvatarUrl();
+	}
+
+	private String serverProfilePictureUrl(String serverId) {
+		try {
+			return context.accounts().serverProfilePictureUrl(serverId);
+		} catch (SQLException e) {
+			context.warnings().warn("Could not load profile picture for server " + serverId + ": " + e.getMessage());
+			return null;
+		}
 	}
 
 	private String chatAvatarUrl(BaselineUser user) {

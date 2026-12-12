@@ -8,6 +8,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 final class WebhookSenderTest {
 	@Test
+	@Tag("TestID=VCS-UT-DIS-019")
+	void prefersConfiguredServerAvatarAndFallsBackWhenMissing() {
+		assertEquals("https://example.com/vanilla.png",
+				WebhookSender.resolveEventAvatarUrl("https://example.com/vanilla.png", "https://example.com/bot.png"));
+		assertEquals("https://example.com/bot.png",
+				WebhookSender.resolveEventAvatarUrl(null, "https://example.com/bot.png"));
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-DIS-018")
 	void formatsAdvancementEmbedTitlesInThirdPerson() {
 		assertEmbedTitle("Advancement earned", "Alex has made the advancement");

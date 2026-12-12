@@ -156,6 +156,11 @@ final class AccountServiceDiscordAdapter implements AccountStore {
 	}
 
 	@Override
+	public String serverProfilePictureUrl(String serverId) throws SQLException {
+		return accounts.isRegisteredServer(serverId) ? accounts.serverProfilePictureUrl(serverId) : null;
+	}
+
+	@Override
 	public Map<String, String> serverDisplayNames() throws SQLException {
 		return accounts.serverDisplayNames();
 	}

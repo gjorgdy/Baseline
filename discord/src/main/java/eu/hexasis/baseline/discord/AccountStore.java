@@ -240,6 +240,14 @@ public interface AccountStore {
 	 */
 	String serverDisplayName(String serverId) throws SQLException;
 
+	/** Returns the optional profile picture URL for a registered server.
+	 *
+	 * @param serverId Baseline server identifier
+	 * @return the profile picture URL, or {@code null} when no picture is configured or the server is unregistered
+	 * @throws SQLException if the profile picture URL cannot be read
+	 */
+	String serverProfilePictureUrl(String serverId) throws SQLException;
+
 	/** Returns the display names for all registered servers.
 	 *
 	 * @return an immutable map of server IDs to display names
