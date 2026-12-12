@@ -11,37 +11,60 @@ public final class PlayerLifecycleMessage {
 	private static final int DEFAULT_ROLE_COLOR = 0xFFFFFF;
 	private static final String JOINED_TRANSLATION_KEY = "multiplayer.player.joined";
 	private static final String LEFT_TRANSLATION_KEY = "multiplayer.player.left";
+	private static final String JOINED_SUFFIX = " joined the game";
+	private static final String LEFT_SUFFIX = " left the game";
 	private static final String FORMER_USERNAME_ANNOTATION = " (formerly known as ";
 
 	private PlayerLifecycleMessage() {
 	}
 
 	public static Component formatJoin(String playerName, int roleColor) {
-		return format(playerName, " joined the game", roleColor);
+		return format(playerName, JOINED_SUFFIX, roleColor);
 	}
 
 	public static Component formatLeave(String playerName, int roleColor) {
-		return format(playerName, " left the game", roleColor);
+		return format(playerName, LEFT_SUFFIX, roleColor);
 	}
 
 	public static Component formatVanillaMessage(Component message) {
-		if (!(message.getContents() instanceof TranslatableContents contents)) {
-			return message;
+		String suffix;
+		Component playerName;
+		if (message.getContents() instanceof TranslatableContents contents) {
+			suffix = switch (contents.getKey()) {
+				case JOINED_TRANSLATION_KEY -> JOINED_SUFFIX;
+				case LEFT_TRANSLATION_KEY -> LEFT_SUFFIX;
+				default -> null;
+			};
+			Object[] arguments = contents.getArgs();
+			if (suffix == null || arguments.length == 0) {
+				return message;
+			}
+			playerName = arguments[0] instanceof Component component
+					? component : Component.literal(String.valueOf(arguments[0]));
+		} else {
+			String messageText = message.getString();
+			suffix = lifecycleSuffix(messageText);
+			if (suffix == null) {
+				return message;
+			}
+			playerName = Component.literal(messageText.substring(0, messageText.length() - suffix.length()));
 		}
-		String suffix = switch (contents.getKey()) {
-			case JOINED_TRANSLATION_KEY -> " joined the game";
-			case LEFT_TRANSLATION_KEY -> " left the game";
-			default -> null;
-		};
-		Object[] arguments = contents.getArgs();
-		if (suffix == null || arguments.length == 0) {
-			return message;
-		}
-		Component playerName = arguments[0] instanceof Component component
-				? component : Component.literal(String.valueOf(arguments[0]));
 		TextColor color = playerName.getStyle().getColor();
+		if (color == null) {
+			color = message.getStyle().getColor();
+		}
 		int roleColor = color == null ? DEFAULT_ROLE_COLOR : color.getValue();
 		return format(playerName, suffix, roleColor);
+	}
+
+	private static String lifecycleSuffix(String message) {
+		if (message.endsWith(JOINED_SUFFIX)) {
+			return JOINED_SUFFIX;
+		}
+		if (message.endsWith(LEFT_SUFFIX)) {
+			return LEFT_SUFFIX;
+		}
+		return null;
 	}
 
 	private static Component format(String playerName, String suffix, int roleColor) {

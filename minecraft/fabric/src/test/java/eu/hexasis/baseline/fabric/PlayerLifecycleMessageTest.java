@@ -49,6 +49,16 @@ final class PlayerLifecycleMessageTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-LIF-005")
+	void formatsLiteralFirstJoinMessageWithoutFormerUsername() {
+		Component message = Component.literal("Jordy (formerly known as Gjorgdy) joined the game");
+
+		Component formatted = PlayerLifecycleMessage.formatVanillaMessage(message);
+
+		assertEquals("Jordy joined the game", formatted.getString());
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-LIF-003")
 	void wrapsVanillaLifecycleBroadcastCallsOnTheServer() throws ReflectiveOperationException {
 		Class<?> mixin = Class.forName(
