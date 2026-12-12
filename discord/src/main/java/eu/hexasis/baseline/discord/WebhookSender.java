@@ -115,6 +115,8 @@ final class WebhookSender {
 		boolean deathEvent = event.title().equals("Player died");
 		boolean serverLifecycleEvent = event.title().equals("server_started")
 				|| event.title().equals("server_closed");
+		String advancementPlayer = event.author() == null
+				? legacyAdvancementPlayer(event.title(), event.content()) : event.author();
 		String author;
 		if (serverLifecycleEvent) {
 			author = null;
@@ -123,7 +125,7 @@ final class WebhookSender {
 					? event.content() : event.author();
 		}
 		if (author == null) {
-			author = legacyAdvancementAuthor(event.title(), event.content());
+			author = advancementPlayer;
 		}
 		if (author == null) {
 			author = !serverLifecycleEvent && playerLifecycleEvent && event.content() != null
@@ -135,7 +137,7 @@ final class WebhookSender {
 			embed.setAuthor(author, null, event.icon() == null ? defaultAvatarUrl : event.icon());
 		}
 		if (!serverLifecycleEvent && !playerLifecycleEvent) {
-			embed.setTitle(event.title());
+			embed.setTitle(advancementEmbedTitle(event.title(), advancementPlayer));
 		}
 		if (serverLifecycleEvent) {
 			String status = event.title().equals("server_started") ? "Server started" : "Server closed";
@@ -153,7 +155,19 @@ final class WebhookSender {
 		return title.equals("Player joined") || title.equals("Player left") || title.equals("Player died");
 	}
 
-	private static String legacyAdvancementAuthor(String title, String content) {
+	private static String advancementEmbedTitle(String title, String playerName) {
+		if (playerName == null) {
+			return title;
+		}
+		return switch (title) {
+			case "Advancement earned" -> playerName + " has made the advancement";
+			case "Goal reached" -> playerName + " has reached the goal";
+			case "Challenge completed" -> playerName + " has completed the challenge";
+			default -> title;
+		};
+	}
+
+	private static String legacyAdvancementPlayer(String title, String content) {
 		if (content == null || !content.contains(" earned ")) {
 			return null;
 		}
@@ -163,7 +177,7 @@ final class WebhookSender {
 				|| (!title.equals("Advancement earned") && !advancementTitle.equalsIgnoreCase(title))) {
 			return null;
 		}
-		return content.substring(0, earnedIndex) + " has made the advancement";
+		return content.substring(0, earnedIndex);
 	}
 
 	private String botAvatarUrl() {
