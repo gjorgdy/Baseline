@@ -115,10 +115,9 @@ final class ServerRegistryService {
 		if (profilePictureUrl != null) {
 			BaselineProtocol.validateImageUrl(profilePictureUrl, "server profile picture");
 		}
-		if (!store.serverExists(serverId)) {
+		if (!store.updateConnectedServerMetadata(serverId, displayName, profilePictureUrl)) {
 			throw new IllegalArgumentException("Server is not registered: " + serverId);
 		}
-		store.setServerProfilePictureUrl(serverId, profilePictureUrl);
 	}
 
 	String createServerToken(String serverId) throws SQLException {

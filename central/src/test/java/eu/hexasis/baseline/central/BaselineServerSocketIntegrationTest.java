@@ -148,6 +148,29 @@ final class BaselineServerSocketIntegrationTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-RLY-008")
+	void reconnectingServerUpdatesRegisteredNameAndProfilePicture() throws Exception {
+		String token = accounts.registerServer("survival", "Survival");
+		TestWebSocketClient initialConnection = connectAuthenticatedServer("survival", "Survival", token);
+		initialConnection.closeBlocking();
+		assertTrue(awaitCondition(() -> relay.connectedServerNames().isEmpty(), Duration.ofSeconds(2)));
+
+		String updatedName = "Renamed Survival";
+		String updatedProfilePictureUrl = "https://example.com/survival.png";
+		TestWebSocketClient reconnect = connectClient();
+		reconnect.send(BaselineProtocol.frame("HELLO", Map.of(
+				"server_name", updatedName,
+				"server_token", token,
+				"profile_picture_url", updatedProfilePictureUrl)));
+
+		assertNotNull(reconnect.awaitFrame("WELCOME", FRAME_TIMEOUT));
+		assertNotNull(reconnect.awaitFrame("SYNC", FRAME_TIMEOUT));
+		assertEquals(updatedName, accounts.serverDisplayName("survival"));
+		assertEquals(updatedProfilePictureUrl, accounts.serverProfilePictureUrl("survival"));
+		assertEquals(Map.of("survival", updatedName), relay.connectedServerNames());
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-RLY-004")
 	void rejectsDuplicateConnectedServerIdsWithoutDisconnectingTheOriginal() throws Exception {
 		String token = accounts.registerServer("survival", "Survival");

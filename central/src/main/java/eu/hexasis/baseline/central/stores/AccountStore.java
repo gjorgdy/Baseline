@@ -510,6 +510,17 @@ final class AccountStore implements AutoCloseable {
 		}
 	}
 
+	synchronized boolean updateConnectedServerMetadata(
+			String serverId, String displayName, String profilePictureUrl) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"UPDATE servers SET display_name = ?, profile_picture_url = ? WHERE server_id = ?")) {
+			statement.setString(1, displayName);
+			statement.setString(2, profilePictureUrl);
+			statement.setString(3, serverId);
+			return statement.executeUpdate() != 0;
+		}
+	}
+
 	synchronized boolean setServerDisplayName(String serverId, String displayName) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement(
 				"UPDATE servers SET display_name = ? WHERE server_id = ?")) {

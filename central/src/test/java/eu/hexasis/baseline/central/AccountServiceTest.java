@@ -597,6 +597,20 @@ final class AccountServiceTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-AUT-005")
+	void connectedServerRefreshesDisplayNameAndProfilePicture() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("connected-server-info.sqlite"))) {
+			accounts.registerServer("fabric-server", "Initial Name", "https://example.com/initial.png");
+
+			accounts.registerConnectedServer(
+					"fabric-server", "Updated Name", "https://example.com/updated.png");
+
+			assertEquals("Updated Name", accounts.serverDisplayName("fabric-server"));
+			assertEquals("https://example.com/updated.png", accounts.serverProfilePictureUrl("fabric-server"));
+		}
+	}
+
+	@Test
 	void chatUserResolvesToBaselineAccountAndLinkedIdentities() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("chat-user.sqlite"))) {
 			UUID minecraftId = UUID.fromString("00000000-0000-0000-0000-000000000123");

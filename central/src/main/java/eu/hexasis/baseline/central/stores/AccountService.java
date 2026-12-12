@@ -466,9 +466,7 @@ public final class AccountService implements AutoCloseable {
 		servers.removeDiscordStatusChannel(serverId);
 	}
 
-	/**
-	 * Updates the optional profile picture URL received from an already authenticated, registered server.
-	 */
+	/** Updates the display name and optional profile picture URL received from an authenticated, registered server. */
 	public synchronized void registerConnectedServer(
 			String serverId, String displayName, String profilePictureUrl) throws SQLException {
 		servers.registerConnectedServer(serverId, displayName, profilePictureUrl);
