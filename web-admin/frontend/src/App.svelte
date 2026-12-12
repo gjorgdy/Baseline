@@ -35,6 +35,7 @@
       <button class="nav-button" type="button" data-view-target="roles">Roles <span id="role-count" class="nav-count">0</span></button>
       <button class="nav-button" type="button" data-view-target="discord">Mappings <span id="discord-mapping-count" class="nav-count">0</span></button>
       <button class="nav-button" type="button" data-view-target="operations">Operations</button>
+      <button class="nav-button" type="button" data-view-target="audit">Audit log</button>
       <label class="theme-selector sidebar-theme-selector" for="theme-select">Theme
         <select id="theme-select" aria-label="Select theme">
           <option value="blade-runner">Blade Runner</option>
@@ -181,6 +182,20 @@
             <form class="action-form" data-action="event.broadcast"><label>Event type<select name="type" required><option value="join">Join</option><option value="leave">Leave</option><option value="death">Death</option><option value="advancement">Advancement</option></select></label><label>Channel or server<select name="channel" required><option value="global">global</option></select></label><label>Event details<textarea name="details" rows="4" required></textarea></label><button type="submit">Broadcast event</button></form>
           </section>
         </div>
+      </section>
+
+      <section id="view-audit" class="view" aria-labelledby="audit-title" hidden>
+        <div class="view-heading"><div><h2 id="audit-title">Administrative audit log</h2></div></div>
+        <section class="card">
+          <div class="card-heading">
+            <div><h2>Recent actions</h2><p id="audit-status" class="muted" role="status" aria-live="polite">Loading audit history…</p></div>
+            <div class="heading-actions"><span class="muted">Retained for 180 days</span><button id="refresh-audit" class="quiet-button" type="button">Refresh</button></div>
+          </div>
+          <div class="table-scroll"><table>
+            <thead><tr><th>Time</th><th>Action</th><th>Target</th><th>Outcome</th><th>Operator</th><th>Source</th></tr></thead>
+            <tbody id="audit-entries"><tr><td colspan="6" class="muted">Loading audit history…</td></tr></tbody>
+          </table></div>
+        </section>
       </section>
     </div>
   </div>

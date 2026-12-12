@@ -1,6 +1,7 @@
 import { state } from "./state.js";
 import { renderAccounts, updateMinecraftLinkRequirements } from "./accounts.js";
 import { openAssociationDialog, openMergeDialog, performAction } from "./actions.js";
+import "./audit.js";
 import { showToast } from "./dom.js";
 import { connectOverviewEvents } from "./overview.js";
 import { cancelResourceDraft, addResourceDraft } from "./resource-drafts.js";

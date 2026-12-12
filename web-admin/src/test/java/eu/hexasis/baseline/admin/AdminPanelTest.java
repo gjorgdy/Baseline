@@ -34,6 +34,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class AdminPanelTest {
 	@Test
+	@Tag("TestID=VCS-UT-AUD-001")
+	void exposesRecentAuditRecordsThroughReadOnlyEndpoint() throws Exception {
+		try (AdminPanel panel = new AdminPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), emptyAdminPanelService())) {
+			panel.start();
+			HttpClient client = HttpClient.newHttpClient();
+			URI auditUri = URI.create("http://127.0.0.1:" + panel.port() + "/api/audit");
+
+			HttpResponse<String> response = client.send(
+					HttpRequest.newBuilder(auditUri).GET().build(), HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, response.statusCode());
+			assertTrue(JsonParser.parseString(response.body()).isJsonArray());
+
+			HttpResponse<String> rejectedMethod = client.send(
+					HttpRequest.newBuilder(auditUri).POST(HttpRequest.BodyPublishers.noBody()).build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(405, rejectedMethod.statusCode());
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-HLT-001")
 	void exposesOnlyReadinessSignalsOnHealthRoutes() throws Exception {
 		AtomicBoolean ready = new AtomicBoolean(false);
@@ -480,7 +501,7 @@ final class AdminPanelTest {
 
 	private static Map<String, String> fetchJavaScriptModules(HttpClient client, URI baseUri) throws Exception {
 		Map<String, String> scripts = new LinkedHashMap<>();
-		for (String moduleName : List.of("app.js", "state.js", "dom.js", "theme.js", "table-search.js",
+		for (String moduleName : List.of("app.js", "audit.js", "state.js", "dom.js", "theme.js", "table-search.js",
 				"accounts.js", "servers.js", "channels.js", "roles.js", "discord-mappings.js", "overview.js", "actions.js",
 				"resource-drafts.js")) {
 			HttpResponse<String> script = client.send(

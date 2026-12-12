@@ -1,6 +1,7 @@
 package eu.hexasis.baseline.central.stores;
 
 import eu.hexasis.baseline.central.objects.Account;
+import eu.hexasis.baseline.central.objects.AdminActionAuditEntry;
 import eu.hexasis.baseline.central.objects.Channel;
 import eu.hexasis.baseline.central.objects.Link;
 import eu.hexasis.baseline.central.objects.RoleDefinition;
@@ -21,6 +22,7 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,6 +31,8 @@ import java.util.Set;
 import java.util.UUID;
 
 final class AccountStore implements AutoCloseable {
+	private static final long ADMIN_AUDIT_RETENTION_MILLIS = 180L * 24 * 60 * 60 * 1000;
+	private static final int RECENT_ADMIN_AUDIT_LIMIT = 200;
 	private static final Set<PosixFilePermission> PRIVATE_DIRECTORY_PERMISSIONS =
 			PosixFilePermissions.fromString("rwx------");
 	private static final Set<PosixFilePermission> PRIVATE_FILE_PERMISSIONS =
@@ -59,6 +63,7 @@ final class AccountStore implements AutoCloseable {
 		channelStore = new ChannelStore(this);
 		try {
 			AccountDatabaseSchema.initialize(connection);
+			purgeExpiredAdminActions(System.currentTimeMillis());
 			restrictDatabaseFilePermissions(absolutePath);
 		} catch (SQLException e) {
 			connection.close();
@@ -674,6 +679,62 @@ final class AccountStore implements AutoCloseable {
 				}
 				return result.getLong(1);
 			}
+		}
+	}
+
+	/** Persists one administrative action outcome and removes records beyond the retention period. */
+	synchronized void recordAdminAction(
+			String action, String target, String outcome, String operatorIdentity, String sourceAddress)
+			throws SQLException {
+		long occurredAt = System.currentTimeMillis();
+		try (PreparedStatement statement = connection.prepareStatement("""
+				INSERT INTO admin_action_audit (
+					occurred_at, action, target, outcome, operator_identity, source_address
+				) VALUES (?, ?, ?, ?, ?, ?)
+				""")) {
+			statement.setLong(1, occurredAt);
+			statement.setString(2, action);
+			statement.setString(3, target);
+			statement.setString(4, outcome);
+			statement.setString(5, operatorIdentity);
+			statement.setString(6, sourceAddress);
+			statement.executeUpdate();
+		}
+		purgeExpiredAdminActions(occurredAt);
+	}
+
+	/** Returns recent administrative actions, pruning expired records before reading. */
+	synchronized List<AdminActionAuditEntry> recentAdminActions() throws SQLException {
+		purgeExpiredAdminActions(System.currentTimeMillis());
+		List<AdminActionAuditEntry> entries = new ArrayList<>();
+		try (PreparedStatement statement = connection.prepareStatement("""
+				SELECT audit_id, occurred_at, action, target, outcome, operator_identity, source_address
+				FROM admin_action_audit
+				ORDER BY occurred_at DESC, audit_id DESC
+				LIMIT ?
+				""")) {
+			statement.setInt(1, RECENT_ADMIN_AUDIT_LIMIT);
+			try (ResultSet result = statement.executeQuery()) {
+				while (result.next()) {
+					entries.add(new AdminActionAuditEntry(
+							result.getLong("audit_id"),
+							Instant.ofEpochMilli(result.getLong("occurred_at")),
+							result.getString("action"),
+							result.getString("target"),
+							result.getString("outcome"),
+							result.getString("operator_identity"),
+							result.getString("source_address")));
+				}
+			}
+		}
+		return List.copyOf(entries);
+	}
+
+	private void purgeExpiredAdminActions(long now) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"DELETE FROM admin_action_audit WHERE occurred_at < ?")) {
+			statement.setLong(1, now - ADMIN_AUDIT_RETENTION_MILLIS);
+			statement.executeUpdate();
 		}
 	}
 

@@ -6,6 +6,7 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import eu.hexasis.baseline.admin.AdminPanelService;
 import eu.hexasis.baseline.central.objects.Account;
+import eu.hexasis.baseline.central.objects.AdminActionAuditEntry;
 import eu.hexasis.baseline.central.objects.Channel;
 import eu.hexasis.baseline.central.objects.Link;
 import eu.hexasis.baseline.central.objects.RoleDefinition;
@@ -45,6 +46,10 @@ import java.util.function.Supplier;
 
 /** Adapts the central account, relay, and Discord services to the web admin module. */
 final class CentralAdminPanelService implements AdminPanelService {
+	private static final List<String> AUDIT_TARGET_FIELDS = List.of(
+			"accountId", "otherAccountId", "serverId", "channel", "scope", "roleId", "platform", "externalId",
+			"discordChannelId", "discordRoleId", "childRole", "parentRole", "childRoleReference",
+			"parentRoleReference");
 	private final AccountService accounts;
 	private final BaselineServer server;
 	private final Supplier<Integration> discordIntegration;
@@ -187,7 +192,51 @@ final class CentralAdminPanelService implements AdminPanelService {
 	}
 
 	@Override
+	public JsonArray auditLog() throws SQLException {
+		JsonArray entries = new JsonArray();
+		for (AdminActionAuditEntry entry : accounts.recentAdminActions()) {
+			JsonObject entryJson = new JsonObject();
+			entryJson.addProperty("id", entry.id());
+			entryJson.addProperty("occurredAt", entry.occurredAt().toString());
+			entryJson.addProperty("action", entry.action());
+			entryJson.addProperty("target", entry.target());
+			entryJson.addProperty("outcome", entry.outcome());
+			entryJson.addProperty("operatorIdentity", entry.operatorIdentity());
+			entryJson.addProperty("sourceAddress", entry.sourceAddress());
+			entries.add(entryJson);
+		}
+		return entries;
+	}
+
+	@Override
 	public String perform(String action, JsonObject fields) throws Exception {
+		return perform(action, fields, null);
+	}
+
+	@Override
+	public String perform(String action, JsonObject fields, String sourceAddress) throws Exception {
+		String auditAction = action != null && action.matches("[A-Za-z0-9._-]{1,128}") ? action : "invalid";
+		String auditTarget = auditTarget(fields);
+		String output;
+		try {
+			if (action == null || action.isBlank() || fields == null) {
+				throw new IllegalArgumentException("An action and its fields are required");
+			}
+			output = performAction(action, fields);
+		} catch (Exception failure) {
+			try {
+				accounts.recordAdminAction(
+						auditAction, auditTarget, "failure", "unauthenticated", sourceAddress);
+			} catch (SQLException auditFailure) {
+				failure.addSuppressed(auditFailure);
+			}
+			throw failure;
+		}
+		accounts.recordAdminAction(auditAction, auditTarget, "success", "unauthenticated", sourceAddress);
+		return output;
+	}
+
+	private String performAction(String action, JsonObject fields) throws Exception {
 		if (action == null || action.isBlank() || fields == null) {
 			throw new IllegalArgumentException("An action and its fields are required");
 		}
@@ -232,6 +281,27 @@ final class CentralAdminPanelService implements AdminPanelService {
 				performDiscordAction(action, fields);
 			default -> throw new IllegalArgumentException("Unsupported admin action: " + action);
 		};
+	}
+
+	private static String auditTarget(JsonObject fields) {
+		JsonObject target = new JsonObject();
+		if (fields == null) {
+			return target.toString();
+		}
+		for (String fieldName : AUDIT_TARGET_FIELDS) {
+			JsonElement value = fields.get(fieldName);
+			if (value == null || value.isJsonNull() || !value.isJsonPrimitive()) {
+				continue;
+			}
+			String valueText = value.getAsString().strip();
+			if (!valueText.isEmpty()) {
+				target.addProperty(fieldName, valueText.length() > 128 ? valueText.substring(0, 128) : valueText);
+				if (target.toString().length() > 1024) {
+					target.remove(fieldName);
+				}
+			}
+		}
+		return target.toString();
 	}
 
 	private String deleteAccount(JsonObject fields) throws SQLException {

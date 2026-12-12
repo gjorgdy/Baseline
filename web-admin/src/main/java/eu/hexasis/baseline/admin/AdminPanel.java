@@ -1,5 +1,6 @@
 package eu.hexasis.baseline.admin;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonSyntaxException;
@@ -105,6 +106,7 @@ public final class AdminPanel implements AutoCloseable {
 				case "/themes/future-aero.css" -> serveAsset(exchange, "themes/future-aero.css", "text/css; charset=utf-8");
 				case "/themes/ice-cubes.css" -> serveAsset(exchange, "themes/ice-cubes.css", "text/css; charset=utf-8");
 				case "/js/app.js" -> serveAsset(exchange, "js/app.js", "text/javascript; charset=utf-8");
+				case "/js/audit.js" -> serveAsset(exchange, "js/audit.js", "text/javascript; charset=utf-8");
 				case "/js/state.js" -> serveAsset(exchange, "js/state.js", "text/javascript; charset=utf-8");
 				case "/js/dom.js" -> serveAsset(exchange, "js/dom.js", "text/javascript; charset=utf-8");
 				case "/js/theme.js" -> serveAsset(exchange, "js/theme.js", "text/javascript; charset=utf-8");
@@ -120,6 +122,7 @@ public final class AdminPanel implements AutoCloseable {
 				case "/js/admin-app.js" -> serveAsset(exchange, "js/admin-app.js", "text/javascript; charset=utf-8");
 				case "/js/legacy-admin.js" -> serveAsset(exchange, "js/legacy-admin.js", "text/javascript; charset=utf-8");
 				case "/api/overview" -> serveOverview(exchange);
+				case "/api/audit" -> serveAuditLog(exchange);
 				case "/api/action" -> performAction(exchange);
 				default -> sendJson(exchange, 404, error("Not found"));
 			}
@@ -222,6 +225,14 @@ public final class AdminPanel implements AutoCloseable {
 		sendJson(exchange, 200, service.overview());
 	}
 
+	private void serveAuditLog(HttpExchange exchange) throws Exception {
+		if (!exchange.getRequestMethod().equals("GET")) {
+			sendJson(exchange, 405, error("Use GET to read the audit log"));
+			return;
+		}
+		sendJson(exchange, 200, service.auditLog());
+	}
+
 	private static void serveHealth(HttpExchange exchange, String status, int responseCode) throws IOException {
 		if (!exchange.getRequestMethod().equals("GET")) {
 			sendJson(exchange, 405, error("Use GET for health checks"));
@@ -270,7 +281,10 @@ public final class AdminPanel implements AutoCloseable {
 			throw new IllegalArgumentException("An action name is required");
 		}
 		JsonObject fields = request.has("fields") ? request.getAsJsonObject("fields") : new JsonObject();
-		String output = service.perform(request.get("action").getAsString(), fields);
+		InetAddress remoteAddress = exchange.getRemoteAddress().getAddress();
+		String sourceAddress = remoteAddress == null
+				? exchange.getRemoteAddress().getHostString() : remoteAddress.getHostAddress();
+		String output = service.perform(request.get("action").getAsString(), fields, sourceAddress);
 		JsonObject response = new JsonObject();
 		response.addProperty("message", output);
 		sendJson(exchange, 200, response);
@@ -377,7 +391,7 @@ public final class AdminPanel implements AutoCloseable {
 		return response;
 	}
 
-	private static void sendJson(HttpExchange exchange, int status, JsonObject response) throws IOException {
+	private static void sendJson(HttpExchange exchange, int status, JsonElement response) throws IOException {
 		byte[] bytes = response.toString().getBytes(StandardCharsets.UTF_8);
 		exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
 		exchange.getResponseHeaders().set("Cache-Control", "no-store");

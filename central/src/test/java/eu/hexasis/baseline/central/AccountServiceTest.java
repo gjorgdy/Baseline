@@ -16,6 +16,7 @@ import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -36,6 +37,39 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 final class AccountServiceTest {
 	@TempDir
 	Path temporaryDirectory;
+
+	@Test
+	@Tag("TestID=VCS-UT-AUD-003")
+	void persistsAdminActionsAndPrunesRecordsOlderThanRetention() throws Exception {
+		Path database = temporaryDirectory.resolve("admin-audit.sqlite");
+		try (AccountService accounts = new AccountService(database)) {
+			accounts.recordAdminAction(
+					"account.delete", "{\"accountId\":\"user-id\"}", "success", "unauthenticated", "127.0.0.1");
+			try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
+					PreparedStatement statement = connection.prepareStatement("""
+						INSERT INTO admin_action_audit (
+							occurred_at, action, target, outcome, operator_identity, source_address
+						) VALUES (?, ?, ?, ?, ?, ?)
+						""")) {
+				statement.setLong(1, System.currentTimeMillis() - 181L * 24 * 60 * 60 * 1000);
+				statement.setString(2, "old.action");
+				statement.setString(3, "{}");
+				statement.setString(4, "failure");
+				statement.setString(5, "unauthenticated");
+				statement.setString(6, "127.0.0.1");
+				statement.executeUpdate();
+			}
+
+			var entries = accounts.recentAdminActions();
+			assertEquals(1, entries.size());
+			assertEquals("account.delete", entries.get(0).action());
+			assertEquals("success", entries.get(0).outcome());
+			assertEquals("127.0.0.1", entries.get(0).sourceAddress());
+		}
+		try (AccountService accounts = new AccountService(database)) {
+			assertEquals("account.delete", accounts.recentAdminActions().get(0).action());
+		}
+	}
 
 	@Test
 	@Tag("TestID:VCS-UT-ROL-001")

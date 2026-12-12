@@ -6,6 +6,8 @@ The application composes `core`, `client`, `discord`, and `web-admin`; shared ac
 
 The web panel is enabled by default at `http://127.0.0.1:25580` (override its local port with `--admin-port`). It is intentionally loopback-only and has no separate login, so do not expose its port publicly; use a trusted SSH tunnel for remote access. Dedicated forms provide the central console account/chat/event operations and Discord account/channel/role administration; the panel does not accept typed command strings.
 
+The panel provides `GET /health/live` and `GET /health/ready`; readiness returns HTTP `503` until central startup completes. The Docker image probes readiness with its `HEALTHCHECK`. Administrative actions submitted through the panel are stored in SQLite and listed in its Audit log page or through `GET /api/audit` (latest 200 records, retained for up to 180 days). Records include timestamps, outcomes, source addresses, and only an allow-listed summary of target identifiers; message content, request details, and credentials are excluded. Because the panel has no authentication, the recorded operator identity is `unauthenticated`; the source address is the only available request attribution. Audit entries inherit the database's filesystem access controls and backup protections described below.
+
 ## Database security and backups
 
 The SQLite database stores Discord webhook tokens in plaintext because the relay needs them to deliver messages; Minecraft server authentication tokens are stored as hashes. SQLite is not encrypted at rest, so access to the database, its `-wal`/`-shm` sidecars, or a backup is equivalent to access to the stored webhook credentials. Treat the service account, host, and persistent volume as trusted.

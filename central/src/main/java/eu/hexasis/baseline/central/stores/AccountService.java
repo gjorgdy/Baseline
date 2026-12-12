@@ -1,6 +1,7 @@
 package eu.hexasis.baseline.central.stores;
 
 import eu.hexasis.baseline.central.objects.Account;
+import eu.hexasis.baseline.central.objects.AdminActionAuditEntry;
 import eu.hexasis.baseline.central.objects.Channel;
 import eu.hexasis.baseline.central.objects.RoleDefinition;
 import eu.hexasis.baseline.central.objects.RoleDetails;
@@ -793,6 +794,48 @@ public final class AccountService implements AutoCloseable {
 	/** Returns current counts of Discord-linked accounts, channels, roles, and parent-role relationships. */
 	public synchronized BaselineStatistics statistics() throws SQLException {
 		return store.statistics();
+	}
+
+	/**
+	 * Persists the outcome of an administrative action using an already-redacted target summary.
+	 *
+	 * @param action validated administrative action identifier
+	 * @param target redacted target summary that excludes request contents and credentials
+	 * @param outcome either {@code success} or {@code failure}
+	 * @param operatorIdentity authenticated operator identity, or null when the operator is unauthenticated
+	 * @param sourceAddress request source address when available
+	 * @throws IllegalArgumentException if required values are malformed
+	 * @throws SQLException if the audit record cannot be stored
+	 */
+	public synchronized void recordAdminAction(
+			String action, String target, String outcome, String operatorIdentity, String sourceAddress)
+			throws SQLException {
+		if (action == null || !action.matches("[A-Za-z0-9._-]{1,128}")) {
+			throw new IllegalArgumentException("Administrative action identifier is invalid");
+		}
+		if (target == null || target.length() > 1024) {
+			throw new IllegalArgumentException("Administrative action target is invalid");
+		}
+		if (!"success".equals(outcome) && !"failure".equals(outcome)) {
+			throw new IllegalArgumentException("Administrative action outcome is invalid");
+		}
+		if (operatorIdentity != null && operatorIdentity.length() > 128) {
+			throw new IllegalArgumentException("Operator identity is too long");
+		}
+		if (sourceAddress != null && sourceAddress.length() > 255) {
+			throw new IllegalArgumentException("Source address is too long");
+		}
+		store.recordAdminAction(action, target, outcome, operatorIdentity, sourceAddress);
+	}
+
+	/**
+	 * Returns the latest 200 administrative audit entries within the 180-day retention period.
+	 *
+	 * @return recent audit entries in reverse chronological order
+	 * @throws SQLException if the audit records cannot be read
+	 */
+	public synchronized List<AdminActionAuditEntry> recentAdminActions() throws SQLException {
+		return store.recentAdminActions();
 	}
 
 	public synchronized boolean isRegisteredServer(String serverId) throws SQLException {

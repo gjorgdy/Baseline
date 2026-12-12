@@ -1,5 +1,6 @@
 package eu.hexasis.baseline.central;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.stores.AccountService;
@@ -31,6 +32,35 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class CentralAdminPanelServiceTest {
 	@TempDir
 	Path temporaryDirectory;
+
+	@Test
+	@Tag("TestID=VCS-UT-AUD-002")
+	void auditsSuccessfulAndFailedActionsWithoutPersistingSensitiveFields() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("admin-audit-service.sqlite"))) {
+			CentralAdminPanelService service = createService(accounts);
+			service.perform("account.list", new JsonObject(), "127.0.0.1");
+
+			JsonObject failedFields = new JsonObject();
+			failedFields.addProperty("serverId", "survival");
+			failedFields.addProperty("message", "private chat contents");
+			failedFields.addProperty("webhookToken", "secret-webhook-token");
+			assertThrows(IllegalArgumentException.class,
+					() -> service.perform("unknown.operation", failedFields, "127.0.0.1"));
+
+			JsonArray auditEntries = service.auditLog();
+			assertEquals(2, auditEntries.size());
+			JsonObject failure = auditEntries.get(0).getAsJsonObject();
+			assertEquals("unknown.operation", failure.get("action").getAsString());
+			assertEquals("failure", failure.get("outcome").getAsString());
+			assertEquals("127.0.0.1", failure.get("sourceAddress").getAsString());
+			assertTrue(failure.get("target").getAsString().contains("survival"));
+			JsonObject success = auditEntries.get(1).getAsJsonObject();
+			assertEquals("success", success.get("outcome").getAsString());
+			assertEquals("unauthenticated", success.get("operatorIdentity").getAsString());
+			assertFalse(auditEntries.toString().contains("private chat contents"));
+			assertFalse(auditEntries.toString().contains("secret-webhook-token"));
+		}
+	}
 
 	@Test
 	@Tag("TestID=VCS-UT-WEB-004")

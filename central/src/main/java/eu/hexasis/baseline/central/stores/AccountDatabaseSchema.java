@@ -140,7 +140,20 @@ final class AccountDatabaseSchema {
 						server_id TEXT PRIMARY KEY NOT NULL REFERENCES servers(server_id) ON DELETE CASCADE,
 						discord_channel_id TEXT NOT NULL UNIQUE
 					)
+				""");
+			statement.execute("""
+					CREATE TABLE IF NOT EXISTS admin_action_audit (
+						audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
+						occurred_at INTEGER NOT NULL,
+						action TEXT NOT NULL,
+						target TEXT NOT NULL,
+						outcome TEXT NOT NULL CHECK (outcome IN ('success', 'failure')),
+						operator_identity TEXT,
+						source_address TEXT
+					)
 					""");
+			statement.execute("CREATE INDEX IF NOT EXISTS admin_action_audit_by_time "
+					+ "ON admin_action_audit(occurred_at DESC, audit_id DESC)");
 		}
 	}
 }

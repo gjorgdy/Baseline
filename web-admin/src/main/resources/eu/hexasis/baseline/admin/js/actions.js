@@ -23,6 +23,8 @@ export async function performAction(action, fields, confirmation, draftKind = nu
   } catch (error) {
     showToast(error.message);
     return false;
+  } finally {
+    document.dispatchEvent(new CustomEvent("baseline-admin-action-completed"));
   }
 }
 

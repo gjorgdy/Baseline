@@ -1,5 +1,6 @@
 package eu.hexasis.baseline.admin;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 /** Supplies the central server data and operations displayed by the admin panel. */
@@ -22,6 +23,16 @@ public interface AdminPanelService {
 	}
 
 	/**
+	 * Returns recent redacted administrative action records for the audit view.
+	 *
+	 * @return recent audit entries as a JSON array, or an empty array when auditing is unavailable
+	 * @throws Exception if audit entries cannot be read
+	 */
+	default JsonArray auditLog() throws Exception {
+		return new JsonArray();
+	}
+
+	/**
 	 * Performs one named administrative action with its structured form fields.
 	 *
 	 * @param action allow-listed action identifier selected by the panel
@@ -30,4 +41,17 @@ public interface AdminPanelService {
 	 * @throws Exception if the action cannot be completed
 	 */
 	String perform(String action, JsonObject fields) throws Exception;
+
+	/**
+	 * Performs an administrative action while supplying its network source address when available.
+	 *
+	 * @param action allow-listed action identifier selected by the panel
+	 * @param fields action-specific values submitted by the panel
+	 * @param sourceAddress request source address, or null when unavailable
+	 * @return human-readable operation output
+	 * @throws Exception if the action cannot be completed
+	 */
+	default String perform(String action, JsonObject fields, String sourceAddress) throws Exception {
+		return perform(action, fields);
+	}
 }
