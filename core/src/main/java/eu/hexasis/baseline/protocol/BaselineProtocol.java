@@ -192,41 +192,11 @@ public final class BaselineProtocol {
 	}
 
 	public static String encodeSyncChunk(BaselineSyncChunk chunk) {
-		validateSyncChunk(chunk);
-		JsonObject data = new JsonObject();
-		data.addProperty("snapshot_id", chunk.snapshotId());
-		data.addProperty("chunk_index", chunk.chunkIndex());
-		data.addProperty("chunk_count", chunk.chunkCount());
-		JsonArray onlinePlayers = new JsonArray();
-		chunk.onlinePlayers().forEach(player -> onlinePlayers.add(encodeOnlinePlayer(player)));
-		data.add("online_players", onlinePlayers);
-		data.add("mention_users", new JsonArray());
-		return frame("SYNC", data);
+		return BaselineSnapshotCodec.encodeSyncChunk(chunk);
 	}
 
 	public static BaselineSyncChunk decodeSyncChunk(Frame frame) {
-		if (!frame.type().equals("SYNC")) {
-			throw new IllegalArgumentException("Expected a SYNC frame");
-		}
-		JsonObject data = frame.data();
-		JsonElement playersElement = data.get("online_players");
-		if (playersElement == null || !playersElement.isJsonArray()) {
-			throw new IllegalArgumentException("Sync online_players must be an array");
-		}
-		List<BaselineOnlinePlayer> onlinePlayers = new ArrayList<>();
-		for (JsonElement element : playersElement.getAsJsonArray()) {
-			if (!element.isJsonObject()) {
-				throw new IllegalArgumentException("Sync online players must be objects");
-			}
-			onlinePlayers.add(decodeOnlinePlayer(element.getAsJsonObject()));
-		}
-		BaselineSyncChunk chunk = new BaselineSyncChunk(
-				requireString(data, "snapshot_id"),
-				requireInt(data, "chunk_index"),
-				requireInt(data, "chunk_count"),
-				onlinePlayers);
-		validateSyncChunk(chunk);
-		return chunk;
+		return BaselineSnapshotCodec.decodeSyncChunk(frame);
 	}
 
 	public static String encodeUserSubscription(String type, UUID playerId) {
@@ -309,59 +279,12 @@ public final class BaselineProtocol {
 
 	/** Encodes a complete chunk of authorized-player profile data. */
 	public static String encodeWhitelistSnapshot(BaselineWhitelistSnapshot snapshot) {
-		validateWhitelistSnapshot(snapshot);
-		JsonObject data = new JsonObject();
-		data.addProperty("server_id", snapshot.serverId());
-		data.addProperty("snapshot_id", snapshot.snapshotId());
-		data.addProperty("chunk_index", snapshot.chunkIndex());
-		data.addProperty("chunk_count", snapshot.chunkCount());
-		JsonArray players = new JsonArray();
-		snapshot.players().forEach(profile -> players.add(encodePlayerProfile(profile)));
-		data.add("players", players);
-		return frame("WHITELIST_SYNC", data);
+		return BaselineSnapshotCodec.encodeWhitelistSnapshot(snapshot);
 	}
 
 	/** Decodes and validates one authorized-player profile snapshot chunk. */
 	public static BaselineWhitelistSnapshot decodeWhitelistSnapshot(Frame frame) {
-		if (!frame.type().equals("WHITELIST_SYNC")) {
-			throw new IllegalArgumentException("Expected a WHITELIST_SYNC frame");
-		}
-		JsonElement playersElement = frame.data().get("players");
-		if (playersElement == null || !playersElement.isJsonArray()) {
-			throw new IllegalArgumentException("Whitelist snapshot players must be an array");
-		}
-		List<BaselinePlayerProfile> players = new ArrayList<>();
-		for (JsonElement element : playersElement.getAsJsonArray()) {
-			if (!element.isJsonObject()) {
-				throw new IllegalArgumentException("Whitelist snapshot profiles must be objects");
-			}
-			JsonObject profile = element.getAsJsonObject();
-			BaselinePlayerProfile decoded = new BaselinePlayerProfile(
-					requireCanonicalUuid(profile, "uuid"), optionalString(profile, "nickname"),
-					requireString(profile, "colour"));
-			validatePlayerProfile(decoded);
-			players.add(decoded);
-		}
-		BaselineWhitelistSnapshot snapshot = new BaselineWhitelistSnapshot(
-				requireString(frame.data(), "server_id"),
-				requireString(frame.data(), "snapshot_id"),
-				requireInt(frame.data(), "chunk_index"),
-				requireInt(frame.data(), "chunk_count"), players);
-		validateWhitelistSnapshot(snapshot);
-		return snapshot;
-	}
-
-	private static JsonObject encodePlayerProfile(BaselinePlayerProfile profile) {
-		validatePlayerProfile(profile);
-		JsonObject data = new JsonObject();
-		data.addProperty("uuid", profile.uuid().toString());
-		if (profile.nickname() == null) {
-			data.add("nickname", null);
-		} else {
-			data.addProperty("nickname", profile.nickname());
-		}
-		data.addProperty("colour", profile.colour());
-		return data;
+		return BaselineSnapshotCodec.decodeWhitelistSnapshot(frame);
 	}
 
 	public static String encodeUserUpdate(BaselineUserUpdate update) {
@@ -394,7 +317,7 @@ public final class BaselineProtocol {
 		return update;
 	}
 
-	private static JsonObject encodeOnlinePlayer(BaselineOnlinePlayer player) {
+	static JsonObject encodeOnlinePlayer(BaselineOnlinePlayer player) {
 		validateOnlinePlayer(player);
 		JsonObject data = new JsonObject();
 		data.addProperty("server_id", player.serverId());
@@ -403,7 +326,7 @@ public final class BaselineProtocol {
 		return data;
 	}
 
-	private static BaselineOnlinePlayer decodeOnlinePlayer(JsonObject data) {
+	static BaselineOnlinePlayer decodeOnlinePlayer(JsonObject data) {
 		BaselineOnlinePlayer player = new BaselineOnlinePlayer(
 				requireString(data, "server_id"),
 				requireCanonicalUuid(data, "player_uuid"),
@@ -412,27 +335,6 @@ public final class BaselineProtocol {
 		return player;
 	}
 
-	private static void validateSyncChunk(BaselineSyncChunk chunk) {
-		if (chunk == null) {
-			throw new IllegalArgumentException("Sync chunk must not be null");
-		}
-		try {
-			UUID snapshotId = UUID.fromString(chunk.snapshotId());
-			if (!snapshotId.toString().equalsIgnoreCase(chunk.snapshotId())) {
-				throw new IllegalArgumentException("Sync snapshot ID must be canonical");
-			}
-		} catch (IllegalArgumentException e) {
-			throw new IllegalArgumentException("Sync snapshot ID must be a UUID", e);
-		}
-		if (chunk.chunkCount() < 1 || chunk.chunkCount() > MAX_SYNC_CHUNKS
-				|| chunk.chunkIndex() < 0 || chunk.chunkIndex() >= chunk.chunkCount()) {
-			throw new IllegalArgumentException("Sync chunk index or count is invalid");
-		}
-		if (chunk.onlinePlayers().size() > SYNC_CHUNK_SIZE) {
-			throw new IllegalArgumentException("Sync chunk contains too many entries");
-		}
-		chunk.onlinePlayers().forEach(BaselineProtocol::validateOnlinePlayer);
-	}
 
 	private static void validateUserUpdate(BaselineUserUpdate update) {
 		if (update == null || update.playerId() == null) {
@@ -516,40 +418,7 @@ public final class BaselineProtocol {
 		}
 	}
 
-	private static void validateWhitelistSnapshot(BaselineWhitelistSnapshot snapshot) {
-		if (snapshot == null || snapshot.serverId() == null || !isValidServerId(snapshot.serverId())) {
-			throw new IllegalArgumentException("Whitelist snapshot server ID is invalid");
-		}
-		validateSnapshotId(snapshot.snapshotId());
-		if (snapshot.chunkCount() < 1 || snapshot.chunkCount() > 1_000
-				|| snapshot.chunkIndex() < 0 || snapshot.chunkIndex() >= snapshot.chunkCount()
-				|| snapshot.players().size() > WHITELIST_SYNC_CHUNK_SIZE) {
-			throw new IllegalArgumentException("Whitelist snapshot chunk index, count, or size is invalid");
-		}
-		Set<UUID> playerIds = new java.util.HashSet<>();
-		for (BaselinePlayerProfile profile : snapshot.players()) {
-			validatePlayerProfile(profile);
-			if (!playerIds.add(profile.uuid())) {
-				throw new IllegalArgumentException("Whitelist snapshot contains a duplicate player UUID");
-			}
-		}
-	}
-
-	private static void validateSnapshotId(String snapshotId) {
-		if (snapshotId == null) {
-			throw new IllegalArgumentException("Whitelist snapshot ID must be a UUID");
-		}
-		try {
-			UUID parsed = UUID.fromString(snapshotId);
-			if (!parsed.toString().equals(snapshotId)) {
-				throw new IllegalArgumentException("Whitelist snapshot ID must be canonical");
-			}
-		} catch (IllegalArgumentException e) {
-			throw new IllegalArgumentException("Whitelist snapshot ID must be a canonical UUID", e);
-		}
-	}
-
-	private static void validatePlayerProfile(BaselinePlayerProfile profile) {
+	static void validatePlayerProfile(BaselinePlayerProfile profile) {
 		if (profile == null || profile.uuid() == null) {
 			throw new IllegalArgumentException("Player profile UUID must not be null");
 		}
@@ -680,7 +549,7 @@ public final class BaselineProtocol {
 				&& isValidServerId(target.substring(separator + 1));
 	}
 
-	private static UUID requireCanonicalUuid(JsonObject data, String key) {
+	static UUID requireCanonicalUuid(JsonObject data, String key) {
 		String value = requireString(data, key);
 		UUID uuid;
 		try {
@@ -701,7 +570,7 @@ public final class BaselineProtocol {
 		return requireCanonicalUuid(data, key);
 	}
 
-	private static void validateOnlinePlayer(BaselineOnlinePlayer player) {
+	static void validateOnlinePlayer(BaselineOnlinePlayer player) {
 		if (player == null || !isValidServerId(player.serverId()) || player.playerId() == null
 				|| !isValidDisplayName(player.username())) {
 			throw new IllegalArgumentException("Online player identity is invalid");
@@ -798,7 +667,7 @@ public final class BaselineProtocol {
 		}
 	}
 
-	private static int requireInt(JsonObject data, String key) {
+	static int requireInt(JsonObject data, String key) {
 		long value = requireLong(data, key);
 		if (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
 			throw new IllegalArgumentException("Frame field '" + key + "' is out of range");

@@ -24,6 +24,7 @@ import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessageRequest;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
+import eu.hexasis.baseline.protocol.BaselineSnapshotChunkAssembler;
 import eu.hexasis.baseline.protocol.BaselineSyncChunk;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import eu.hexasis.baseline.protocol.BaselineUserUpdate;
@@ -33,9 +34,7 @@ import java.io.IOException;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -88,7 +87,9 @@ public final class RelayConnection {
 	private final UploadAssembler inboundImageAssembler = new UploadAssembler();
 	private final Set<UUID> pendingUserSubscriptions = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	private final Set<UUID> requestedUserSubscriptions = java.util.concurrent.ConcurrentHashMap.newKeySet();
-	private final Map<Integer, BaselineSyncChunk> pendingSyncChunks = new HashMap<>();
+	private final BaselineSnapshotChunkAssembler<BaselineOnlinePlayer> syncSnapshotAssembler =
+			new BaselineSnapshotChunkAssembler<>(BaselineProtocol.MAX_SYNC_CHUNKS,
+					BaselineProtocol.SYNC_CHUNK_SIZE, false);
 	private final Map<String, BaselinePlayerPresence> pendingPresenceUpdates = new LinkedHashMap<>();
 	private final Object connectionLock = new Object();
 	private final CountDownLatch gracefulStopComplete = new CountDownLatch(1);
@@ -100,8 +101,6 @@ public final class RelayConnection {
 	private volatile String serverScope;
 	private volatile String generalChannelName = "general";
 	private boolean awaitingInitialSync;
-	private String pendingSyncId;
-	private int pendingSyncChunkCount;
 
 	public RelayConnection(
 			Config config,
@@ -394,37 +393,18 @@ public final class RelayConnection {
 
 	void beginInitialSync() {
 		awaitingInitialSync = true;
-		pendingSyncId = null;
-		pendingSyncChunkCount = 0;
-		pendingSyncChunks.clear();
+		syncSnapshotAssembler.reset();
 		pendingPresenceUpdates.clear();
 	}
 
 	synchronized boolean handleSyncSnapshot(Frame frame) {
 		BaselineSyncChunk chunk = BaselineProtocol.decodeSyncChunk(frame);
-		if (!chunk.snapshotId().equals(pendingSyncId)) {
-			pendingSyncId = chunk.snapshotId();
-			pendingSyncChunkCount = chunk.chunkCount();
-			pendingSyncChunks.clear();
-		} else if (pendingSyncChunkCount != chunk.chunkCount()) {
-			throw new IllegalArgumentException("Initial sync chunk count changed during transfer");
-		}
-		if (pendingSyncChunks.putIfAbsent(chunk.chunkIndex(), chunk) != null) {
-			throw new IllegalArgumentException("Initial sync contains a duplicate chunk");
-		}
-		if (pendingSyncChunks.size() != pendingSyncChunkCount) {
+		List<BaselineOnlinePlayer> syncedPlayers = syncSnapshotAssembler.accept(
+				chunk.snapshotId(), chunk.chunkIndex(), chunk.chunkCount(), chunk.onlinePlayers());
+		if (syncedPlayers == null) {
 			return false;
 		}
-
-		List<BaselineOnlinePlayer> syncedPlayers = new ArrayList<>();
 		Set<UUID> onlinePlayerIds = new HashSet<>();
-		for (int index = 0; index < pendingSyncChunkCount; index++) {
-			BaselineSyncChunk syncedChunk = pendingSyncChunks.get(index);
-			if (syncedChunk == null) {
-				throw new IllegalArgumentException("Initial sync is missing a chunk");
-			}
-			syncedPlayers.addAll(syncedChunk.onlinePlayers());
-		}
 		onlinePlayers.clear();
 		for (BaselineOnlinePlayer player : syncedPlayers) {
 			onlinePlayers.put(player.serverId() + ":" + player.playerId(), player);
@@ -433,9 +413,6 @@ public final class RelayConnection {
 		pendingUserSubscriptions.clear();
 		List<BaselinePlayerPresence> presenceUpdates = List.copyOf(pendingPresenceUpdates.values());
 		pendingPresenceUpdates.clear();
-		pendingSyncId = null;
-		pendingSyncChunkCount = 0;
-		pendingSyncChunks.clear();
 		awaitingInitialSync = false;
 		presenceUpdates.forEach(this::applyPlayerPresence);
 		for (BaselineOnlinePlayer player : onlinePlayers.values()) {
@@ -666,7 +643,7 @@ public final class RelayConnection {
 			BaselinePlayerPresence presence = BaselineProtocol.decodePlayerPresence(frame);
 			BaselineOnlinePlayer player = presence.player();
 			String key = player.serverId() + ":" + player.playerId();
-			if (awaitingInitialSync || pendingSyncId != null) {
+			if (awaitingInitialSync || syncSnapshotAssembler.isAssembling()) {
 				pendingPresenceUpdates.put(key, presence);
 				return;
 			}
