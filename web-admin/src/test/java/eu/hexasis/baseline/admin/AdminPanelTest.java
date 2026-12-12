@@ -252,8 +252,10 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains("td:last-child:not([colspan]) > .resource-actions, td:last-child:not([colspan]) > .server-actions { justify-content: flex-end; }"));
 			assertTrue(styles.body().contains("button[data-create-resource] { padding: 6px 9px; color: var(--button-text); border-color: var(--button-border); background: var(--button-background); }"));
 			assertTrue(styles.body().contains("button[data-create-resource]:hover { color: var(--button-text); border-color: var(--button-border); background: var(--button-hover-background); }"));
-			assertTrue(styles.body().contains(".sidebar-theme-selector { display: grid; grid-column: 1 / -1; gap: 7px; margin: 8px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }"));
-			assertTrue(styles.body().contains(".sidebar-theme-selector select { width: 100%; min-width: 0; }"));
+			assertTrue(styles.body().contains(".nav-group { display: grid; gap: 5px; }"));
+			assertTrue(styles.body().contains(".nav-group + .nav-group { margin-top: 5px; padding-top: 10px; border-top: 1px solid var(--border); }"));
+			assertTrue(styles.body().contains(".settings-theme-selector { display: grid; gap: 7px; max-width: 320px; }"));
+			assertTrue(styles.body().contains(".settings-theme-selector select { width: 100%; min-width: 0; }"));
 			assertTrue(styles.body().contains(".heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }"));
 			assertTrue(styles.body().contains(".heading-actions input[data-table-search] { width: 180px; height: 30px; max-width: 100%; flex: 0 1 180px; padding: 6px 9px; }"));
 			assertTrue(styles.body().contains(".heading-actions button[data-create-resource] { flex: 0 0 auto; height: 30px; white-space: nowrap; }"));

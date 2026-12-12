@@ -78,6 +78,17 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports the audit workflow accessibly"
 
   try {
     await vi.waitFor(() => expect(eventSources).toHaveLength(1));
+    const navigationGroups = [...target.querySelectorAll(".nav-group")];
+    expect(navigationGroups.map(group => [...group.querySelectorAll(".nav-button")]
+      .map(button => button.dataset.viewTarget))).toEqual([
+      ["overview", "statistics"],
+      ["accounts", "links", "roles", "servers", "channels", "discord"],
+      ["operations", "audit", "settings"]
+    ]);
+    target.querySelector('[data-view-target="settings"]').click();
+    expect(target.querySelector("#view-settings").hidden).toBe(false);
+    expect(target.querySelector("#view-settings #theme-select")).not.toBeNull();
+
     target.querySelector('[data-view-target="audit"]').click();
     const auditView = target.querySelector("#view-audit");
     expect(auditView.hidden).toBe(false);

@@ -130,11 +130,13 @@ summary { color: var(--summary-color); font-size: 11px; cursor: pointer; }
 [hidden] { display: none !important; }
 .workspace { display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: 14px; align-items: start; }
 .sidebar { position: sticky; top: 82px; display: grid; gap: 5px; padding: 12px; border: 1px solid var(--border); background: var(--sidebar-background); }
+.nav-group { display: grid; gap: 5px; }
+.nav-group + .nav-group { margin-top: 5px; padding-top: 10px; border-top: 1px solid var(--border); }
 .nav-button { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 10px 9px; color: var(--muted); border: 1px solid transparent; background: transparent; text-align: left; }
 .nav-button:hover, .nav-button.active { color: var(--accent); border-color: var(--nav-border); background: var(--nav-background); box-shadow: none; }
 .nav-button.active { border-left-color: var(--accent); }
-.sidebar-theme-selector { display: grid; grid-column: 1 / -1; gap: 7px; margin: 8px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
-.sidebar-theme-selector select { width: 100%; min-width: 0; }
+.settings-theme-selector { display: grid; gap: 7px; max-width: 320px; }
+.settings-theme-selector select { width: 100%; min-width: 0; }
 .nav-count { color: var(--muted); font-size: 10px; }
 .workspace-content { min-width: 0; }
 .view { min-width: 0; }
@@ -216,6 +218,7 @@ td:last-child:not([colspan]) > .resource-actions, td:last-child:not([colspan]) >
 @media (max-width: 760px) {
   .workspace { grid-template-columns: 1fr; }
   .sidebar { position: static; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sidebar > .nav-group { grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .nav-button { justify-content: center; padding: 9px 5px; font-size: 9px; }
   .nav-count { display: none; }
   .overview-grid, .management-grid { grid-template-columns: 1fr; }
@@ -225,6 +228,7 @@ td:last-child:not([colspan]) > .resource-actions, td:last-child:not([colspan]) >
   .topbar { flex-wrap: wrap; padding-top: 12px; padding-bottom: 12px; }
   .topbar-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
   .sidebar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sidebar > .nav-group { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .statistics-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-bottom: 9px; }
 .statistics-filter label { width: min(220px, 100%); margin: 0; }

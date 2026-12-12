@@ -27,31 +27,23 @@
   </section>
   <div class="workspace">
     <nav class="sidebar" aria-label="Administration sections">
-      <button class="nav-button active" type="button" data-view-target="overview">Overview</button>
-      <button class="nav-button" type="button" data-view-target="statistics">Player stats</button>
-      <button class="nav-button" type="button" data-view-target="accounts">Users <span id="account-count" class="nav-count">0</span></button>
-      <button class="nav-button" type="button" data-view-target="links">Links <span id="account-link-count" class="nav-count">0</span></button>
-      <button class="nav-button" type="button" data-view-target="servers">Servers <span id="server-count" class="nav-count">0</span></button>
-      <button class="nav-button" type="button" data-view-target="channels">Channels <span id="channel-count" class="nav-count">0</span></button>
-      <button class="nav-button" type="button" data-view-target="roles">Roles <span id="role-count" class="nav-count">0</span></button>
-      <button class="nav-button" type="button" data-view-target="discord">Mappings <span id="discord-mapping-count" class="nav-count">0</span></button>
-      <button class="nav-button" type="button" data-view-target="operations">Operations</button>
-      <button class="nav-button" type="button" data-view-target="audit">Audit log</button>
-      <label class="theme-selector sidebar-theme-selector" for="theme-select">Theme
-        <select id="theme-select" aria-label="Select theme">
-          <option value="blade-runner">Blade Runner</option>
-          <option value="minecraft">Minecraft</option>
-          <option value="cyberpunk-2077">Cyberpunk 2077</option>
-          <option value="hytale">Hytale</option>
-          <option value="nineties">90s Minimal</option>
-          <option value="clean">Clean Light</option>
-          <option value="clean-dark">Clean Dark</option>
-          <option value="amoled">AMOLED</option>
-          <option value="liquid-ass">Liquid Ass</option>
-          <option value="future-aero">Future Aero</option>
-          <option value="ice-cubes">Ice Cubes</option>
-        </select>
-      </label>
+      <div class="nav-group" role="group" aria-label="Overview and player statistics">
+        <button class="nav-button active" type="button" data-view-target="overview">Overview</button>
+        <button class="nav-button" type="button" data-view-target="statistics">Player Stats</button>
+      </div>
+      <div class="nav-group" role="group" aria-label="Users and integrations">
+        <button class="nav-button" type="button" data-view-target="accounts">Users <span id="account-count" class="nav-count">0</span></button>
+        <button class="nav-button" type="button" data-view-target="links">Links <span id="account-link-count" class="nav-count">0</span></button>
+        <button class="nav-button" type="button" data-view-target="roles">Roles <span id="role-count" class="nav-count">0</span></button>
+        <button class="nav-button" type="button" data-view-target="servers">Servers <span id="server-count" class="nav-count">0</span></button>
+        <button class="nav-button" type="button" data-view-target="channels">Channels <span id="channel-count" class="nav-count">0</span></button>
+        <button class="nav-button" type="button" data-view-target="discord">Mappings <span id="discord-mapping-count" class="nav-count">0</span></button>
+      </div>
+      <div class="nav-group" role="group" aria-label="Operations and settings">
+        <button class="nav-button" type="button" data-view-target="operations">Operations</button>
+        <button class="nav-button" type="button" data-view-target="audit">Audit Log</button>
+        <button class="nav-button" type="button" data-view-target="settings">Settings</button>
+      </div>
     </nav>
     <div class="workspace-content">
       <section id="view-overview" class="view active" aria-labelledby="overview-title">
@@ -196,6 +188,28 @@
             <thead><tr><th>Time</th><th>Action</th><th>Target</th><th>Outcome</th><th>Operator</th><th>Source</th></tr></thead>
             <tbody id="audit-entries"><tr><td colspan="6" class="muted">Loading audit history…</td></tr></tbody>
           </table></div>
+        </section>
+      </section>
+
+      <section id="view-settings" class="view" aria-labelledby="settings-title" hidden>
+        <div class="view-heading"><div><h2 id="settings-title">Settings</h2></div></div>
+        <section class="card" aria-labelledby="settings-theme-title">
+          <div class="card-heading"><div><h2 id="settings-theme-title">Appearance</h2></div></div>
+          <label class="theme-selector settings-theme-selector" for="theme-select">Theme
+            <select id="theme-select" aria-label="Select theme">
+              <option value="blade-runner">Blade Runner</option>
+              <option value="minecraft">Minecraft</option>
+              <option value="cyberpunk-2077">Cyberpunk 2077</option>
+              <option value="hytale">Hytale</option>
+              <option value="nineties">90s Minimal</option>
+              <option value="clean">Clean Light</option>
+              <option value="clean-dark">Clean Dark</option>
+              <option value="amoled">AMOLED</option>
+              <option value="liquid-ass">Liquid Ass</option>
+              <option value="future-aero">Future Aero</option>
+              <option value="ice-cubes">Ice Cubes</option>
+            </select>
+          </label>
         </section>
       </section>
 
