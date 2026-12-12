@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 final class BaselineFrameCodecTest {
 	@Test
@@ -17,7 +17,7 @@ final class BaselineFrameCodecTest {
 		var envelope = JsonParser.parseString(encoded).getAsJsonObject();
 
 		assertEquals(BaselineProtocol.VERSION, envelope.get("version").getAsInt());
-		assertTrue(envelope.get("timestamp").isJsonPrimitive());
+		assertFalse(envelope.has("timestamp"));
 		assertEquals("QUIT", BaselineProtocol.parseFrame(encoded).type());
 	}
 }

@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 
 public final class BaselineProtocol {
 	private static final int MAX_ROLE_COUNT = 32;
-	public static final int VERSION = 5;
+	public static final int VERSION = 6;
 	public static final String GLOBAL_CHANNEL = "baseline/general";
 	public static final String GLOBAL_COLOR_HEX = "#55FFFF";
 	public static final String OFFLINE_COLOR_HEX = "#FF5555";
@@ -34,7 +34,7 @@ public final class BaselineProtocol {
 	private BaselineProtocol() {
 	}
 
-	public record Frame(String type, JsonObject data, long timestamp) {
+	public record Frame(String type, JsonObject data) {
 	}
 
 	public static String frame(String type, Object data) {
@@ -101,58 +101,11 @@ public final class BaselineProtocol {
 	}
 
 	public static String encodeServerStatus(BaselineServerStatus status) {
-		validateServerStatus(status);
-		JsonObject data = new JsonObject();
-		data.addProperty("server_id", status.serverId());
-		data.addProperty("server_name", status.serverName());
-		data.addProperty("uptime_seconds", status.uptimeSeconds());
-		data.addProperty("max_players", status.maxPlayers());
-		JsonArray players = new JsonArray();
-		for (BaselineServerStatus.Player player : status.players()) {
-			JsonObject playerData = new JsonObject();
-			playerData.addProperty("id", player.id().toString());
-			playerData.addProperty("username", player.username());
-			players.add(playerData);
-		}
-		data.add("players", players);
-		return frame("STATUS", data);
+		return BaselineServerStatusCodec.encode(status);
 	}
 
 	public static BaselineServerStatus decodeServerStatus(Frame frame) {
-		if (!frame.type().equals("STATUS")) {
-			throw new IllegalArgumentException("Expected a STATUS frame");
-		}
-		JsonObject data = frame.data();
-		String serverId = requireString(data, serverStatusField(data, "server_id", "serverId"));
-		String serverName = requireString(data, serverStatusField(data, "server_name", "serverName"));
-		long uptimeSeconds = requireLong(data, serverStatusField(data, "uptime_seconds", "uptimeSeconds"));
-		int maxPlayers = requireInt(data, serverStatusField(data, "max_players", "maxPlayers"));
-		JsonElement playersElement = data.get("players");
-		if (playersElement == null || !playersElement.isJsonArray()) {
-			throw new IllegalArgumentException("Frame field 'players' must be an array");
-		}
-		List<BaselineServerStatus.Player> players = new ArrayList<>();
-		for (JsonElement element : playersElement.getAsJsonArray()) {
-			if (!element.isJsonObject()) {
-				throw new IllegalArgumentException("Status players must be objects");
-			}
-			JsonObject player = element.getAsJsonObject();
-			String id = requireString(player, "id");
-			UUID playerId;
-			try {
-				playerId = UUID.fromString(id);
-			} catch (IllegalArgumentException e) {
-				throw new IllegalArgumentException("Status player ID must be a UUID", e);
-			}
-			if (!playerId.toString().equals(id)) {
-				throw new IllegalArgumentException("Status player ID must be canonical");
-			}
-			players.add(new BaselineServerStatus.Player(playerId, requireString(player, "username")));
-		}
-		BaselineServerStatus status =
-				new BaselineServerStatus(serverId, serverName, uptimeSeconds, maxPlayers, players);
-		validateServerStatus(status);
-		return status;
+		return BaselineServerStatusCodec.decode(frame);
 	}
 
 	public static String encodePlayerPresence(BaselineOnlinePlayer player, boolean online) {
@@ -592,33 +545,7 @@ public final class BaselineProtocol {
 		}
 	}
 
-	private static String serverStatusField(JsonObject data, String field, String legacyField) {
-		if (data.has(field) && data.has(legacyField)) {
-			throw new IllegalArgumentException(
-					"Frame fields '" + field + "' and '" + legacyField + "' cannot both be present");
-		}
-		return data.has(field) ? field : legacyField;
-	}
-
-	private static void validateServerStatus(BaselineServerStatus status) {
-		if (!isValidServerId(status.serverId())) {
-			throw new IllegalArgumentException("Status server ID is invalid");
-		}
-		if (status.serverName() == null || status.serverName().isBlank() || status.serverName().length() > 128) {
-			throw new IllegalArgumentException("Status server name must be 1-128 characters");
-		}
-		if (status.uptimeSeconds() < 0 || status.maxPlayers() < 0) {
-			throw new IllegalArgumentException("Status uptime, player count, or maximum player count is invalid");
-		}
-		for (BaselineServerStatus.Player player : status.players()) {
-			if (player.id() == null || player.username() == null
-					|| player.username().isBlank() || player.username().length() > 128) {
-				throw new IllegalArgumentException("Status player identity is invalid");
-			}
-		}
-	}
-
-	private static long requireLong(JsonObject data, String key) {
+	static long requireLong(JsonObject data, String key) {
 		JsonElement value = data.get(key);
 		if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
 			throw new IllegalArgumentException("Frame field '" + key + "' must be a number");

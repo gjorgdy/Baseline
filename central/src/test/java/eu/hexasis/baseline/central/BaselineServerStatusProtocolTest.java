@@ -42,7 +42,7 @@ final class BaselineServerStatusProtocolTest {
 
 	@Test
 	@Tag("TestID=VCS-UT-STS-002")
-	void decodesLegacyCamelCaseStatusFramesForCompatibility() {
+	void rejectsLegacyCamelCaseStatusFrames() {
 		UUID playerId = UUID.fromString("00000000-0000-0000-0000-000000000001");
 		String frame = BaselineProtocol.frame("STATUS", Map.of(
 				"serverId", "survival",
@@ -51,9 +51,8 @@ final class BaselineServerStatusProtocolTest {
 				"maxPlayers", 20,
 				"players", List.of(Map.of("id", playerId.toString(), "username", "Alex"))));
 
-		assertEquals(new BaselineServerStatus("survival", "Survival", 3_661, 20,
-				List.of(new BaselineServerStatus.Player(playerId, "Alex"))),
-				BaselineProtocol.decodeServerStatus(BaselineProtocol.parseFrame(frame)));
+		assertThrows(IllegalArgumentException.class,
+				() -> BaselineProtocol.decodeServerStatus(BaselineProtocol.parseFrame(frame)));
 	}
 
 	@Test

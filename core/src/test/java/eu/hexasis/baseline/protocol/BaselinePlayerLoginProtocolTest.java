@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -18,14 +19,20 @@ final class BaselinePlayerLoginProtocolTest {
 	@Tag("TestID=VCS-UT-WLS-004")
 	void roundTripsLoginChecksAndWhitelistProfileSnapshots() {
 		BaselinePlayerLoginRequest request = new BaselinePlayerLoginRequest(REQUEST_ID, PLAYER_ID, "Alex");
-		assertEquals(request, BaselineProtocol.decodePlayerLoginRequest(BaselineProtocol.parseFrame(
-				BaselineProtocol.encodePlayerLoginRequest(request))));
+		var requestFrame = BaselineProtocol.parseFrame(BaselineProtocol.encodePlayerLoginRequest(request));
+		assertEquals("PLAYER_LOGIN_CHECK", requestFrame.type());
+		assertFalse(requestFrame.data().has("whitelisted"));
+		assertFalse(requestFrame.data().has("roles"));
+		assertEquals(request, BaselineProtocol.decodePlayerLoginRequest(requestFrame));
 
 		BaselinePlayerLoginResult result = new BaselinePlayerLoginResult(
 				REQUEST_ID, PLAYER_ID, "Alex", "AlexTheGreat", "#336699", true,
 				List.of(new BaselineRole("survival", "member"), new BaselineRole(null, "trusted")));
-		assertEquals(result, BaselineProtocol.decodePlayerLoginResult(BaselineProtocol.parseFrame(
-				BaselineProtocol.encodePlayerLoginResult(result))));
+		var resultFrame = BaselineProtocol.parseFrame(BaselineProtocol.encodePlayerLoginResult(result));
+		assertEquals("PLAYER_LOGIN_RESULT", resultFrame.type());
+		assertTrue(resultFrame.data().has("whitelisted"));
+		assertTrue(resultFrame.data().has("roles"));
+		assertEquals(result, BaselineProtocol.decodePlayerLoginResult(resultFrame));
 
 		BaselineWhitelistSnapshot snapshot = new BaselineWhitelistSnapshot(
 				"survival", REQUEST_ID.toString(), 0, 1,

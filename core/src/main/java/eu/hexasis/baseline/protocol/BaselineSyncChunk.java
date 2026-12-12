@@ -2,6 +2,7 @@ package eu.hexasis.baseline.protocol;
 
 import java.util.List;
 
+/** One chunk of the complete initial online-player snapshot; later changes use presence deltas. */
 public record BaselineSyncChunk(
 		String snapshotId,
 		int chunkIndex,

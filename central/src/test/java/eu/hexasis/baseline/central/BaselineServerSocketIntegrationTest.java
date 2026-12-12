@@ -271,7 +271,7 @@ final class BaselineServerSocketIntegrationTest {
 				"creative", "Creative", accounts.createServerToken("creative"));
 
 		assertTrue(initialSync.data().getAsJsonArray("online_players").isEmpty());
-		assertTrue(initialSync.data().getAsJsonArray("mention_users").isEmpty());
+		assertFalse(initialSync.data().has("mention_users"));
 		assertNull(survivalClient.awaitFrame("NICK_SYNC", Duration.ofMillis(100)));
 		assertNull(survivalClient.awaitFrame("MENTION_SYNC", Duration.ofMillis(100)));
 

@@ -2,6 +2,6 @@ package eu.hexasis.baseline.protocol;
 
 import java.util.UUID;
 
-/** A server's authoritative profile and access lookup for a player attempting to join. */
+/** A server request for the current player profile and whitelist decision; it carries no result data. */
 public record BaselinePlayerLoginRequest(UUID requestId, UUID playerId, String username) {
 }

@@ -23,7 +23,6 @@ final class BaselineSnapshotCodec {
 		JsonArray onlinePlayers = new JsonArray();
 		chunk.onlinePlayers().forEach(player -> onlinePlayers.add(BaselineProtocol.encodeOnlinePlayer(player)));
 		data.add("online_players", onlinePlayers);
-		data.add("mention_users", new JsonArray());
 		return BaselineProtocol.frame("SYNC", data);
 	}
 

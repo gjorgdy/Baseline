@@ -17,7 +17,6 @@ final class BaselineFrameCodec {
 		envelope.addProperty("version", BaselineProtocol.VERSION);
 		envelope.addProperty("type", type);
 		envelope.add("data", GSON.toJsonTree(data));
-		envelope.addProperty("timestamp", System.currentTimeMillis());
 		return GSON.toJson(envelope);
 	}
 
@@ -40,12 +39,7 @@ final class BaselineFrameCodec {
 			if (!envelope.has("data") || !envelope.get("data").isJsonObject()) {
 				throw new IllegalArgumentException("Frame data must be a JSON object");
 			}
-			if (!envelope.has("timestamp") || !envelope.get("timestamp").isJsonPrimitive()
-					|| !envelope.getAsJsonPrimitive("timestamp").isNumber()) {
-				throw new IllegalArgumentException("Frame timestamp must be a number");
-			}
-			return new BaselineProtocol.Frame(
-					type, envelope.getAsJsonObject("data"), envelope.get("timestamp").getAsLong());
+			return new BaselineProtocol.Frame(type, envelope.getAsJsonObject("data"));
 		} catch (JsonParseException | NumberFormatException e) {
 			throw new IllegalArgumentException("Malformed JSON frame", e);
 		}

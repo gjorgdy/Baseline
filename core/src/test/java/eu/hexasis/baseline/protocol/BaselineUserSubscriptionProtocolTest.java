@@ -4,19 +4,18 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class BaselineUserSubscriptionProtocolTest {
 	private static final UUID PLAYER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
 	@Test
 	@Tag("TestID=VCS-UT-SYNC-001")
-	void roundTripsOnlinePlayerSyncChunkAndKeepsLegacyMentionFieldEmpty() {
+	void roundTripsOnlinePlayerSyncChunkAndOmitsLegacyMentionField() {
 		BaselineSyncChunk chunk = new BaselineSyncChunk(
 				"00000000-0000-0000-0000-000000000010",
 				0,
@@ -24,24 +23,23 @@ final class BaselineUserSubscriptionProtocolTest {
 				List.of(new BaselineOnlinePlayer("survival", PLAYER_ID, "Alex")));
 		var encoded = BaselineProtocol.parseFrame(BaselineProtocol.encodeSyncChunk(chunk));
 
-		assertTrue(encoded.data().getAsJsonArray("mention_users").isEmpty());
+		assertFalse(encoded.data().has("mention_users"));
 		assertEquals(chunk, BaselineProtocol.decodeSyncChunk(encoded));
 	}
 
 	@Test
 	@Tag("TestID=VCS-UT-SYNC-004")
-	void ignoresLegacyMentionEntriesInAnInitialSyncFrame() {
-		String frame = BaselineProtocol.frame("SYNC", Map.of(
-				"snapshot_id", "00000000-0000-0000-0000-000000000010",
-				"chunk_index", 0,
-				"chunk_count", 1,
-				"online_players", List.of(),
-				"mention_users", List.of(Map.of(
-						"id", PLAYER_ID.toString(),
-						"nickname", "Alex",
-						"links", Map.of("discord", "123456789")))));
+	void keepsInitialSnapshotChunksSeparateFromPresenceDeltas() {
+		BaselineOnlinePlayer player = new BaselineOnlinePlayer("survival", PLAYER_ID, "Alex");
+		BaselineSyncChunk chunk = new BaselineSyncChunk(
+				"00000000-0000-0000-0000-000000000010", 0, 1, List.of(player));
+		var snapshotFrame = BaselineProtocol.parseFrame(BaselineProtocol.encodeSyncChunk(chunk));
+		var presenceFrame = BaselineProtocol.parseFrame(BaselineProtocol.encodePlayerPresence(player, false));
 
-		assertEquals(List.of(), BaselineProtocol.decodeSyncChunk(BaselineProtocol.parseFrame(frame)).onlinePlayers());
+		assertEquals("SYNC", snapshotFrame.type());
+		assertEquals("PLAYER_PRESENCE", presenceFrame.type());
+		assertEquals(List.of(player), BaselineProtocol.decodeSyncChunk(snapshotFrame).onlinePlayers());
+		assertEquals(new BaselinePlayerPresence(player, false), BaselineProtocol.decodePlayerPresence(presenceFrame));
 	}
 
 	@Test
@@ -66,7 +64,7 @@ final class BaselineUserSubscriptionProtocolTest {
 	@Tag("TestID=VCS-UT-SYNC-003")
 	void rejectsThePreviousWireProtocolVersion() {
 		assertThrows(IllegalArgumentException.class, () -> BaselineProtocol.parseFrame(
-				"{\"version\":3,\"type\":\"QUIT\",\"data\":{},\"timestamp\":0}"));
+				"{\"version\":5,\"type\":\"QUIT\",\"data\":{}}"));
 	}
 
 	@Test

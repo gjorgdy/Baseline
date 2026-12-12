@@ -6,19 +6,17 @@ Every frame uses this envelope:
 
 ```json
 {
-  "version": 5,
+  "version": 6,
   "type": "MESSAGE",
-  "data": {},
-  "timestamp": 1732990000000
+  "data": {}
 }
 ```
 
-- `version` is the protocol version. The current version is `5`; older protocol versions are rejected.
+- `version` is the protocol version. The current version is `6`; older protocol versions are rejected.
 - `type` is the frame type.
 - `data` is an object containing the frame data.
-- `timestamp` is the sender's Unix timestamp in milliseconds. It is informational and is not used for authentication or ordering.
 
-Newly emitted JSON property names use lower snake case. For field-level compatibility, the central server accepts legacy camelCase spellings for `STATUS` fields; it does not emit them.
+Frame envelopes do not include an informational timestamp: supported receivers do not consume it for diagnostics or ordering, and features that need timestamps use their own observation times. Protocol data fields use lower snake case.
 
 Minecraft server authentication is required for every connection. Register each server through the central console to generate its random token; central stores only a hash and resolves the registered server identity from that token. Missing or unmatched tokens are rejected. Tokens are sent in `HELLO`, so use `wss://` across untrusted networks and keep the TLS-terminating proxy-to-central-server connection on a trusted network. This does not authenticate administrative console commands.
 
@@ -31,7 +29,7 @@ Minecraft server authentication is required for every connection. Register each 
 
 ```json
 {
-  "version": 5,
+  "version": 6,
   "type": "HELLO",
   "data": {
     "server_name": "Survival",
@@ -39,8 +37,7 @@ Minecraft server authentication is required for every connection. Register each 
     "server_token": "generated-server-credential",
     "whitelist_server_id": null,
     "whitelist_role_id": "whitelist"
-  },
-  "timestamp": 1732990000000
+  }
 }
 ```
 
@@ -65,9 +62,9 @@ The central server sends `WELCOME` after registration, followed by a chunked `SY
 
 **Direction:** central server → Minecraft server/client
 
-**Data fields:** `snapshot_id`, `chunk_index`, `chunk_count`, `online_players`, and legacy `mention_users`
+**Data fields:** `snapshot_id`, `chunk_index`, `chunk_count`, and `online_players`
 
-Each chunk carries up to 40 online-player entries (`server_id`, canonical `player_uuid`, and `username`). The chunks share a UUID `snapshot_id`, use zero-based indices, and have a `chunk_count` from 1 to 1,000. Empty lists are represented by empty arrays; an empty initial state is sent as one chunk. Clients apply the snapshot and complete registration only after receiving every chunk. `online_players` is derived from the latest status reported by connected Minecraft servers. The legacy `mention_users` field is always an empty array for wire compatibility and is ignored by current clients.
+Each chunk carries up to 40 online-player entries (`server_id`, canonical `player_uuid`, and `username`). The chunks share a UUID `snapshot_id`, use zero-based indices, and have a `chunk_count` from 1 to 1,000. Empty lists are represented by empty arrays; an empty initial state is sent as one chunk. Clients apply the complete snapshot only after receiving every chunk. `online_players` is derived from the latest status reported by connected Minecraft servers. Later changes are delivered separately as `PLAYER_PRESENCE` deltas.
 
 ### `QUIT`
 
@@ -136,7 +133,7 @@ The `:core` module defines the shared `BaselineChatMessage` record and `Baseline
 
 ```json
 {
-  "version": 5,
+  "version": 6,
   "type": "EVENT",
   "data": {
     "source_server_id": "survival",
@@ -147,8 +144,7 @@ The `:core` module defines the shared `BaselineChatMessage` record and `Baseline
     "icon": null,
     "image": null,
     "content": "Alex joined the server"
-  },
-  "timestamp": 1732990000000
+  }
 }
 ```
 
@@ -162,7 +158,7 @@ The central server replaces the source identity with the identity registered for
 
 ```json
 {
-  "version": 5,
+  "version": 6,
   "type": "STATUS",
   "data": {
     "server_id": "survival",
@@ -175,12 +171,11 @@ The central server replaces the source identity with the identity registered for
         "username": "Alex"
       }
     ]
-  },
-  "timestamp": 1732990000000
+  }
 }
 ```
 
-`server_id` must match the ID authenticated by `HELLO`. `server_name` and each `username` must be 1–128 non-blank characters. `uptime_seconds` is a non-negative integer, `max_players` is a non-negative integer, and `players` must be an array. The central server consumes the frame to update its status integration and uses its player list for initial `SYNC` snapshots and subsequent `PLAYER_PRESENCE` events; it does not broadcast `STATUS` frames. For field-level compatibility, central also accepts the prior `serverId`, `serverName`, `uptimeSeconds`, and `maxPlayers` field names. Senders must use the lower snake-case names; supplying both spellings of a field is rejected.
+`server_id` must match the ID authenticated by `HELLO`. `server_name` and each `username` must be 1–128 non-blank characters. `uptime_seconds` is a non-negative integer, `max_players` is a non-negative integer, and `players` must be an array. The central server consumes the frame to update its status integration and uses its player list for initial `SYNC` snapshots and subsequent `PLAYER_PRESENCE` events; it does not broadcast `STATUS` frames. All field names must use lower snake case.
 
 ## Private messages
 
