@@ -20,3 +20,13 @@ Open work is ordered by priority, then estimated effort. Each item describes an 
 - [ ] **[P2 · S] Add deployment health and readiness checks.** Expose a health signal for the central service and add a Docker `HEALTHCHECK` that distinguishes startup/readiness from process failure without exposing administrative operations.
 - [ ] **[P2 · M] Make administrative actions auditable.** Persist each action, target, timestamp, outcome, and available operator identity; define a retention policy and redact credentials and one-time tokens.
 - [ ] **[P2 · M] Add automated web-admin behavior tests.** Add browser or component coverage for key admin workflows and accessibility checks, while retaining Java tests for the embedded server and APIs.
+
+## P2 — Player statistics
+
+- [ ] **[P2 · M] Record player session history.** Store player UUID, server, start/end timestamps, and duration; reconcile sessions left open by shutdowns or missing disconnect events, avoid chat content, and define access and retention controls.
+- [ ] **[P2 · S] Track live and peak concurrency.** Show players online now by server and network-wide, plus daily and weekly peaks, distinguishing player counts from connected game-server counts.
+- [ ] **[P2 · M] Report active and returning players.** For selectable periods, count unique players, first-time players, and returning players without conflating them with registered Baseline or linked Discord accounts.
+- [ ] **[P2 · S] Summarize play time.** Show total, average, and median session duration for clear date ranges, with an explicit rule for sessions still in progress.
+- [ ] **[P2 · M] Visualize activity trends.** Chart joins and active players over time, optionally grouped by hour or day, without exposing individual behavior by default.
+- [ ] **[P2 · M] Compare server engagement.** Report unique players, sessions, and play time per server; optionally track transitions between connected servers.
+- [ ] **[P2 · S] Track chat and relay volume (optional).** Count messages by server or platform and relay failures without storing message bodies or private-message contents.
