@@ -13,6 +13,7 @@ import eu.hexasis.baseline.protocol.BaselinePlayerProfile;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -25,6 +26,7 @@ public final class MinecraftServerRuntime<S> {
 	private static final int STATUS_INTERVAL_TICKS = 200;
 	private static final int PLAYER_LOGIN_CHECK_TIMEOUT_SECONDS = 5;
 	private static final String WHITELIST_REVOKED_REASON = "Your Baseline whitelist access was revoked.";
+	private static volatile MinecraftServerRuntime<?> activeRuntime;
 
 	private final MessageHistory messageHistory = new MessageHistory();
 	private final Set<UUID> offlineWarnedPlayers = ConcurrentHashMap.newKeySet();
@@ -33,15 +35,20 @@ public final class MinecraftServerRuntime<S> {
 	private UploadReceiver imageUploadReceiver;
 	private volatile Config config;
 	private volatile Cache whitelistCache;
+	private volatile Set<UUID> connectedWhitelistPlayers = Set.of();
+	private volatile boolean connectedWhitelistLoaded;
 	private boolean startupEventPending;
 	private long lastStatusTick = -STATUS_INTERVAL_TICKS;
 	private long serverStartedAtNanos;
 
 	/** Prepares loader-independent state before a server starts. */
 	public void onServerStarting(S server, MinecraftServerRuntimeHost<S> runtimeHost) {
+		activeRuntime = this;
 		host = runtimeHost;
 		config = null;
 		whitelistCache = null;
+		connectedWhitelistPlayers = Set.of();
+		connectedWhitelistLoaded = false;
 		if (host.isBaselineEnabled(server)) {
 			prepareWhitelist(server);
 		}
@@ -49,6 +56,7 @@ public final class MinecraftServerRuntime<S> {
 
 	/** Resets per-server state and starts the relay when it is enabled. */
 	public void onServerStarted(S server, MinecraftServerRuntimeHost<S> runtimeHost) {
+		activeRuntime = this;
 		host = runtimeHost;
 		messageHistory.clear();
 		connection = null;
@@ -92,9 +100,14 @@ public final class MinecraftServerRuntime<S> {
 			}
 			connection = null;
 		}
+		connectedWhitelistPlayers = Set.of();
+		connectedWhitelistLoaded = false;
 		startupEventPending = false;
 		config = null;
 		whitelistCache = null;
+		if (activeRuntime == this) {
+			activeRuntime = null;
+		}
 	}
 
 	/** Publishes a current player snapshot if the relay connection is available. */
@@ -190,8 +203,19 @@ public final class MinecraftServerRuntime<S> {
 		return isPlayerAllowedFromCache(username, playerId);
 	}
 
+	/** Checks the active server's current whitelist policy without querying or using the offline cache live. */
+	public static boolean canJoin(UUID playerId) {
+		if (playerId == null) {
+			return false;
+		}
+		MinecraftServerRuntime<?> runtime = activeRuntime;
+		return runtime == null || runtime.isPlayerAllowedByCurrentState(playerId);
+	}
+
 	private void startBaseline(S server) {
 		prepareWhitelist(server);
+		connectedWhitelistPlayers = Set.of();
+		connectedWhitelistLoaded = false;
 		connection = createConnection(server);
 		imageUploadReceiver = new UploadReceiver(connection);
 		startupEventPending = true;
@@ -221,7 +245,31 @@ public final class MinecraftServerRuntime<S> {
 				message -> host.execute(server, () -> host.deliverPrivateMessage(server, message)),
 				result -> host.execute(server, () -> host.displayPrivateMessageResult(server, result)),
 				revokedPlayerIds -> host.execute(server, () -> revokedPlayerIds.forEach(
-						playerId -> host.kickPlayer(server, playerId, WHITELIST_REVOKED_REASON))));
+						playerId -> host.kickPlayer(server, playerId, WHITELIST_REVOKED_REASON))),
+			this::updateConnectedWhitelist);
+	}
+
+	private boolean isPlayerAllowedByCurrentState(UUID playerId) {
+		Config currentConfig = config;
+		if (currentConfig == null || !currentConfig.whitelistEnabled()) {
+			return true;
+		}
+		RelayConnection currentConnection = connection;
+		if (currentConnection != null && currentConnection.isConnected()) {
+			return connectedWhitelistLoaded && connectedWhitelistPlayers.contains(playerId);
+		}
+		Cache currentCache = whitelistCache;
+		return currentCache != null && currentCache.allows(playerId);
+	}
+
+	private void updateConnectedWhitelist(Optional<Set<UUID>> allowedPlayers) {
+		if (allowedPlayers.isEmpty()) {
+			connectedWhitelistPlayers = Set.of();
+			connectedWhitelistLoaded = false;
+		} else {
+			connectedWhitelistPlayers = Set.copyOf(allowedPlayers.orElseThrow());
+			connectedWhitelistLoaded = true;
+		}
 	}
 
 	private boolean isPlayerAllowedFromCache(String username, UUID playerId) {

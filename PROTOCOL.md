@@ -6,14 +6,14 @@ Every frame uses this envelope:
 
 ```json
 {
-  "version": 4,
+  "version": 5,
   "type": "MESSAGE",
   "data": {},
   "timestamp": 1732990000000
 }
 ```
 
-- `version` is the protocol version. The current version is `4`; older protocol versions are rejected.
+- `version` is the protocol version. The current version is `5`; older protocol versions are rejected.
 - `type` is the frame type.
 - `data` is an object containing the frame data.
 - `timestamp` is the sender's Unix timestamp in milliseconds. It is informational and is not used for authentication or ordering.
@@ -31,7 +31,7 @@ Minecraft server authentication is required for every connection. Register each 
 
 ```json
 {
-  "version": 3,
+  "version": 5,
   "type": "HELLO",
   "data": {
     "server_id": "survival",
@@ -135,7 +135,7 @@ The `:core` module defines the shared `BaselineChatMessage` record and `Baseline
 
 ```json
 {
-  "version": 3,
+  "version": 5,
   "type": "EVENT",
   "data": {
     "source_server_id": "survival",
@@ -161,7 +161,7 @@ The central server replaces the source identity with the identity registered for
 
 ```json
 {
-  "version": 3,
+  "version": 5,
   "type": "STATUS",
   "data": {
     "server_id": "survival",
@@ -239,9 +239,9 @@ Removes this connection's subscription for the player. Central also drops subscr
 
 **Direction:** central server → subscribed Minecraft server/client
 
-**Data fields:** `player_uuid`, `username`, `nickname`, and `role_color`
+**Data fields:** `player_uuid`, `username`, `nickname`, `role_color`, and `roles`
 
-`player_uuid` is canonical, `username` is the current Minecraft username, `nickname` is a string (empty when no nickname is configured), and `role_color` uses `#RRGGBB` (`#FFFFFF` is the default). Clients use the update for online-player identity and role-color caches; the nickname and role color already present in each `CHAT` user payload remain authoritative for that message.
+`player_uuid` is canonical, `username` is the current Minecraft username, `nickname` is a string (empty when no nickname is configured), and `role_color` uses `#RRGGBB` (`#FFFFFF` is the default). `roles` contains at most 32 effective role objects with `role_id` and optional `server_id`; an omitted or `null` server scope denotes a global role. Clients use the update for online-player identity, role-color, and role caches; the nickname and role color already present in each `CHAT` user payload remain authoritative for that message.
 
 ## Mentions
 
@@ -283,9 +283,9 @@ Sent for every join attempt when the relay is connected. `request_id` and `playe
 ### `PLAYER_LOGIN_RESULT`
 
 - **Direction:** central server → authenticated Minecraft server
-- **Data fields:** `request_id`, `player_uuid`, `username`, nullable `nickname`, `colour`, and boolean `whitelisted`
+- **Data fields:** `request_id`, `player_uuid`, `username`, nullable `nickname`, `colour`, boolean `whitelisted`, and `roles`
 
-The result echoes the request identity and provides the current player profile for the join. The mod updates its in-memory identity registry and, when allowed, its offline `player_cache.json` profile before permitting the player to join.
+The result echoes the request identity and provides the current player profile and effective roles for the join. The mod updates its in-memory identity registry and, when allowed, its offline `player_cache.json` profile before permitting the player to join. The `roles` array contains at most 32 entries with a `role_id` and optional `server_id`; an omitted or `null` scope denotes a global role.
 
 ## Errors
 

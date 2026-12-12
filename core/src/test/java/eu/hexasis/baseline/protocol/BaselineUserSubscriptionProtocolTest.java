@@ -34,7 +34,9 @@ final class BaselineUserSubscriptionProtocolTest {
 				BaselineProtocol.encodeUserSubscription("USER_SUBSCRIBE", PLAYER_ID));
 		assertEquals(PLAYER_ID, BaselineProtocol.decodeUserSubscription(subscribeFrame));
 
-		BaselineUserUpdate update = new BaselineUserUpdate(PLAYER_ID, "Alex", "AlexTheGreat", "#336699");
+		BaselineUserUpdate update = new BaselineUserUpdate(
+				PLAYER_ID, "Alex", "AlexTheGreat", "#336699",
+				List.of(new BaselineRole("survival", "member"), new BaselineRole(null, "trusted")));
 		assertEquals(update, BaselineProtocol.decodeUserUpdate(
 				BaselineProtocol.parseFrame(BaselineProtocol.encodeUserUpdate(update))));
 
@@ -48,5 +50,14 @@ final class BaselineUserSubscriptionProtocolTest {
 	void rejectsThePreviousWireProtocolVersion() {
 		assertThrows(IllegalArgumentException.class, () -> BaselineProtocol.parseFrame(
 				"{\"version\":3,\"type\":\"QUIT\",\"data\":{},\"timestamp\":0}"));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-ROL-001")
+	void rejectsInvalidRoleScopes() {
+		BaselineUserUpdate update = new BaselineUserUpdate(
+				PLAYER_ID, "Alex", "AlexTheGreat", "#336699", List.of(new BaselineRole("Survival", "member")));
+
+		assertThrows(IllegalArgumentException.class, () -> BaselineProtocol.encodeUserUpdate(update));
 	}
 }

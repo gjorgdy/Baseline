@@ -9,6 +9,7 @@ import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineOnlinePlayer;
 import eu.hexasis.baseline.protocol.BaselinePlayerProfile;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.BaselineRole;
 import eu.hexasis.baseline.protocol.BaselineSyncChunk;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import eu.hexasis.baseline.protocol.BaselineUserUpdate;
@@ -75,11 +76,13 @@ final class UserSubscriptionTest {
 		assertTrue(connection.handleSyncSnapshot(
 				BaselineProtocol.parseFrame(BaselineProtocol.encodeSyncChunk(initialSync))));
 		connection.handleServerFrame(BaselineProtocol.parseFrame(BaselineProtocol.encodeUserUpdate(
-				new BaselineUserUpdate(PLAYER_ID, "Alex", "AlexTheGreat", "#336699"))));
+				new BaselineUserUpdate(PLAYER_ID, "Alex", "AlexTheGreat", "#336699",
+						List.of(new BaselineRole("creative", "member"))))));
 
 		assertEquals("AlexTheGreat", Registry.displayNameFor(PLAYER_ID, "fallback"));
 		assertEquals("#336699", Registry.roleColorFor(PLAYER_ID));
 		assertEquals("Alex", Registry.originalUsernameFor(PLAYER_ID, "fallback"));
+		assertEquals(List.of(new BaselineRole("creative", "member")), Registry.rolesFor(PLAYER_ID));
 
 		connection.handleServerFrame(BaselineProtocol.parseFrame(BaselineProtocol.encodePlayerPresence(player, false)));
 
@@ -87,6 +90,7 @@ final class UserSubscriptionTest {
 		assertNull(Registry.nicknameFor(PLAYER_ID));
 		assertEquals("#FFFFFF", Registry.roleColorFor(PLAYER_ID));
 		assertEquals("fallback", Registry.originalUsernameFor(PLAYER_ID, "fallback"));
+		assertTrue(Registry.rolesFor(PLAYER_ID).isEmpty());
 	}
 
 	@Test

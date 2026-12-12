@@ -1,10 +1,13 @@
 plugins {
 	id 'net.fabricmc.fabric-loom'
+	id 'maven-publish'
 }
 
 base {
 	archivesName = 'baseline-fabric'
 }
+
+sourceSets.main.java.srcDir rootProject.file('minecraft/api/src/main/java')
 
 loom {
 	mods {
@@ -54,5 +57,20 @@ processResources {
 
 	filesMatching('fabric.mod.json') {
 		expand 'version': modVersion, 'minecraft_version': minecraftVersion
+	}
+}
+
+publishing {
+	publications {
+		mavenJava(MavenPublication) {
+			groupId = project.group.toString()
+			artifactId = 'baseline-fabric'
+			version = project.version.toString()
+			artifact tasks.named('jar')
+			pom {
+				name = 'Baseline Fabric API'
+				description = 'Baseline Fabric mod and public API'
+			}
+		}
 	}
 }

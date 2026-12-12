@@ -8,6 +8,7 @@ import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineOnlinePlayer;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
+import eu.hexasis.baseline.protocol.BaselineRole;
 import eu.hexasis.baseline.protocol.BaselineSyncChunk;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessageRequest;
@@ -541,8 +542,11 @@ final class RelaySocketServer extends WebSocketServer {
 				String roleColor = accountService.roleColorForMinecraft(player.playerId());
 				Account account = accountService.find("minecraft", player.playerId().toString());
 				accountId = account == null ? null : account.id();
+				List<BaselineRole> roles = account == null ? List.of() : account.roles().stream()
+						.map(role -> new BaselineRole(role.serverId(), role.roleId()))
+						.toList();
 				update = new BaselineUserUpdate(player.playerId(), player.username(), nickname,
-						roleColor == null ? "#FFFFFF" : roleColor);
+						roleColor == null ? "#FFFFFF" : roleColor, roles);
 			} catch (SQLException e) {
 				logLogicMessage("Could not resolve subscribed user " + player.playerId() + ": " + e.getMessage());
 				return;

@@ -11,6 +11,7 @@ import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselinePlayerLoginRequest;
 import eu.hexasis.baseline.protocol.BaselinePlayerLoginResult;
 import eu.hexasis.baseline.protocol.BaselinePlayerProfile;
+import eu.hexasis.baseline.protocol.BaselineRole;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import eu.hexasis.baseline.stats.BaselineStatistics;
 
@@ -906,10 +907,13 @@ public final class AccountService implements AutoCloseable {
 		validateServerId(serverId);
 		Account account = store.find("minecraft", request.playerId().toString());
 		String roleColor = account == null ? null : highestRoleColor(account);
+		List<BaselineRole> roles = account == null ? List.of() : account.roles().stream()
+				.map(role -> new BaselineRole(role.serverId(), role.roleId()))
+				.toList();
 		return new BaselinePlayerLoginResult(
 				request.requestId(), request.playerId(), request.username(), account == null ? null : account.nickname(),
 				roleColor == null ? "#FFFFFF" : roleColor,
-				store.isWhitelistedMinecraftPlayer(request.playerId(), serverId));
+				store.isWhitelistedMinecraftPlayer(request.playerId(), serverId), roles);
 	}
 
 	/**

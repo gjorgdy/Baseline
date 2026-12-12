@@ -79,6 +79,7 @@ public final class RelayConnection {
 	private final Consumer<BaselinePrivateMessage> privateMessageHandler;
 	private final Consumer<BaselinePrivateMessageResult> privateMessageResultHandler;
 	private final Consumer<Set<UUID>> whitelistUpdatedHandler;
+	private final Consumer<Optional<Set<UUID>>> whitelistSnapshotHandler;
 	private final Map<String, BaselineOnlinePlayer> onlinePlayers = new ConcurrentHashMap<>();
 	private final Map<UUID, CompletableFuture<BaselinePlayerLoginResult>> pendingPlayerLoginChecks =
 			new ConcurrentHashMap<>();
@@ -176,6 +177,23 @@ public final class RelayConnection {
 			Consumer<BaselinePrivateMessage> privateMessageHandler,
 			Consumer<BaselinePrivateMessageResult> privateMessageResultHandler,
 			Consumer<Set<UUID>> whitelistUpdatedHandler) {
+		this(config, logger, chatHandler, nicknameUpdateHandler, eventHandler, whitelistCache,
+				mentionSyncHandler, privateMessageHandler, privateMessageResultHandler, whitelistUpdatedHandler,
+				ignored -> { });
+	}
+
+	public RelayConnection(
+			Config config,
+			Logger logger,
+			Consumer<BaselineChatMessage> chatHandler,
+			Consumer<UUID> nicknameUpdateHandler,
+			Consumer<BaselineEvent> eventHandler,
+			Cache whitelistCache,
+			Consumer<String> mentionSyncHandler,
+			Consumer<BaselinePrivateMessage> privateMessageHandler,
+			Consumer<BaselinePrivateMessageResult> privateMessageResultHandler,
+			Consumer<Set<UUID>> whitelistUpdatedHandler,
+			Consumer<Optional<Set<UUID>>> whitelistSnapshotHandler) {
 		this.config = config;
 		this.logger = logger;
 		this.chatHandler = chatHandler;
@@ -186,6 +204,7 @@ public final class RelayConnection {
 		this.privateMessageHandler = privateMessageHandler;
 		this.privateMessageResultHandler = privateMessageResultHandler;
 		this.whitelistUpdatedHandler = whitelistUpdatedHandler;
+		this.whitelistSnapshotHandler = whitelistSnapshotHandler;
 		this.serverScope = config.serverId();
 	}
 
@@ -558,6 +577,7 @@ public final class RelayConnection {
 					failureWarningLogged = true;
 				}
 			} finally {
+				whitelistSnapshotHandler.accept(Optional.empty());
 				failPendingPlayerLoginChecks(new IllegalStateException("Baseline connection unavailable"));
 				activeSocket = null;
 				MentionDirectory.clear();
@@ -709,6 +729,7 @@ public final class RelayConnection {
 					update.playerId(), update.nickname() == null ? "" : update.nickname());
 			changed |= Registry.setRoleColor(update.playerId(), update.roleColor());
 			changed |= Registry.setOriginalUsername(update.playerId(), update.username());
+			changed |= Registry.setRoles(update.playerId(), update.roles());
 			if (changed) {
 				nicknameUpdateHandler.accept(update.playerId());
 			}
@@ -769,6 +790,7 @@ public final class RelayConnection {
 			boolean changed = Registry.setNickname(result.playerId(), result.nickname() == null ? "" : result.nickname());
 			changed |= Registry.setRoleColor(result.playerId(), result.colour());
 			changed |= Registry.setOriginalUsername(result.playerId(), result.username());
+			changed |= Registry.setRoles(result.playerId(), result.roles());
 			if (whitelistCache != null) {
 				try {
 					whitelistCache.updatePlayer(
@@ -844,6 +866,7 @@ public final class RelayConnection {
 			if (!revokedPlayers.isEmpty()) {
 				whitelistUpdatedHandler.accept(Set.copyOf(revokedPlayers));
 			}
+			whitelistSnapshotHandler.accept(Optional.of(whitelistCache.allowedPlayers()));
 		} catch (IllegalArgumentException e) {
 			logger.warn("Ignoring malformed Baseline whitelist snapshot.", e);
 		}

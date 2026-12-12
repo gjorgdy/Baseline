@@ -1,5 +1,8 @@
 package eu.hexasis.baseline.client.nickname;
 
+import eu.hexasis.baseline.protocol.BaselineRole;
+
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -12,6 +15,7 @@ public final class Registry {
 	private static final ConcurrentMap<UUID, String> NICKNAMES = new ConcurrentHashMap<>();
 	private static final ConcurrentMap<UUID, String> ROLE_COLORS = new ConcurrentHashMap<>();
 	private static final ConcurrentMap<UUID, String> ORIGINAL_USERNAMES = new ConcurrentHashMap<>();
+	private static final ConcurrentMap<UUID, List<BaselineRole>> ROLES = new ConcurrentHashMap<>();
 
 	private Registry() {
 	}
@@ -64,6 +68,15 @@ public final class Registry {
 		return Integer.parseInt(roleColorFor(playerId).substring(1), 16);
 	}
 
+	public static boolean setRoles(UUID playerId, List<BaselineRole> roles) {
+		List<BaselineRole> replacement = List.copyOf(roles);
+		return !Objects.equals(ROLES.put(playerId, replacement), replacement);
+	}
+
+	public static List<BaselineRole> rolesFor(UUID playerId) {
+		return ROLES.getOrDefault(playerId, List.of());
+	}
+
 	public static Map<UUID, String> roleColorSnapshot() {
 		return Map.copyOf(ROLE_COLORS);
 	}
@@ -80,6 +93,7 @@ public final class Registry {
 		NICKNAMES.clear();
 		ROLE_COLORS.clear();
 		ORIGINAL_USERNAMES.clear();
+		ROLES.clear();
 	}
 
 	public static Set<UUID> retainOnlinePlayers(Set<UUID> onlinePlayerIds) {
@@ -87,11 +101,13 @@ public final class Registry {
 		cachedPlayerIds.addAll(NICKNAMES.keySet());
 		cachedPlayerIds.addAll(ROLE_COLORS.keySet());
 		cachedPlayerIds.addAll(ORIGINAL_USERNAMES.keySet());
+		cachedPlayerIds.addAll(ROLES.keySet());
 		cachedPlayerIds.removeAll(onlinePlayerIds);
 		for (UUID playerId : cachedPlayerIds) {
 			NICKNAMES.remove(playerId);
 			ROLE_COLORS.remove(playerId);
 			ORIGINAL_USERNAMES.remove(playerId);
+			ROLES.remove(playerId);
 		}
 		return Set.copyOf(cachedPlayerIds);
 	}
@@ -100,6 +116,7 @@ public final class Registry {
 		boolean changed = NICKNAMES.remove(playerId) != null;
 		changed |= ROLE_COLORS.remove(playerId) != null;
 		changed |= ORIGINAL_USERNAMES.remove(playerId) != null;
+		changed |= ROLES.remove(playerId) != null;
 		return changed;
 	}
 }

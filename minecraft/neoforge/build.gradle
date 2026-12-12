@@ -1,10 +1,13 @@
 plugins {
 	id 'net.neoforged.moddev'
+	id 'maven-publish'
 }
 
 base {
 	archivesName = 'baseline-neoforge'
 }
+
+sourceSets.main.java.srcDir rootProject.file('minecraft/api/src/main/java')
 
 dependencies {
 	implementation project(':core')
@@ -48,4 +51,19 @@ jar {
 				.collect { zipTree(it) }
 	}
 	exclude 'META-INF/MANIFEST.MF'
+}
+
+publishing {
+	publications {
+		mavenJava(MavenPublication) {
+			groupId = project.group.toString()
+			artifactId = 'baseline-neoforge'
+			version = project.version.toString()
+			artifact tasks.named('jar')
+			pom {
+				name = 'Baseline NeoForge API'
+				description = 'Baseline NeoForge mod and public API'
+			}
+		}
+	}
 }

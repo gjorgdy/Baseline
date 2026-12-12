@@ -492,7 +492,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		Component replyContext = Component.empty();
 		if (message.replyToNickname() != null) {
 			String replyText = message.replyToMessage() == null ? "" : message.replyToMessage();
-			replyContext = Component.literal(" (replying to " + message.replyToNickname() + ") ")
+			replyContext = Component.literal("(replying to " + message.replyToNickname() + ") ")
 					.withStyle(style -> style.withColor(ChatFormatting.DARK_GRAY)
 							.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(replyText))));
 		}

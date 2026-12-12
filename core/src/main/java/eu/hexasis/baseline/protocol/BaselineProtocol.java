@@ -19,7 +19,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 public final class BaselineProtocol {
-	public static final int VERSION = 4;
+	private static final int MAX_ROLE_COUNT = 32;
+	public static final int VERSION = 5;
 	public static final String GLOBAL_CHANNEL = "baseline/general";
 	public static final String GLOBAL_COLOR_HEX = "#55FFFF";
 	public static final String OFFLINE_COLOR_HEX = "#FF5555";
@@ -341,6 +342,7 @@ public final class BaselineProtocol {
 		}
 		data.addProperty("colour", result.colour());
 		data.addProperty("whitelisted", result.whitelisted());
+		encodeRoles(data, result.roles());
 		return frame("PLAYER_LOGIN_RESULT", data);
 	}
 
@@ -360,7 +362,7 @@ public final class BaselineProtocol {
 				requireString(frame.data(), "username"),
 				optionalString(frame.data(), "nickname"),
 				requireString(frame.data(), "colour"),
-				whitelistedElement.getAsBoolean());
+				whitelistedElement.getAsBoolean(), decodeRoles(frame.data()));
 		validatePlayerLoginResult(result);
 		return result;
 	}
@@ -433,6 +435,7 @@ public final class BaselineProtocol {
 			data.addProperty("nickname", update.nickname());
 		}
 		data.addProperty("role_color", update.roleColor());
+		encodeRoles(data, update.roles());
 		return frame("USER_UPDATE", data);
 	}
 
@@ -445,7 +448,8 @@ public final class BaselineProtocol {
 				requireCanonicalUuid(data, "player_uuid"),
 				requireString(data, "username"),
 				optionalString(data, "nickname"),
-				requireString(data, "role_color"));
+				requireString(data, "role_color"),
+				decodeRoles(data));
 		validateUserUpdate(update);
 		return update;
 	}
@@ -507,6 +511,7 @@ public final class BaselineProtocol {
 		if (update.roleColor() == null || !update.roleColor().matches("#[0-9a-fA-F]{6}")) {
 			throw new IllegalArgumentException("User update role color must use #RRGGBB format");
 		}
+		validateRoles(update.roles());
 	}
 
 	private static void validatePlayerLoginRequest(BaselinePlayerLoginRequest request) {
@@ -523,6 +528,54 @@ public final class BaselineProtocol {
 		validateMinecraftUsername(result.username());
 		validateNickname(result.nickname());
 		validateColour(result.colour());
+		validateRoles(result.roles());
+	}
+
+	private static void encodeRoles(JsonObject data, List<BaselineRole> roles) {
+		JsonArray encodedRoles = new JsonArray();
+		for (BaselineRole role : roles) {
+			JsonObject encodedRole = new JsonObject();
+			if (role.serverId() == null) {
+				encodedRole.add("server_id", null);
+			} else {
+				encodedRole.addProperty("server_id", role.serverId());
+			}
+			encodedRole.addProperty("role_id", role.roleId());
+			encodedRoles.add(encodedRole);
+		}
+		data.add("roles", encodedRoles);
+	}
+
+	private static List<BaselineRole> decodeRoles(JsonObject data) {
+		JsonElement rolesElement = data.get("roles");
+		if (rolesElement == null || !rolesElement.isJsonArray()) {
+			throw new IllegalArgumentException("Frame field 'roles' must be an array");
+		}
+		List<BaselineRole> roles = new ArrayList<>();
+		for (JsonElement element : rolesElement.getAsJsonArray()) {
+			if (!element.isJsonObject()) {
+				throw new IllegalArgumentException("Role entries must be objects");
+			}
+			JsonObject role = element.getAsJsonObject();
+			roles.add(new BaselineRole(optionalString(role, "server_id"), requireString(role, "role_id")));
+		}
+		validateRoles(roles);
+		return List.copyOf(roles);
+	}
+
+	private static void validateRoles(List<BaselineRole> roles) {
+		if (roles == null || roles.size() > MAX_ROLE_COUNT) {
+			throw new IllegalArgumentException("Role list must contain at most " + MAX_ROLE_COUNT + " entries");
+		}
+		Set<BaselineRole> uniqueRoles = new java.util.HashSet<>();
+		for (BaselineRole role : roles) {
+			if (role == null || role.roleId() == null || role.roleId().isBlank() || role.roleId().length() > 128
+					|| role.roleId().chars().anyMatch(Character::isISOControl)
+					|| role.serverId() != null && !isValidServerId(role.serverId())
+					|| !uniqueRoles.add(role)) {
+				throw new IllegalArgumentException("Role entry is invalid or duplicated");
+			}
+		}
 	}
 
 	private static void validateWhitelistSnapshot(BaselineWhitelistSnapshot snapshot) {

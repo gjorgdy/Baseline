@@ -91,3 +91,7 @@ See [DIAGRAMS.md](DIAGRAMS.md) for architecture diagrams and the project's histo
 ## Protocol
 
 See [PROTOCOL.md](PROTOCOL.md) for wire-message formats, directions, fields, and validation rules.
+
+## Mod API
+
+See [API.md](API.md) for the public Minecraft API, Maven Local coordinates, and integration examples.

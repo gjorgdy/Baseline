@@ -471,7 +471,7 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 		Component replyContext = Component.empty();
 		if (message.replyToNickname() != null) {
 			String replyText = message.replyToMessage() == null ? "" : message.replyToMessage();
-			replyContext = Component.literal(" (replying to " + message.replyToNickname() + ") ")
+			replyContext = Component.literal("(replying to " + message.replyToNickname() + ") ")
 					.withStyle(style -> style.withColor(ChatFormatting.DARK_GRAY)
 							.withHoverEvent(new HoverEvent.ShowText(Component.literal(replyText))));
 		}

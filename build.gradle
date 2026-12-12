@@ -30,3 +30,9 @@ tasks.register('dependencyHealth') {
 	description = 'Reports available dependency updates for all projects.'
 	dependsOn allprojects.collect { it.tasks.named('dependencyUpdates') }
 }
+
+tasks.register('publishMinecraftApisToMavenLocal') {
+	group = 'publishing'
+	description = 'Publishes the Fabric and NeoForge Minecraft mods and API artifacts to Maven Local.'
+	dependsOn ':minecraft:fabric:publishToMavenLocal', ':minecraft:neoforge:publishToMavenLocal'
+}

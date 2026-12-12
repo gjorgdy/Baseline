@@ -22,7 +22,8 @@ final class BaselinePlayerLoginProtocolTest {
 				BaselineProtocol.encodePlayerLoginRequest(request))));
 
 		BaselinePlayerLoginResult result = new BaselinePlayerLoginResult(
-				REQUEST_ID, PLAYER_ID, "Alex", "AlexTheGreat", "#336699", true);
+				REQUEST_ID, PLAYER_ID, "Alex", "AlexTheGreat", "#336699", true,
+				List.of(new BaselineRole("survival", "member"), new BaselineRole(null, "trusted")));
 		assertEquals(result, BaselineProtocol.decodePlayerLoginResult(BaselineProtocol.parseFrame(
 				BaselineProtocol.encodePlayerLoginResult(result))));
 
