@@ -17,6 +17,7 @@ public final class EventDisplayPolicy {
 	public static boolean shouldDisplayLive(BaselineEvent event, String localServerId) {
 		Objects.requireNonNull(event);
 		Objects.requireNonNull(localServerId);
-		return false;
+		return !event.sourceServerId().equals(localServerId)
+				&& AdvancementMessageType.fromEventTitle(event.title()).isPresent();
 	}
 }
