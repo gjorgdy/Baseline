@@ -74,6 +74,7 @@ table.account-identity-table th:nth-child(2), table.account-identity-table td:nt
 table.account-identity-table td:nth-child(-n+2) { overflow-wrap: anywhere; }
 table.scope-resource-table { table-layout: fixed; }
 table.scope-resource-table th:nth-child(-n+2), table.scope-resource-table td:nth-child(-n+2) { width: 20%; }
+table.scope-resource-table th:last-child, table.scope-resource-table td:last-child:not([colspan]) { width: 120px; }
 .account-link-id-cell { vertical-align: middle; }
 th { padding: 9px 8px; color: var(--muted); font-size: 9px; font-weight: 500; letter-spacing: .11em; border-bottom: 1px solid var(--border); white-space: nowrap; text-transform: uppercase; }
 td { padding: 11px 8px; border-bottom: 1px solid var(--table-rule); vertical-align: middle; }
