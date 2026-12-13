@@ -49,3 +49,24 @@ Completed items moved from `TODO.md` on 2026-12-12.
 
 - [x] **[P3 · L] Remove obsolete compatibility-only protocol fields in a major version.** Confirm supported clients no longer need `SYNC.mention_users` or legacy camelCase `STATUS` spellings, then remove them with a protocol version bump and updated documentation and tests.
 - [x] **[P3 · S] Evaluate the informational protocol timestamp.** Confirm whether supported consumers rely on it for diagnostics; remove it in a planned major version if unused, or document the reason for retaining it.
+
+## Additional completed items moved from TODO.md on 2026-12-13
+
+### P1 — Image handling
+
+- [x] **[P1 · M] Fix client image pasting with Ctrl+V.** Verified image clipboard handling and added text-only clipboard regression coverage so ordinary chat text remains available to vanilla paste behavior.
+- [x] **[P1 · M] Relay Minecraft-shared images through the Discord media proxy.** Wait for Discord's upload response, validate its media-proxy URL, and relay no chat notice on failed or unusable uploads.
+
+### P2 — Chat presentation
+
+- [x] **[P2 · L] Add colored user nametags compatibly.** Reused the existing nickname and role-color profile sync and activated player-name styling on both loaders without changing the protocol; vanilla-client runtime joins remain unverified in `minecraft/COMPATIBILITY.md`.
+- [x] **[P2 · S] Match vanilla advancement message text color in recaps.** Applied gray styling to the full advancement recap sentence, matching the vanilla event-message treatment.
+- [x] **[P2 · S] Make advancement names in recaps hoverable.** Added a hover tooltip containing the advancement description.
+- [x] **[P2 · S] Make player names in event messages hoverable.** Added identity tooltips to names in join, leave, death, and advancement messages.
+- [x] **[P2 · S] Distinguish event messages with a darker background.** Darkened colored-pipe event rows only, including wrapped rows, in both client loaders.
+
+### P3 — Project maintenance
+
+- [x] **[P3 · L] Remove dangling code across modules.** Removed the unused advancement recap chat-color mapping and retained code still referenced by supported paths.
+- [x] **[P3 · L] Audit modules against `AGENTS.md`.** Confirmed all module README coverage and root links, reviewed cross-module interface Javadocs, and added the required test traits to new unit tests.
+- [x] **[P3 · M] Review all project documentation.** Corrected image-upload behavior and compatibility-test statements and linked each Minecraft adapter guide from the architecture references.
