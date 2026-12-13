@@ -1,4 +1,4 @@
-package eu.hexasis.baseline.minecraft.runtime;
+package eu.hexasis.baseline.shared.runtime;
 
 import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;

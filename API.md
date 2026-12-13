@@ -43,11 +43,11 @@ The Baseline mod must also be installed at runtime on the corresponding loader. 
 
 ## Using the API
 
-Import `eu.hexasis.baseline.api.BaselineApi`. The API methods are static:
+Import `eu.hexasis.baseline.shared.api.BaselineApi`. The API methods are static:
 
 ```java
 import com.mojang.datafixers.util.Pair;
-import eu.hexasis.baseline.api.BaselineApi;
+import eu.hexasis.baseline.shared.api.BaselineApi;
 import net.minecraft.network.chat.Component;
 
 String displayName = BaselineApi.getDisplayNameString(player);

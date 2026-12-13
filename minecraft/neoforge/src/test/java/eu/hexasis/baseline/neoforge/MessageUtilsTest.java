@@ -1,7 +1,7 @@
 package eu.hexasis.baseline.neoforge;
 
 import com.mojang.authlib.GameProfile;
-import eu.hexasis.baseline.minecraft.chat.MessageUtils;
+import eu.hexasis.baseline.shared.chat.MessageUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.players.PlayerList;

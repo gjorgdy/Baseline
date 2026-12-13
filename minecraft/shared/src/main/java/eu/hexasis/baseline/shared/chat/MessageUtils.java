@@ -1,4 +1,4 @@
-package eu.hexasis.baseline.minecraft.chat;
+package eu.hexasis.baseline.shared.chat;
 
 import net.minecraft.network.chat.Component;
 

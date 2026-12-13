@@ -1,8 +1,8 @@
-package eu.hexasis.baseline.api;
+package eu.hexasis.baseline.shared.api;
 
 import com.mojang.datafixers.util.Pair;
 import eu.hexasis.baseline.client.nickname.Registry;
-import eu.hexasis.baseline.minecraft.runtime.MinecraftServerRuntime;
+import eu.hexasis.baseline.shared.runtime.MinecraftServerRuntime;
 import eu.hexasis.baseline.protocol.BaselineRole;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;

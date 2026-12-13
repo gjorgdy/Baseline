@@ -14,9 +14,9 @@ import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.client.image.UploadReceiver;
 import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
-import eu.hexasis.baseline.minecraft.chat.MessageUtils;
-import eu.hexasis.baseline.minecraft.runtime.MinecraftServerRuntime;
-import eu.hexasis.baseline.minecraft.runtime.MinecraftServerRuntimeHost;
+import eu.hexasis.baseline.shared.chat.MessageUtils;
+import eu.hexasis.baseline.shared.runtime.MinecraftServerRuntime;
+import eu.hexasis.baseline.shared.runtime.MinecraftServerRuntimeHost;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
@@ -677,7 +677,7 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 		RelayConnection connection = RUNTIME.connection();
 		if (event.title().equals("server_started")) {
 			return MessageUtils.prependPipe(
-					Component.literal("Server started").withStyle(ChatFormatting.AQUA), event.color());
+					Component.literal("Server started").withStyle(ChatFormatting.GRAY), event.color());
 		}
 		if (event.title().equals("Player joined") && event.content() != null) {
 			return event.author() == null

@@ -1,7 +1,7 @@
 package eu.hexasis.baseline.neoforge.mixin;
 
-import eu.hexasis.baseline.api.BaselineApi;
-import eu.hexasis.baseline.minecraft.chat.MessageUtils;
+import eu.hexasis.baseline.shared.api.BaselineApi;
+import eu.hexasis.baseline.shared.chat.MessageUtils;
 import eu.hexasis.baseline.neoforge.BookNicknameUpdater;
 import eu.hexasis.baseline.neoforge.Entrypoint;
 import net.minecraft.network.chat.Component;

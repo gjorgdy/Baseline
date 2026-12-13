@@ -1,9 +1,9 @@
 package eu.hexasis.baseline.fabric.mixin;
 
-import eu.hexasis.baseline.api.BaselineApi;
+import eu.hexasis.baseline.shared.api.BaselineApi;
 import eu.hexasis.baseline.fabric.BookNicknameUpdater;
 import eu.hexasis.baseline.fabric.Entrypoint;
-import eu.hexasis.baseline.minecraft.chat.MessageUtils;
+import eu.hexasis.baseline.shared.chat.MessageUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.FilteredText;

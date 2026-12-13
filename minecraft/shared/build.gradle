@@ -14,8 +14,8 @@ dependencies {
 
 // Minecraft-dependent sources compile with each loader's mapped game dependency.
 sourceSets.main.java {
-	exclude 'eu/hexasis/baseline/api/**'
-	exclude 'eu/hexasis/baseline/minecraft/chat/**'
+	exclude 'eu/hexasis/baseline/shared/api/**'
+	exclude 'eu/hexasis/baseline/shared/chat/**'
 }
 
 tasks.withType(Test).configureEach {

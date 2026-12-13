@@ -1,4 +1,4 @@
-package eu.hexasis.baseline.minecraft.runtime;
+package eu.hexasis.baseline.shared.runtime;
 
 import eu.hexasis.baseline.client.chat.MessageHistory;
 import eu.hexasis.baseline.client.chat.EventDisplayPolicy;
@@ -6,10 +6,6 @@ import eu.hexasis.baseline.client.config.Config;
 import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.client.image.UploadReceiver;
 import eu.hexasis.baseline.client.whitelist.Cache;
-import eu.hexasis.baseline.protocol.BaselineChatMessage;
-import eu.hexasis.baseline.protocol.BaselineEvent;
-import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
-import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 
 import java.util.Optional;
 import java.util.Set;

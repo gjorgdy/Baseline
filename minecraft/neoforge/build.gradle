@@ -9,7 +9,7 @@ base {
 
 // Minecraft-dependent shared sources compile against this loader's mapped game dependency.
 sourceSets.main.java.srcDir rootProject.file('minecraft/shared/src/main/java')
-sourceSets.main.java.exclude 'eu/hexasis/baseline/minecraft/runtime/**'
+sourceSets.main.java.exclude 'eu/hexasis/baseline/shared/runtime/**'
 
 dependencies {
 	implementation project(':core')

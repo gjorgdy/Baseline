@@ -14,9 +14,9 @@ import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.client.image.UploadReceiver;
 import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
-import eu.hexasis.baseline.minecraft.chat.MessageUtils;
-import eu.hexasis.baseline.minecraft.runtime.MinecraftServerRuntime;
-import eu.hexasis.baseline.minecraft.runtime.MinecraftServerRuntimeHost;
+import eu.hexasis.baseline.shared.chat.MessageUtils;
+import eu.hexasis.baseline.shared.runtime.MinecraftServerRuntime;
+import eu.hexasis.baseline.shared.runtime.MinecraftServerRuntimeHost;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
@@ -49,7 +49,6 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import org.slf4j.Logger;
 
@@ -704,7 +703,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		RelayConnection connection = runtime.connection();
 		if (event.title().equals("server_started")) {
 			return MessageUtils.prependPipe(
-					Component.literal("Server started").withStyle(ChatFormatting.AQUA), event.color());
+					Component.literal("Server started").withStyle(ChatFormatting.GRAY), event.color());
 		}
 		if (event.title().equals("Player joined") && event.content() != null) {
 			return event.author() == null
