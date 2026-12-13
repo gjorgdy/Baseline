@@ -123,6 +123,7 @@ final class WebhookSender {
 
 	static MessageEmbed createEventEmbed(BaselineEvent event, String defaultAvatarUrl) {
 		boolean playerLifecycleEvent = isPlayerLifecycleEvent(event.title());
+		boolean playerJoinOrLeaveEvent = isPlayerJoinOrLeaveEvent(event.title());
 		boolean deathEvent = event.title().equals("Player died");
 		boolean serverLifecycleEvent = event.title().equals("server_started")
 				|| event.title().equals("server_closed");
@@ -141,6 +142,9 @@ final class WebhookSender {
 		if (author == null) {
 			author = !serverLifecycleEvent && playerLifecycleEvent && event.content() != null
 					? event.content() : event.sourceServerName();
+		}
+		if (playerJoinOrLeaveEvent) {
+			author = playerJoinOrLeaveAuthor(event);
 		}
 		EmbedBuilder embed = new EmbedBuilder()
 				.setColor(new Color(event.color()));
@@ -163,7 +167,19 @@ final class WebhookSender {
 	}
 
 	private static boolean isPlayerLifecycleEvent(String title) {
-		return title.equals("Player joined") || title.equals("Player left") || title.equals("Player died");
+		return isPlayerJoinOrLeaveEvent(title) || title.equals("Player died");
+	}
+
+	private static boolean isPlayerJoinOrLeaveEvent(String title) {
+		return title.equals("Player joined") || title.equals("Player left");
+	}
+
+	private static String playerJoinOrLeaveAuthor(BaselineEvent event) {
+		String action = event.title().equals("Player joined") ? "joined the game" : "left the game";
+		if (event.author() == null || event.author().isBlank()) {
+			return event.content() == null || event.content().isBlank() ? action : event.content();
+		}
+		return event.author() + " " + action;
 	}
 
 	private static String advancementEmbedTitle(String title, String playerName) {

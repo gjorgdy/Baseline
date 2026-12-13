@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 final class WebhookSenderTest {
 	@Test
@@ -30,6 +31,15 @@ final class WebhookSenderTest {
 				WebhookSender.createEventEmbed(legacyEvent, "https://example.com/avatar.png").getTitle());
 	}
 
+	@Test
+	@Tag("TestID=VCS-UT-DIS-020")
+	void rendersJoinAndLeaveInAuthorWithoutTitleOrDescription() {
+		assertPlayerLifecycleAuthor("Player joined", "Alex", "Alex joined the game", "Alex joined the game");
+		assertPlayerLifecycleAuthor("Player left", "Alex", "Alex left the game", "Alex left the game");
+		assertPlayerLifecycleAuthor(
+				"Player joined", "Alexandra", "Alexandra joined the game", "Alexandra joined the game");
+	}
+
 	private static void assertEmbedTitle(String advancementType, String expectedTitle) {
 		BaselineEvent event = new BaselineEvent(
 				"survival", "Survival", "global", 0x55FF55, advancementType,
@@ -38,5 +48,17 @@ final class WebhookSenderTest {
 		var embed = WebhookSender.createEventEmbed(event, "https://example.com/avatar.png");
 		assertEquals(expectedTitle, embed.getTitle());
 		assertEquals("## A New Beginning\nDescription", embed.getDescription());
+	}
+
+	private static void assertPlayerLifecycleAuthor(
+			String eventTitle, String author, String content, String expectedAuthor) {
+		BaselineEvent event = new BaselineEvent(
+				"survival", "Survival", "global", 0x55FF55, eventTitle,
+				null, null, content, author, 0x33CC77);
+
+		var embed = WebhookSender.createEventEmbed(event, "https://example.com/avatar.png");
+		assertEquals(expectedAuthor, embed.getAuthor().getName());
+		assertNull(embed.getTitle());
+		assertNull(embed.getDescription());
 	}
 }
