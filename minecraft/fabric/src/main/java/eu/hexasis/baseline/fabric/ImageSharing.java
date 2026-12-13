@@ -60,10 +60,6 @@ public final class ImageSharing {
 		return minecraft.getConnection() != null && ClientPlayNetworking.canSend(ImageUploadChunkPayload.TYPE);
 	}
 
-	public static void reportScreenshotCanceled() {
-		showMessage("Screenshot sharing canceled.");
-	}
-
 	public static void reportImageCanceled() {
 		showMessage("Image sharing canceled.");
 	}

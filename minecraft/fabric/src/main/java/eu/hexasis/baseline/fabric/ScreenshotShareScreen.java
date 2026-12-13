@@ -97,9 +97,7 @@ public final class ScreenshotShareScreen extends Screen {
 
 	@Override
 	public void onClose() {
-		if (clipboardImage == null) {
-			ImageSharing.reportScreenshotCanceled();
-		} else {
+		if (clipboardImage != null) {
 			ImageSharing.reportImageCanceled();
 		}
 		Minecraft.getInstance().gui.setScreen(parent);

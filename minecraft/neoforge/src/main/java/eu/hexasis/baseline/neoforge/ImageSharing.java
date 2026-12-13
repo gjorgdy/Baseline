@@ -54,10 +54,6 @@ public final class ImageSharing {
 		return queued;
 	}
 
-	public static void reportScreenshotCanceled() {
-		showMessage("Screenshot sharing canceled.");
-	}
-
 	public static void reportImageCanceled() {
 		showMessage("Image sharing canceled.");
 	}
