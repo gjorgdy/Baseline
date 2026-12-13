@@ -19,7 +19,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadFactory;
@@ -47,10 +49,11 @@ final class ImageCache {
 	private static final int MAX_CACHE_BYTES = 64 * 1024 * 1024;
 	private static final int MAX_REDIRECTS = 3;
 	private static final int MAX_DOWNLOAD_ATTEMPTS = 3;
+	static final long FAILURE_RETRY_DELAY_NANOS = TimeUnit.SECONDS.toNanos(5);
 	private static final int DOWNLOAD_THREAD_COUNT = 4;
 	private static final SessionLruCache<String, ImageData> IMAGES =
 			new SessionLruCache<>(MAX_CACHE_ENTRIES);
-	private static final Set<String> FAILURES = new java.util.LinkedHashSet<>();
+	private static final Map<String, Long> FAILURES = new LinkedHashMap<>();
 	private static final Set<String> PENDING = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	private static final ThreadPoolExecutor DOWNLOADS = new ThreadPoolExecutor(
 			DOWNLOAD_THREAD_COUNT, DOWNLOAD_THREAD_COUNT, 0L, TimeUnit.MILLISECONDS,
@@ -75,7 +78,7 @@ final class ImageCache {
 
 	static boolean hasFailed(String url) {
 		synchronized (IMAGES) {
-			return FAILURES.contains(url);
+			return hasRecentFailure(url);
 		}
 	}
 
@@ -88,7 +91,7 @@ final class ImageCache {
 			if (IMAGES.containsKey(url) || PENDING.contains(url)) {
 				return;
 			}
-			if (FAILURES.contains(url)) {
+			if (hasRecentFailure(url)) {
 				return;
 			}
 			PENDING.add(url);
@@ -112,7 +115,7 @@ final class ImageCache {
 
 	static void requestLocal(String cacheKey, Path imagePath) {
 		synchronized (IMAGES) {
-			if (IMAGES.containsKey(cacheKey) || PENDING.contains(cacheKey) || FAILURES.contains(cacheKey)) {
+			if (IMAGES.containsKey(cacheKey) || PENDING.contains(cacheKey) || hasRecentFailure(cacheKey)) {
 				return;
 			}
 			PENDING.add(cacheKey);
@@ -136,6 +139,7 @@ final class ImageCache {
 
 	static void cacheImage(String key, ImageData image) {
 		synchronized (IMAGES) {
+			FAILURES.remove(key);
 			ImageData previous = IMAGES.remove(key);
 			if (previous != null) {
 				cachedBytes -= previous.encodedSize();
@@ -176,11 +180,23 @@ final class ImageCache {
 
 	private static void markFailed(String url) {
 		synchronized (IMAGES) {
-			FAILURES.add(url);
+			FAILURES.put(url, System.nanoTime());
 			while (FAILURES.size() > 256) {
-				FAILURES.remove(FAILURES.iterator().next());
+				FAILURES.remove(FAILURES.keySet().iterator().next());
 			}
 		}
+	}
+
+	private static boolean hasRecentFailure(String url) {
+		Long failedAt = FAILURES.get(url);
+		if (failedAt == null) {
+			return false;
+		}
+		if (System.nanoTime() - failedAt < FAILURE_RETRY_DELAY_NANOS) {
+			return true;
+		}
+		FAILURES.remove(url);
+		return false;
 	}
 
 	private static ImageData download(String value) throws IOException {

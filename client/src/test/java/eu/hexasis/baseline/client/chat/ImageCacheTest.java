@@ -29,10 +29,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ImageCacheTest {
 	@TempDir
@@ -66,6 +68,29 @@ class ImageCacheTest {
 		}));
 
 		assertEquals(3, attempts.get());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-MVW-017")
+	void retriesAMediaUrlAfterTheFailureCooldown() throws Exception {
+		String url = "http://127.0.0.1/" + UUID.randomUUID() + ".png";
+		ImageCache.request(url);
+
+		long timeout = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+		while (!ImageCache.hasFailed(url) && System.nanoTime() < timeout) {
+			Thread.sleep(10L);
+		}
+		assertTrue(ImageCache.hasFailed(url));
+
+		Thread.sleep(5_100L);
+		assertFalse(ImageCache.hasFailed(url));
+
+		ImageCache.request(url);
+		timeout = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+		while (!ImageCache.hasFailed(url) && System.nanoTime() < timeout) {
+			Thread.sleep(10L);
+		}
+		assertTrue(ImageCache.hasFailed(url));
 	}
 
 	@Test
