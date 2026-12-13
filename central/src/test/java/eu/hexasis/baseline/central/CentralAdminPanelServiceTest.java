@@ -550,14 +550,14 @@ final class CentralAdminPanelServiceTest {
 	}
 
 	private CentralAdminPanelService createService(AccountService accounts) {
-		BaselineServer server = new BaselineServer("127.0.0.1", 25579, 25580,
+		BaselineServer server = new BaselineServer("127.0.0.1", 25579, "127.0.0.1", 25580,
 				new ChatScopeConfiguration("baseline", "general"), accounts,
 				new Configuration(false, null, null, Set.of(), null, null));
 		return new CentralAdminPanelService(accounts, server, () -> null);
 	}
 
 	private CentralAdminPanelService createService(AccountService accounts, MinecraftUsernameResolver resolver) {
-		BaselineServer server = new BaselineServer("127.0.0.1", 25579, 25580,
+		BaselineServer server = new BaselineServer("127.0.0.1", 25579, "127.0.0.1", 25580,
 				new ChatScopeConfiguration("baseline", "general"), accounts,
 				new Configuration(false, null, null, Set.of(), null, null));
 		return new CentralAdminPanelService(accounts, server, () -> null, resolver);
@@ -566,7 +566,7 @@ final class CentralAdminPanelServiceTest {
 	private CentralAdminPanelService createService(AccountService accounts, MinecraftUsernameResolver resolver,
 			MinecraftProfileNameResolver profileNameResolver,
 			Function<String, CompletableFuture<Optional<String>>> discordUsernameResolver) {
-		BaselineServer server = new BaselineServer("127.0.0.1", 25579, 25580,
+		BaselineServer server = new BaselineServer("127.0.0.1", 25579, "127.0.0.1", 25580,
 				new ChatScopeConfiguration("baseline", "general"), accounts,
 				new Configuration(false, null, null, Set.of(), null, null));
 		return new CentralAdminPanelService(accounts, server, () -> null, resolver,

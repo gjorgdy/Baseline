@@ -1,8 +1,15 @@
+FROM node:22.22-bookworm AS frontend-tools
+RUN npm install --global npm@12
+
 FROM eclipse-temurin:25-jdk AS build
+
+COPY --from=frontend-tools /usr/local/bin/node /usr/local/bin/node
+COPY --from=frontend-tools /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
 
 WORKDIR /workspace
 COPY . .
-RUN sh gradlew --no-daemon :central:installDist
+RUN sed -i 's/\r$//' gradlew && sh gradlew --no-daemon :central:installDist
 
 FROM eclipse-temurin:25-jre
 

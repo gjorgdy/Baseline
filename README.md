@@ -74,7 +74,7 @@ In-game, regular messages stay on their server; prefix a message with `!` to sen
 
 For remote deployments, use `wss://` through a TLS reverse proxy and keep the proxy-to-relay connection on a trusted network. Server tokens are required; central account-management commands have no remote authentication.
 
-The central server also starts a local admin panel at `http://127.0.0.1:25580` by default. Dedicated forms provide the same administration operations as the console and Discord commands; the panel does not accept typed command strings. It binds only to loopback; configure another local port with `--admin-port <port>`. For remote access, use a trusted SSH tunnel rather than exposing the panel directly.
+The central server also starts a local admin panel at `http://127.0.0.1:25580` by default. Dedicated forms provide the same administration operations as the console and Discord commands; the panel does not accept typed command strings. Normal runs bind only to loopback; configure its port with `--admin-port <port>`. Docker Compose includes the panel at `http://127.0.0.1` (host port 80 by default; set `WEB_ADMIN_PORT` in `.env` to change it) and keeps the published port on host loopback. The panel has no authentication, so do not expose it directly to the network. For remote access, use a trusted SSH tunnel.
 
 ## Module guides
 

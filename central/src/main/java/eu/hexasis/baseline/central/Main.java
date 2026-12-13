@@ -19,6 +19,7 @@ public final class Main {
 
 		String host = "127.0.0.1";
 		int port = 25579;
+		String adminHost = "127.0.0.1";
 		int adminPort = 25580;
 		Path databaseFile = Path.of("data", "baseline.sqlite");
 		String channelPrefix = "baseline";
@@ -30,6 +31,7 @@ public final class Main {
 			switch (args[i]) {
 				case "--host" -> host = requireValue(args, ++i, "--host");
 				case "--port" -> port = Integer.parseInt(requireValue(args, ++i, "--port"));
+				case "--admin-host" -> adminHost = requireValue(args, ++i, "--admin-host");
 				case "--admin-port" -> adminPort = Integer.parseInt(requireValue(args, ++i, "--admin-port"));
 				case "--database" -> databaseFile = Path.of(requireValue(args, ++i, "--database"));
 				case "--channel-prefix" -> channelPrefix =
@@ -49,8 +51,8 @@ public final class Main {
 		BaselineServer.validateChannelNames(channelPrefix, generalChannelName);
 
 		try (AccountService accounts = new AccountService(databaseFile, channelPrefix, generalChannelName)) {
-			new BaselineServer(host, port, adminPort, new ChatScopeConfiguration(channelPrefix, generalChannelName),
-					accounts, discordConfiguration).run();
+			new BaselineServer(host, port, adminHost, adminPort,
+					new ChatScopeConfiguration(channelPrefix, generalChannelName), accounts, discordConfiguration).run();
 		} catch (SQLException e) {
 			throw new IllegalStateException("Could not open account database.", e);
 		}

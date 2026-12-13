@@ -37,6 +37,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class AdminPanelTest {
 	@Test
+	@Tag("TestID=VCS-UT-WEB-008")
+	void allowsWildcardBindingForContainerPortPublishing() throws Exception {
+		try (AdminPanel panel = new AdminPanel(
+				new InetSocketAddress(InetAddress.getByName("0.0.0.0"), 0), emptyAdminPanelService())) {
+			panel.start();
+			HttpResponse<String> response = HttpClient.newHttpClient().send(
+					HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + panel.port() + "/health/live"))
+							.GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, response.statusCode());
+		}
+		assertThrows(IllegalArgumentException.class, () -> new AdminPanel(
+				new InetSocketAddress(InetAddress.getByName("192.0.2.1"), 0), emptyAdminPanelService()));
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-STA-001")
 	void parsesAndValidatesStatisticsFilterParameters() throws Exception {
 		String[] requestedRange = new String[1];
@@ -445,10 +461,37 @@ final class AdminPanelTest {
 
 	@Test
 	@Tag("TestID=VCS-UT-WEB-002")
-	void refusesNonLoopbackBindAddresses() throws Exception {
-		InetSocketAddress externalAddress = new InetSocketAddress(InetAddress.getByName("0.0.0.0"), 0);
+	void refusesPublicBindAddresses() throws Exception {
+		InetSocketAddress externalAddress = new InetSocketAddress(InetAddress.getByName("192.0.2.1"), 0);
 		assertThrows(IllegalArgumentException.class,
 				() -> new AdminPanel(externalAddress, emptyAdminPanelService()));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WEB-009")
+	void acceptsSameOriginActionsThroughPublishedPortMappings() throws Exception {
+		AtomicInteger performedActions = new AtomicInteger();
+		AdminPanelService service = new AdminPanelService() {
+			@Override
+			public JsonObject overview() {
+				return new JsonObject();
+			}
+
+			@Override
+			public String perform(String action, JsonObject fields) {
+				performedActions.incrementAndGet();
+				return "performed";
+			}
+		};
+		try (AdminPanel panel = new AdminPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
+			panel.start();
+			String authority = "127.0.0.1:8080";
+			String responseLine = sendActionWithHeaders(panel.port(), authority, "http://" + authority);
+
+			assertTrue(responseLine.contains(" 200 "), responseLine);
+			assertEquals(1, performedActions.get());
+		}
 	}
 
 	@Test

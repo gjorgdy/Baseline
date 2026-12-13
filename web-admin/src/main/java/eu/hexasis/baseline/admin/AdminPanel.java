@@ -42,16 +42,17 @@ public final class AdminPanel implements AutoCloseable {
 	private final Semaphore eventStreamPermits = new Semaphore(MAX_EVENT_STREAMS);
 
 	/**
-	 * Creates a loopback-only admin panel HTTP server.
+	 * Creates an admin panel HTTP server bound to a loopback or any-local address.
 	 *
-	 * @param address loopback address and HTTP port
+	 * @param address loopback address or any-local address and HTTP port
 	 * @param service service that supplies panel data and operations
 	 * @throws IOException if the HTTP server cannot bind to the address
-	 * @throws IllegalArgumentException if the address is not a loopback address
+	 * @throws IllegalArgumentException if the address is neither loopback nor any-local
 	 */
 	public AdminPanel(InetSocketAddress address, AdminPanelService service) throws IOException {
-		if (address == null || address.getAddress() == null || !address.getAddress().isLoopbackAddress()) {
-			throw new IllegalArgumentException("The admin panel must bind to a loopback address");
+		if (address == null || address.getAddress() == null
+				|| (!address.getAddress().isLoopbackAddress() && !address.getAddress().isAnyLocalAddress())) {
+			throw new IllegalArgumentException("The admin panel must bind to a loopback or any-local address");
 		}
 		if (service == null) {
 			throw new IllegalArgumentException("Admin panel service must not be null");
@@ -389,18 +390,24 @@ public final class AdminPanel implements AutoCloseable {
 			URI originUri = URI.create(originHeaders.get(0));
 			String host = normalizedHost(hostUri.getHost());
 			String originHost = normalizedHost(originUri.getHost());
-			int localPort = server.getAddress().getPort();
 			return hostUri.getRawUserInfo() == null && hostUri.getRawPath().isEmpty()
 					&& hostUri.getRawQuery() == null && hostUri.getRawFragment() == null
 					&& originUri.getScheme() != null && originUri.getScheme().equalsIgnoreCase("http")
 					&& originUri.getRawUserInfo() == null && originUri.getRawPath().isEmpty()
 					&& originUri.getRawQuery() == null && originUri.getRawFragment() == null
 					&& host != null && host.equalsIgnoreCase(originHost)
-					&& hostUri.getPort() == localPort && originUri.getPort() == localPort
+					&& effectivePort(hostUri) == effectivePort(originUri)
 					&& isLoopbackHost(host);
 		} catch (IllegalArgumentException exception) {
 			return false;
 		}
+	}
+
+	private static int effectivePort(URI uri) {
+		if (uri.getPort() >= 0) {
+			return uri.getPort();
+		}
+		return uri.getScheme() != null && uri.getScheme().equalsIgnoreCase("https") ? 443 : 80;
 	}
 
 	private static String normalizedHost(String host) {

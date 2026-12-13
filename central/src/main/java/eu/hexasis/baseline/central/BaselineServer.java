@@ -24,6 +24,7 @@ import java.util.function.Predicate;
 final class BaselineServer {
 	private final String host;
 	private final int port;
+	private final String adminHost;
 	private final int adminPort;
 	private final ChatScopeConfiguration chatScopes;
 	private final AccountService accountService;
@@ -35,10 +36,12 @@ final class BaselineServer {
 	private volatile boolean ready;
 
 	BaselineServer(
-			String host, int port, int adminPort, ChatScopeConfiguration chatScopes, AccountService accountService,
+			String host, int port, String adminHost, int adminPort,
+			ChatScopeConfiguration chatScopes, AccountService accountService,
 			Configuration discordConfiguration) {
 		this.host = host;
 		this.port = port;
+		this.adminHost = adminHost;
 		this.adminPort = adminPort;
 		this.chatScopes = chatScopes;
 		this.accountService = accountService;
@@ -126,10 +129,10 @@ final class BaselineServer {
 				} else {
 					System.out.println("Discord integration is disabled (set DISCORD_ENABLED=true to enable).");
 				}
-				adminPanel = new AdminPanel(new InetSocketAddress("127.0.0.1", adminPort),
+				adminPanel = new AdminPanel(new InetSocketAddress(adminHost, adminPort),
 						new CentralAdminPanelService(accountService, this, () -> discordModule));
 				adminPanel.start();
-				System.out.printf("Admin panel listening on http://127.0.0.1:%d%n", adminPanel.port());
+				System.out.printf("Admin panel listening on http://%s:%d%n", adminHost, adminPanel.port());
 				ready = true;
 				System.out.println("Type /help to see available console commands.");
 				console.start();
