@@ -14,53 +14,38 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 
 class PlayerLifecycleMessageTest {
 	private static final int ROLE_COLOR = 0xD42B2B;
 
 	@Test
 	@Tag("TestID=VCS-UT-LIF-006")
-	void formatsVanillaJoinWithBaselineIdentityAndRoleColor() {
-		Component message = Component.translatable("multiplayer.player.joined", Component.literal("OtherPlayer"));
-
-		Component formatted = PlayerLifecycleMessage.formatVanillaMessage(message, "Alex", ROLE_COLOR);
+	void formatsJoinWithBaselineIdentityAndRoleColor() {
+		Component formatted = PlayerLifecycleMessage.formatJoin("Alex", ROLE_COLOR);
 
 		assertLifecycleMessage(formatted, "multiplayer.player.joined", "Alex", 0x00FF00);
 	}
 
 	@Test
 	@Tag("TestID=VCS-UT-LIF-007")
-	void formatsVanillaLeaveWithBaselineIdentityAndRoleColor() {
-		Component message = Component.translatable("multiplayer.player.left", Component.literal("OtherPlayer"));
-
-		Component formatted = PlayerLifecycleMessage.formatVanillaMessage(message, "Alex", ROLE_COLOR);
+	void formatsLeaveWithBaselineIdentityAndRoleColor() {
+		Component formatted = PlayerLifecycleMessage.formatLeave("Alex", ROLE_COLOR);
 
 		assertLifecycleMessage(formatted, "multiplayer.player.left", "Alex", 0xFFFF00);
 	}
 
 	@Test
-	@Tag("TestID=VCS-UT-LIF-008")
-	void leavesUnrelatedMessagesUnchanged() {
-		Component message = Component.translatable("multiplayer.player.chat", Component.literal("Alex"));
-
-		Component formatted = PlayerLifecycleMessage.formatVanillaMessage(message, "Alex", ROLE_COLOR);
-
-		assertSame(message, formatted);
-	}
-
-	@Test
 	@Tag("TestID=VCS-UT-LIF-009")
-	void redirectsVanillaLifecycleBroadcastsForJoinAndLeave() throws ReflectiveOperationException {
+	void redirectsLeaveBroadcastFromDisconnectHandler() throws ReflectiveOperationException {
 		Class<?> mixin = Class.forName(
-				"eu.hexasis.baseline.neoforge.mixin.PlayerListMixin", false,
+				"eu.hexasis.baseline.neoforge.mixin.ServerGamePacketListenerImplMixin", false,
 				getClass().getClassLoader());
-		var handler = mixin.getDeclaredMethod("baseline$formatVanillaLifecycleMessage",
+		var handler = mixin.getDeclaredMethod("baseline$removePlayerFromWorld",
 				PlayerList.class, Component.class, boolean.class, ServerPlayer.class);
 		Redirect redirect = handler.getAnnotation(Redirect.class);
 
 		assertNotNull(redirect);
-		assertArrayEquals(new String[]{"placeNewPlayer", "remove"}, redirect.method());
+		assertArrayEquals(new String[]{"removePlayerFromWorld()V"}, redirect.method());
 		At injectionPoint = redirect.at();
 		assertEquals("INVOKE", injectionPoint.value());
 		assertEquals("Lnet/minecraft/server/players/PlayerList;broadcastSystemMessage("

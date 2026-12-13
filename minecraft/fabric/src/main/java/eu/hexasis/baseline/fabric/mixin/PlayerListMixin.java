@@ -18,13 +18,16 @@ import java.net.SocketAddress;
 
 @Mixin(PlayerList.class)
 public abstract class PlayerListMixin {
-	@Redirect(method = {"placeNewPlayer", "remove"}, at = @At(value = "INVOKE",
+
+	@Redirect(method = "placeNewPlayer(Lnet/minecraft/network/Connection;Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/server/network/CommonListenerCookie;)V", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/server/players/PlayerList;broadcastSystemMessage("
 					+ "Lnet/minecraft/network/chat/Component;Z)V"), remap = false)
-	private void baseline$formatVanillaLifecycleMessage(
-			PlayerList playerList, Component message, boolean overlay, @Local ServerPlayer player) {
-		Component formattedMessage = PlayerLifecycleMessage.formatVanillaMessage(message,
-				BaselineApi.getDisplayNameString(player), BaselineApi.getColor(player));
+	private void baseline$placeNewPlayer(
+			PlayerList playerList, Component message, boolean overlay, @Local(argsOnly = true, name = "player") ServerPlayer player) {
+		Component formattedMessage = PlayerLifecycleMessage.formatJoin(
+			BaselineApi.getDisplayNameString(player),
+			BaselineApi.getColor(player)
+		);
 		playerList.broadcastSystemMessage(formattedMessage, overlay);
 	}
 
