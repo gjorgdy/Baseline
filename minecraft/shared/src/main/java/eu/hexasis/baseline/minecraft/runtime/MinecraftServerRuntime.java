@@ -157,27 +157,48 @@ public final class MinecraftServerRuntime<S> {
 		}
 		boolean whitelistEnabled = currentConfig.whitelistEnabled();
 		RelayConnection currentConnection = connection;
-		if (currentConnection != null && currentConnection.isConnected()) {
-			var loginCheck = currentConnection.requestPlayerLoginCheck(playerId, username);
-			try {
-				var result = PlayerLoginProfileResolver.awaitCentralResult(loginCheck);
-				return !whitelistEnabled || result.whitelisted();
-			} catch (InterruptedException e) {
-				loginCheck.cancel(false);
-				Thread.currentThread().interrupt();
-				if (whitelistEnabled && currentConnection.isConnected()) {
-					host.warn("Interrupted while verifying the whitelist for " + username + ".");
-					return false;
-				}
-			} catch (ExecutionException e) {
-				if (whitelistEnabled && currentConnection.isConnected()) {
-					host.warn("Could not verify the whitelist for " + username + ".");
-					return false;
+		if (currentConnection != null) {
+			currentConnection.beginLocalPlayerLogin(playerId);
+		}
+		boolean loginAllowed = false;
+		try {
+			if (currentConnection != null && currentConnection.isConnected()) {
+				var loginCheck = currentConnection.requestPlayerLoginCheck(playerId, username);
+				try {
+					var result = PlayerLoginProfileResolver.awaitCentralResult(loginCheck);
+					if (whitelistEnabled && !result.whitelisted()) {
+						return false;
+					}
+					PlayerLoginProfileResolver.applyCentralProfile(result);
+					loginAllowed = true;
+					return true;
+				} catch (InterruptedException e) {
+					loginCheck.cancel(false);
+					Thread.currentThread().interrupt();
+					if (whitelistEnabled && currentConnection.isConnected()) {
+						host.warn("Interrupted while verifying the whitelist for " + username + ".");
+						return false;
+					}
+				} catch (ExecutionException e) {
+					if (whitelistEnabled && currentConnection.isConnected()) {
+						host.warn("Could not verify the whitelist for " + username + ".");
+						return false;
+					}
 				}
 			}
+			var cachedProfile = PlayerLoginProfileResolver.cachedProfile(
+					whitelistCache, playerId, whitelistEnabled);
+			if (cachedProfile == null) {
+				return false;
+			}
+			PlayerLoginProfileResolver.applyCachedProfile(cachedProfile, playerId, username);
+			loginAllowed = true;
+			return true;
+		} finally {
+			if (!loginAllowed && currentConnection != null) {
+				currentConnection.cancelLocalPlayerLogin(playerId);
+			}
 		}
-		return PlayerLoginProfileResolver.applyCachedProfile(
-				whitelistCache, playerId, username, whitelistEnabled);
 	}
 
 	/** Checks the active server's current whitelist policy without querying or using the offline cache live. */

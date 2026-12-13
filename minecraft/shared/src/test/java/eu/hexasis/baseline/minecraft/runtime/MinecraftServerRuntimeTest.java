@@ -75,6 +75,7 @@ final class MinecraftServerRuntimeTest {
 					new BaselinePlayerProfile(PLAYER_ID, "CachedNickname", "#336699"), false);
 			assertTrue(runtime.isPlayerAllowedToJoin("Player", PLAYER_ID));
 			assertEquals("CachedNickname", Registry.displayNameFor(PLAYER_ID, "Player"));
+			assertEquals("#336699", Registry.roleColorFor(PLAYER_ID));
 		} finally {
 			runtime.onServerStopping(server, host);
 		}

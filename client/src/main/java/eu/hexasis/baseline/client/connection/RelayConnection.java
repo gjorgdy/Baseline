@@ -78,6 +78,8 @@ public final class RelayConnection {
 	private final Consumer<Set<UUID>> whitelistUpdatedHandler;
 	private final Consumer<Optional<Set<UUID>>> whitelistSnapshotHandler;
 	private final Map<String, BaselineOnlinePlayer> onlinePlayers = new ConcurrentHashMap<>();
+	private final Set<UUID> pendingLocalPlayerLogins = ConcurrentHashMap.newKeySet();
+	private volatile Set<UUID> localPlayerIds = Set.of();
 	private final Map<UUID, CompletableFuture<BaselinePlayerLoginResult>> pendingPlayerLoginChecks =
 			new ConcurrentHashMap<>();
 	private final SnapshotAssembler whitelistSnapshotAssembler = new SnapshotAssembler();
@@ -349,6 +351,12 @@ public final class RelayConnection {
 	}
 
 	public SendResult sendStatus(long uptimeSeconds, int maxPlayers, List<BaselineServerStatus.Player> players) {
+		Set<UUID> currentLocalPlayerIds = new HashSet<>();
+		for (BaselineServerStatus.Player player : players) {
+			currentLocalPlayerIds.add(player.id());
+		}
+		localPlayerIds = Set.copyOf(currentLocalPlayerIds);
+		pendingLocalPlayerLogins.removeAll(currentLocalPlayerIds);
 		BaselineServerStatus status = new BaselineServerStatus(
 				serverScope, config.serverName(), uptimeSeconds, maxPlayers, players);
 		String frame = BaselineProtocol.encodeServerStatus(status);
@@ -360,6 +368,19 @@ public final class RelayConnection {
 		}
 	}
 
+	/** Keeps a local player's profile while its login is being resolved and admitted. */
+	public void beginLocalPlayerLogin(UUID playerId) {
+		if (playerId != null) {
+			pendingLocalPlayerLogins.add(playerId);
+		}
+	}
+
+	/** Stops preserving a local player's profile when its login is denied or otherwise fails. */
+	public void cancelLocalPlayerLogin(UUID playerId) {
+		if (playerId != null) {
+			pendingLocalPlayerLogins.remove(playerId);
+		}
+	}
 
 	public String localChatChannel() {
 		return BaselineProtocol.channelForScope(serverScope, generalChannelName);
@@ -418,7 +439,10 @@ public final class RelayConnection {
 		for (BaselineOnlinePlayer player : onlinePlayers.values()) {
 			onlinePlayerIds.add(player.playerId());
 		}
-		Registry.retainOnlinePlayers(onlinePlayerIds).forEach(nicknameUpdateHandler);
+		Set<UUID> retainedPlayerIds = new HashSet<>(onlinePlayerIds);
+		retainedPlayerIds.addAll(localPlayerIds);
+		retainedPlayerIds.addAll(pendingLocalPlayerLogins);
+		Registry.retainOnlinePlayers(retainedPlayerIds).forEach(nicknameUpdateHandler);
 		for (UUID playerId : onlinePlayerIds) {
 			requestUserSubscription(playerId);
 		}
@@ -535,7 +559,15 @@ public final class RelayConnection {
 				failPendingPlayerLoginChecks(new IllegalStateException("Relay connection unavailable"));
 				activeSocket = null;
 				onlinePlayers.clear();
-				Registry.retainOnlinePlayers(Set.of()).forEach(nicknameUpdateHandler);
+				Set<UUID> retainedPlayerIds = new HashSet<>();
+				if (running) {
+					retainedPlayerIds.addAll(localPlayerIds);
+					retainedPlayerIds.addAll(pendingLocalPlayerLogins);
+				} else {
+					localPlayerIds = Set.of();
+					pendingLocalPlayerLogins.clear();
+				}
+				Registry.retainOnlinePlayers(retainedPlayerIds).forEach(nicknameUpdateHandler);
 			}
 
 			if (running) {
@@ -665,6 +697,9 @@ public final class RelayConnection {
 				return;
 			}
 			unsubscribeFromUser(player.playerId());
+			if (isLocallyOnlineOrJoining(player.playerId())) {
+				return;
+			}
 			if (Registry.remove(player.playerId())) {
 				nicknameUpdateHandler.accept(player.playerId());
 			}
@@ -692,6 +727,10 @@ public final class RelayConnection {
 
 	private boolean isOnline(UUID playerId) {
 		return onlinePlayers.values().stream().anyMatch(player -> player.playerId().equals(playerId));
+	}
+
+	private boolean isLocallyOnlineOrJoining(UUID playerId) {
+		return localPlayerIds.contains(playerId) || pendingLocalPlayerLogins.contains(playerId);
 	}
 
 	private void requestUserSubscription(UUID playerId) {

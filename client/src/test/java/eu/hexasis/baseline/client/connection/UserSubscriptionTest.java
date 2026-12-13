@@ -10,6 +10,7 @@ import eu.hexasis.baseline.protocol.BaselinePlayerLoginResult;
 import eu.hexasis.baseline.protocol.BaselinePlayerProfile;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineRole;
+import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.protocol.BaselineSyncChunk;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import eu.hexasis.baseline.protocol.BaselineUserUpdate;
@@ -146,6 +147,57 @@ final class UserSubscriptionTest {
 		assertEquals("Alex", Registry.originalUsernameFor(PLAYER_ID, "fallback"));
 		assertEquals(List.of(new BaselineRole("creative", "member")), Registry.rolesFor(PLAYER_ID));
 		assertEquals(PLAYER_ID, refreshedPlayerId.get());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-LGN-005")
+	void preservesFreshLoginProfileWhenAnOfflinePresenceArrivesLate() {
+		RelayConnection connection = newConnection(ignored -> { });
+		BaselinePlayerLoginResult result = new BaselinePlayerLoginResult(
+				UUID.fromString("00000000-0000-0000-0000-000000000020"), PLAYER_ID,
+				"Alex", "AlexTheGreat", "#336699", true,
+				List.of(new BaselineRole("creative", "member")));
+		BaselineOnlinePlayer player = new BaselineOnlinePlayer("creative", PLAYER_ID, "Alex");
+
+		connection.beginLocalPlayerLogin(PLAYER_ID);
+		connection.handleServerFrame(BaselineProtocol.parseFrame(
+				BaselineProtocol.encodePlayerLoginResult(result)));
+		connection.handleServerFrame(BaselineProtocol.parseFrame(
+				BaselineProtocol.encodePlayerPresence(player, false)));
+
+		assertEquals("AlexTheGreat", Registry.nicknameFor(PLAYER_ID));
+		assertEquals("#336699", Registry.roleColorFor(PLAYER_ID));
+
+		connection.sendStatus(10, 20, List.of(new BaselineServerStatus.Player(PLAYER_ID, "Alex")));
+		connection.handleServerFrame(BaselineProtocol.parseFrame(
+				BaselineProtocol.encodePlayerPresence(player, false)));
+		assertEquals("AlexTheGreat", Registry.nicknameFor(PLAYER_ID));
+
+		connection.sendStatus(10, 20, List.of());
+		connection.handleServerFrame(BaselineProtocol.parseFrame(
+				BaselineProtocol.encodePlayerPresence(player, false)));
+		assertNull(Registry.nicknameFor(PLAYER_ID));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-LGN-006")
+	void keepsLoginProfileWhenOfflinePresenceArrivesBeforeAdmissionResumes() {
+		RelayConnection connection = newConnection(ignored -> { });
+		BaselinePlayerLoginResult result = new BaselinePlayerLoginResult(
+				UUID.fromString("00000000-0000-0000-0000-000000000020"), PLAYER_ID,
+				"Alex", "AlexTheGreat", "#336699", true,
+				List.of(new BaselineRole("creative", "member")));
+		BaselineOnlinePlayer player = new BaselineOnlinePlayer("creative", PLAYER_ID, "Alex");
+
+		connection.beginLocalPlayerLogin(PLAYER_ID);
+		connection.sendStatus(10, 20, List.of());
+		connection.handleServerFrame(BaselineProtocol.parseFrame(
+				BaselineProtocol.encodePlayerLoginResult(result)));
+		connection.handleServerFrame(BaselineProtocol.parseFrame(
+				BaselineProtocol.encodePlayerPresence(player, false)));
+
+		assertEquals("AlexTheGreat", Registry.nicknameFor(PLAYER_ID));
+		assertEquals("#336699", Registry.roleColorFor(PLAYER_ID));
 	}
 
 	@Test

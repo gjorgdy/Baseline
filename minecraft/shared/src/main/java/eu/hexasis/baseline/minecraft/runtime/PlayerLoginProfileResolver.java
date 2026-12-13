@@ -19,19 +19,23 @@ final class PlayerLoginProfileResolver {
 		return loginCheck.get();
 	}
 
-	static boolean applyCachedProfile(
-			Cache cache, UUID playerId, String username, boolean whitelistEnabled) {
+	static BaselinePlayerProfile cachedProfile(Cache cache, UUID playerId, boolean whitelistEnabled) {
 		if (cache == null || playerId == null) {
-			return false;
+			return null;
 		}
-		BaselinePlayerProfile profile = whitelistEnabled
-				? cache.whitelistedPlayer(playerId) : cache.player(playerId);
-		if (profile == null) {
-			return false;
-		}
+		return whitelistEnabled ? cache.whitelistedPlayer(playerId) : cache.player(playerId);
+	}
+
+	static void applyCachedProfile(BaselinePlayerProfile profile, UUID playerId, String username) {
 		Registry.setNickname(playerId, profile.nickname() == null ? "" : profile.nickname());
 		Registry.setRoleColor(playerId, profile.colour());
 		Registry.setOriginalUsername(playerId, username);
-		return true;
+	}
+
+	static void applyCentralProfile(BaselinePlayerLoginResult result) {
+		Registry.setNickname(result.playerId(), result.nickname() == null ? "" : result.nickname());
+		Registry.setRoleColor(result.playerId(), result.colour());
+		Registry.setOriginalUsername(result.playerId(), result.username());
+		Registry.setRoles(result.playerId(), result.roles());
 	}
 }
