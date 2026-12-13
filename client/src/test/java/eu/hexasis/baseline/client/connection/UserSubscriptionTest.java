@@ -6,6 +6,7 @@ import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineOnlinePlayer;
+import eu.hexasis.baseline.protocol.BaselinePlayerLoginResult;
 import eu.hexasis.baseline.protocol.BaselinePlayerProfile;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineRole;
@@ -128,6 +129,26 @@ final class UserSubscriptionTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-SUB-005")
+	void appliesLateLoginProfileAfterItsWaiterHasTimedOut() {
+		AtomicReference<UUID> refreshedPlayerId = new AtomicReference<>();
+		RelayConnection connection = newConnection(ignored -> { }, refreshedPlayerId::set);
+		BaselinePlayerLoginResult result = new BaselinePlayerLoginResult(
+				UUID.fromString("00000000-0000-0000-0000-000000000020"), PLAYER_ID,
+				"Alex", "AlexTheGreat", "#336699", true,
+				List.of(new BaselineRole("creative", "member")));
+
+		connection.handleServerFrame(BaselineProtocol.parseFrame(
+				BaselineProtocol.encodePlayerLoginResult(result)));
+
+		assertEquals("AlexTheGreat", Registry.displayNameFor(PLAYER_ID, "fallback"));
+		assertEquals("#336699", Registry.roleColorFor(PLAYER_ID));
+		assertEquals("Alex", Registry.originalUsernameFor(PLAYER_ID, "fallback"));
+		assertEquals(List.of(new BaselineRole("creative", "member")), Registry.rolesFor(PLAYER_ID));
+		assertEquals(PLAYER_ID, refreshedPlayerId.get());
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-WLS-011")
 	void whitelistSnapshotReplacesPlayerCacheAndNotifiesRevokedPlayers() throws Exception {
 		Cache cache = new Cache(temporaryDirectory.resolve("player_cache.json"));
@@ -151,10 +172,16 @@ final class UserSubscriptionTest {
 	}
 
 	private static RelayConnection newConnection(java.util.function.Consumer<BaselineChatMessage> chatHandler) {
+		return newConnection(chatHandler, ignored -> { });
+	}
+
+	private static RelayConnection newConnection(
+			java.util.function.Consumer<BaselineChatMessage> chatHandler,
+			java.util.function.Consumer<UUID> nicknameUpdateHandler) {
 		return new RelayConnection(
 				new Config(URI.create("ws://127.0.0.1:25579/baseline"), "survival", "Survival",
 						null, "Baseline", "#55FFFF", "#55FF55", "#FFAA00", "#FF5555", "#AA55FF",
 						null, false),
-				TEST_LOGGER, chatHandler, ignored -> { }, ignored -> { });
+				TEST_LOGGER, chatHandler, nicknameUpdateHandler, ignored -> { });
 	}
 }

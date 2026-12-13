@@ -736,9 +736,6 @@ public final class RelayConnection {
 		try {
 			BaselinePlayerLoginResult result = BaselineProtocol.decodePlayerLoginResult(frame);
 			CompletableFuture<BaselinePlayerLoginResult> pending = pendingPlayerLoginChecks.remove(result.requestId());
-			if (pending == null) {
-				return;
-			}
 			boolean changed = Registry.setNickname(result.playerId(), result.nickname() == null ? "" : result.nickname());
 			changed |= Registry.setRoleColor(result.playerId(), result.colour());
 			changed |= Registry.setOriginalUsername(result.playerId(), result.username());
@@ -755,7 +752,9 @@ public final class RelayConnection {
 			if (changed) {
 				nicknameUpdateHandler.accept(result.playerId());
 			}
-			pending.complete(result);
+			if (pending != null) {
+				pending.complete(result);
+			}
 		} catch (IllegalArgumentException e) {
 			logger.warn("Ignoring malformed player login result from the relay.", e);
 		}
