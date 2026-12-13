@@ -1,67 +1,46 @@
 package eu.hexasis.baseline.minecraft.chat;
 
-import eu.hexasis.baseline.client.chat.PrivateMessageNameColor;
-import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.contents.TranslatableContents;
 
 public final class PlayerLifecycleMessage {
+
 	private static final String JOINED_TRANSLATION_KEY = "multiplayer.player.joined";
 	private static final String LEFT_TRANSLATION_KEY = "multiplayer.player.left";
 	private static final String JOINED_SUFFIX = " joined the game";
 	private static final String LEFT_SUFFIX = " left the game";
-	private static final String FORMER_USERNAME_ANNOTATION = " (formerly known as ";
 
-	private PlayerLifecycleMessage() {
-	}
+	private PlayerLifecycleMessage() {}
 
 	public static Component formatJoin(String playerName, int roleColor) {
-		return format(playerName, JOINED_SUFFIX, roleColor);
+		return Component.literal("| ").withColor(0x00FF00).append(
+				Component.translatable(JOINED_TRANSLATION_KEY, Component.literal(playerName).withColor(roleColor))
+				.withColor(0xAAAAAA));
 	}
 
 	public static Component formatLeave(String playerName, int roleColor) {
-		return format(playerName, LEFT_SUFFIX, roleColor);
+		return Component.literal("| ").withColor(0xFFFF00).append(
+				Component.translatable(LEFT_TRANSLATION_KEY, Component.literal(playerName).withColor(roleColor))
+				.withColor(0xAAAAAA));
 	}
 
 	public static Component formatVanillaMessage(Component message, String playerName, int roleColor) {
-		String suffix = lifecycleSuffix(message);
-		return suffix == null ? message : format(playerName, suffix, roleColor);
-	}
-
-	private static String lifecycleSuffix(Component message) {
 		if (message.getContents() instanceof TranslatableContents contents) {
 			return switch (contents.getKey()) {
-				case JOINED_TRANSLATION_KEY -> JOINED_SUFFIX;
-				case LEFT_TRANSLATION_KEY -> LEFT_SUFFIX;
-				default -> null;
+				case JOINED_TRANSLATION_KEY -> formatJoin(playerName, roleColor);
+				case LEFT_TRANSLATION_KEY -> formatLeave(playerName, roleColor);
+				default -> message;
 			};
 		}
-		return lifecycleSuffix(message.getString());
-	}
 
-	private static String lifecycleSuffix(String message) {
-		if (message.endsWith(JOINED_SUFFIX)) {
-			return JOINED_SUFFIX;
+		String messageText = message.getString();
+		if (messageText.endsWith(JOINED_SUFFIX)) {
+			return formatJoin(playerName, roleColor);
 		}
-		if (message.endsWith(LEFT_SUFFIX)) {
-			return LEFT_SUFFIX;
+		if (messageText.endsWith(LEFT_SUFFIX)) {
+			return formatLeave(playerName, roleColor);
 		}
-		return null;
+		return message;
 	}
 
-	private static Component format(String playerName, String suffix, int roleColor) {
-		return format(Component.literal(playerName), suffix, roleColor);
-	}
-
-	private static Component format(Component playerName, String suffix, int roleColor) {
-		String nameText = playerName.getString();
-		int formerUsernameStart = nameText.indexOf(FORMER_USERNAME_ANNOTATION);
-		MutableComponent nameWithoutFormerUsername = formerUsernameStart >= 0 && nameText.endsWith(")")
-				? Component.literal(nameText.substring(0, formerUsernameStart))
-				: playerName.copy();
-		MutableComponent formattedName = nameWithoutFormerUsername.withStyle(style -> style.withColor(
-				PrivateMessageNameColor.limitSaturationAndLightness(roleColor)));
-		return formattedName.append(Component.literal(suffix).withStyle(ChatFormatting.GRAY));
-	}
 }

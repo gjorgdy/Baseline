@@ -14,7 +14,17 @@ dependencies {
 	implementation project(':client')
 	implementation project(':minecraft:shared')
 	compileOnly libs.mixin
+	testImplementation libs.junit.jupiter
+	testImplementation libs.mixin
+	testRuntimeOnly libs.junit.platform.launcher
 }
+
+tasks.withType(Test).configureEach {
+	useJUnitPlatform()
+}
+
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.compileClasspath
 
 neoForge {
 	version = libs.versions.neoforge.get()
