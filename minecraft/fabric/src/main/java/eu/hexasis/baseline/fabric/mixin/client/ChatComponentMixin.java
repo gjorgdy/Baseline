@@ -2,7 +2,9 @@ package eu.hexasis.baseline.fabric.mixin.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
+import com.llamalad7.mixinextras.sugar.Local;
 import eu.hexasis.baseline.client.chat.ChannelPolicy;
+import eu.hexasis.baseline.client.chat.EventDisplayPolicy;
 import eu.hexasis.baseline.client.chat.ImagePreview;
 import eu.hexasis.baseline.client.chat.ImagePreviews;
 import eu.hexasis.baseline.client.chat.MediaPreviewHitbox;
@@ -36,6 +38,7 @@ import net.minecraft.util.FormattedCharSequence;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -93,6 +96,18 @@ abstract class ChatComponentMixin {
 
 	@Invoker(value = "refreshTrimmedMessages", remap = false)
 	abstract void baseline$refreshTrimmedMessages();
+
+	@ModifyArg(method = "accept", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fill(IIIII)V"),
+			index = 4, remap = false)
+	private int baseline$darkenEventBackground(int backgroundColor, @Local(argsOnly = true) Line line) {
+		Component message = line.parent().content();
+		if (!EventDisplayPolicy.hasColoredPipePrefix(
+				message.getString(), message.getStyle().getColor() != null)) {
+			return backgroundColor;
+		}
+		return EventDisplayPolicy.slightlyDarkenBackground(backgroundColor);
+	}
 
 	@ModifyVariable(method = "addClientSystemMessage(Lnet/minecraft/network/chat/Component;)V",
 			at = @At("HEAD"), argsOnly = true, ordinal = 0, remap = false)

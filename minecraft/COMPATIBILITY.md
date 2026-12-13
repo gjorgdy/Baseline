@@ -37,7 +37,7 @@ Use the adapter-specific run directory: `minecraft/fabric/run` or `minecraft/neo
 | --- | --- |
 | `:minecraft:fabric:build` | Passed |
 | `:minecraft:neoforge:build` | Passed |
-| Adapter unit tests | No test sources exist (`test NO-SOURCE`) |
+| Adapter unit tests | Passed (`:minecraft:fabric:test` and `:minecraft:neoforge:test`) |
 | Vanilla client joins | Not run: matching vanilla clients are not installed in the current environment |
 
-The NeoForge runtime check also requires the EULA to be accepted in its run directory; it has not been accepted in the current environment. No incompatibility has been reproduced, so no shared chat, protocol, or mixin code was changed. Complete and record the live join checks before treating vanilla-client compatibility as verified.
+The NeoForge runtime check also requires the EULA to be accepted in its run directory; it has not been accepted in the current environment. Vanilla-client runtime checks were not possible in this environment, so the changes described elsewhere do not establish join compatibility. Complete and record the live join checks before treating vanilla-client compatibility as verified.

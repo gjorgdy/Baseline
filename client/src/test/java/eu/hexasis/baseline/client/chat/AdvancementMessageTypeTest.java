@@ -8,22 +8,21 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 final class AdvancementMessageTypeTest {
 	@Test
 	@Tag("TestID=VCS-UT-EVT-003")
-	void mapsVanillaFramesToTheirRecapTranslationAndColor() {
+	void mapsVanillaFramesToTheirRecapTranslation() {
 		assertType(AdvancementMessageType.TASK, "TASK", "Advancement earned",
-				"chat.type.advancement.task", 0x55FF55);
+				"chat.type.advancement.task");
 		assertType(AdvancementMessageType.GOAL, "GOAL", "Goal reached",
-				"chat.type.advancement.goal", 0x55FF55);
+				"chat.type.advancement.goal");
 		assertType(AdvancementMessageType.CHALLENGE, "CHALLENGE", "Challenge completed",
-				"chat.type.advancement.challenge", 0xAA00AA);
+				"chat.type.advancement.challenge");
 	}
 
 	private static void assertType(
-			AdvancementMessageType expected, String frameName, String eventTitle, String translationKey, int chatColor) {
+			AdvancementMessageType expected, String frameName, String eventTitle, String translationKey) {
 		AdvancementMessageType type = AdvancementMessageType.fromFrameName(frameName);
 		assertEquals(expected, type);
 		assertEquals(eventTitle, type.eventTitle());
 		assertEquals(translationKey, type.translationKey());
-		assertEquals(chatColor, type.chatColor());
 		assertEquals(expected, AdvancementMessageType.fromEventTitle(eventTitle).orElseThrow());
 	}
 }

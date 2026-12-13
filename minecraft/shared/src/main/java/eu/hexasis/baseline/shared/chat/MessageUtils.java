@@ -12,18 +12,18 @@ public final class MessageUtils {
 
 	private MessageUtils() {}
 
-	public static Component formatJoin(String playerName, int roleColor, int eventColor) {
+	public static Component formatJoin(Component playerName, int eventColor) {
 		return prependPipe(Component.translatable(
-				JOINED_TRANSLATION_KEY, Component.literal(playerName).withColor(roleColor))
+			JOINED_TRANSLATION_KEY, Objects.requireNonNull(playerName, "playerName"))
 					.withColor(LIFECYCLE_TEXT_COLOR),
-				eventColor);
+			eventColor);
 	}
 
-	public static Component formatLeave(String playerName, int roleColor, int eventColor) {
+	public static Component formatLeave(Component playerName, int eventColor) {
 		return prependPipe(Component.translatable(
-				LEFT_TRANSLATION_KEY, Component.literal(playerName).withColor(roleColor))
+			LEFT_TRANSLATION_KEY, Objects.requireNonNull(playerName, "playerName"))
 					.withColor(LIFECYCLE_TEXT_COLOR),
-				eventColor);
+			eventColor);
 	}
 
 	public static Component prependPipeToVanillaEvent(Component message, int eventColor) {

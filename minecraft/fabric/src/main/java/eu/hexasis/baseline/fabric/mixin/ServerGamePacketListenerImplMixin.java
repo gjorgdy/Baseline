@@ -36,10 +36,9 @@ abstract class ServerGamePacketListenerImplMixin {
 	private void baseline$removePlayerFromWorld(
 			PlayerList playerList, Component message, boolean overlay) {
 		Component formattedMessage = MessageUtils.formatLeave(
-				BaselineApi.getDisplayNameString(player),
-				BaselineApi.getColor(player),
-				Entrypoint.leaveEventColorValue()
-		);
+				Entrypoint.createHoverablePlayerName(
+						BaselineApi.getDisplayNameString(player), BaselineApi.getColor(player)),
+				Entrypoint.leaveEventColorValue());
 		playerList.broadcastSystemMessage(formattedMessage, overlay);
 	}
 }

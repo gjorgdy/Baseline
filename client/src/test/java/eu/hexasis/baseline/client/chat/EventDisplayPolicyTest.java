@@ -4,6 +4,7 @@ import eu.hexasis.baseline.protocol.BaselineEvent;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -33,6 +34,18 @@ final class EventDisplayPolicyTest {
 		assertTrue(EventDisplayPolicy.shouldDisplayLive(remoteAdvancement, "survival"));
 		assertTrue(EventDisplayPolicy.shouldDisplayLive(remoteGoal, "survival"));
 		assertTrue(EventDisplayPolicy.shouldDisplayLive(remoteChallenge, "survival"));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-EVT-005")
+	void darkensOnlyMessagesWithAColoredPipePrefix() {
+		assertTrue(EventDisplayPolicy.hasColoredPipePrefix("| Alex joined the game", true));
+		assertFalse(EventDisplayPolicy.hasColoredPipePrefix("| Alex joined the game", false));
+		assertFalse(EventDisplayPolicy.hasColoredPipePrefix("Alex joined the game", true));
+		assertEquals(0x50000000, EventDisplayPolicy.slightlyDarkenBackground(0x40000000));
+		assertEquals(0xFF737373, EventDisplayPolicy.slightlyDarkenBackground(0xFF808080));
+		assertEquals(0x00000000, EventDisplayPolicy.slightlyDarkenBackground(0x00000000));
+		assertEquals(0xFFE5E5E5, EventDisplayPolicy.slightlyDarkenBackground(0xFFFFFFFF));
 	}
 
 	private static BaselineEvent event(String sourceServerId, String title) {

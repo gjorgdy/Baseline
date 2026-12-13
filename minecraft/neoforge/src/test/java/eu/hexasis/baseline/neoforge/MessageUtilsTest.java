@@ -30,18 +30,20 @@ class MessageUtilsTest {
 
 	@Test
 	@Tag("TestID=VCS-UT-MSG-001")
-	void formatsJoinWithBaselineIdentityAndConfiguredEventColor() {
-		Component formatted = MessageUtils.formatJoin("Alex", ROLE_COLOR, JOIN_EVENT_COLOR);
+	void preservesStyledPlayerIdentityInJoinMessages() {
+		Component playerName = styledPlayerName();
+		Component formatted = MessageUtils.formatJoin(playerName, JOIN_EVENT_COLOR);
 
-		assertLifecycleMessage(formatted, "multiplayer.player.joined", "Alex", JOIN_EVENT_COLOR);
+		assertLifecycleMessage(formatted, "multiplayer.player.joined", playerName, JOIN_EVENT_COLOR);
 	}
 
 	@Test
 	@Tag("TestID=VCS-UT-MSG-002")
-	void formatsLeaveWithBaselineIdentityAndConfiguredEventColor() {
-		Component formatted = MessageUtils.formatLeave("Alex", ROLE_COLOR, LEAVE_EVENT_COLOR);
+	void preservesStyledPlayerIdentityInLeaveMessages() {
+		Component playerName = styledPlayerName();
+		Component formatted = MessageUtils.formatLeave(playerName, LEAVE_EVENT_COLOR);
 
-		assertLifecycleMessage(formatted, "multiplayer.player.left", "Alex", LEAVE_EVENT_COLOR);
+		assertLifecycleMessage(formatted, "multiplayer.player.left", playerName, LEAVE_EVENT_COLOR);
 	}
 
 	@Test
@@ -139,7 +141,7 @@ class MessageUtilsTest {
 	}
 
 	private static void assertLifecycleMessage(
-			Component message, String translationKey, String playerName, int prefixColor) {
+			Component message, String translationKey, Component playerName, int prefixColor) {
 		assertEquals(Component.literal("| ").getContents(), message.getContents());
 		assertEquals(prefixColor, message.getStyle().getColor().getValue());
 		Component lifecycleText = message.getSiblings().getFirst();
@@ -147,6 +149,11 @@ class MessageUtilsTest {
 		assertEquals(translationKey, contents.getKey());
 		assertEquals(0xAAAAAA, lifecycleText.getStyle().getColor().getValue());
 		Component name = (Component) contents.getArgs()[0];
-		assertEquals(Component.literal(playerName).withColor(ROLE_COLOR), name);
+		assertEquals(playerName, name);
+	}
+
+	private static Component styledPlayerName() {
+		return Component.literal("Alex").withColor(ROLE_COLOR)
+				.withStyle(style -> style.withBold(true));
 	}
 }

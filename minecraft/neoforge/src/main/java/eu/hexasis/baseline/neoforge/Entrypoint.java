@@ -3,6 +3,7 @@ package eu.hexasis.baseline.neoforge;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.logging.LogUtils;
+import eu.hexasis.baseline.client.chat.AdvancementEventContent;
 import eu.hexasis.baseline.client.chat.AdvancementMessageType;
 import eu.hexasis.baseline.client.chat.ChannelPolicy;
 import eu.hexasis.baseline.client.chat.ChatTooltipText;
@@ -534,7 +535,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		return styledIdentityTooltip(ChatTooltipText.forChatMessage(message), nicknameColor);
 	}
 
-	private Component styledIdentityTooltip(String tooltipText, TextColor nicknameColor) {
+	private static Component styledIdentityTooltip(String tooltipText, TextColor nicknameColor) {
 		String[] lines = tooltipText.split("\n");
 		MutableComponent tooltip = Component.literal(lines[0]);
 		if (nicknameColor != null) {
@@ -721,15 +722,13 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 			return event.author() == null
 					? MessageUtils.prependPipe(
 							Component.literal(event.content()).withStyle(ChatFormatting.GRAY), event.color())
-					: MessageUtils.formatJoin(event.author(),
-							event.authorColor() == null ? 0xFFFFFF : event.authorColor(), event.color());
+					: MessageUtils.formatJoin(eventAuthorComponent(event.author(), event.authorColor()), event.color());
 		}
 		if (event.title().equals("Player left") && event.content() != null) {
 			return event.author() == null
 					? MessageUtils.prependPipe(
 							Component.literal(event.content()).withStyle(ChatFormatting.GRAY), event.color())
-					: MessageUtils.formatLeave(event.author(),
-							event.authorColor() == null ? 0xFFFFFF : event.authorColor(), event.color());
+					: MessageUtils.formatLeave(eventAuthorComponent(event.author(), event.authorColor()), event.color());
 		}
 		if (event.title().equals("Player died") && event.content() != null && !event.content().isBlank()) {
 			return MessageUtils.prependPipe(formatDeathMessage(event), event.color());
@@ -772,17 +771,25 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 	}
 
 	private Component formatAdvancementEvent(BaselineEvent event, AdvancementMessageType messageType) {
-		String content = event.content();
-		int descriptionStart = content.indexOf('\n');
-		String title = content.startsWith("## ") ? content.substring(3,
-				descriptionStart < 0 ? content.length() : descriptionStart) : content;
-		MutableComponent author = Component.literal(event.author());
-		if (event.authorColor() != null) {
-			author = author.withStyle(style -> style.withColor(event.authorColor()));
-		}
-		Component advancementTitle = Component.literal("[" + title + "]")
-				.withStyle(style -> style.withColor(messageType.chatColor()));
-		return Component.translatable(messageType.translationKey(), author, advancementTitle);
+		AdvancementEventContent content = AdvancementEventContent.parse(event.content());
+		Component author = eventAuthorComponent(event.author(), event.authorColor());
+		String hoverText = content.description().isBlank() ? content.title() : content.description();
+		Component advancementTitle = Component.literal("[" + content.title() + "]")
+				.withStyle(style -> style.withColor(ChatFormatting.GRAY).withHoverEvent(
+						new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+								Component.literal(hoverText).withStyle(ChatFormatting.GRAY))));
+		return Component.translatable(messageType.translationKey(), author, advancementTitle)
+				.withStyle(ChatFormatting.GRAY);
+	}
+
+	private Component eventAuthorComponent(String playerName, Integer roleColor) {
+		return createHoverablePlayerName(playerName, roleColor == null ? 0xFFFFFF : roleColor);
+	}
+
+	public static Component createHoverablePlayerName(String playerName, int roleColor) {
+		MutableComponent author = Component.literal(playerName).withColor(roleColor);
+		return author.withStyle(style -> style.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+				styledIdentityTooltip(ChatTooltipText.forMinecraftPlayer(playerName, null), style.getColor()))));
 	}
 
 	private Component formatDeathMessage(BaselineEvent event) {
@@ -794,8 +801,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		}
 
 		return Component.literal(content.substring(0, nameStart)).withStyle(ChatFormatting.GRAY)
-				.append(Component.literal(playerName).withStyle(style ->
-						style.withColor(event.authorColor() == null ? 0xFFFFFF : event.authorColor())))
+				.append(eventAuthorComponent(playerName, event.authorColor()))
 				.append(Component.literal(content.substring(nameStart + playerName.length()))
 						.withStyle(ChatFormatting.GRAY));
 	}

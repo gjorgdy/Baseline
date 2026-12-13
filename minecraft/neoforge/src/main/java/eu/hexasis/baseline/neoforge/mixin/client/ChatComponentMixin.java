@@ -1,7 +1,9 @@
 package eu.hexasis.baseline.neoforge.mixin.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.llamalad7.mixinextras.sugar.Local;
 import eu.hexasis.baseline.client.chat.ChannelPolicy;
+import eu.hexasis.baseline.client.chat.EventDisplayPolicy;
 import eu.hexasis.baseline.client.chat.ImagePreview;
 import eu.hexasis.baseline.client.chat.ImagePreviews;
 import eu.hexasis.baseline.client.chat.MediaPreviewHitbox;
@@ -35,6 +37,7 @@ import net.minecraft.world.entity.player.ChatVisiblity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -76,6 +79,7 @@ abstract class ChatComponentMixin {
 	private static final Map<GuiMessage, Integer> MEDIA_SLOT_COUNTS = new IdentityHashMap<>();
 	private static final Map<GuiMessage, String> LOADED_LINK_PREVIEWS = new IdentityHashMap<>();
 	private static final Map<GuiMessage, String> INLINE_IMAGE_STATES = new IdentityHashMap<>();
+	private static final Map<GuiMessage.Line, GuiMessage> LINE_OWNERS = new IdentityHashMap<>();
 	private static final System.Logger LOGGER = System.getLogger(ChatComponentMixin.class.getName());
 	private static int textureCount;
 
@@ -93,6 +97,18 @@ abstract class ChatComponentMixin {
 
 	@Invoker("refreshTrimmedMessages")
 	abstract void baseline$refreshTrimmedMessages();
+
+	@ModifyArg(method = "render", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/gui/GuiGraphics;fill(IIIII)V", ordinal = 0),
+			index = 4)
+	private int baseline$darkenEventBackground(int backgroundColor, @Local GuiMessage.Line line) {
+		GuiMessage message = LINE_OWNERS.get(line);
+		if (message == null || !EventDisplayPolicy.hasColoredPipePrefix(
+				message.content().getString(), message.content().getStyle().getColor() != null)) {
+			return backgroundColor;
+		}
+		return EventDisplayPolicy.slightlyDarkenBackground(backgroundColor);
+	}
 
 	@ModifyVariable(method = "addMessage(Lnet/minecraft/network/chat/Component;)V",
 			at = @At("HEAD"), argsOnly = true, ordinal = 0)
@@ -126,6 +142,7 @@ abstract class ChatComponentMixin {
 		boolean refresh = false;
 		List<GuiMessage> messages = baseline$getAllMessages();
 		List<GuiMessage.Line> previousLines = baseline$getTrimmedMessages();
+		baseline$updateLineOwners(messages, previousLines);
 		PreviewScrollAnchor<GuiMessage> scrollAnchor = PreviewScrollAnchor.capture(
 				baseline$trimmedMessageOwners(messages, previousLines), baseline$getChatScrollbarPos());
 		Set<GuiMessage> currentMessages = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -174,6 +191,7 @@ abstract class ChatComponentMixin {
 		if (refresh) {
 			baseline$refreshTrimmedMessages();
 			List<GuiMessage.Line> refreshedLines = baseline$getTrimmedMessages();
+			baseline$updateLineOwners(messages, refreshedLines);
 			if (scrollAnchor != null) {
 				List<GuiMessage> refreshedLineMessages = baseline$trimmedMessageOwners(messages, refreshedLines);
 				int maximumScrollPosition = Math.max(0,
@@ -210,6 +228,18 @@ abstract class ChatComponentMixin {
 			}
 		}
 		return lineOwners;
+	}
+
+	private static void baseline$updateLineOwners(
+			List<GuiMessage> messages, List<GuiMessage.Line> lines) {
+		LINE_OWNERS.clear();
+		List<GuiMessage> owners = baseline$trimmedMessageOwners(messages, lines);
+		for (int index = 0; index < lines.size(); index++) {
+			GuiMessage owner = owners.get(index);
+			if (owner != null) {
+				LINE_OWNERS.put(lines.get(index), owner);
+			}
+		}
 	}
 
 	@Redirect(method = "addMessageToDisplayQueue", at = @At(value = "INVOKE",

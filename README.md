@@ -68,7 +68,7 @@ From the repository root, build the project:
    .\gradlew.bat :minecraft:neoforge:runServer
    ```
 
-4. Start the Minecraft server again. Install the matching mod on clients too if you want client-side chat media and link previews.
+4. Start the Minecraft server again. Install the matching mod on clients too for colored nametags, event-message styling, image pasting, and rich media previews.
 
 In-game, regular messages stay on their server; prefix a message with `!` to send it to the shared network chat. For complete configuration, account, and Discord instructions, see the module guides below.
 

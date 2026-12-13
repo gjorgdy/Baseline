@@ -25,10 +25,9 @@ public abstract class PlayerListMixin {
 	private void baseline$placeNewPlayer(
 			PlayerList playerList, Component message, boolean overlay, @Local(argsOnly = true, name = "player") ServerPlayer player) {
 		Component formattedMessage = MessageUtils.formatJoin(
-			BaselineApi.getDisplayNameString(player),
-			BaselineApi.getColor(player),
-			Entrypoint.joinEventColorValue()
-		);
+				Entrypoint.createHoverablePlayerName(
+						BaselineApi.getDisplayNameString(player), BaselineApi.getColor(player)),
+				Entrypoint.joinEventColorValue());
 		playerList.broadcastSystemMessage(formattedMessage, overlay);
 	}
 
