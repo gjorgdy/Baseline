@@ -1,7 +1,9 @@
 package eu.hexasis.baseline.central;
 
+import eu.hexasis.baseline.client.chat.MarkdownParser;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineImageUploadMetadata;
+import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -45,7 +47,7 @@ final class BaselineImageUploadRoutingTest {
 		assertEquals("Survival", message.sourceServerName());
 		assertEquals("survival/general", message.channel());
 		assertEquals(metadata.user(), message.user());
-		assertEquals("The view from spawn " + MEDIA_PROXY_URL, message.message());
+		assertEquals("The view from spawn [[screenshot.png]](" + MEDIA_PROXY_URL + ")", message.message());
 		assertEquals("Minecraft", message.sourcePlatform());
 	}
 
@@ -55,7 +57,19 @@ final class BaselineImageUploadRoutingTest {
 		BaselineChatMessage message = BaselineServer.imageShareMessage(
 				"survival", "Survival", metadata(null), MEDIA_PROXY_URL);
 
-		assertEquals("Shared an image: " + MEDIA_PROXY_URL, message.message());
+		assertEquals("Shared an image: [[screenshot.png]](" + MEDIA_PROXY_URL + ")", message.message());
+		assertTrue(MarkdownParser.parse(message.message()).stream().anyMatch(segment ->
+				"[screenshot.png]".equals(segment.text()) && MEDIA_PROXY_URL.equals(segment.link())));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-IMG-023")
+	void truncatesTheCaptionToFitTheFormattedImageLink() {
+		BaselineChatMessage message = BaselineServer.imageShareMessage(
+				"survival", "Survival", metadata("a".repeat(BaselineProtocol.MAX_MESSAGE_LENGTH)), MEDIA_PROXY_URL);
+
+		assertEquals(BaselineProtocol.MAX_MESSAGE_LENGTH, message.message().length());
+		assertTrue(message.message().endsWith("[[screenshot.png]](" + MEDIA_PROXY_URL + ")"));
 	}
 
 	@Test

@@ -83,18 +83,19 @@ final class BaselineServer {
 		}
 		String caption = metadata.caption() == null || metadata.caption().isBlank()
 				? null : BaselineProtocol.normalizeEscapedNewlines(metadata.caption());
+		String imageLink = "[[" + metadata.fileName() + "]](" + discordMediaProxyUrl + ")";
 		String message;
 		if (caption == null) {
-			message = "Shared an image: " + discordMediaProxyUrl;
+			message = "Shared an image: " + imageLink;
 		} else {
-			int captionLength = BaselineProtocol.MAX_MESSAGE_LENGTH - discordMediaProxyUrl.length() - 1;
+			int captionLength = BaselineProtocol.MAX_MESSAGE_LENGTH - imageLink.length() - 1;
 			if (captionLength < 1) {
-				message = "Shared an image: " + discordMediaProxyUrl;
+				message = "Shared an image: " + imageLink;
 			} else {
 				if (caption.length() > captionLength) {
 					caption = caption.substring(0, captionLength);
 				}
-				message = caption + " " + discordMediaProxyUrl;
+				message = caption + " " + imageLink;
 			}
 		}
 		if (message.length() > BaselineProtocol.MAX_MESSAGE_LENGTH) {
