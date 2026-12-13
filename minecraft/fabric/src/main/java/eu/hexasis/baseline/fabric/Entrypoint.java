@@ -279,12 +279,16 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 			return null;
 		}
 		boolean allowed = RUNTIME.isPlayerAllowedToJoin(playerName, playerId);
-		if (!config.whitelistEnabled()) {
+		if (allowed && !config.whitelistEnabled()) {
 			LOGGER.info("Whitelist enforcement is disabled; allowing player '{}'.", playerName);
-			return null;
 		}
 		if (allowed) {
 			return null;
+		}
+		if (!config.whitelistEnabled()) {
+			LOGGER.warn("Could not retrieve player profile for '{}'; denying login.", playerName);
+			return Component.literal("Could not retrieve your Baseline player profile. Please try again later.")
+					.withStyle(ChatFormatting.RED);
 		}
 		LOGGER.warn("Player '{}' is not permitted by the current whitelist check; denying login.", playerName);
 		return Component.literal(config.language().whitelistLoginDenied())

@@ -5,11 +5,9 @@ import eu.hexasis.baseline.client.chat.EventDisplayPolicy;
 import eu.hexasis.baseline.client.config.Config;
 import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.client.image.UploadReceiver;
-import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
-import eu.hexasis.baseline.protocol.BaselinePlayerProfile;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 
@@ -18,13 +16,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 
 /** Owns platform-neutral Baseline server lifecycle state for a Minecraft loader adapter. */
 public final class MinecraftServerRuntime<S> {
 	private static final int STATUS_INTERVAL_TICKS = 200;
-	private static final int PLAYER_LOGIN_CHECK_TIMEOUT_SECONDS = 5;
 	private static volatile MinecraftServerRuntime<?> activeRuntime;
 
 	private final MessageHistory messageHistory = new MessageHistory();
@@ -154,52 +149,35 @@ public final class MinecraftServerRuntime<S> {
 		return offlineWarnedPlayers.add(playerId);
 	}
 
-	/**
-		 * Checks current access and refreshes the player's profile before allowing a login.
-	 * The local player cache is consulted only while the relay is disconnected.
-	 */
+	/** Checks current access and obtains the player's profile before allowing a login. */
 	public boolean isPlayerAllowedToJoin(String username, UUID playerId) {
 		Config currentConfig = config;
 		if (currentConfig == null) {
 			return true;
 		}
-		Registry.setOriginalUsername(playerId, username);
 		boolean whitelistEnabled = currentConfig.whitelistEnabled();
 		RelayConnection currentConnection = connection;
 		if (currentConnection != null && currentConnection.isConnected()) {
 			var loginCheck = currentConnection.requestPlayerLoginCheck(playerId, username);
 			try {
-				var result = loginCheck.get(PLAYER_LOGIN_CHECK_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+				var result = PlayerLoginProfileResolver.awaitCentralResult(loginCheck);
 				return !whitelistEnabled || result.whitelisted();
 			} catch (InterruptedException e) {
 				loginCheck.cancel(false);
 				Thread.currentThread().interrupt();
-				if (whitelistEnabled) {
+				if (whitelistEnabled && currentConnection.isConnected()) {
 					host.warn("Interrupted while verifying the whitelist for " + username + ".");
-				}
-				return !whitelistEnabled;
-			} catch (TimeoutException e) {
-				loginCheck.cancel(false);
-				if (currentConnection.isConnected()) {
-					if (whitelistEnabled) {
-						host.warn("Could not verify the whitelist for " + username + ".");
-					}
-					return !whitelistEnabled;
+					return false;
 				}
 			} catch (ExecutionException e) {
-				if (currentConnection.isConnected()) {
-					if (whitelistEnabled) {
-						host.warn("Could not verify the whitelist for " + username + ".");
-					}
-					return !whitelistEnabled;
+				if (whitelistEnabled && currentConnection.isConnected()) {
+					host.warn("Could not verify the whitelist for " + username + ".");
+					return false;
 				}
 			}
 		}
-		if (!whitelistEnabled) {
-			updateCachedProfile(playerId);
-			return true;
-		}
-		return isPlayerAllowedFromCache(username, playerId);
+		return PlayerLoginProfileResolver.applyCachedProfile(
+				whitelistCache, playerId, username, whitelistEnabled);
 	}
 
 	/** Checks the active server's current whitelist policy without querying or using the offline cache live. */
@@ -271,33 +249,6 @@ public final class MinecraftServerRuntime<S> {
 			connectedWhitelistPlayers = Set.copyOf(allowedPlayers.orElseThrow());
 			connectedWhitelistLoaded = true;
 		}
-	}
-
-	private boolean isPlayerAllowedFromCache(String username, UUID playerId) {
-		Cache currentCache = whitelistCache;
-		if (currentCache == null) {
-			return false;
-		}
-		BaselinePlayerProfile cachedProfile = currentCache.whitelistedPlayer(playerId);
-		if (cachedProfile == null) {
-			return false;
-		}
-		applyCachedProfile(playerId, cachedProfile);
-		Registry.setOriginalUsername(playerId, username);
-		return true;
-	}
-
-	private void updateCachedProfile(UUID playerId) {
-		Cache currentCache = whitelistCache;
-		BaselinePlayerProfile cachedProfile = currentCache == null ? null : currentCache.player(playerId);
-		if (cachedProfile != null) {
-			applyCachedProfile(playerId, cachedProfile);
-		}
-	}
-
-	private static void applyCachedProfile(UUID playerId, BaselinePlayerProfile cachedProfile) {
-		Registry.setNickname(playerId, cachedProfile.nickname() == null ? "" : cachedProfile.nickname());
-		Registry.setRoleColor(playerId, cachedProfile.colour());
 	}
 
 	private void prepareWhitelist(S server) {

@@ -1,0 +1,215 @@
+package eu.hexasis.baseline.minecraft.runtime;
+
+import eu.hexasis.baseline.client.config.Config;
+import eu.hexasis.baseline.client.logging.Logger;
+import eu.hexasis.baseline.client.nickname.Registry;
+import eu.hexasis.baseline.client.whitelist.Cache;
+import eu.hexasis.baseline.protocol.BaselineChatMessage;
+import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselinePlayerLoginResult;
+import eu.hexasis.baseline.protocol.BaselinePlayerProfile;
+import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
+import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
+import eu.hexasis.baseline.protocol.BaselineServerStatus;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.net.URI;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+final class MinecraftServerRuntimeTest {
+	private static final UUID PLAYER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+
+	@TempDir
+	Path temporaryDirectory;
+
+	@BeforeEach
+	void clearRegistry() {
+		Registry.clear();
+	}
+
+	@AfterEach
+	void clearRegistryAfterTest() {
+		Registry.clear();
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-LGN-001")
+	void deniesOfflineLoginWhenNoCachedProfileExistsAndWhitelistIsDisabled() {
+		Object server = new Object();
+		MinecraftServerRuntime<Object> runtime = new MinecraftServerRuntime<>();
+		TestHost host = new TestHost(temporaryDirectory.resolve("player_cache.json"), false);
+		runtime.onServerStarting(server, host);
+
+		try {
+			assertFalse(runtime.isPlayerAllowedToJoin("Player", PLAYER_ID));
+		} finally {
+			runtime.onServerStopping(server, host);
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-LGN-002")
+	void allowsOfflineLoginFromCachedProfileWhenWhitelistIsDisabled() throws Exception {
+		Object server = new Object();
+		MinecraftServerRuntime<Object> runtime = new MinecraftServerRuntime<>();
+		TestHost host = new TestHost(temporaryDirectory.resolve("player_cache.json"), false);
+		runtime.onServerStarting(server, host);
+
+		try {
+			runtime.whitelistCache().updatePlayer(
+					new BaselinePlayerProfile(PLAYER_ID, "CachedNickname", "#336699"), false);
+			assertTrue(runtime.isPlayerAllowedToJoin("Player", PLAYER_ID));
+			assertEquals("CachedNickname", Registry.displayNameFor(PLAYER_ID, "Player"));
+		} finally {
+			runtime.onServerStopping(server, host);
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-LGN-003")
+	void waitsForCentralProfileResultInsteadOfTimingOut() throws Exception {
+		CompletableFuture<BaselinePlayerLoginResult> centralResult = new CompletableFuture<>();
+		CountDownLatch lookupStarted = new CountDownLatch(1);
+		CompletableFuture<BaselinePlayerLoginResult> waitingLookup = CompletableFuture.supplyAsync(() -> {
+			lookupStarted.countDown();
+			try {
+				return PlayerLoginProfileResolver.awaitCentralResult(centralResult);
+			} catch (InterruptedException | ExecutionException e) {
+				throw new CompletionException(e);
+			}
+		});
+		BaselinePlayerLoginResult result = new BaselinePlayerLoginResult(
+				UUID.fromString("00000000-0000-0000-0000-000000000010"), PLAYER_ID,
+				"Player", "Nickname", "#336699", false, List.of());
+
+		try {
+			assertTrue(lookupStarted.await(1, TimeUnit.SECONDS));
+			assertFalse(waitingLookup.isDone());
+		} finally {
+			centralResult.complete(result);
+		}
+
+		assertEquals(result, waitingLookup.get(1, TimeUnit.SECONDS));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-LGN-004")
+	void enforcesWhitelistAgainstTheCachedProfileWhenRelayIsOffline() throws Exception {
+		Object server = new Object();
+		MinecraftServerRuntime<Object> runtime = new MinecraftServerRuntime<>();
+		TestHost host = new TestHost(temporaryDirectory.resolve("player_cache.json"), true);
+		runtime.onServerStarting(server, host);
+		BaselinePlayerProfile profile = new BaselinePlayerProfile(PLAYER_ID, "CachedNickname", "#336699");
+
+		try {
+			runtime.whitelistCache().updatePlayer(profile, false);
+			assertFalse(runtime.isPlayerAllowedToJoin("Player", PLAYER_ID));
+			runtime.whitelistCache().updatePlayer(profile, true);
+			assertTrue(runtime.isPlayerAllowedToJoin("Player", PLAYER_ID));
+		} finally {
+			runtime.onServerStopping(server, host);
+		}
+	}
+
+	private static final class TestHost implements MinecraftServerRuntimeHost<Object> {
+		private final Path cachePath;
+		private final Config config;
+
+		private TestHost(Path cachePath, boolean whitelistEnabled) {
+			this.cachePath = cachePath;
+			config = new Config(URI.create("ws://127.0.0.1:25579/baseline"), "survival", "Survival",
+					null, "Baseline", "#55FFFF", "#55FF55", "#FFAA00", "#FF5555", "#AA55FF",
+					null, whitelistEnabled);
+		}
+
+		@Override
+		public boolean isBaselineEnabled(Object server) {
+			return true;
+		}
+
+		@Override
+		public Config createConfig(Object server) {
+			return config;
+		}
+
+		@Override
+		public Cache createWhitelistCache(Object server, Config config) {
+			return new Cache(cachePath);
+		}
+
+		@Override
+		public Logger createLogger() {
+			return new Logger() {
+				@Override
+				public void info(String message) {
+				}
+
+				@Override
+				public void warn(String message) {
+				}
+
+				@Override
+				public void warn(String message, Throwable error) {
+				}
+			};
+		}
+
+		@Override
+		public void execute(Object server, Runnable task) {
+			task.run();
+		}
+
+		@Override
+		public void kickPlayer(Object server, UUID playerId, String reason) {
+		}
+
+		@Override
+		public void displayMessage(Object server, Config config, BaselineChatMessage message) {
+		}
+
+		@Override
+		public void refreshNickname(Object server, UUID playerId) {
+		}
+
+		@Override
+		public void displayEvent(Object server, Config config, BaselineEvent event) {
+		}
+
+		@Override
+		public void deliverPrivateMessage(Object server, BaselinePrivateMessage message) {
+		}
+
+		@Override
+		public void displayPrivateMessageResult(Object server, BaselinePrivateMessageResult result) {
+		}
+
+		@Override
+		public List<BaselineServerStatus.Player> players(Object server) {
+			return List.of();
+		}
+
+		@Override
+		public int maxPlayers(Object server) {
+			return 20;
+		}
+
+		@Override
+		public void warn(String message) {
+		}
+	}
+}
