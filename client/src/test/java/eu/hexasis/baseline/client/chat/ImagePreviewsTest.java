@@ -8,8 +8,10 @@ import org.junit.jupiter.api.io.TempDir;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -37,6 +39,37 @@ class ImagePreviewsTest {
 				"https://media.discordapp.net/attachments/1/2/caption.gif?ex=6b14229e&is=6b12d11e&hm=abc"));
 		assertTrue(ImagePreviews.isPreviewMediaUrl(
 				"https://images-ext-1.discordapp.net/external/hash/https/media.tenor.com/video.mp4"));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-MVW-026")
+	void previewsTheDiscordImageLinkWhenItsFilenameMatchesALocalScreenshot(@TempDir Path tempDir)
+			throws IOException {
+		String fileName = "2026-12-13_22.05.46.png";
+		String imageUrl = "https://media.discordapp.net/attachments/1577852608482246710/"
+				+ "1581779211067068416/2026-12-13_22.05.46.png?ex=6b205a2f&is=6b1f08af"
+				+ "&hm=cdb0258c690dbd4b251cc40db1779a3018391886e439335c4d5089be2679f5cb&";
+		String sharedMessage = "Shared an image: [[" + fileName + "]](" + imageUrl + ")";
+		Path localScreenshot = tempDir.resolve(fileName);
+		assertTrue(ImageIO.write(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), "png",
+				localScreenshot.toFile()));
+		assertNotNull(ScreenshotShareState.registerShareableScreenshot(localScreenshot));
+
+		List<MarkdownParser.Segment> segments = MarkdownParser.parse(sharedMessage);
+		String visibleMessage = segments.stream().map(MarkdownParser.Segment::text).reduce("", String::concat);
+		List<String> clickableUrls = segments.stream().map(MarkdownParser.Segment::link)
+				.filter(Objects::nonNull).toList();
+		assertEquals("Shared an image: [" + fileName + "]", visibleMessage);
+		assertEquals(List.of(imageUrl), clickableUrls);
+
+		ImageCache.cacheImage(imageUrl, ImageCache.decodeImage(Files.readAllBytes(localScreenshot)));
+		List<MediaPreviewSlot> slots = ImagePreviews.findSlots(List.of(visibleMessage), clickableUrls);
+
+		assertEquals(1, ImagePreviews.countSlots(List.of(visibleMessage), clickableUrls));
+		assertEquals(1, slots.size());
+		assertEquals(imageUrl, slots.getFirst().url());
+		assertFalse(slots.getFirst().loading());
+		assertNotNull(slots.getFirst().preview());
 	}
 
 	@Test

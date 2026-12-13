@@ -2,13 +2,17 @@ package eu.hexasis.baseline.client.chat;
 
 import eu.hexasis.baseline.client.image.ScreenshotShareState;
 
+import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /** Finds and loads image previews from the newest chat messages. */
@@ -159,7 +163,8 @@ public final class ImagePreviews {
 	}
 
 	private static Map<String, Path> candidates(List<String> messages, List<String> additionalUrls) {
-		Map<String, Path> candidates = candidates(messages);
+		Set<String> linkedMediaFileNames = linkedMediaFileNames(messages, additionalUrls);
+		Map<String, Path> candidates = candidates(messages, linkedMediaFileNames);
 		for (String url : additionalUrls) {
 			if (isPreviewMediaUrl(url)) {
 				candidates.putIfAbsent(url, null);
@@ -172,6 +177,10 @@ public final class ImagePreviews {
 	}
 
 	private static Map<String, Path> candidates(List<String> newestMessages) {
+		return candidates(newestMessages, List.of());
+	}
+
+	private static Map<String, Path> candidates(List<String> newestMessages, Set<String> linkedMediaFileNames) {
 		Map<String, Path> candidates = new LinkedHashMap<>();
 		int messageCount = Math.min(MAX_MESSAGES_TO_SCAN, newestMessages.size());
 		for (int index = 0; index < messageCount && candidates.size() < MAX_CANDIDATES; index++) {
@@ -179,7 +188,8 @@ public final class ImagePreviews {
 			String screenshotToken = ScreenshotShareState.screenshotTokenForMessage(message);
 			if (screenshotToken != null && candidates.size() < MAX_CANDIDATES) {
 				Path screenshot = ScreenshotShareState.screenshotForShareToken(screenshotToken);
-				if (screenshot != null) {
+				if (screenshot != null && !linkedMediaFileNames.contains(
+						screenshot.getFileName().toString().toLowerCase(Locale.ROOT))) {
 					String localUrl = localScreenshotUrl(screenshotToken, screenshot);
 					candidates.putIfAbsent(localUrl, screenshot);
 				}
@@ -197,6 +207,38 @@ public final class ImagePreviews {
 			}
 		}
 		return candidates;
+	}
+
+	private static Set<String> linkedMediaFileNames(List<String> messages, List<String> additionalUrls) {
+		Set<String> fileNames = new HashSet<>();
+		for (String message : messages) {
+			for (LinkParser.Link link : LinkParser.findLinks(message)) {
+				addMediaFileName(fileNames, link.target());
+			}
+		}
+		for (String url : additionalUrls) {
+			addMediaFileName(fileNames, url);
+		}
+		return fileNames;
+	}
+
+	private static void addMediaFileName(Set<String> fileNames, String url) {
+		if (!isPreviewMediaUrl(url)) {
+			return;
+		}
+		try {
+			String path = URI.create(url).getPath();
+			if (path == null || path.isEmpty()) {
+				return;
+			}
+			int lastSeparator = path.lastIndexOf('/');
+			String fileName = path.substring(lastSeparator + 1);
+			if (!fileName.isEmpty()) {
+				fileNames.add(fileName.toLowerCase(Locale.ROOT));
+			}
+		} catch (IllegalArgumentException ignored) {
+			return;
+		}
 	}
 
 	private static String localScreenshotUrl(String token, Path screenshot) {
