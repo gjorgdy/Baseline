@@ -200,8 +200,8 @@ public record Config(
 				requireString(thisServer, "label"),
 				requireString(thisServer, "color"),
 				optionalColor(events, "join_color", "#55FF55"),
-				optionalColor(events, "leave_color", "#FFAA00"),
-				optionalColor(events, "death_color", "#FF5555"),
+				optionalColor(events, "leave_color", "#FF5555"),
+				optionalColor(events, "death_color", "#AA0000"),
 				optionalColor(events, "advancement_color", "#AA55FF"),
 				optionalString(centralServer, "access_token"),
 				optionalBoolean(whitelist, "enabled", true),
@@ -251,8 +251,8 @@ public record Config(
 
 		JsonObject events = new JsonObject();
 		events.addProperty("join_color", "#55FF55");
-		events.addProperty("leave_color", "#FFAA00");
-		events.addProperty("death_color", "#FF5555");
+		events.addProperty("leave_color", "#FF5555");
+		events.addProperty("death_color", "#AA0000");
 		events.addProperty("advancement_color", "#AA55FF");
 		config.add("events", events);
 

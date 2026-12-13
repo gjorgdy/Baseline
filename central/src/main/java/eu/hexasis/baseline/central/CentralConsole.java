@@ -162,12 +162,12 @@ final class CentralConsole {
 			case "leave" -> {
 				title = "Player left";
 				content = details + " left the server";
-				colorHex = "#FFAA00";
+				colorHex = "#FF5555";
 			}
 			case "death" -> {
 				title = "Player died";
 				content = details;
-				colorHex = "#FF5555";
+				colorHex = "#AA0000";
 			}
 			case "advancement" -> {
 				int separator = details.indexOf(' ');

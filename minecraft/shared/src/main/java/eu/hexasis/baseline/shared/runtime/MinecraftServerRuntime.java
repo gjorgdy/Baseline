@@ -64,7 +64,7 @@ public final class MinecraftServerRuntime<S> {
 			startBaseline(server);
 		}
 		if (startupEventPending && connection != null
-				&& connection.sendEvent(0x55AA55, "server_started", null, null, null)
+				&& connection.sendEvent(0x00FFFF, "server_started", null, null, null)
 						== RelayConnection.SendResult.ACCEPTED) {
 			startupEventPending = false;
 		}
@@ -82,7 +82,7 @@ public final class MinecraftServerRuntime<S> {
 			imageUploadReceiver = null;
 		}
 		if (connection != null) {
-			if (connection.sendEvent(0xFF5555, "server_closed", null, null, null)
+			if (connection.sendEvent(0x555555, "server_closed", null, null, null)
 					== RelayConnection.SendResult.ACCEPTED) {
 				connection.stopAfterQueuedEvents();
 			} else {

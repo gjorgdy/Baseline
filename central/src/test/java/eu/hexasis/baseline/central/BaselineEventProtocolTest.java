@@ -79,10 +79,10 @@ final class BaselineEventProtocolTest {
 		assertEquals(0x55FF55, joined.color());
 		assertEquals("Alex joined the server", joined.content());
 		assertEquals("Player left", left.title());
-		assertEquals(0xFFAA00, left.color());
+		assertEquals(0xFF5555, left.color());
 		assertEquals("Alex left the server", left.content());
 		assertEquals("Player died", died.title());
-		assertEquals(0xFF5555, died.color());
+		assertEquals(0xAA0000, died.color());
 		assertEquals("Alex was slain by Zombie", died.content());
 		assertEquals("Advancement earned", advancement.title());
 		assertEquals(0xAA55FF, advancement.color());

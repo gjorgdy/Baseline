@@ -126,8 +126,8 @@ final class ConfigTest {
 		assertFalse(config.getAsJsonObject("this_server").has("id"));
 		JsonObject events = config.getAsJsonObject("events");
 		assertEquals("#55FF55", events.get("join_color").getAsString());
-		assertEquals("#FFAA00", events.get("leave_color").getAsString());
-		assertEquals("#FF5555", events.get("death_color").getAsString());
+		assertEquals("#FF5555", events.get("leave_color").getAsString());
+		assertEquals("#AA0000", events.get("death_color").getAsString());
 		assertEquals("#AA55FF", events.get("advancement_color").getAsString());
 		assertTrue(config.has("language"));
 		assertTrue(config.getAsJsonObject("whitelist").get("enabled").getAsBoolean());
@@ -196,6 +196,8 @@ final class ConfigTest {
 		assertNull(config.whitelistServerId());
 		assertEquals("whitelist", config.whitelistRoleId());
 		assertEquals("#55FF55", config.joinEventColorHex());
+		assertEquals("#FF5555", config.leaveEventColorHex());
+		assertEquals("#AA0000", config.deathEventColorHex());
 		assertEquals("You are not on this server's whitelist.",
 				config.language().whitelistLoginDenied());
 	}

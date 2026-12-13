@@ -368,7 +368,19 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 	public static int leaveEventColorValue() {
 		MinecraftServerRuntime<MinecraftServer> currentRuntime = activeRuntime;
 		Config config = currentRuntime == null ? null : currentRuntime.config();
-		return config == null ? 0xFFAA00 : Integer.parseInt(config.leaveEventColorHex().substring(1), 16);
+		return config == null ? 0xFF5555 : Integer.parseInt(config.leaveEventColorHex().substring(1), 16);
+	}
+
+	public static int deathEventColorValue() {
+		MinecraftServerRuntime<MinecraftServer> currentRuntime = activeRuntime;
+		Config config = currentRuntime == null ? null : currentRuntime.config();
+		return config == null ? 0xAA0000 : Integer.parseInt(config.deathEventColorHex().substring(1), 16);
+	}
+
+	public static int advancementEventColorValue() {
+		MinecraftServerRuntime<MinecraftServer> currentRuntime = activeRuntime;
+		Config config = currentRuntime == null ? null : currentRuntime.config();
+		return config == null ? 0xAA55FF : Integer.parseInt(config.advancementEventColorHex().substring(1), 16);
 	}
 
 	private static String advancementIconUrl(net.minecraft.world.item.Item item) {

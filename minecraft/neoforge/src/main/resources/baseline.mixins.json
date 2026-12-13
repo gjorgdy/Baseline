@@ -6,6 +6,7 @@
     "ServerPlayerMixin",
     "EntitySelectorParserMixin",
     "ServerGamePacketListenerImplMixin",
+    "PlayerAdvancementsMixin",
     "PlayerListMixin"
   ],
   "client": [
