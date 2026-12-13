@@ -11,6 +11,7 @@ import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.entities.IncomingWebhookClient;
 import net.dv8tion.jda.api.entities.WebhookClient;
+import net.dv8tion.jda.api.requests.restaction.WebhookMessageCreateAction;
 import net.dv8tion.jda.api.utils.FileUpload;
 
 import java.awt.Color;
@@ -41,13 +42,19 @@ final class WebhookSender {
 		if (webhook == null) {
 			return;
 		}
-		webhook.sendMessage(chatMessageContent(message.message()))
+		createChatAction(webhook, message.message())
 				.setUsername(message.user().displayName())
 				.setAvatarUrl(chatAvatarUrl(message.user()))
 				.setAllowedMentions(EnumSet.of(Message.MentionType.USER))
 				.queue(ignored -> { },
 						failure -> context.warnings().warnDiscordFailure(
 								"send chat for " + message.channel(), failure));
+	}
+
+	private WebhookMessageCreateAction<Message> createChatAction(IncomingWebhookClient webhook, String message) {
+		return XaeroWaypointMessage.parse(message)
+				.<WebhookMessageCreateAction<Message>>map(waypoint -> webhook.sendMessageEmbeds(waypoint.toEmbed()))
+				.orElseGet(() -> webhook.sendMessage(chatMessageContent(message)));
 	}
 
 	private String chatMessageContent(String message) {
