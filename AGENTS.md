@@ -32,7 +32,9 @@ It should always be VCS-UT-. in this case GLB is a example abbreviation of the f
 tested, and 001 is
 the number / id of the test within this functionality.
 
-**COMITTING**
+**COMMITTING**
+
+If the user requests a change on a recently made commit, do not make a new commit, amend the previous one.
 
 Commit often: as soon as a coherent change is complete and verified, commit it rather than waiting until the entire task is finished. Keep each commit atomic, focused on one logical operation, and independently understandable; avoid combining unrelated changes. Follow [GIT.md](GIT.md) for commit-message format.
 
