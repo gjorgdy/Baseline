@@ -4,6 +4,7 @@ build/
 target/
 .gradle/
 **/run/
+**/run-client/
 config/baseline-client.json
 data/*.sqlite
 data/*.sqlite-shm

@@ -12,6 +12,7 @@ sourceSets.main.java.srcDir rootProject.file('minecraft/shared/src/main/java')
 sourceSets.main.java.exclude 'eu/hexasis/baseline/shared/runtime/**'
 
 dependencies {
+	runtimeOnly libs.dev.auth.neoforge
 	implementation project(':core')
 	implementation project(':client')
 	implementation project(':minecraft:shared')
@@ -19,6 +20,12 @@ dependencies {
 	testImplementation libs.junit.jupiter
 	testImplementation libs.mixin
 	testRuntimeOnly libs.junit.platform.launcher
+}
+
+repositories {
+	maven {
+		url = uri('https://pkgs.dev.azure.com/djtheredstoner/DevAuth/_packaging/public/maven/v1')
+	}
 }
 
 tasks.withType(Test).configureEach {
@@ -34,6 +41,11 @@ neoForge {
 	runs {
 		client {
 			client()
+			systemProperty 'devauth.enabled', 'true'
+			def devauthAccount = providers.gradleProperty('devauth.account')
+			if (devauthAccount.isPresent()) {
+				systemProperty 'devauth.account', devauthAccount.get()
+			}
 			gameDirectory = project.file('run-client')
 		}
 

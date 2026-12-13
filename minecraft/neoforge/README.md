@@ -10,4 +10,12 @@ Build the mod from the repository root:
 .\gradlew.bat :minecraft:neoforge:build
 ```
 
+The NeoForge development `runClient` uses DevAuth for Microsoft account login, enabled by default for that run only. Configure a default account alias in DevAuth's `config.toml` (`defaultAccount = "main"` and an `[accounts.main]` entry with `type = "microsoft"`), or select an alias for one launch with `-Pdevauth.account=main`, replacing `main` with an alias configured in that file. On first login, DevAuth may ask you to complete OAuth; it stores tokens locally, separate from Fabric's DevAuth Neo cache. Do not commit or share the token file. The published mod does not bundle DevAuth.
+
+For example, launch NeoForge with a configured `main` account using:
+
+```powershell
+.\gradlew.bat :minecraft:neoforge:runClient -Pdevauth.account=main
+```
+
 See the primary [README](../../README.md) for development-server and installation instructions, and the [vanilla-client compatibility checklist](../COMPATIBILITY.md) for the join test.
