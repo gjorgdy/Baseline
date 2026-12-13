@@ -6,8 +6,6 @@ public final class PlayerLifecycleMessage {
 
 	private static final String JOINED_TRANSLATION_KEY = "multiplayer.player.joined";
 	private static final String LEFT_TRANSLATION_KEY = "multiplayer.player.left";
-	private static final String JOINED_SUFFIX = " joined the game";
-	private static final String LEFT_SUFFIX = " left the game";
 
 	private PlayerLifecycleMessage() {}
 
