@@ -24,7 +24,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.nio.ByteBuffer;
@@ -48,7 +50,8 @@ final class ImageCache {
 	private static final int MAX_CACHE_ENTRIES = 50;
 	private static final int MAX_CACHE_BYTES = 64 * 1024 * 1024;
 	private static final int MAX_REDIRECTS = 3;
-	private static final int MAX_DOWNLOAD_ATTEMPTS = 3;
+	private static final long[] DOWNLOAD_RETRY_DELAYS_SECONDS = {1, 3, 10, 30};
+	private static final long MAX_DOWNLOAD_RETRY_DELAY_SECONDS = 60;
 	static final long FAILURE_RETRY_DELAY_NANOS = TimeUnit.SECONDS.toNanos(5);
 	private static final int DOWNLOAD_THREAD_COUNT = 4;
 	private static final SessionLruCache<String, ImageData> IMAGES =
@@ -59,6 +62,11 @@ final class ImageCache {
 			DOWNLOAD_THREAD_COUNT, DOWNLOAD_THREAD_COUNT, 0L, TimeUnit.MILLISECONDS,
 			new ArrayBlockingQueue<>(128),
 			new ImageDownloadThreadFactory(), new ThreadPoolExecutor.AbortPolicy());
+	private static final ScheduledExecutorService RETRIES = Executors.newSingleThreadScheduledExecutor(task -> {
+		Thread thread = new Thread(task, "Baseline chat media retry");
+		thread.setDaemon(true);
+		return thread;
+	});
 	private static int cachedBytes;
 
 	private ImageCache() {
@@ -87,6 +95,10 @@ final class ImageCache {
 	}
 
 	static void request(String url) {
+		request(url, PinnedHttpClient.DEFAULT);
+	}
+
+	static void request(String url, PinnedHttpClient httpClient) {
 		synchronized (IMAGES) {
 			if (IMAGES.containsKey(url) || PENDING.contains(url)) {
 				return;
@@ -98,14 +110,7 @@ final class ImageCache {
 		}
 		try {
 			DOWNLOADS.execute(() -> {
-				try {
-					ImageData image = downloadWithRetries(url);
-					cacheImage(url, image);
-				} catch (IOException exception) {
-					markFailed(url);
-				} finally {
-					PENDING.remove(url);
-				}
+				downloadAttempt(url, httpClient, 1);
 			});
 		} catch (java.util.concurrent.RejectedExecutionException exception) {
 			PENDING.remove(url);
@@ -152,30 +157,52 @@ final class ImageCache {
 		}
 	}
 
-	private static ImageData downloadWithRetries(String url) throws IOException {
-		return retryDownload(() -> download(url));
+	private static void downloadAttempt(String url, PinnedHttpClient httpClient, int attemptNumber) {
+		LOGGER.log(System.Logger.Level.DEBUG, "Chat image download attempt " + attemptNumber + ".");
+		try {
+			ImageData image = download(url, httpClient);
+			if (image == null) {
+				throw new IOException("Media URL did not return supported image or video content.");
+			}
+			cacheImage(url, image);
+			PENDING.remove(url);
+			LOGGER.log(System.Logger.Level.DEBUG, "Chat image download decoded (" + image.width() + "x"
+					+ image.height() + ", " + image.frameCount() + " frame(s)).");
+		} catch (IOException | RuntimeException exception) {
+			long delaySeconds = retryDelaySeconds(attemptNumber);
+			LOGGER.log(System.Logger.Level.DEBUG, "Chat image download attempt " + attemptNumber
+					+ " failed; retrying in " + delaySeconds + " seconds ("
+					+ exception.getClass().getSimpleName() + ").");
+			scheduleRetry(url, httpClient, attemptNumber + 1, delaySeconds);
+		}
 	}
 
-	static <T> T retryDownload(java.util.concurrent.Callable<T> downloadOperation) throws IOException {
-		IOException lastFailure = null;
-		for (int attempt = 1; attempt <= MAX_DOWNLOAD_ATTEMPTS; attempt++) {
-			try {
-				T result = downloadOperation.call();
-				if (result != null) {
-					return result;
-				}
-				lastFailure = new IOException("Media URL did not return supported image or video content.");
-			} catch (Exception exception) {
-				if (exception instanceof InterruptedException) {
-					Thread.currentThread().interrupt();
-				}
-				lastFailure = exception instanceof IOException ioException
-						? ioException : new IOException("Could not load chat media.", exception);
-			}
+	static long retryDelaySeconds(int completedAttempts) {
+		if (completedAttempts < 1) {
+			throw new IllegalArgumentException("At least one download attempt must have completed.");
 		}
-		LOGGER.log(System.Logger.Level.WARNING, "Could not load chat media after "
-				+ MAX_DOWNLOAD_ATTEMPTS + " attempts.", lastFailure);
-		throw lastFailure;
+		if (completedAttempts <= DOWNLOAD_RETRY_DELAYS_SECONDS.length) {
+			return DOWNLOAD_RETRY_DELAYS_SECONDS[completedAttempts - 1];
+		}
+		return MAX_DOWNLOAD_RETRY_DELAY_SECONDS;
+	}
+
+	private static void scheduleRetry(String url, PinnedHttpClient httpClient, int nextAttempt, long delaySeconds) {
+		try {
+			RETRIES.schedule(() -> {
+				try {
+					DOWNLOADS.execute(() -> downloadAttempt(url, httpClient, nextAttempt));
+				} catch (RejectedExecutionException exception) {
+					LOGGER.log(System.Logger.Level.DEBUG, "Chat image retry queue is full; retrying in "
+							+ delaySeconds + " seconds.");
+					scheduleRetry(url, httpClient, nextAttempt, delaySeconds);
+				}
+			}, delaySeconds, TimeUnit.SECONDS);
+		} catch (RejectedExecutionException exception) {
+			PENDING.remove(url);
+			markFailed(url);
+			LOGGER.log(System.Logger.Level.WARNING, "Could not schedule a chat media retry.", exception);
+		}
 	}
 
 	private static void markFailed(String url) {

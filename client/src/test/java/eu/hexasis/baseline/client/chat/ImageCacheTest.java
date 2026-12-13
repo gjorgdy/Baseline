@@ -26,6 +26,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -41,56 +42,51 @@ class ImageCacheTest {
 	Path temporaryDirectory;
 
 	@Test
-	@Tag("TestID=VCS-UT-MVW-006")
-	void retriesMediaDownloadUntilTheThirdAttemptSucceeds() throws Exception {
-		AtomicInteger attempts = new AtomicInteger();
-		ImageData expected = new ImageData(1, 1, new byte[]{1});
+	@Tag("TestID=VCS-UT-MVW-024")
+	void increasesRetryDelayUntilItRepeatsEveryMinute() {
+		assertEquals(List.of(1L, 3L, 10L, 30L, 60L, 60L, 60L),
+				java.util.stream.IntStream.rangeClosed(1, 7)
+						.mapToLong(ImageCache::retryDelaySeconds)
+						.boxed()
+						.toList());
+	}
 
-		ImageData actual = ImageCache.retryDownload(() -> {
-			if (attempts.incrementAndGet() < 3) {
-				throw new IOException("Temporary download failure.");
+	@Test
+	@Tag("TestID=VCS-UT-MVW-025")
+	void retriesTransientMediaFailureAfterTheInitialDelay() throws Exception {
+		byte[] imageBytes = onePixelPng();
+		AtomicInteger attempts = new AtomicInteger();
+		List<Long> attemptTimes = new CopyOnWriteArrayList<>();
+		HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
+		try {
+			InetAddress loopbackAddress = InetAddress.getByName("127.0.0.1");
+			PinnedHttpClient httpClient = new PinnedHttpClient(
+					host -> new InetAddress[]{loopbackAddress}, InetAddress::isLoopbackAddress);
+			String path = "/" + UUID.randomUUID() + ".png";
+			server.createContext(path, exchange -> {
+				attemptTimes.add(System.nanoTime());
+				if (attempts.incrementAndGet() == 1) {
+					exchange.sendResponseHeaders(503, -1);
+				} else {
+					exchange.getResponseHeaders().add("Content-Type", "image/png");
+					exchange.sendResponseHeaders(200, imageBytes.length);
+					exchange.getResponseBody().write(imageBytes);
+				}
+				exchange.close();
+			});
+			server.start();
+			String url = "http://127.0.0.1:" + server.getAddress().getPort() + path;
+			ImageCache.request(url, httpClient);
+			long timeout = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+			while (!ImageCache.contains(url) && System.nanoTime() < timeout) {
+				Thread.sleep(10L);
 			}
-			return expected;
-		});
-
-		assertSame(expected, actual);
-		assertEquals(3, attempts.get());
-	}
-
-	@Test
-	@Tag("TestID=VCS-UT-MVW-007")
-	void stopsMediaDownloadAfterThreeFailedAttempts() {
-		AtomicInteger attempts = new AtomicInteger();
-
-		assertThrows(IOException.class, () -> ImageCache.retryDownload(() -> {
-			attempts.incrementAndGet();
-			throw new IOException("Download failure.");
-		}));
-
-		assertEquals(3, attempts.get());
-	}
-
-	@Test
-	@Tag("TestID=VCS-UT-MVW-017")
-	void retriesAMediaUrlAfterTheFailureCooldown() throws Exception {
-		String url = "http://127.0.0.1/" + UUID.randomUUID() + ".png";
-		ImageCache.request(url);
-
-		long timeout = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
-		while (!ImageCache.hasFailed(url) && System.nanoTime() < timeout) {
-			Thread.sleep(10L);
+			assertTrue(ImageCache.contains(url));
+			assertEquals(2, attempts.get());
+			assertTrue(attemptTimes.get(1) - attemptTimes.get(0) >= TimeUnit.MILLISECONDS.toNanos(900));
+		} finally {
+			server.stop(0);
 		}
-		assertTrue(ImageCache.hasFailed(url));
-
-		Thread.sleep(5_100L);
-		assertFalse(ImageCache.hasFailed(url));
-
-		ImageCache.request(url);
-		timeout = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
-		while (!ImageCache.hasFailed(url) && System.nanoTime() < timeout) {
-			Thread.sleep(10L);
-		}
-		assertTrue(ImageCache.hasFailed(url));
 	}
 
 	@Test
