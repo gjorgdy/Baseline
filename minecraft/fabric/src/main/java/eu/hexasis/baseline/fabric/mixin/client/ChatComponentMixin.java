@@ -97,10 +97,12 @@ abstract class ChatComponentMixin {
 	@Invoker(value = "refreshTrimmedMessages", remap = false)
 	abstract void baseline$refreshTrimmedMessages();
 
-	@ModifyArg(method = "accept", at = @At(value = "INVOKE",
+	@ModifyArg(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;"
+			+ "Lnet/minecraft/client/gui/Font;IIILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V",
+			at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fill(IIIII)V"),
 			index = 4, remap = false)
-	private int baseline$darkenEventBackground(int backgroundColor, @Local(argsOnly = true) Line line) {
+	private int baseline$darkenEventBackground(int backgroundColor, @Local Line line) {
 		Component message = line.parent().content();
 		if (!EventDisplayPolicy.hasColoredPipePrefix(
 				message.getString(), message.getStyle().getColor() != null)) {
