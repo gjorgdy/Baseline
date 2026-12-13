@@ -3,7 +3,7 @@ package eu.hexasis.baseline.neoforge.mixin;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.authlib.GameProfile;
 import eu.hexasis.baseline.api.BaselineApi;
-import eu.hexasis.baseline.minecraft.chat.PlayerLifecycleMessage;
+import eu.hexasis.baseline.minecraft.chat.MessageUtils;
 import eu.hexasis.baseline.neoforge.Entrypoint;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -24,9 +24,10 @@ public abstract class PlayerListMixin {
 					+ "Lnet/minecraft/network/chat/Component;Z)V"), remap = false)
 	private void baseline$placeNewPlayer(
 			PlayerList playerList, Component message, boolean overlay, @Local(argsOnly = true, name = "p_11263_") ServerPlayer player) {
-		Component formattedMessage = PlayerLifecycleMessage.formatJoin(
+		Component formattedMessage = MessageUtils.formatJoin(
 				BaselineApi.getDisplayNameString(player),
-				BaselineApi.getColor(player)
+				BaselineApi.getColor(player),
+				Entrypoint.joinEventColorValue()
 		);
 		playerList.broadcastSystemMessage(formattedMessage, overlay);
 	}

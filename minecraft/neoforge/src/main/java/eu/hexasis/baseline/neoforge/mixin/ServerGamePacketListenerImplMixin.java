@@ -1,8 +1,9 @@
 package eu.hexasis.baseline.neoforge.mixin;
 
 import eu.hexasis.baseline.api.BaselineApi;
-import eu.hexasis.baseline.minecraft.chat.PlayerLifecycleMessage;
+import eu.hexasis.baseline.minecraft.chat.MessageUtils;
 import eu.hexasis.baseline.neoforge.BookNicknameUpdater;
+import eu.hexasis.baseline.neoforge.Entrypoint;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.FilteredText;
@@ -34,9 +35,10 @@ abstract class ServerGamePacketListenerImplMixin {
 					+ "Lnet/minecraft/network/chat/Component;Z)V"), remap = false)
 	private void baseline$removePlayerFromWorld(
 			PlayerList playerList, Component message, boolean overlay) {
-		Component formattedMessage = PlayerLifecycleMessage.formatLeave(
+		Component formattedMessage = MessageUtils.formatLeave(
 				BaselineApi.getDisplayNameString(player),
-				BaselineApi.getColor(player)
+				BaselineApi.getColor(player),
+				Entrypoint.leaveEventColorValue()
 		);
 		playerList.broadcastSystemMessage(formattedMessage, overlay);
 	}

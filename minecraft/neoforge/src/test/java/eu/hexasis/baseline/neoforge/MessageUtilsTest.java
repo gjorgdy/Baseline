@@ -1,7 +1,7 @@
 package eu.hexasis.baseline.neoforge;
 
 import com.mojang.authlib.GameProfile;
-import eu.hexasis.baseline.minecraft.chat.PlayerLifecycleMessage;
+import eu.hexasis.baseline.minecraft.chat.MessageUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.players.PlayerList;
@@ -20,23 +20,37 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class PlayerLifecycleMessageTest {
+class MessageUtilsTest {
 	private static final int ROLE_COLOR = 0xD42B2B;
+	private static final int JOIN_EVENT_COLOR = 0x12AB34;
+	private static final int LEAVE_EVENT_COLOR = 0x56789A;
 
 	@Test
-	@Tag("TestID=VCS-UT-LIF-006")
-	void formatsJoinWithBaselineIdentityAndRoleColor() {
-		Component formatted = PlayerLifecycleMessage.formatJoin("Alex", ROLE_COLOR);
+	@Tag("TestID=VCS-UT-MSG-001")
+	void formatsJoinWithBaselineIdentityAndConfiguredEventColor() {
+		Component formatted = MessageUtils.formatJoin("Alex", ROLE_COLOR, JOIN_EVENT_COLOR);
 
-		assertLifecycleMessage(formatted, "multiplayer.player.joined", "Alex", 0x00FF00);
+		assertLifecycleMessage(formatted, "multiplayer.player.joined", "Alex", JOIN_EVENT_COLOR);
 	}
 
 	@Test
-	@Tag("TestID=VCS-UT-LIF-007")
-	void formatsLeaveWithBaselineIdentityAndRoleColor() {
-		Component formatted = PlayerLifecycleMessage.formatLeave("Alex", ROLE_COLOR);
+	@Tag("TestID=VCS-UT-MSG-002")
+	void formatsLeaveWithBaselineIdentityAndConfiguredEventColor() {
+		Component formatted = MessageUtils.formatLeave("Alex", ROLE_COLOR, LEAVE_EVENT_COLOR);
 
-		assertLifecycleMessage(formatted, "multiplayer.player.left", "Alex", 0xFFFF00);
+		assertLifecycleMessage(formatted, "multiplayer.player.left", "Alex", LEAVE_EVENT_COLOR);
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-MSG-003")
+	void prependsPipeWithConfiguredColorWithoutChangingComponent() {
+		Component component = Component.literal("Server started").withColor(0xAAAAAA);
+
+		Component formatted = MessageUtils.prependPipe(component, JOIN_EVENT_COLOR);
+
+		assertEquals(Component.literal("| ").getContents(), formatted.getContents());
+		assertEquals(JOIN_EVENT_COLOR, formatted.getStyle().getColor().getValue());
+		assertEquals(component, formatted.getSiblings().getFirst());
 	}
 
 	@Test

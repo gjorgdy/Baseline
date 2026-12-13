@@ -14,7 +14,7 @@ import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.client.image.UploadReceiver;
 import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
-import eu.hexasis.baseline.minecraft.chat.PlayerLifecycleMessage;
+import eu.hexasis.baseline.minecraft.chat.MessageUtils;
 import eu.hexasis.baseline.minecraft.runtime.MinecraftServerRuntime;
 import eu.hexasis.baseline.minecraft.runtime.MinecraftServerRuntimeHost;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
@@ -360,6 +360,18 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		LOGGER.warn("{}", message);
 	}
 
+	public static int joinEventColorValue() {
+		MinecraftServerRuntime<MinecraftServer> currentRuntime = activeRuntime;
+		Config config = currentRuntime == null ? null : currentRuntime.config();
+		return config == null ? 0x55FF55 : Integer.parseInt(config.joinEventColorHex().substring(1), 16);
+	}
+
+	public static int leaveEventColorValue() {
+		MinecraftServerRuntime<MinecraftServer> currentRuntime = activeRuntime;
+		Config config = currentRuntime == null ? null : currentRuntime.config();
+		return config == null ? 0xFFAA00 : Integer.parseInt(config.leaveEventColorHex().substring(1), 16);
+	}
+
 	private static String advancementIconUrl(net.minecraft.world.item.Item item) {
 		var itemId = BuiltInRegistries.ITEM.getKey(item);
 		if (!"minecraft".equals(itemId.getNamespace())) {
@@ -691,26 +703,30 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 	private Component formatEvent(Config config, BaselineEvent event) {
 		RelayConnection connection = runtime.connection();
 		if (event.title().equals("server_started")) {
-			return Component.literal("Server started").withStyle(ChatFormatting.AQUA);
+			return MessageUtils.prependPipe(
+					Component.literal("Server started").withStyle(ChatFormatting.AQUA), event.color());
 		}
 		if (event.title().equals("Player joined") && event.content() != null) {
 			return event.author() == null
-					? Component.literal(event.content()).withStyle(ChatFormatting.GRAY)
-					: PlayerLifecycleMessage.formatJoin(event.author(),
-						event.authorColor() == null ? 0xFFFFFF : event.authorColor());
+					? MessageUtils.prependPipe(
+							Component.literal(event.content()).withStyle(ChatFormatting.GRAY), event.color())
+					: MessageUtils.formatJoin(event.author(),
+							event.authorColor() == null ? 0xFFFFFF : event.authorColor(), event.color());
 		}
 		if (event.title().equals("Player left") && event.content() != null) {
 			return event.author() == null
-					? Component.literal(event.content()).withStyle(ChatFormatting.GRAY)
-					: PlayerLifecycleMessage.formatLeave(event.author(),
-						event.authorColor() == null ? 0xFFFFFF : event.authorColor());
+					? MessageUtils.prependPipe(
+							Component.literal(event.content()).withStyle(ChatFormatting.GRAY), event.color())
+					: MessageUtils.formatLeave(event.author(),
+							event.authorColor() == null ? 0xFFFFFF : event.authorColor(), event.color());
 		}
 		if (event.title().equals("Player died") && event.content() != null && !event.content().isBlank()) {
-			return formatDeathMessage(event);
+			return MessageUtils.prependPipe(formatDeathMessage(event), event.color());
 		}
 		var advancementMessageType = AdvancementMessageType.fromEventTitle(event.title());
 		if (advancementMessageType.isPresent() && event.author() != null && event.content() != null) {
-			return formatAdvancementEvent(event, advancementMessageType.orElseThrow());
+			return MessageUtils.prependPipe(
+					formatAdvancementEvent(event, advancementMessageType.orElseThrow()), event.color());
 		}
 		String networkScope = connection == null ? "baseline" : connection.networkScope();
 		String generalChannelName = connection == null ? "general" : connection.generalChannelName();

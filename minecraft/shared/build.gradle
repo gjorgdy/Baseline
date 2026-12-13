@@ -12,6 +12,12 @@ dependencies {
 	testRuntimeOnly libs.junit.platform.launcher
 }
 
+// Minecraft-dependent sources compile with each loader's mapped game dependency.
+sourceSets.main.java {
+	exclude 'eu/hexasis/baseline/api/**'
+	exclude 'eu/hexasis/baseline/minecraft/chat/**'
+}
+
 tasks.withType(Test).configureEach {
 	useJUnitPlatform()
 }
