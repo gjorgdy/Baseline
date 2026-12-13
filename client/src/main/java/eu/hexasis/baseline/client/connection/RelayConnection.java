@@ -80,6 +80,7 @@ public final class RelayConnection {
 	private final Map<String, BaselineOnlinePlayer> onlinePlayers = new ConcurrentHashMap<>();
 	private final Set<UUID> pendingLocalPlayerLogins = ConcurrentHashMap.newKeySet();
 	private volatile Set<UUID> localPlayerIds = Set.of();
+	private BaselineServerStatus latestServerStatus;
 	private final Map<UUID, CompletableFuture<BaselinePlayerLoginResult>> pendingPlayerLoginChecks =
 			new ConcurrentHashMap<>();
 	private final SnapshotAssembler whitelistSnapshotAssembler = new SnapshotAssembler();
@@ -361,6 +362,7 @@ public final class RelayConnection {
 				serverScope, config.serverName(), uptimeSeconds, maxPlayers, players);
 		String frame = BaselineProtocol.encodeServerStatus(status);
 		synchronized (connectionLock) {
+			latestServerStatus = status;
 			if (!connected) {
 				return SendResult.NOT_CONNECTED;
 			}
@@ -524,6 +526,14 @@ public final class RelayConnection {
 
 				synchronized (connectionLock) {
 					connected = true;
+					if (latestServerStatus != null) {
+						BaselineServerStatus status = new BaselineServerStatus(
+								serverScope, latestServerStatus.serverName(), latestServerStatus.uptimeSeconds(),
+								latestServerStatus.maxPlayers(), latestServerStatus.players());
+						if (!outbound.offer(BaselineProtocol.encodeServerStatus(status))) {
+							logger.warn("Could not queue the latest server status after connecting to the relay.");
+						}
+					}
 					enqueuePendingUserSubscriptions();
 				}
 				failureWarningLogged = false;

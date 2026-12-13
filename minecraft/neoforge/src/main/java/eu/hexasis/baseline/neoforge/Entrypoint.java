@@ -695,7 +695,8 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 									}
 									RelayConnection.SendResult result;
 									try {
-										result = connection.sendPrivateMessage(sender.getUUID(),
+										result = runtime.sendPrivateMessage(
+												context.getSource().getServer(), sender.getUUID(),
 												StringArgumentType.getString(context, "target"),
 												StringArgumentType.getString(context, "message"));
     					} catch (IllegalArgumentException e) {

@@ -106,6 +106,24 @@ public final class MinecraftServerRuntime<S> {
 		if (currentConnection == null) {
 			return;
 		}
+		publishServerStatus(server, currentConnection);
+	}
+
+	/** Publishes a current player snapshot before routing a private message. */
+	public RelayConnection.SendResult sendPrivateMessage(
+			S server, UUID senderId, String recipientName, String message) {
+		RelayConnection currentConnection = connection;
+		if (currentConnection == null) {
+			return RelayConnection.SendResult.NOT_CONNECTED;
+		}
+		RelayConnection.SendResult statusResult = publishServerStatus(server, currentConnection);
+		if (statusResult != RelayConnection.SendResult.ACCEPTED) {
+			return statusResult;
+		}
+		return currentConnection.sendPrivateMessage(senderId, recipientName, message);
+	}
+
+	private RelayConnection.SendResult publishServerStatus(S server, RelayConnection currentConnection) {
 		var players = host.players(server);
 		RelayConnection.SendResult result = currentConnection.sendStatus(
 				(System.nanoTime() - serverStartedAtNanos) / 1_000_000_000L,
@@ -113,6 +131,7 @@ public final class MinecraftServerRuntime<S> {
 		if (result == RelayConnection.SendResult.QUEUE_FULL) {
 			host.warn("Could not send server status because the outbound queue is full.");
 		}
+		return result;
 	}
 
 	/** Returns the relay connection currently owned by this runtime, if any. */

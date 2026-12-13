@@ -1,6 +1,7 @@
 package eu.hexasis.baseline.shared.runtime;
 
 import eu.hexasis.baseline.client.config.Config;
+import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.client.logging.Logger;
 import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
@@ -8,6 +9,7 @@ import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselinePlayerLoginResult;
 import eu.hexasis.baseline.protocol.BaselinePlayerProfile;
+import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
@@ -19,6 +21,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.net.URI;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -29,6 +32,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class MinecraftServerRuntimeTest {
@@ -127,13 +131,60 @@ final class MinecraftServerRuntimeTest {
 		}
 	}
 
+	@Test
+	@Tag("TestID=VCS-UT-PM-012")
+	void refreshesPlayerStatusBeforeSendingPrivateMessage() throws Exception {
+		Object server = new Object();
+		TestRelayServer relay = new TestRelayServer();
+		relay.start();
+		assertTrue(relay.awaitStarted());
+		MinecraftServerRuntime<Object> runtime = new MinecraftServerRuntime<>();
+		TestHost host = new TestHost(temporaryDirectory.resolve("player_cache.json"), false,
+				URI.create("ws://127.0.0.1:" + relay.getPort() + "/baseline"));
+		runtime.onServerStarting(server, host);
+
+		try {
+			runtime.onServerTick(server, host, 0);
+			String startupStatusFrame = relay.awaitMessage(Duration.ofSeconds(5));
+			assertNotNull(startupStatusFrame);
+			assertEquals("STATUS", BaselineProtocol.parseFrame(startupStatusFrame).type());
+			assertTrue(BaselineProtocol.decodeServerStatus(
+					BaselineProtocol.parseFrame(startupStatusFrame)).players().isEmpty());
+
+			host.players = List.of(
+					new BaselineServerStatus.Player(PLAYER_ID, "Alex"),
+					new BaselineServerStatus.Player(
+							UUID.fromString("00000000-0000-0000-0000-000000000002"), "Sam"));
+			assertEquals(RelayConnection.SendResult.ACCEPTED,
+					runtime.sendPrivateMessage(server, PLAYER_ID, "Sam", "Hello after restart"));
+
+			String refreshedStatusFrame = relay.awaitMessage(Duration.ofSeconds(5));
+			String privateMessageFrame = relay.awaitMessage(Duration.ofSeconds(5));
+			assertNotNull(refreshedStatusFrame);
+			assertNotNull(privateMessageFrame);
+			assertEquals("STATUS", BaselineProtocol.parseFrame(refreshedStatusFrame).type());
+			assertEquals(List.of("Alex", "Sam"), BaselineProtocol.decodeServerStatus(
+					BaselineProtocol.parseFrame(refreshedStatusFrame)).players().stream()
+						.map(BaselineServerStatus.Player::username).toList());
+			assertEquals("PRIVATE_MESSAGE", BaselineProtocol.parseFrame(privateMessageFrame).type());
+		} finally {
+			runtime.onServerStopping(server, host);
+			relay.stop(1_000);
+		}
+	}
+
 	private static final class TestHost implements MinecraftServerRuntimeHost<Object> {
 		private final Path cachePath;
 		private final Config config;
+		private List<BaselineServerStatus.Player> players = List.of();
 
 		private TestHost(Path cachePath, boolean whitelistEnabled) {
+			this(cachePath, whitelistEnabled, URI.create("ws://127.0.0.1:25579/baseline"));
+		}
+
+		private TestHost(Path cachePath, boolean whitelistEnabled, URI relayUri) {
 			this.cachePath = cachePath;
-			config = new Config(URI.create("ws://127.0.0.1:25579/baseline"), "survival", "Survival",
+			config = new Config(relayUri, "survival", "Survival",
 					null, "Baseline", "#55FFFF", "#55FF55", "#FFAA00", "#FF5555", "#AA55FF",
 					null, whitelistEnabled);
 		}
@@ -201,7 +252,7 @@ final class MinecraftServerRuntimeTest {
 
 		@Override
 		public List<BaselineServerStatus.Player> players(Object server) {
-			return List.of();
+			return players;
 		}
 
 		@Override

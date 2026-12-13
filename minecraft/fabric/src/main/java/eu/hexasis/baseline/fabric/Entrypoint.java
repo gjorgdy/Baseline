@@ -667,7 +667,8 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 									}
 									RelayConnection.SendResult result;
 									try {
-										result = connection.sendPrivateMessage(sender.getUUID(),
+										result = RUNTIME.sendPrivateMessage(
+												context.getSource().getServer(), sender.getUUID(),
 												StringArgumentType.getString(context, "target"),
 												StringArgumentType.getString(context, "message"));
     					} catch (IllegalArgumentException e) {

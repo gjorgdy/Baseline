@@ -8,6 +8,7 @@ base {
 
 dependencies {
 	api project(':client')
+	testImplementation libs.java.websocket
 	testImplementation libs.junit.jupiter
 	testRuntimeOnly libs.junit.platform.launcher
 }
