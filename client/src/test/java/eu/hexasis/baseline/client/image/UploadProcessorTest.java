@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import javax.imageio.ImageIO;
 import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.StringSelection;
 import java.awt.datatransfer.Transferable;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -21,6 +22,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -81,6 +83,15 @@ final class UploadProcessorTest {
 			}
 		};
 
+		assertThrows(IOException.class, () -> UploadProcessor.captureClipboardImage(contents));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-IMG-024")
+	void leavesTextOnlyClipboardContentsAvailableForChatPaste() {
+		Transferable contents = new StringSelection("ordinary chat text");
+
+		assertFalse(UploadProcessor.clipboardContainsImage(contents));
 		assertThrows(IOException.class, () -> UploadProcessor.captureClipboardImage(contents));
 	}
 
