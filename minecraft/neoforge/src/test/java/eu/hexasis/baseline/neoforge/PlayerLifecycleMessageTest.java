@@ -4,7 +4,6 @@ import com.mojang.authlib.GameProfile;
 import eu.hexasis.baseline.minecraft.chat.PlayerLifecycleMessage;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.PlayerList;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -47,7 +46,7 @@ class PlayerLifecycleMessageTest {
 				"eu.hexasis.baseline.neoforge.mixin.ServerGamePacketListenerImplMixin", false,
 				getClass().getClassLoader());
 		var handler = mixin.getDeclaredMethod("baseline$removePlayerFromWorld",
-				PlayerList.class, Component.class, boolean.class, ServerPlayer.class);
+				PlayerList.class, Component.class, boolean.class);
 		Redirect redirect = handler.getAnnotation(Redirect.class);
 
 		assertNotNull(redirect);
@@ -56,7 +55,6 @@ class PlayerLifecycleMessageTest {
 		assertEquals("INVOKE", injectionPoint.value());
 		assertEquals("Lnet/minecraft/server/players/PlayerList;broadcastSystemMessage("
 				+ "Lnet/minecraft/network/chat/Component;Z)V", injectionPoint.target());
-		assertEquals(ServerPlayer.class, handler.getParameterTypes()[3]);
 	}
 
 	@Test
