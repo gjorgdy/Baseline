@@ -12,15 +12,40 @@ final class XaeroWaypointMessageTest {
 	@Tag("TestID=VCS-UT-DIS-026")
 	void convertsXaeroWaypointMessageIntoEmbed() {
 		var waypoint = XaeroWaypointMessage.parse(
-				"xaero-waypoint:Home:H:-42:72:105:false:0:Internal-overworld-waypoints");
+				"xaero-waypoint:gui.xaero-deathpoint:H:-42:72:105:false:0:Internal-overworld-waypoints");
 
 		assertTrue(waypoint.isPresent());
 		var embed = waypoint.orElseThrow().toEmbed();
-		assertEquals("Home", embed.getTitle());
-		assertEquals("**Coordinates**\n`X: -42, Y: 72, Z: 105`", embed.getDescription());
-		assertEquals("Marker", embed.getFields().get(0).getName());
-		assertEquals("H", embed.getFields().get(0).getValue());
-		assertEquals("Waypoint set: Internal-overworld-waypoints", embed.getFooter().getText());
+		assertEquals("H : Death", embed.getAuthor().getName());
+		assertEquals("-42, 72, 105 in Overworld", embed.getDescription());
+		assertEquals("Xaero Waypoint", embed.getFooter().getText());
+		assertEquals(0xACACAC, embed.getColorRaw() & 0xFFFFFF);
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-DIS-028")
+	void convertsExtendedXaeroWaypointFormatAndIgnoresMetadataFields() {
+		var waypoint = XaeroWaypointMessage.parse(
+				"xaero-waypoint:Hiero:H:61:83:-29:17:false:0:Internal-overworld");
+
+		assertTrue(waypoint.isPresent());
+		var embed = waypoint.orElseThrow().toEmbed();
+		assertEquals("H : Hiero", embed.getAuthor().getName());
+		assertEquals("61, 83, -29 in Overworld", embed.getDescription());
+		assertEquals("Xaero Waypoint", embed.getFooter().getText());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-DIS-029")
+	void mapsKnownDimensionIdentifiersToReadableNames() {
+		assertEquals("1, 2, 3 in Overworld", embedDescriptionForDimension("Internal-overworld-waypoints"));
+		assertEquals("1, 2, 3 in Overworld", embedDescriptionForDimension("Internal-overworld"));
+		assertEquals("1, 2, 3 in The Nether", embedDescriptionForDimension("Internal-The-Nether"));
+	}
+
+	private String embedDescriptionForDimension(String dimension) {
+		return XaeroWaypointMessage.parse("xaero-waypoint:Home:H:1:2:3:false:0:" + dimension)
+				.orElseThrow().toEmbed().getDescription();
 	}
 
 	@Test
