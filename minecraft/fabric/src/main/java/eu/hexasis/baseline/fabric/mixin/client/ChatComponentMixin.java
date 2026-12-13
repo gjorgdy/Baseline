@@ -97,12 +97,13 @@ abstract class ChatComponentMixin {
 	@Invoker(value = "refreshTrimmedMessages", remap = false)
 	abstract void baseline$refreshTrimmedMessages();
 
-	@ModifyArg(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;"
-			+ "Lnet/minecraft/client/gui/Font;IIILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V",
+	@ModifyArg(method = "lambda$extractRenderState$1(IILnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;"
+			+ "IFLnet/minecraft/client/multiplayer/chat/GuiMessage$Line;IF)V",
 			at = @At(value = "INVOKE",
-			target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fill(IIIII)V"),
+			target = "Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;fill(IIIII)V"),
 			index = 4, remap = false)
-	private int baseline$darkenEventBackground(int backgroundColor, @Local Line line) {
+	private static int baseline$darkenEventBackground(int backgroundColor,
+			@Local(argsOnly = true) Line line) {
 		Component message = line.parent().content();
 		if (!EventDisplayPolicy.hasColoredPipePrefix(
 				message.getString(), message.getStyle().getColor() != null)) {
@@ -112,7 +113,7 @@ abstract class ChatComponentMixin {
 	}
 
 	@ModifyVariable(method = "addClientSystemMessage(Lnet/minecraft/network/chat/Component;)V",
-			at = @At("HEAD"), argsOnly = true, ordinal = 0, remap = false)
+			at = @At("HEAD"), argsOnly = true, remap = false, name = "message")
 	private Component baseline$addScreenshotShareAction(Component message) {
 		var integratedServer = Minecraft.getInstance().getSingleplayerServer();
 		if (!ChannelPolicy.isEnabled(
