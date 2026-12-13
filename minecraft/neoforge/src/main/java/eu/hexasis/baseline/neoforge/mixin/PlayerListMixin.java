@@ -23,7 +23,7 @@ public abstract class PlayerListMixin {
 			target = "Lnet/minecraft/server/players/PlayerList;broadcastSystemMessage("
 					+ "Lnet/minecraft/network/chat/Component;Z)V"), remap = false)
 	private void baseline$placeNewPlayer(
-			PlayerList playerList, Component message, boolean overlay, @Local(argsOnly = true, name = "p_11263_") ServerPlayer player) {
+			PlayerList playerList, Component message, boolean overlay, @Local(argsOnly = true, ordinal = 0) ServerPlayer player) {
 		Component formattedMessage = MessageUtils.formatJoin(
 				Entrypoint.createHoverablePlayerName(
 						BaselineApi.getDisplayNameString(player), BaselineApi.getColor(player)),

@@ -29,6 +29,7 @@ import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.ChatFormatting;
 import net.minecraft.resources.ResourceLocation;
@@ -243,11 +244,12 @@ abstract class ChatComponentMixin {
 		}
 	}
 
-	@Redirect(method = {"addMessageToDisplayQueue", "refreshTrimmedMessages"}, at = @At(value = "INVOKE",
+	@Redirect(method = "addMessageToDisplayQueue", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/components/ComponentRenderUtils;wrapComponents("
-					+ "Lnet/minecraft/network/chat/Component;ILnet/minecraft/client/gui/Font;)Ljava/util/List;"))
+					+ "Lnet/minecraft/network/chat/FormattedText;ILnet/minecraft/client/gui/Font;)Ljava/util/List;"))
 	private List<FormattedCharSequence> baseline$replaceStandaloneUrl(
-			Component message, int width, net.minecraft.client.gui.Font font) {
+			FormattedText formattedMessage, int width, net.minecraft.client.gui.Font font) {
+		Component message = (Component) formattedMessage;
 		int embedCount = baseline$embedCount(message);
 		if (embedCount > 0) {
 			List<FormattedCharSequence> lines =
