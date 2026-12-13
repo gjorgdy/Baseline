@@ -38,7 +38,7 @@ final class ImageCache {
 	private static final System.Logger LOGGER = System.getLogger(ImageCache.class.getName());
 	static final int MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024;
 	private static final int MAX_SOURCE_DIMENSION = 4096;
-	private static final long MAX_SOURCE_PIXELS = 8_000_000L;
+	private static final long MAX_SOURCE_PIXELS = 16_000_000L;
 	private static final int MAX_ANIMATION_FRAMES = 24;
 	private static final long MAX_ANIMATION_PIXELS = 16_000_000L;
 	private static final int MAX_PREVIEW_WIDTH = 512;

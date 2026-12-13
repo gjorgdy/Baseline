@@ -177,6 +177,21 @@ class ImageCacheTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-MVW-015")
+	void decodesStandardFourKUhdImagesForChatPreviews() throws Exception {
+		BufferedImage source = new BufferedImage(3840, 2160, BufferedImage.TYPE_INT_RGB);
+		ByteArrayOutputStream encoded = new ByteArrayOutputStream();
+		ImageIO.write(source, "png", encoded);
+
+		ImageData image = ImageCache.decodeImage(encoded.toByteArray());
+
+		assertEquals(512, image.width());
+		assertEquals(288, image.height());
+		assertEquals(3840, image.sourceWidth());
+		assertEquals(2160, image.sourceHeight());
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-MVW-004")
 	void preservesOriginalVideoFrameResolution() throws Exception {
 		Path video = temporaryDirectory.resolve("preview.mp4");
