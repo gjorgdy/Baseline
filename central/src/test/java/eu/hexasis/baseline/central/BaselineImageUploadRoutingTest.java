@@ -14,6 +14,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class BaselineImageUploadRoutingTest {
+	private static final String MEDIA_PROXY_URL =
+			"https://media.discordapp.net/attachments/123/456/screenshot.png";
+
 	@Test
 	@Tag("TestID=VCS-UT-IMG-008")
 	void allowsOnlyTheConnectedServerIdScopeAndConfiguredNetworkChannel() {
@@ -35,22 +38,34 @@ final class BaselineImageUploadRoutingTest {
 	void createsAChatEchoWithTheImageCaptionAndPlayerIdentity() {
 		BaselineImageUploadMetadata metadata = metadata("The view from spawn");
 
-		BaselineChatMessage message = BaselineServer.imageShareMessage("survival", "Survival", metadata);
+		BaselineChatMessage message = BaselineServer.imageShareMessage(
+				"survival", "Survival", metadata, MEDIA_PROXY_URL);
 
 		assertEquals("survival-image-share", message.sourceServerId());
 		assertEquals("Survival", message.sourceServerName());
 		assertEquals("survival/general", message.channel());
 		assertEquals(metadata.user(), message.user());
-		assertEquals("The view from spawn [Shared image: screenshot.png]", message.message());
+		assertEquals("The view from spawn " + MEDIA_PROXY_URL, message.message());
 		assertEquals("Minecraft", message.sourcePlatform());
 	}
 
 	@Test
 	@Tag("TestID=VCS-UT-IMG-011")
 	void describesAnImageShareWhenThereIsNoCaption() {
-		BaselineChatMessage message = BaselineServer.imageShareMessage("survival", "Survival", metadata(null));
+		BaselineChatMessage message = BaselineServer.imageShareMessage(
+				"survival", "Survival", metadata(null), MEDIA_PROXY_URL);
 
-		assertEquals("Shared an image: screenshot.png", message.message());
+		assertEquals("Shared an image: " + MEDIA_PROXY_URL, message.message());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-IMG-022")
+	void relaysTheDiscordMediaProxyUrlAfterAnImageUpload() {
+		BaselineChatMessage message = BaselineServer.imageShareMessage(
+				"survival", "Survival", metadata(null), MEDIA_PROXY_URL);
+
+		assertTrue(message.message().contains(MEDIA_PROXY_URL));
+		assertFalse(message.message().contains("[Shared image:"));
 	}
 
 	private static BaselineImageUploadMetadata metadata(String caption) {

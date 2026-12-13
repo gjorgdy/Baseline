@@ -107,7 +107,7 @@ Metadata contains `channel`, `user`, `file_name`, `content_type`, nullable `capt
 
 The Minecraft client-to-server custom payload is chunked separately: each chunk has a random upload ID, a zero-based chunk index, the total chunk count and byte length, safe filename, content type, nullable caption, and at most 16 KiB of image bytes. The server accepts ordered chunks, allows at most four incomplete uploads across players, binds assembly to the sending player UUID and channel, and expires incomplete uploads after 30 seconds. Client payloads do not supply a server identity, player UUID, or destination channel.
 
-Supported content types are `image/png`, `image/jpeg`, `image/gif`, and `image/webp`; the filename must be a safe basename with a matching extension. The content signature must match the declared type. Captions are limited to 2,000 characters. Uploads are delivered as Discord file attachments and are not persisted or exposed through a hosted media URL.
+Supported content types are `image/png`, `image/jpeg`, `image/gif`, and `image/webp`; the filename must be a safe basename with a matching extension. The content signature must match the declared type. Captions are limited to 2,000 characters. Uploads are delivered as Discord file attachments; Baseline does not persist them or host them. After Discord accepts the upload, central relays the returned HTTPS `media.discordapp.net/attachments/` proxy URL in the image-share notice. Failed uploads or responses without a usable proxy URL do not produce a notice.
 
 ### `CHAT`
 

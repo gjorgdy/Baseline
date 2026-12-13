@@ -12,6 +12,8 @@ Allowlisted guild admins can use `/baseline account import` to import non-bot gu
 
 Channel mappings use `*/<channel-id>` for global channels and `<server-id>/<channel-id>` for server-scoped channels. The `/baseline channel link` and `/server channel link` commands accept an optional `display-name`; the configured central channel reference (for example, `baseline/general`) remains accepted as an alias for `*/general`.
 
+Minecraft image uploads are sent to the mapped Discord webhook before the central relay publishes an image-share notice. The notice uses Discord's validated media-proxy URL; if Discord rejects the upload or returns no usable proxy URL, no notice is sent.
+
 Run its unit tests from the repository root:
 
 ```powershell

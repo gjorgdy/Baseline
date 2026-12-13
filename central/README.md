@@ -4,6 +4,8 @@
 
 The application composes `core`, `client`, `discord`, and `web-admin`; shared account operations remain in the central account service and are used by both the console and web panel.
 
+For Minecraft image uploads, central waits for the mapped Discord webhook to accept the attachment before relaying a chat notice with its validated media-proxy URL. Failed uploads or missing proxy URLs do not produce a notice, and Baseline does not host or persist the image.
+
 The web panel is enabled by default at `http://127.0.0.1:25580` (override its local port with `--admin-port`). It is intentionally loopback-only and has no separate login, so do not expose its port publicly; use a trusted SSH tunnel for remote access. Dedicated forms provide the central console account/chat/event operations and Discord account/channel/role administration; the panel does not accept typed command strings.
 
 The panel provides `GET /health/live` and `GET /health/ready`; readiness returns HTTP `503` until central startup completes. The Docker image probes readiness with its `HEALTHCHECK`. Administrative actions submitted through the panel are stored in SQLite and listed in its Audit log page or through `GET /api/audit` (latest 200 records, retained for up to 180 days). Records include timestamps, outcomes, source addresses, and only an allow-listed summary of target identifiers; message content, request details, and credentials are excluded. Because the panel has no authentication, the recorded operator identity is `unauthenticated`; the source address is the only available request attribution. Audit entries inherit the database's filesystem access controls and backup protections described below.

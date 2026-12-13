@@ -76,17 +76,30 @@ final class BaselineServer {
 	}
 
 	static BaselineChatMessage imageShareMessage(
-			String sourceServerId, String sourceServerName, BaselineImageUploadMetadata metadata) {
-		String imageLabel = "[Shared image: " + metadata.fileName() + "]";
+			String sourceServerId, String sourceServerName,
+			BaselineImageUploadMetadata metadata, String discordMediaProxyUrl) {
+		if (discordMediaProxyUrl == null || discordMediaProxyUrl.isBlank()) {
+			throw new IllegalArgumentException("Discord media proxy URL is required");
+		}
 		String caption = metadata.caption() == null || metadata.caption().isBlank()
 				? null : BaselineProtocol.normalizeEscapedNewlines(metadata.caption());
-		int captionLength = BaselineProtocol.MAX_MESSAGE_LENGTH - imageLabel.length() - 1;
-		if (caption != null && caption.length() > captionLength) {
-			caption = caption.substring(0, captionLength);
+		String message;
+		if (caption == null) {
+			message = "Shared an image: " + discordMediaProxyUrl;
+		} else {
+			int captionLength = BaselineProtocol.MAX_MESSAGE_LENGTH - discordMediaProxyUrl.length() - 1;
+			if (captionLength < 1) {
+				message = "Shared an image: " + discordMediaProxyUrl;
+			} else {
+				if (caption.length() > captionLength) {
+					caption = caption.substring(0, captionLength);
+				}
+				message = caption + " " + discordMediaProxyUrl;
+			}
 		}
-		String message = caption == null
-				? "Shared an image: " + metadata.fileName()
-				: caption + " " + imageLabel;
+		if (message.length() > BaselineProtocol.MAX_MESSAGE_LENGTH) {
+			throw new IllegalArgumentException("Discord media proxy URL exceeds the message limit");
+		}
 		return new BaselineChatMessage(
 				sourceServerId + "-image-share", sourceServerName, metadata.channel(), metadata.user(), message,
 				"Minecraft", metadata.user().displayName());

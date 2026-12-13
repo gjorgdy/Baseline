@@ -290,12 +290,12 @@ final class RelayClientConnection {
 			}
 			String sourceServerId = id;
 			String sourceServerName = name;
-			discord.publishImage(resolvedUpload, published -> {
-				if (!published) {
+			discord.publishImage(resolvedUpload, mediaProxyUrl -> {
+				if (mediaProxyUrl.isEmpty()) {
 					return;
 				}
 				BaselineChatMessage shareMessage = BaselineServer.imageShareMessage(
-						sourceServerId, sourceServerName, resolvedMetadata);
+						sourceServerId, sourceServerName, resolvedMetadata, mediaProxyUrl.orElseThrow());
 				relay.broadcastChat(shareMessage, false);
 			});
 		} catch (IllegalArgumentException e) {

@@ -4,6 +4,9 @@ import eu.hexasis.baseline.protocol.BaselineEvent;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.Optional;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -38,6 +41,21 @@ final class WebhookSenderTest {
 		assertPlayerLifecycleAuthor("Player left", "Alex", "Alex left the game", "Alex left the game");
 		assertPlayerLifecycleAuthor(
 				"Player joined", "Alexandra", "Alexandra joined the game", "Alexandra joined the game");
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-IMG-023")
+	void acceptsOnlyHttpsDiscordMediaProxyAttachmentUrls() {
+		String proxyUrl = "https://media.discordapp.net/attachments/123/456/photo.png";
+
+		assertEquals(Optional.of(proxyUrl), WebhookSender.findDiscordMediaProxyUrl(List.of(
+				"https://cdn.discordapp.com/attachments/123/456/photo.png",
+				"http://media.discordapp.net/attachments/123/456/photo.png",
+				"https://media.discordapp.net.evil.example/attachments/123/456/photo.png",
+				proxyUrl)));
+		assertEquals(Optional.empty(), WebhookSender.findDiscordMediaProxyUrl(List.of(
+				"https://cdn.discordapp.com/attachments/123/456/photo.png")));
+		assertEquals(Optional.empty(), WebhookSender.findDiscordMediaProxyUrl(null));
 	}
 
 	private static void assertEmbedTitle(String advancementType, String expectedTitle) {

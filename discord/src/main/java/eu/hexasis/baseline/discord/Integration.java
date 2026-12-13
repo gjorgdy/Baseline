@@ -108,11 +108,11 @@ public final class Integration implements AutoCloseable {
 		}
 	}
 
-	public void publishImage(BaselineImageUpload upload, Consumer<Boolean> completion) {
+	public void publishImage(BaselineImageUpload upload, Consumer<Optional<String>> completion) {
 		if (webhookSender != null) {
 			webhookSender.publishImage(upload, completion);
 		} else {
-			completion.accept(false);
+			completion.accept(Optional.empty());
 		}
 	}
 

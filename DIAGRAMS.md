@@ -71,8 +71,10 @@ sequenceDiagram
     end
     opt Image upload is delivered to Discord
         ServerA->>Central: Binary image-upload frame (WebSocket)
-        Central->>Discord: Deliver image
-        Central->>ServerB: Send image-share notice to that channel audience
+        Central->>Discord: Upload image to mapped channel
+        Discord-->>Central: Accepted message with media proxy URL
+        Central->>ServerB: Send notice containing proxy URL to that channel audience
+        Note over Central,Discord: On upload failure or missing usable proxy URL, no notice is sent
     end
 ```
 

@@ -14,12 +14,14 @@ import net.dv8tion.jda.api.entities.WebhookClient;
 import net.dv8tion.jda.api.utils.FileUpload;
 
 import java.awt.Color;
+import java.net.URI;
 import java.sql.SQLException;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 final class WebhookSender {
@@ -75,11 +77,11 @@ final class WebhookSender {
 		return new BaselineUser(account.id(), nickname, links);
 	}
 
-	void publishImage(BaselineImageUpload upload, Consumer<Boolean> completion) {
+	void publishImage(BaselineImageUpload upload, Consumer<Optional<String>> completion) {
 		var metadata = upload.metadata();
 		IncomingWebhookClient webhook = findWebhook(metadata.channel());
 		if (webhook == null) {
-			completion.accept(false);
+			completion.accept(Optional.empty());
 			return;
 		}
 		var action = webhook.sendFiles(FileUpload.fromData(upload.imageBytes(), metadata.fileName()))
@@ -89,10 +91,43 @@ final class WebhookSender {
 		if (metadata.caption() != null && !metadata.caption().isBlank()) {
 			action.setContent(BaselineProtocol.normalizeEscapedNewlines(metadata.caption()));
 		}
-		action.queue(ignored -> completion.accept(true), failure -> {
+		action.queue(uploadedMessage -> {
+			Optional<String> mediaProxyUrl = findDiscordMediaProxyUrl(uploadedMessage.getAttachments().stream()
+					.map(Message.Attachment::getProxyUrl)
+					.toList());
+			if (mediaProxyUrl.isEmpty()) {
+				context.warnings().warn("Discord accepted an image upload without returning a usable media proxy URL for "
+						+ metadata.channel());
+			}
+			completion.accept(mediaProxyUrl);
+		}, failure -> {
 			context.warnings().warnDiscordFailure("send image for " + metadata.channel(), failure);
-			completion.accept(false);
+			completion.accept(Optional.empty());
 		});
+	}
+
+	static Optional<String> findDiscordMediaProxyUrl(List<String> proxyUrls) {
+		if (proxyUrls == null) {
+			return Optional.empty();
+		}
+		return proxyUrls.stream()
+				.filter(Objects::nonNull)
+				.filter(WebhookSender::isDiscordMediaProxyUrl)
+				.findFirst();
+	}
+
+	private static boolean isDiscordMediaProxyUrl(String url) {
+		try {
+			URI uri = URI.create(url);
+			return "https".equalsIgnoreCase(uri.getScheme())
+					&& "media.discordapp.net".equalsIgnoreCase(uri.getHost())
+					&& uri.getPort() == -1
+					&& uri.getRawPath() != null
+					&& uri.getRawPath().startsWith("/attachments/")
+					&& url.length() <= BaselineProtocol.MAX_MESSAGE_LENGTH - "Shared an image: ".length();
+		} catch (IllegalArgumentException exception) {
+			return false;
+		}
 	}
 
 	void publishEvent(BaselineEvent event) {
