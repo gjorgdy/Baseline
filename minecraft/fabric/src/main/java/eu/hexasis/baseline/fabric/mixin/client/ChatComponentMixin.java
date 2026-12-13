@@ -9,6 +9,7 @@ import eu.hexasis.baseline.client.chat.ImagePreview;
 import eu.hexasis.baseline.client.chat.ImagePreviews;
 import eu.hexasis.baseline.client.chat.MediaPreviewHitbox;
 import eu.hexasis.baseline.client.chat.MediaPreviewHitboxes;
+import eu.hexasis.baseline.client.chat.MediaPreviewLineLayout;
 import eu.hexasis.baseline.client.chat.MediaPreviewSlot;
 import eu.hexasis.baseline.client.chat.PreviewRowBounds;
 import eu.hexasis.baseline.client.chat.LinkCardLayout;
@@ -203,19 +204,17 @@ abstract class ChatComponentMixin {
 		}
 	}
 
-	@Redirect(method = "addMessageToDisplayQueue", at = @At(value = "INVOKE",
+	@Redirect(method = {"addMessageToDisplayQueue", "refreshTrimmedMessages"}, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/multiplayer/chat/GuiMessage;splitLines("
 					+ "Lnet/minecraft/client/gui/Font;I)Ljava/util/List;"), remap = false)
 	private List<FormattedCharSequence> baseline$replaceStandaloneUrl(
 			GuiMessage message, Font font, int width) {
 		int embedCount = baseline$embedCount(message.content());
 		if (embedCount > 0) {
-			List<FormattedCharSequence> lines = new ArrayList<>(
-						font.split(baseline$renderInlineImageLabels(
-							baseline$hideEmbedLinks(message.content()), font), width));
-			lines.addAll(Collections.nCopies(
-					baseline$reservedChatLines(message.content(), font), FormattedCharSequence.EMPTY));
-			return lines;
+			List<FormattedCharSequence> lines = font.split(baseline$renderInlineImageLabels(
+					baseline$hideEmbedLinks(message.content()), font), width);
+			return MediaPreviewLineLayout.appendReservedRows(
+					lines, FormattedCharSequence.EMPTY, baseline$reservedChatLines(message.content(), font));
 		}
 		String standaloneUrl = baseline$standaloneUrl(message);
 		if (standaloneUrl != null
@@ -231,10 +230,9 @@ abstract class ChatComponentMixin {
 			return font.split(visibleMessage, width);
 		}
 		if (!linkPreviews.isEmpty()) {
-			List<FormattedCharSequence> lines = new ArrayList<>(font.split(visibleMessage, width));
-			lines.addAll(Collections.nCopies(
-					baseline$reservedChatLines(message.content(), font), FormattedCharSequence.EMPTY));
-			return lines;
+			List<FormattedCharSequence> lines = font.split(visibleMessage, width);
+			return MediaPreviewLineLayout.appendReservedRows(
+					lines, FormattedCharSequence.EMPTY, baseline$reservedChatLines(message.content(), font));
 		}
 		String prefix = baseline$standalonePrefix(message);
 		List<FormattedCharSequence> lines = new ArrayList<>();
@@ -245,8 +243,8 @@ abstract class ChatComponentMixin {
 		} else {
 			lines.addAll(font.split(visibleMessage, width));
 		}
-		lines.addAll(Collections.nCopies(baseline$reservedChatLines(0), FormattedCharSequence.EMPTY));
-		return lines;
+		return MediaPreviewLineLayout.appendReservedRows(
+				lines, FormattedCharSequence.EMPTY, baseline$reservedChatLines(0));
 	}
 
 	@Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;"
