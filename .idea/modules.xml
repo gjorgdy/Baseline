@@ -3,6 +3,9 @@
   <component name="ProjectModuleManager">
     <modules>
       <module fileurl="file://$PROJECT_DIR$/.idea/modules/minecraft/fabric/baseline.minecraft.fabric.main.iml" filepath="$PROJECT_DIR$/.idea/modules/minecraft/fabric/baseline.minecraft.fabric.main.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/minecraft/fabric/baseline.minecraft.fabric.test.iml" filepath="$PROJECT_DIR$/.idea/modules/minecraft/fabric/baseline.minecraft.fabric.test.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/minecraft/neoforge/baseline.minecraft.neoforge.main.iml" filepath="$PROJECT_DIR$/.idea/modules/minecraft/neoforge/baseline.minecraft.neoforge.main.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/minecraft/neoforge/baseline.minecraft.neoforge.test.iml" filepath="$PROJECT_DIR$/.idea/modules/minecraft/neoforge/baseline.minecraft.neoforge.test.iml" />
     </modules>
   </component>
 </project>

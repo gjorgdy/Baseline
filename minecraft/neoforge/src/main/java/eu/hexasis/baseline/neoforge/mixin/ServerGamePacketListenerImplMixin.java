@@ -1,6 +1,5 @@
 package eu.hexasis.baseline.neoforge.mixin;
 
-import com.llamalad7.mixinextras.sugar.Local;
 import eu.hexasis.baseline.api.BaselineApi;
 import eu.hexasis.baseline.minecraft.chat.PlayerLifecycleMessage;
 import eu.hexasis.baseline.neoforge.BookNicknameUpdater;
@@ -9,7 +8,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.FilteredText;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.server.players.PlayerList;
-import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -21,9 +19,9 @@ import java.util.List;
 
 @Mixin(ServerGamePacketListenerImpl.class)
 abstract class ServerGamePacketListenerImplMixin {
+
 	@Shadow(remap = false)
-	@Final
-	private ServerPlayer player;
+	public ServerPlayer player;
 
 	@Inject(method = "signBook", at = @At("RETURN"), remap = false)
 	private void baseline$tagSignedBook(
@@ -35,7 +33,7 @@ abstract class ServerGamePacketListenerImplMixin {
 			target = "Lnet/minecraft/server/players/PlayerList;broadcastSystemMessage("
 					+ "Lnet/minecraft/network/chat/Component;Z)V"), remap = false)
 	private void baseline$removePlayerFromWorld(
-			PlayerList playerList, Component message, boolean overlay, @Local ServerPlayer player) {
+			PlayerList playerList, Component message, boolean overlay) {
 		Component formattedMessage = PlayerLifecycleMessage.formatLeave(
 				BaselineApi.getDisplayNameString(player),
 				BaselineApi.getColor(player)
