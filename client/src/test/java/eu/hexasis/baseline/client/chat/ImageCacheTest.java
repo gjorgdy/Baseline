@@ -21,6 +21,7 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.Iterator;
 import java.util.List;
 import java.util.UUID;
@@ -234,6 +235,40 @@ class ImageCacheTest {
 			ImageData preview = ImageCache.download(proxyUrl, httpClient);
 
 			assertEquals(6, preview.frameCount());
+		} finally {
+			server.stop(0);
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-MVW-016")
+	void decodesSignedDiscordWebpUrlsWithoutChangingTheirQuery() throws Exception {
+		byte[] webpBytes = Base64.getDecoder().decode(
+				"UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==");
+		List<String> requestTargets = new CopyOnWriteArrayList<>();
+		HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
+		server.createContext("/attachments/1/2/example.png", exchange -> {
+			requestTargets.add(exchange.getRequestURI().toASCIIString());
+			exchange.getResponseHeaders().add("Content-Type", "image/webp");
+			exchange.sendResponseHeaders(200, webpBytes.length);
+			exchange.getResponseBody().write(webpBytes);
+			exchange.close();
+		});
+		server.start();
+		try {
+			InetAddress loopbackAddress = InetAddress.getByName("127.0.0.1");
+			PinnedHttpClient httpClient = new PinnedHttpClient(
+					host -> new InetAddress[]{loopbackAddress}, InetAddress::isLoopbackAddress);
+			String mediaUrl = "http://media.discordapp.net:" + server.getAddress().getPort()
+					+ "/attachments/1/2/example.png?ex=expiry&is=issued&hm=signature"
+					+ "&format=webp&quality=lossless";
+
+			ImageData image = ImageCache.download(mediaUrl, httpClient);
+
+			assertEquals(1, image.width());
+			assertEquals(1, image.height());
+			assertEquals(List.of("/attachments/1/2/example.png?ex=expiry&is=issued&hm=signature"
+					+ "&format=webp&quality=lossless"), requestTargets);
 		} finally {
 			server.stop(0);
 		}

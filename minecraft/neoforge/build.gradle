@@ -59,7 +59,10 @@ jar {
 	from project(':client').sourceSets.main.output
 	from project(':minecraft:shared').sourceSets.main.output
 	from {
-		configurations.runtimeClasspath.findAll { it.name.startsWith('jcodec-') }
+		configurations.runtimeClasspath.findAll {
+			it.name.startsWith('jcodec-') || it.name.startsWith('webp-imageio-')
+					|| it.name.startsWith('kotlin-stdlib-')
+		}
 				.collect { zipTree(it) }
 	}
 	exclude 'META-INF/MANIFEST.MF'

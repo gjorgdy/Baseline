@@ -34,6 +34,8 @@ dependencies {
 	include project(':minecraft:shared')
 	include libs.jcodec
 	include libs.jcodec.javase
+	include libs.webp.imageio
+	include libs.kotlin.stdlib
 	testImplementation libs.junit.jupiter
 	testRuntimeOnly libs.junit.platform.launcher
 }

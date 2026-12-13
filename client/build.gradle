@@ -10,6 +10,7 @@ dependencies {
 	api project(':core')
 	implementation libs.jcodec
 	implementation libs.jcodec.javase
+	runtimeOnly libs.webp.imageio
 	testImplementation libs.junit.jupiter
 	testRuntimeOnly libs.junit.platform.launcher
 }
