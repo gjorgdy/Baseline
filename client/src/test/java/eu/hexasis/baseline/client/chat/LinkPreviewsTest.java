@@ -1,11 +1,18 @@
 package eu.hexasis.baseline.client.chat;
 
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -20,6 +27,44 @@ class LinkPreviewsTest {
 		assertEquals("Loading preview...", preview.title());
 		assertEquals(sourceUrl, preview.sourceUrl());
 		assertTrue(preview.loading());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-LCP-003")
+	void fetchesDocumentsThroughTheAddressPinnedHttpClient() throws Exception {
+		InetAddress loopbackAddress = InetAddress.getByName("127.0.0.1");
+		String hostname = "metadata.example.test";
+		String html = "<html><title>Pinned preview</title></html>";
+		AtomicInteger resolutions = new AtomicInteger();
+		AtomicReference<String> requestHost = new AtomicReference<>();
+		HttpServer server = HttpServer.create(new InetSocketAddress(loopbackAddress, 0), 0);
+		server.createContext("/article", exchange -> {
+			requestHost.set(exchange.getRequestHeaders().getFirst("Host"));
+			byte[] body = html.getBytes(StandardCharsets.UTF_8);
+			exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+			exchange.sendResponseHeaders(200, body.length);
+			exchange.getResponseBody().write(body);
+			exchange.close();
+		});
+		server.start();
+		try {
+			PinnedHttpClient httpClient = new PinnedHttpClient(host -> {
+				assertEquals(hostname, host);
+				resolutions.incrementAndGet();
+				return new InetAddress[]{loopbackAddress};
+			}, InetAddress::isLoopbackAddress);
+			String url = "http://" + hostname + ":" + server.getAddress().getPort() + "/article";
+
+			LinkPreviews.FetchedDocument document = LinkPreviews.fetchDocument(
+					url, "text/html", "text/html", 1024, httpClient);
+
+			assertNotNull(document);
+			assertEquals(html, document.body());
+			assertEquals(1, resolutions.get());
+			assertEquals(hostname + ":" + server.getAddress().getPort(), requestHost.get());
+		} finally {
+			server.stop(0);
+		}
 	}
 
 	@Test

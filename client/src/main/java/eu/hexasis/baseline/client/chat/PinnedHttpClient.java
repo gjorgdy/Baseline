@@ -38,11 +38,19 @@ final class PinnedHttpClient {
 	}
 
 	PinnedHttpResponse get(URI uri) throws IOException {
+		return get(uri, "image/*,*/*;q=0.8", ImageCache.MAX_DOWNLOAD_BYTES, PinnedHttpClient::isSupportedMediaType);
+	}
+
+	PinnedHttpResponse get(
+			URI uri, String accept, int maximumBodyBytes, Predicate<String> supportedContentType) throws IOException {
+		if (maximumBodyBytes < 1) {
+			throw new IllegalArgumentException("Maximum HTTP body size must be positive.");
+		}
 		List<InetAddress> addresses = resolveValidatedAddresses(uri, addressResolver, publicAddressPredicate);
 		IOException connectionFailure = null;
 		for (InetAddress address : addresses) {
 			try {
-				return request(uri, address);
+				return request(uri, address, accept, maximumBodyBytes, supportedContentType);
 			} catch (IOException exception) {
 				if (connectionFailure == null) {
 					connectionFailure = exception;
@@ -58,7 +66,9 @@ final class PinnedHttpClient {
 		resolveValidatedAddresses(uri, addressResolver, publicAddressPredicate);
 	}
 
-	private PinnedHttpResponse request(URI uri, InetAddress address) throws IOException {
+	private PinnedHttpResponse request(
+			URI uri, InetAddress address, String accept, int maximumBodyBytes,
+			Predicate<String> supportedContentType) throws IOException {
 		String host = hostName(uri);
 		int port = port(uri);
 		Socket connection = new Socket();
@@ -72,7 +82,7 @@ final class PinnedHttpClient {
 			if (uri.getScheme().equalsIgnoreCase("https")) {
 				requestSocket = createSecureSocket(connection, host, port);
 			}
-			return readResponse(requestSocket, uri, port);
+			return readResponse(requestSocket, uri, port, accept, maximumBodyBytes, supportedContentType);
 		} finally {
 			try {
 				requestSocket.close();
@@ -97,9 +107,11 @@ final class PinnedHttpClient {
 		return socket;
 	}
 
-	private static PinnedHttpResponse readResponse(Socket socket, URI uri, int port) throws IOException {
+	private static PinnedHttpResponse readResponse(
+			Socket socket, URI uri, int port, String accept, int maximumBodyBytes,
+			Predicate<String> supportedContentType) throws IOException {
 		OutputStream output = socket.getOutputStream();
-		output.write(requestHeaders(uri, port).getBytes(StandardCharsets.US_ASCII));
+		output.write(requestHeaders(uri, port, accept).getBytes(StandardCharsets.US_ASCII));
 		output.flush();
 
 		InputStream input = socket.getInputStream();
@@ -133,9 +145,9 @@ final class PinnedHttpClient {
 		long contentLength = contentLength(headers.get("content-length"));
 		String location = headers.get("location");
 		byte[] body = null;
-		if (statusCode >= 200 && statusCode < 300 && isSupportedMediaType(contentType)) {
-			if (contentLength > ImageCache.MAX_DOWNLOAD_BYTES) {
-				throw new IOException("Chat media exceeds the download size limit.");
+		if (statusCode >= 200 && statusCode < 300 && supportedContentType.test(contentType)) {
+			if (contentLength > maximumBodyBytes) {
+				throw new IOException("HTTP response exceeds the download size limit.");
 			}
 			String contentEncoding = headers.get("content-encoding");
 			if (contentEncoding != null && !contentEncoding.equalsIgnoreCase("identity")) {
@@ -149,13 +161,13 @@ final class PinnedHttpClient {
 				throw new IOException("Media server returned an unsupported transfer encoding.");
 			}
 			body = transferEncoding == null
-					? readBody(input, contentLength)
-					: readChunkedBody(input);
+					? readBody(input, contentLength, maximumBodyBytes)
+					: readChunkedBody(input, maximumBodyBytes);
 		}
 		return new PinnedHttpResponse(statusCode, contentType, contentLength, location, body);
 	}
 
-	private static String requestHeaders(URI uri, int port) {
+	private static String requestHeaders(URI uri, int port, String accept) {
 		String target = uri.toASCIIString();
 		URI asciiUri = URI.create(target);
 		String path = asciiUri.getRawPath();
@@ -177,7 +189,7 @@ final class PinnedHttpClient {
 				+ "Host: " + hostHeader + "\r\n"
 				+ "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
 				+ "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36\r\n"
-				+ "Accept: image/*,*/*;q=0.8\r\n"
+				+ "Accept: " + accept + "\r\n"
 				+ "Accept-Encoding: identity\r\n"
 				+ "Connection: close\r\n\r\n";
 	}
@@ -242,7 +254,7 @@ final class PinnedHttpClient {
 		}
 	}
 
-	private static byte[] readBody(InputStream input, long contentLength) throws IOException {
+	private static byte[] readBody(InputStream input, long contentLength, int maximumBodyBytes) throws IOException {
 		ByteArrayOutputStream body = new ByteArrayOutputStream(contentLength < 0 ? 0 : (int) contentLength);
 		byte[] buffer = new byte[BUFFER_SIZE];
 		long remaining = contentLength;
@@ -255,8 +267,8 @@ final class PinnedHttpClient {
 				}
 				break;
 			}
-			if (body.size() + count > ImageCache.MAX_DOWNLOAD_BYTES) {
-				throw new IOException("Chat media exceeds the download size limit.");
+			if (body.size() + count > maximumBodyBytes) {
+				throw new IOException("HTTP response exceeds the download size limit.");
 			}
 			body.write(buffer, 0, count);
 			if (remaining > 0) {
@@ -266,7 +278,7 @@ final class PinnedHttpClient {
 		return body.toByteArray();
 	}
 
-	private static byte[] readChunkedBody(InputStream input) throws IOException {
+	private static byte[] readChunkedBody(InputStream input, int maximumBodyBytes) throws IOException {
 		ByteArrayOutputStream body = new ByteArrayOutputStream();
 		while (true) {
 			String line = readHttpLine(input, MAX_HEADER_LINE_BYTES);
@@ -281,8 +293,8 @@ final class PinnedHttpClient {
 			} catch (NumberFormatException exception) {
 				throw new IOException("Media server returned an invalid chunk size.", exception);
 			}
-			if (chunkLength < 0 || chunkLength > ImageCache.MAX_DOWNLOAD_BYTES - body.size()) {
-				throw new IOException("Chat media exceeds the download size limit.");
+			if (chunkLength < 0 || chunkLength > maximumBodyBytes - body.size()) {
+				throw new IOException("HTTP response exceeds the download size limit.");
 			}
 			if (chunkLength == 0) {
 				int trailerBytes = 0;

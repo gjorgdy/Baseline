@@ -1,12 +1,8 @@
 package eu.hexasis.baseline.client.chat;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URLEncoder;
-import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Locale;
@@ -142,6 +138,12 @@ public final class LinkPreviews {
 
 	private static FetchedDocument fetchDocument(
 			String value, String accept, String expectedContentType, int maximumBytes) throws IOException {
+		return fetchDocument(value, accept, expectedContentType, maximumBytes, PinnedHttpClient.DEFAULT);
+	}
+
+	static FetchedDocument fetchDocument(
+			String value, String accept, String expectedContentType, int maximumBytes,
+			PinnedHttpClient httpClient) throws IOException {
 		URI uri;
 		try {
 			uri = URI.create(value);
@@ -150,47 +152,35 @@ public final class LinkPreviews {
 		}
 		byte[] body = null;
 		for (int redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
-			ImageCache.validateRemoteUri(uri);
-			URLConnection connection = uri.toURL().openConnection();
-			if (!(connection instanceof HttpURLConnection http)) {
-				throw new IOException("Unsupported link URL protocol.");
-			}
-			http.setInstanceFollowRedirects(false);
-			http.setUseCaches(false);
-			http.setConnectTimeout(5_000);
-			http.setReadTimeout(5_000);
-			http.setRequestProperty("User-Agent",
-					"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-							+ "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
-			http.setRequestProperty("Accept", accept);
-			try {
-				int status = http.getResponseCode();
-				if (status >= 300 && status < 400) {
-					String location = http.getHeaderField("Location");
-					if (location == null || redirect == MAX_REDIRECTS) {
-						throw new IOException("Link preview redirected too many times.");
-					}
+			PinnedHttpResponse response = httpClient.get(uri, accept, maximumBytes,
+					contentType -> contentType != null
+							&& contentType.toLowerCase(Locale.ROOT).startsWith(expectedContentType));
+			int status = response.statusCode();
+			if (status >= 300 && status < 400) {
+				String location = response.location();
+				if (location == null || redirect == MAX_REDIRECTS) {
+					throw new IOException("Link preview redirected too many times.");
+				}
+				try {
 					uri = uri.resolve(location);
-					continue;
+				} catch (IllegalArgumentException exception) {
+					throw new IOException("Link preview server returned an invalid redirect.", exception);
 				}
-				if (status < 200 || status >= 300) {
-					throw new IOException("Link preview server returned HTTP " + status + ".");
-				}
-				String contentType = http.getContentType();
-				if (contentType == null
-						|| !contentType.toLowerCase(Locale.ROOT).startsWith(expectedContentType)) {
-					return null;
-				}
-				if (http.getContentLength() > maximumBytes) {
-					throw new IOException("Link preview response exceeds the download size limit.");
-				}
-				try (InputStream input = http.getInputStream()) {
-					body = readLimited(input, maximumBytes);
-				}
-				break;
-			} finally {
-				http.disconnect();
+				continue;
 			}
+			if (status < 200 || status >= 300) {
+				throw new IOException("Link preview server returned HTTP " + status + ".");
+			}
+			String contentType = response.contentType();
+			if (contentType == null
+					|| !contentType.toLowerCase(Locale.ROOT).startsWith(expectedContentType)) {
+				return null;
+			}
+			body = response.body();
+			if (body == null) {
+				return null;
+			}
+			break;
 		}
 		if (body == null) {
 			return null;
@@ -379,21 +369,6 @@ public final class LinkPreviews {
 		return result.toString();
 	}
 
-	private static byte[] readLimited(InputStream input, int maximumBytes) throws IOException {
-		ByteArrayOutputStream output = new ByteArrayOutputStream();
-		byte[] buffer = new byte[8192];
-		int total = 0;
-		int count;
-		while ((count = input.read(buffer)) != -1) {
-			total += count;
-			if (total > maximumBytes) {
-				throw new IOException("Link preview page exceeds the download size limit.");
-			}
-			output.write(buffer, 0, count);
-		}
-		return output.toByteArray();
-	}
-
 	static LinkPreview parseHtml(String html, URI pageUri) {
 		Map<String, String> metadata = parseMetadata(html);
 		String title = firstNonBlank(metadata.get("og:title"), metadata.get("twitter:title"),
@@ -411,7 +386,7 @@ public final class LinkPreviews {
 				limit(siteName, 80), imageUrl);
 	}
 
-	private record FetchedDocument(String body, URI uri) {
+	record FetchedDocument(String body, URI uri) {
 	}
 
 	private record CacheEntry(LinkPreview preview, long failedAt) {
