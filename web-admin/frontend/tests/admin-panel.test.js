@@ -127,9 +127,16 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     target.querySelector('[data-view-target="settings"]').click();
     expect(target.querySelector("#view-settings").hidden).toBe(false);
     expect(target.querySelector("#view-settings #theme-select")).not.toBeNull();
+    const settingsForm = target.querySelector("#central-settings-form");
+    const centralServerPanel = settingsForm.querySelector('[aria-labelledby="central-server-settings-title"]');
+    const discordPanel = settingsForm.querySelector('[aria-labelledby="discord-settings-title"]');
+    expect(settingsForm.querySelectorAll(".settings-panel")).toHaveLength(2);
+    expect(centralServerPanel.querySelector("#websocket-path")).not.toBeNull();
+    expect(discordPanel.querySelector("#discord-enabled")).not.toBeNull();
+    expect(target.querySelector("#view-settings").textContent).not.toContain("Clients connect to");
+    expect(target.querySelector("#view-settings").textContent).not.toContain("deployment settings");
     await vi.waitFor(() => expect(target.querySelector("#central-settings-status").textContent)
       .toContain("Settings loaded"));
-    const settingsForm = target.querySelector("#central-settings-form");
     expect(settingsForm.elements.namedItem("discordGuildId").value).toBe("123456789012345678");
     expect(settingsForm.elements.namedItem("discordToken").value).toBe("");
     expect(target.querySelector("#discord-token-status").textContent).toContain("A bot token is saved");

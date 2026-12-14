@@ -140,6 +140,9 @@ summary { color: var(--summary-color); font-size: 11px; cursor: pointer; }
 .nav-count { color: var(--muted); font-size: 10px; }
 .workspace-content { min-width: 0; }
 .view { min-width: 0; }
+.settings-layout { display: grid; gap: 12px; }
+.settings-form { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; background: transparent; }
+.settings-form > .muted { margin: 0; }
 .view-heading { display: flex; justify-content: space-between; align-items: end; gap: 16px; margin-bottom: 15px; }
 .view-heading h2 { font-size: 20px; letter-spacing: .06em; }
 .overview-grid, .management-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }

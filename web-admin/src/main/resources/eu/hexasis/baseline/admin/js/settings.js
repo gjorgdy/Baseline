@@ -4,7 +4,7 @@ const tokenStatus = document.querySelector("#discord-token-status");
 
 async function loadSettings() {
   if (!settingsForm) return;
-  settingsStatus.textContent = "Loading central server settings…";
+  settingsStatus.textContent = "Loading settings…";
   try {
     const response = await fetch("/api/settings", { headers: { Accept: "application/json" } });
     const settings = await response.json();
@@ -18,9 +18,9 @@ async function loadSettings() {
     settingsForm.elements.namedItem("discordStatusCategoryId").value = settings.discordStatusCategoryId || "";
     settingsForm.elements.namedItem("websocketPath").value = settings.websocketPath || "/baseline";
     tokenStatus.textContent = settings.discordTokenConfigured
-      ? "A bot token is saved. Enter a new value only to replace it."
+      ? "A bot token is saved."
       : "No bot token is saved.";
-    settingsStatus.textContent = "Settings loaded. The bot token is never displayed.";
+    settingsStatus.textContent = "Settings loaded.";
   } catch (error) {
     settingsStatus.textContent = error.message;
   }
