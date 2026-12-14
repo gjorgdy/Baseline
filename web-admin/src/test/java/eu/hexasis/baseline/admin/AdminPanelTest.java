@@ -605,6 +605,33 @@ final class AdminPanelTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-WEB-015")
+	void acceptsPublicHttpsOriginActionsForwardedByAReverseProxy() throws Exception {
+		AtomicInteger performedActions = new AtomicInteger();
+		AdminPanelService service = new AdminPanelService() {
+			@Override
+			public JsonObject overview() {
+				return new JsonObject();
+			}
+
+			@Override
+			public String perform(String action, JsonObject fields) {
+				performedActions.incrementAndGet();
+				return "performed";
+			}
+		};
+		try (AdminPanel panel = new AdminPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
+			panel.start();
+			String hostname = "admin.example.com";
+			String responseLine = sendActionWithHeaders(panel.port(), hostname, "https://" + hostname);
+
+			assertTrue(responseLine.contains(" 200 "), responseLine);
+			assertEquals(1, performedActions.get());
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-WEB-003")
 	void rejectsNonJsonActionRequests() throws Exception {
 		try (AdminPanel panel = new AdminPanel(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0),
@@ -655,7 +682,7 @@ final class AdminPanelTest {
 
 	@Test
 	@Tag("TestID=VCS-UT-WEB-007")
-	void rejectsActionRequestsWithUntrustedHostHeaders() throws Exception {
+	void rejectsActionRequestsWithMismatchedHostHeaders() throws Exception {
 		AtomicInteger performedActions = new AtomicInteger();
 		AdminPanelService service = new AdminPanelService() {
 			@Override
@@ -672,8 +699,8 @@ final class AdminPanelTest {
 		try (AdminPanel panel = new AdminPanel(
 				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
 			panel.start();
-			String authority = "attacker.example:" + panel.port();
-			String responseLine = sendActionWithHeaders(panel.port(), authority, "http://" + authority);
+			String authority = "admin.example.com";
+			String responseLine = sendActionWithHeaders(panel.port(), authority, "https://attacker.example");
 
 			assertTrue(responseLine.contains(" 403 "), responseLine);
 			assertEquals(0, performedActions.get());

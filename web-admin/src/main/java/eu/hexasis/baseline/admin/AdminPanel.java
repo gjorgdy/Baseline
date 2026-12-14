@@ -420,14 +420,18 @@ public final class AdminPanel implements AutoCloseable {
 			URI originUri = URI.create(originHeaders.get(0));
 			String host = normalizedHost(hostUri.getHost());
 			String originHost = normalizedHost(originUri.getHost());
+			String originScheme = originUri.getScheme();
+			boolean supportedOriginScheme = originScheme != null
+					&& (originScheme.equalsIgnoreCase("http") || originScheme.equalsIgnoreCase("https"));
+			int defaultOriginPort = originScheme != null && originScheme.equalsIgnoreCase("https") ? 443 : 80;
+			int hostPort = hostUri.getPort() >= 0 ? hostUri.getPort() : defaultOriginPort;
 			return hostUri.getRawUserInfo() == null && hostUri.getRawPath().isEmpty()
 					&& hostUri.getRawQuery() == null && hostUri.getRawFragment() == null
-					&& originUri.getScheme() != null && originUri.getScheme().equalsIgnoreCase("http")
+					&& supportedOriginScheme
 					&& originUri.getRawUserInfo() == null && originUri.getRawPath().isEmpty()
 					&& originUri.getRawQuery() == null && originUri.getRawFragment() == null
 					&& host != null && host.equalsIgnoreCase(originHost)
-					&& effectivePort(hostUri) == effectivePort(originUri)
-					&& isLoopbackHost(host);
+					&& hostPort == effectivePort(originUri);
 		} catch (IllegalArgumentException exception) {
 			return false;
 		}
@@ -448,38 +452,6 @@ public final class AdminPanel implements AutoCloseable {
 			return host.substring(1, host.length() - 1);
 		}
 		return host;
-	}
-
-	private static boolean isLoopbackHost(String host) {
-		if (host.equalsIgnoreCase("localhost")) {
-			return true;
-		}
-		if (host.indexOf(':') >= 0) {
-			if (!host.matches("[0-9a-fA-F:.]+")) {
-				return false;
-			}
-			try {
-				return InetAddress.getByName(host).isLoopbackAddress();
-			} catch (IOException exception) {
-				return false;
-			}
-		}
-		String[] octets = host.split("\\.", -1);
-		if (octets.length != 4) {
-			return false;
-		}
-		try {
-			int firstOctet = Integer.parseInt(octets[0]);
-			for (String octet : octets) {
-				int value = Integer.parseInt(octet);
-				if (value < 0 || value > 255) {
-					return false;
-				}
-			}
-			return firstOctet == 127;
-		} catch (NumberFormatException exception) {
-			return false;
-		}
 	}
 
 	private void serveAsset(HttpExchange exchange, String name, String contentType) throws IOException {

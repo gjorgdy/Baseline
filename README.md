@@ -78,7 +78,7 @@ In-game, regular messages stay on their server; prefix a message with `!` to sen
 
 For remote deployments, use `wss://` through a TLS reverse proxy and keep the proxy-to-relay connection on a trusted network. Server tokens are required; central account-management commands have no remote authentication.
 
-The central server also starts a local admin panel at `http://127.0.0.1:25580` by default. The Settings tab manages Discord integration and the WebSocket path; the panel does not accept typed command strings. Normal runs bind only to loopback; configure its port with `--admin-port <port>`. Docker Compose publishes the panel on host loopback at `http://127.0.0.1` (host port 80 by default; set `WEB_ADMIN_PORT` in `.env` to change it) and publishes the relay on host port 25579 by default (`WEBSOCKET_PORT`). The panel has no authentication, so do not expose it directly to the network. For remote access, use a trusted SSH tunnel.
+The central server also starts a local admin panel at `http://127.0.0.1:25580` by default. The Settings tab manages Discord integration and the WebSocket path; the panel does not accept typed command strings. Normal runs bind only to loopback; configure its port with `--admin-port <port>`. Docker Compose publishes the panel on host loopback at `http://127.0.0.1` (host port 80 by default; set `WEB_ADMIN_PORT` in `.env` to change it) and publishes the relay on host port 25579 by default (`WEBSOCKET_PORT`). The panel has no built-in authentication. For public-hostname access, put it behind an HTTPS reverse proxy that authenticates every panel path, including `/api/*` and `/api/events`; keep the backend reachable only from the proxy and preserve the original `Host` and `Origin` headers. The panel accepts matching HTTP or HTTPS origins for same-origin actions. Do not expose the panel directly; use a trusted SSH tunnel if an authenticated proxy is unavailable.
 
 ## Module guides
 
@@ -86,7 +86,7 @@ The central server also starts a local admin panel at `http://127.0.0.1:25580` b
 - [Client](client/README.md) — relay connection, chat dispatch, and media previews.
 - [Central](central/README.md) — relay service, accounts, and console commands.
 - [Discord](discord/README.md) — optional Discord bot and integrations.
-- [Web Admin](web-admin/README.md) — loopback-only central server admin panel.
+- [Web Admin](web-admin/README.md) — central management panel, normally bound to loopback.
 - [Minecraft Shared](minecraft/shared/README.md) — shared Minecraft runtime.
 - [Minecraft Fabric](minecraft/fabric/README.md) — Fabric 26.3 mod.
 - [Minecraft NeoForge](minecraft/neoforge/README.md) — NeoForge 1.21.1 mod.
