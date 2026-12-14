@@ -29,7 +29,7 @@ webp-imageio = "0.11.0"
 
 # Test dependencies
 junit-jupiter = "5.12.2"
-junit-platform-launcher = "1.12.2"
+junit-platform-launcher = "6.1.3"
 
 [libraries]
 # Fabric platform
