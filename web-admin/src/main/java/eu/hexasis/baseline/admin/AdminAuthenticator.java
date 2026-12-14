@@ -22,13 +22,13 @@ public interface AdminAuthenticator {
 	URI authorizationUri() throws IOException;
 
 	/**
-	 * Exchanges and validates an authorization response, then creates a session for an allowlisted subject.
+	 * Exchanges and validates an authorization response, then creates a session for a member of an allowed group.
 	 *
 	 * @param authorizationCode one-time code returned by the identity provider
 	 * @param state state value returned by the identity provider
 	 * @return newly created server-side session
 	 * @throws IOException if the token exchange or ID-token validation fails
-	 * @throws SecurityException if state, token claims, or the subject allowlist check fails
+	 * @throws SecurityException if state, token claims, or the allowed-group check fails
 	 */
 	AdminSession completeLogin(String authorizationCode, String state) throws IOException;
 

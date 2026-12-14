@@ -27,10 +27,12 @@ import com.nimbusds.openid.connect.sdk.validators.IDTokenValidator;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URL;
+import java.util.List;
 import java.util.Optional;
 
 /** Performs Pocket ID authorization-code login and manages opaque admin sessions. */
 public final class PocketIdOidcClient implements AdminAuthenticator {
+	private static final System.Logger LOGGER = System.getLogger(PocketIdOidcClient.class.getName());
 	private static final int HTTP_TIMEOUT_MILLIS = 5_000;
 	private static final int MAX_METADATA_BYTES = 64 * 1024;
 	private static final int MAX_JWKS_BYTES = 256 * 1024;
@@ -65,7 +67,7 @@ public final class PocketIdOidcClient implements AdminAuthenticator {
 		Nonce nonce = new Nonce();
 		CodeVerifier codeVerifier = new CodeVerifier();
 		AuthenticationRequest request = new AuthenticationRequest.Builder(
-				ResponseType.CODE, new Scope("openid"),
+				ResponseType.CODE, new Scope("openid", "groups"),
 				new ClientID(configuration.clientId()), configuration.redirectUri())
 				.endpointURI(metadata.getAuthorizationEndpointURI())
 				.state(state)
@@ -103,13 +105,17 @@ public final class PocketIdOidcClient implements AdminAuthenticator {
 			var claims = idTokenValidator().validate(
 					oidcTokenResponse.getOIDCTokens().getIDToken(), new Nonce(pendingLogin.nonce()));
 			String subject = claims.getSubject().getValue();
-			if (!configuration.allowedSubjects().contains(subject)) {
-				throw new SecurityException("OIDC subject is not authorized for the admin panel");
+			Object groupClaim = claims.getClaim("groups");
+			if (!(groupClaim instanceof List<?> groups)
+					|| groups.stream().noneMatch(group -> group instanceof String groupName
+							&& configuration.allowedGroups().contains(groupName))) {
+				throw new SecurityException("OIDC user is not a member of an authorized Pocket ID group");
 			}
 			return sessions.createSession(subject);
 		} catch (SecurityException exception) {
 			throw exception;
 		} catch (Exception exception) {
+			LOGGER.log(System.Logger.Level.WARNING, "Pocket ID sign-in validation failed", exception);
 			throw new IOException("Pocket ID sign-in could not be validated", exception);
 		}
 	}

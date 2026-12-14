@@ -44,7 +44,8 @@ public final class Main {
 			throw new IllegalArgumentException("--admin-port must be between 1 and 65535");
 		}
 		BaselineServer.validateChannelNames(channelPrefix, generalChannelName);
-		AdminOidcConfiguration oidcConfiguration = AdminOidcConfiguration.fromEnvironment(System.getenv());
+		AdminOidcConfiguration oidcConfiguration =
+				AdminOidcConfiguration.fromEnvironmentFile(Path.of(".env"), System.getenv());
 
 		try (AccountService accounts = new AccountService(databaseFile, channelPrefix, generalChannelName)) {
 			CentralSettings settings = CentralSettings.loadOrInitialize(accounts);

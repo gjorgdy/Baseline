@@ -1,7 +1,11 @@
 package eu.hexasis.baseline.admin;
 
+import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
@@ -13,24 +17,24 @@ public final class AdminOidcConfiguration {
 	private static final String CLIENT_ID = "ADMIN_OIDC_CLIENT_ID";
 	private static final String CLIENT_SECRET = "ADMIN_OIDC_CLIENT_SECRET";
 	private static final String REDIRECT_URI = "ADMIN_OIDC_REDIRECT_URI";
-	private static final String ALLOWED_SUBJECTS = "ADMIN_OIDC_ALLOWED_SUBJECTS";
+	private static final String ALLOWED_GROUPS = "ADMIN_OIDC_ALLOWED_GROUPS";
 
 	private final URI issuer;
 	private final URI discoveryUri;
 	private final String clientId;
 	private final String clientSecret;
 	private final URI redirectUri;
-	private final Set<String> allowedSubjects;
+	private final Set<String> allowedGroups;
 
 	private AdminOidcConfiguration(
 			URI issuer, URI discoveryUri, String clientId, String clientSecret,
-			URI redirectUri, Set<String> allowedSubjects) {
+			URI redirectUri, Set<String> allowedGroups) {
 		this.issuer = issuer;
 		this.discoveryUri = discoveryUri;
 		this.clientId = clientId;
 		this.clientSecret = clientSecret;
 		this.redirectUri = redirectUri;
-		this.allowedSubjects = Set.copyOf(allowedSubjects);
+		this.allowedGroups = Set.copyOf(allowedGroups);
 	}
 
 	/**
@@ -59,9 +63,48 @@ public final class AdminOidcConfiguration {
 		if (!"/auth/callback".equals(redirectUri.getRawPath())) {
 			throw new IllegalArgumentException(REDIRECT_URI + " must end with /auth/callback");
 		}
-		Set<String> allowedSubjects = parseAllowedSubjects(required(environment, ALLOWED_SUBJECTS));
+		Set<String> allowedGroups = parseAllowedGroups(required(environment, ALLOWED_GROUPS));
 		return new AdminOidcConfiguration(issuer, discoveryUri, clientId, clientSecret,
-				redirectUri, allowedSubjects);
+				redirectUri, allowedGroups);
+	}
+
+	/**
+	 * Reads OIDC settings from a dotenv file, with process environment values taking precedence.
+	 *
+	 * @param envFile dotenv file to read when present
+	 * @param environment process environment values
+	 * @return validated OIDC configuration
+	 * @throws IOException if the dotenv file cannot be read
+	 * @throws IllegalArgumentException if a required value is missing or invalid
+	 */
+	public static AdminOidcConfiguration fromEnvironmentFile(
+			Path envFile, Map<String, String> environment) throws IOException {
+		if (envFile == null || environment == null) {
+			throw new IllegalArgumentException("OIDC environment file and values are required");
+		}
+		Map<String, String> values = new LinkedHashMap<>();
+		if (Files.exists(envFile)) {
+			for (String line : Files.readAllLines(envFile)) {
+				String entry = line.strip();
+				if (entry.isEmpty() || entry.startsWith("#")) {
+					continue;
+				}
+				int separator = entry.indexOf('=');
+				if (separator <= 0 || entry.substring(0, separator).isBlank()) {
+					throw new IllegalArgumentException("Invalid .env entry");
+				}
+				String key = entry.substring(0, separator).strip();
+				String value = entry.substring(separator + 1).strip();
+				if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
+					value = value.substring(1, value.length() - 1);
+				} else if (value.length() >= 2 && value.startsWith("'") && value.endsWith("'")) {
+					value = value.substring(1, value.length() - 1);
+				}
+				values.put(key, value);
+			}
+		}
+		values.putAll(environment);
+		return fromEnvironment(values);
 	}
 
 	/** @return the exact configured OpenID Connect issuer */
@@ -89,9 +132,9 @@ public final class AdminOidcConfiguration {
 		return redirectUri;
 	}
 
-	/** @return immutable set of authorized OIDC subject identifiers */
-	public Set<String> allowedSubjects() {
-		return allowedSubjects;
+	/** @return immutable set of authorized Pocket ID group names */
+	public Set<String> allowedGroups() {
+		return allowedGroups;
 	}
 
 	/** @return whether the session cookie must be marked Secure */
@@ -147,18 +190,18 @@ public final class AdminOidcConfiguration {
 				.allMatch(octet -> Integer.parseInt(octet) <= 255);
 	}
 
-	private static Set<String> parseAllowedSubjects(String value) {
-		Set<String> subjects = new LinkedHashSet<>();
-		for (String subject : value.split(",", -1)) {
-			String trimmed = subject.strip();
+	private static Set<String> parseAllowedGroups(String value) {
+		Set<String> groups = new LinkedHashSet<>();
+		for (String group : value.split(",", -1)) {
+			String trimmed = group.strip();
 			if (trimmed.isEmpty() || trimmed.length() > 255
 					|| trimmed.chars().anyMatch(Character::isISOControl)) {
-				throw new IllegalArgumentException(ALLOWED_SUBJECTS
-						+ " must contain comma-separated non-empty OIDC subjects of at most 255 characters");
+				throw new IllegalArgumentException(ALLOWED_GROUPS
+						+ " must contain comma-separated non-empty Pocket ID group names of at most 255 characters");
 			}
-			subjects.add(trimmed);
+			groups.add(trimmed);
 		}
-		return subjects;
+		return groups;
 	}
 
 	private static boolean containsControlCharacters(String value) {

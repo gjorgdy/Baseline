@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -37,11 +38,12 @@ final class PocketIdOidcClientTest {
 	private static final String CLIENT_ID = "baseline-admin-test";
 	private static final String CLIENT_SECRET = "local-test-client-secret";
 	private static final String ALLOWED_SUBJECT = "allowed-admin-subject";
+	private static final String ALLOWED_GROUP = "baseline-admin";
 	private static final String KEY_ID = "test-signing-key";
 
 	@Test
 	@Tag("TestID=VCS-UT-OIDC-004")
-	void validatesDiscoveryPkceSignedTokensNonceAndTheSubjectAllowlist() throws Exception {
+	void validatesDiscoveryPkceSignedTokensNonceAndTheGroupAllowlist() throws Exception {
 		KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("RSA");
 		keyPairGenerator.initialize(2048);
 		KeyPair signingKey = keyPairGenerator.generateKeyPair();
@@ -49,7 +51,8 @@ final class PocketIdOidcClientTest {
 				.keyID(KEY_ID).build();
 		AtomicReference<String> requestedNonce = new AtomicReference<>();
 		AtomicReference<String> returnedNonce = new AtomicReference<>();
-		AtomicReference<String> tokenSubject = new AtomicReference<>(ALLOWED_SUBJECT);
+		AtomicReference<String> tokenSubject = new AtomicReference<>("group-member-subject");
+		AtomicReference<List<String>> tokenGroups = new AtomicReference<>(List.of(ALLOWED_GROUP));
 		AtomicReference<String> submittedCodeVerifier = new AtomicReference<>();
 		AtomicReference<String> tokenAuthorization = new AtomicReference<>();
 		HttpServer provider = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
@@ -70,7 +73,7 @@ final class PocketIdOidcClientTest {
 				submittedCodeVerifier.set(form.get("code_verifier"));
 				tokenAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
 				String idToken = createIdToken(signingKey, providerOrigin,
-						tokenSubject.get(), returnedNonce.get());
+						tokenSubject.get(), returnedNonce.get(), tokenGroups.get());
 				sendJson(exchange, """
 						{"access_token":"access-token","token_type":"Bearer","expires_in":3600,"id_token":"%s"}
 						""".formatted(idToken));
@@ -86,7 +89,7 @@ final class PocketIdOidcClientTest {
 					"ADMIN_OIDC_CLIENT_ID", CLIENT_ID,
 					"ADMIN_OIDC_CLIENT_SECRET", CLIENT_SECRET,
 					"ADMIN_OIDC_REDIRECT_URI", providerOrigin + "/auth/callback",
-					"ADMIN_OIDC_ALLOWED_SUBJECTS", ALLOWED_SUBJECT));
+					"ADMIN_OIDC_ALLOWED_GROUPS", ALLOWED_GROUP));
 			PocketIdOidcClient client = new PocketIdOidcClient(configuration);
 
 			URI authorizationUri = client.authorizationUri();
@@ -94,12 +97,13 @@ final class PocketIdOidcClientTest {
 			assertEquals("code", authorizationParameters.get("response_type"));
 			assertEquals("S256", authorizationParameters.get("code_challenge_method"));
 			assertTrue(authorizationParameters.get("scope").contains("openid"));
+			assertTrue(authorizationParameters.get("scope").contains("groups"));
 			requestedNonce.set(authorizationParameters.get("nonce"));
 			returnedNonce.set(requestedNonce.get());
 			String expectedState = authorizationParameters.get("state");
 
 			AdminSession session = client.completeLogin("one-time-code", expectedState);
-			assertEquals(ALLOWED_SUBJECT, session.subject());
+			assertEquals("group-member-subject", session.subject());
 			assertEquals(43, session.sessionId().length());
 			assertTrue(client.findSession(session.sessionId()).isPresent());
 			assertNotNull(submittedCodeVerifier.get());
@@ -114,14 +118,15 @@ final class PocketIdOidcClientTest {
 			Map<String, String> deniedLogin = parseParameters(client.authorizationUri().getRawQuery());
 			requestedNonce.set(deniedLogin.get("nonce"));
 			returnedNonce.set(requestedNonce.get());
-			tokenSubject.set("unlisted-subject");
+			tokenSubject.set(ALLOWED_SUBJECT);
+			tokenGroups.set(List.of("regular-users"));
 			assertThrows(SecurityException.class,
 					() -> client.completeLogin("one-time-code", deniedLogin.get("state")));
 
 			Map<String, String> invalidNonceLogin = parseParameters(client.authorizationUri().getRawQuery());
 			requestedNonce.set(invalidNonceLogin.get("nonce"));
 			returnedNonce.set("incorrect-nonce");
-			tokenSubject.set(ALLOWED_SUBJECT);
+			tokenGroups.set(List.of(ALLOWED_GROUP));
 			assertThrows(java.io.IOException.class,
 					() -> client.completeLogin("one-time-code", invalidNonceLogin.get("state")));
 
@@ -132,7 +137,8 @@ final class PocketIdOidcClientTest {
 		}
 	}
 
-	private static String createIdToken(KeyPair signingKey, String issuer, String subject, String nonce)
+	private static String createIdToken(
+			KeyPair signingKey, String issuer, String subject, String nonce, List<String> groups)
 			throws Exception {
 		Instant now = Instant.now();
 		JWTClaimsSet claims = new JWTClaimsSet.Builder()
@@ -142,6 +148,7 @@ final class PocketIdOidcClientTest {
 				.issueTime(Date.from(now))
 				.expirationTime(Date.from(now.plusSeconds(300)))
 				.claim("nonce", nonce)
+				.claim("groups", groups)
 				.build();
 		SignedJWT signedJWT = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256)
 				.keyID(KEY_ID).type(JOSEObjectType.JWT).build(), claims);

@@ -5,7 +5,7 @@ services:
     image: baseline-central:latest
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${WEB_ADMIN_PORT:-80}:25580"
+      - "25580:25580"
       - "${WEBSOCKET_PORT:-25579}:25579"
     env_file:
       - path: .env
@@ -33,11 +33,11 @@ services:
     restart: unless-stopped
     environment:
       APP_URL: ${POCKET_ID_APP_URL:-http://localhost:1411}
-      INTERNAL_APP_URL: http://pocket-id:1411
+      INTERNAL_APP_URL: ${POCKET_ID_INTERNAL_APP_URL:-http://pocket-id:1411}
       # This fallback is for disposable local tests only; set a unique key outside local development.
       ENCRYPTION_KEY: ${POCKET_ID_ENCRYPTION_KEY:-baseline-compose-test-key-never-use-in-production}
     ports:
-      - "127.0.0.1:${POCKET_ID_PORT:-1411}:1411"
+      - "${POCKET_ID_PORT:-1411}:1411"
     volumes:
       - pocket-id-data:/app/data
       - pocket-id-cache:/app/cache

@@ -224,7 +224,8 @@ public final class AdminPanel implements AutoCloseable {
 			return;
 		}
 		Map<String, String> parameters = queryParameters(exchange.getRequestURI(),
-				Set.of("code", "state", "error", "error_description", "error_uri", "iss"), "Sign-in");
+				Set.of("code", "state", "error", "error_description", "error_uri", "iss", "session_state"),
+				"Sign-in", true);
 		String state = parameters.get("state");
 		String stateCookie = requestCookie(exchange, OIDC_STATE_COOKIE_NAME, "[A-Za-z0-9_-]{43}");
 		if (state == null || stateCookie == null || !constantTimeEquals(state, stateCookie)) {
@@ -554,6 +555,11 @@ public final class AdminPanel implements AutoCloseable {
 	}
 
 	private static Map<String, String> queryParameters(URI requestUri, Set<String> allowedNames, String queryName) {
+		return queryParameters(requestUri, allowedNames, queryName, false);
+	}
+
+	private static Map<String, String> queryParameters(
+			URI requestUri, Set<String> allowedNames, String queryName, boolean ignoreUnknownNames) {
 		String query = requestUri.getRawQuery();
 		if (query == null || query.isEmpty()) {
 			return Map.of();
@@ -568,8 +574,13 @@ public final class AdminPanel implements AutoCloseable {
 					StandardCharsets.UTF_8);
 			String value = URLDecoder.decode(separator < 0 ? "" : parameter.substring(separator + 1),
 					StandardCharsets.UTF_8);
-			if (!allowedNames.contains(name)
-					|| parameters.putIfAbsent(name, value) != null) {
+			if (!allowedNames.contains(name)) {
+				if (ignoreUnknownNames) {
+					continue;
+				}
+				throw new IllegalArgumentException(queryName + " query parameters are invalid");
+			}
+			if (parameters.putIfAbsent(name, value) != null) {
 				throw new IllegalArgumentException(queryName + " query parameters are invalid");
 			}
 		}

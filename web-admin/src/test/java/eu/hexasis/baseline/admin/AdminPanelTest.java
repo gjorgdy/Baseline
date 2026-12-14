@@ -643,7 +643,8 @@ final class AdminPanelTest {
 			HttpResponse<String> callback = client.send(
 					HttpRequest.newBuilder(baseUri.resolve(
 							"/auth/callback?code=login-code&state=" + TestAdminAuthenticator.OIDC_STATE
-								+ "&iss=https%3A%2F%2Fidentity.example.test"))
+								+ "&iss=https%3A%2F%2Fidentity.example.test&session_state=provider-session"
+								+ "&provider_extension=value"))
 							.header("Cookie", oidcStateCookie)
 							.GET().build(), HttpResponse.BodyHandlers.ofString());
 

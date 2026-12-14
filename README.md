@@ -44,7 +44,7 @@ From the repository root, build the project:
 
 1. Start the central relay:
 
-   Configure the required `ADMIN_OIDC_*` variables first; central fails startup if OIDC settings or the subject allowlist are missing. See [Central's Pocket ID setup](central/README.md#pocket-id-oidc) for local and Compose testing.
+   Configure the required `ADMIN_OIDC_*` variables first; central fails startup if OIDC settings or the allowed-group list are missing. A native run reads these settings from the root `.env` file; see [Central's Pocket ID setup](central/README.md#pocket-id-oidc) for native and Compose testing.
 
    ```powershell
    .\gradlew.bat :central:run
