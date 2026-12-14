@@ -51,4 +51,22 @@ class LinkPreviewsTest {
 		assertEquals("Example", preview.title());
 		assertNull(preview.imageUrl());
 	}
+
+	@Test
+	@Tag("TestID=VCS-UT-CLT-005")
+	void resolvesTenorAndGiphyOpenGraphThumbnails() {
+		LinkPreview tenor = LinkPreviews.parseHtml("""
+				<meta property="og:title" content="Tenor GIF">
+				<meta property="og:image" content="https://media.tenor.com/abc123/tenor.gif">
+				""", URI.create("https://tenor.com/view/funny-123"));
+		LinkPreview giphy = LinkPreviews.parseHtml("""
+				<meta property="og:title" content="Giphy GIF">
+				<meta property="og:image:secure_url" content="https://media.giphy.com/media/abc123/giphy.gif">
+				""", URI.create("https://giphy.com/gifs/funny-abc123"));
+
+		assertEquals("https://media.tenor.com/abc123/tenor.gif", tenor.imageUrl());
+		assertEquals("https://media.giphy.com/media/abc123/giphy.gif", giphy.imageUrl());
+		assertTrue(ImagePreviews.isPreviewMediaUrl(tenor.imageUrl()));
+		assertTrue(ImagePreviews.isPreviewMediaUrl(giphy.imageUrl()));
+	}
 }

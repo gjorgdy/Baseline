@@ -26,6 +26,20 @@ public final class MediaPreviewHitboxes {
 		return hitbox == null ? null : hitbox.url();
 	}
 
+	public static MediaPreviewHitbox clippedUrlHitbox(
+			int x, int y, int width, int height,
+			int clipLeft, int clipTop, int clipRight, int clipBottom, String url) {
+		if (url == null) {
+			return null;
+		}
+		int left = Math.max(x, clipLeft);
+		int top = Math.max(y, clipTop);
+		int right = Math.min(x + width, clipRight);
+		int bottom = Math.min(y + height, clipBottom);
+		return right <= left || bottom <= top
+				? null : new MediaPreviewHitbox(left, top, right - left, bottom - top, url);
+	}
+
 	public static MediaPreviewHitbox findHitbox(double mouseX, double mouseY) {
 		List<MediaPreviewHitbox> currentHitboxes = visibleHitboxes;
 		for (int index = currentHitboxes.size() - 1; index >= 0; index--) {

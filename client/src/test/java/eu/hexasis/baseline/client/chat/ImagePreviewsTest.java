@@ -1,6 +1,7 @@
 package eu.hexasis.baseline.client.chat;
 
 import eu.hexasis.baseline.client.image.ScreenshotShareState;
+import eu.hexasis.baseline.protocol.DiscordEmoji;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -39,6 +40,18 @@ class ImagePreviewsTest {
 				"https://media.discordapp.net/attachments/1/2/caption.gif?ex=6b14229e&is=6b12d11e&hm=abc"));
 		assertTrue(ImagePreviews.isPreviewMediaUrl(
 				"https://images-ext-1.discordapp.net/external/hash/https/media.tenor.com/video.mp4"));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-CLT-004")
+	void reservesInlineImageSlotsForDiscordEmojiAndGifProviderMedia() {
+		String staticEmoji = DiscordEmoji.link("wave", "123456789012345678", false);
+		String animatedEmoji = DiscordEmoji.link("dance", "123456789012345679", true);
+		String tenorGif = "https://media.tenor.com/abc123/tenor.gif";
+		String giphyVideo = "https://media.giphy.com/media/abc123/giphy.mp4";
+
+		assertEquals(2, ImagePreviews.countSlots(List.of(staticEmoji + " " + animatedEmoji), List.of()));
+		assertEquals(2, ImagePreviews.countSlots(List.of(tenorGif + " " + giphyVideo), List.of()));
 	}
 
 	@Test

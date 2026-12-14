@@ -324,14 +324,10 @@ abstract class ChatComponentMixin {
 								EMBED_CHAT_LINES, scroll, lineHeight, scale, layout.height());
 						baseline$renderLinkCard(
 								graphics, font, minecraft, null, layout, x, cardTop, alpha);
-						int hitboxLeft = Math.max(x, clipLeft);
-						int hitboxTop = Math.max(cardTop, clipTop);
-						int hitboxRight = Math.min(x + layout.width(), clipRight);
-						int hitboxBottom = Math.min(cardTop + layout.height(), screenBottom);
-						if (hitboxRight > hitboxLeft && hitboxBottom > hitboxTop) {
-							hitboxes.add(new MediaPreviewHitbox(hitboxLeft, hitboxTop,
-									hitboxRight - hitboxLeft, hitboxBottom - hitboxTop, mediaSlot.url()));
-						}
+						MediaPreviewHitbox urlHitbox = MediaPreviewHitboxes.clippedUrlHitbox(
+								x, cardTop, layout.width(), layout.height(),
+								clipLeft, clipTop, clipRight, screenBottom, mediaSlot.url());
+						if (urlHitbox != null) hitboxes.add(urlHitbox);
 						continue;
 					}
 					ImagePreview preview = mediaSlot.preview();
@@ -374,16 +370,10 @@ abstract class ChatComponentMixin {
 							layout.reservedChatLines(), scroll, lineHeight, scale, layout.height());
 					baseline$renderLinkCard(
 							graphics, font, minecraft, thumbnail, layout, x, cardTop, alpha);
-					if (linkPreview.loading()) {
-						int hitboxLeft = Math.max(x, clipLeft);
-						int hitboxTop = Math.max(cardTop, clipTop);
-						int hitboxRight = Math.min(x + layout.width(), clipRight);
-						int hitboxBottom = Math.min(cardTop + layout.height(), screenBottom);
-						if (hitboxRight > hitboxLeft && hitboxBottom > hitboxTop) {
-							hitboxes.add(new MediaPreviewHitbox(hitboxLeft, hitboxTop,
-									hitboxRight - hitboxLeft, hitboxBottom - hitboxTop, linkPreview.sourceUrl()));
-						}
-					}
+					MediaPreviewHitbox urlHitbox = MediaPreviewHitboxes.clippedUrlHitbox(
+							x, cardTop, layout.width(), layout.height(),
+							clipLeft, clipTop, clipRight, screenBottom, linkPreview.sourceUrl());
+					if (urlHitbox != null) hitboxes.add(urlHitbox);
 					cardRowOffset += layout.reservedChatLines();
 				}
 			} finally {

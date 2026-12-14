@@ -20,10 +20,10 @@
 
 ### Minecraft clients
 
-- [ ] Fix inline rendering of Discord emojis on Minecraft clients by rendering the actual Discord emoji images rather than converting them to Unicode.
-- [ ] Fix `CTRL+V` image sharing on Minecraft clients.
-- [ ] Add all known GIF providers, including Tenor and Giphy, to the client URL handler.
-- [ ] Make clicking anywhere on an OpenGraph link preview open its URL.
+- [x] Fix inline rendering of Discord emojis on Minecraft clients by rendering the actual Discord emoji images rather than converting them to Unicode.
+- [x] Fix `CTRL+V` image sharing on Minecraft clients.
+- [x] Add all known GIF providers, including Tenor and Giphy, to the client URL handler.
+- [x] Make clicking anywhere on an OpenGraph link preview open its URL.
 
 ### Documentation
 

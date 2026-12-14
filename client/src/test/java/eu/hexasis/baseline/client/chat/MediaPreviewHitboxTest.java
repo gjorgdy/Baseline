@@ -30,6 +30,23 @@ class MediaPreviewHitboxTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-MVW-027")
+	void clipsTheWholeOpenGraphCardAsAClickableUrlTarget() {
+		String url = "https://example.com/article";
+		MediaPreviewHitbox hitbox = MediaPreviewHitboxes.clippedUrlHitbox(
+				10, 20, 100, 50, 20, 30, 90, 60, url);
+
+		assertEquals(url, hitbox.url());
+		assertTrue(hitbox.contains(20, 30));
+		assertTrue(hitbox.contains(89.9, 59.9));
+		assertFalse(hitbox.contains(19.9, 40));
+		assertFalse(hitbox.contains(40, 29.9));
+		assertFalse(hitbox.contains(90, 60));
+		assertNull(MediaPreviewHitboxes.clippedUrlHitbox(
+				10, 20, 10, 10, 30, 40, 50, 60, url));
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-MVW-001")
 	void containsOnlyCoordinatesInsideTheRenderedPreview() {
 		ImagePreview preview = new ImagePreview("https://example.com/image.png",
