@@ -152,18 +152,22 @@ final class BaselineServer {
 				if (adminPanel != null) {
 					adminPanel.close();
 				}
-				relay.shutdownImageUploads();
+				InterruptedException shutdownInterruption = null;
+				try {
+					relay.shutdownGracefully(java.time.Duration.ofSeconds(10));
+				} catch (InterruptedException exception) {
+					shutdownInterruption = exception;
+				}
 				if (discordModule != null) {
 					discordModule.close();
 				}
 				try {
-					relay.stop(1000);
-				} finally {
-					try {
-						accountService.closeAllPlayerSessions(System.currentTimeMillis());
-					} catch (SQLException exception) {
-						System.err.println("Could not close active player sessions: " + exception.getMessage());
-					}
+					accountService.closeAllPlayerSessions(System.currentTimeMillis());
+				} catch (SQLException exception) {
+					System.err.println("Could not close active player sessions: " + exception.getMessage());
+				}
+				if (shutdownInterruption != null) {
+					Thread.currentThread().interrupt();
 				}
 			}
 		}

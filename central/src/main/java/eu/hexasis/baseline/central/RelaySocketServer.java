@@ -81,6 +81,7 @@ final class RelaySocketServer extends WebSocketServer {
 			}, new ThreadPoolExecutor.AbortPolicy());
 	private final int maxConnections;
 	private final Duration registrationTimeout;
+	private volatile boolean shuttingDown;
 	private long lastReportedMessageSamples;
 	private long lastReportedRelaySamples;
 
@@ -229,6 +230,10 @@ final class RelaySocketServer extends WebSocketServer {
 
 	@Override
 	public void onOpen(WebSocket socket, ClientHandshake handshake) {
+		if (shuttingDown) {
+			socket.close(1001, "Central server is shutting down");
+			return;
+		}
 		if (!WebSocketPath.matches(websocketPath, handshake.getResourceDescriptor())) {
 			logLogicMessage("Rejected WebSocket connection with an unexpected resource path");
 			socket.close(REGISTRATION_TIMEOUT_CLOSE_CODE, "Unexpected WebSocket path");
@@ -281,6 +286,10 @@ final class RelaySocketServer extends WebSocketServer {
 	@Override
 	public void onMessage(WebSocket socket, String json) {
 		long receivedAtNanos = System.nanoTime();
+		if (shuttingDown) {
+			socket.close(1001, "Central server is shutting down");
+			return;
+		}
 		RelayClientConnection client = connections.get(socket);
 		if (client == null) {
 			socket.close();
@@ -326,6 +335,10 @@ final class RelaySocketServer extends WebSocketServer {
 
 	@Override
 	public void onMessage(WebSocket socket, ByteBuffer binaryMessage) {
+		if (shuttingDown) {
+			socket.close(1001, "Central server is shutting down");
+			return;
+		}
 		RelayClientConnection client = connections.get(socket);
 		if (client == null) {
 			socket.close();
@@ -369,8 +382,65 @@ final class RelaySocketServer extends WebSocketServer {
 		}
 	}
 
+	void shutdownGracefully(Duration timeout) throws InterruptedException {
+		if (timeout == null || timeout.isNegative() || timeout.isZero()) {
+			throw new IllegalArgumentException("Shutdown timeout must be positive");
+		}
+		shuttingDown = true;
+		registrationTimeoutExecutor.shutdownNow();
+		InterruptedException shutdownInterruption = null;
+		try {
+			imageUploadExecutor.shutdown();
+			try {
+				if (!imageUploadExecutor.awaitTermination(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+					int abandonedUploads = imageUploadExecutor.shutdownNow().size();
+					logLogicMessage("Shutdown timed out while draining image uploads; cancelled "
+							+ abandonedUploads + " pending uploads");
+				}
+			} catch (InterruptedException exception) {
+				shutdownInterruption = exception;
+				int abandonedUploads = imageUploadExecutor.shutdownNow().size();
+				logLogicMessage("Shutdown was interrupted while draining image uploads; cancelled "
+						+ abandonedUploads + " pending uploads");
+			}
+			connections.keySet().forEach(socket -> socket.close(1001, "Central server is shutting down"));
+			long deadline = System.nanoTime() + timeout.toNanos();
+			try {
+				while (!connections.isEmpty() && System.nanoTime() < deadline) {
+					TimeUnit.MILLISECONDS.sleep(10);
+				}
+			} catch (InterruptedException exception) {
+				if (shutdownInterruption == null) shutdownInterruption = exception;
+			}
+			if (!connections.isEmpty()) {
+				logLogicMessage("Shutdown timed out while waiting for " + connections.size()
+						+ " relay connections to close");
+			}
+		} finally {
+			try {
+				super.stop(Math.toIntExact(Math.min(timeout.toMillis(), Integer.MAX_VALUE)));
+			} catch (InterruptedException exception) {
+				if (shutdownInterruption == null) shutdownInterruption = exception;
+			} finally {
+				registrationTimeoutExecutor.shutdownNow();
+				imageUploadExecutor.shutdownNow();
+			}
+		}
+		if (shutdownInterruption != null) {
+			throw shutdownInterruption;
+		}
+	}
+
 	void shutdownImageUploads() {
-		imageUploadExecutor.shutdownNow();
+		imageUploadExecutor.shutdown();
+		try {
+			if (!imageUploadExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+				imageUploadExecutor.shutdownNow();
+			}
+		} catch (InterruptedException exception) {
+			imageUploadExecutor.shutdownNow();
+			Thread.currentThread().interrupt();
+		}
 	}
 
 	void broadcastFrame(String json) {

@@ -31,7 +31,7 @@
 
 ### Central server and operations
 
-- [ ] Support graceful shutdown that drains active connections and flushes queued database writes. Deployments could restart without abruptly dropping messages or losing pending persistence work.
+- [x] Support graceful shutdown that drains active connections and flushes queued database writes. Deployments could restart without abruptly dropping messages or losing pending persistence work.
 
 ### Discord and relay
 

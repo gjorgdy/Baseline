@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 final class TestWebSocketClient extends WebSocketClient {
 	private final CountDownLatch opened = new CountDownLatch(1);
 	private final CountDownLatch closed = new CountDownLatch(1);
+	private volatile int closeCode = -1;
 	private final BlockingQueue<String> messages = new LinkedBlockingQueue<>();
 
 	TestWebSocketClient(URI serverUri) {
@@ -32,7 +33,12 @@ final class TestWebSocketClient extends WebSocketClient {
 
 	@Override
 	public void onClose(int code, String reason, boolean remote) {
+		closeCode = code;
 		closed.countDown();
+	}
+
+	int closeCode() {
+		return closeCode;
 	}
 
 	@Override

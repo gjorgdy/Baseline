@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -49,5 +50,29 @@ final class EventTaskExecutorTest {
 		}
 		assertInstanceOf(IllegalStateException.class, reportedFailure.get());
 		assertEquals("permanent failure", reportedFailure.get().getMessage());
+	}
+
+	@Test
+	@Tag("TestID:VCS-UT-EVT-003")
+	void drainsQueuedTasksBeforeClosing() throws Exception {
+		EventTaskExecutor executor = new EventTaskExecutor(new Warnings(null));
+		CountDownLatch workersStarted = new CountDownLatch(2);
+		CountDownLatch releaseWorkers = new CountDownLatch(1);
+		CountDownLatch queuedTaskCompleted = new CountDownLatch(1);
+		for (int index = 0; index < 2; index++) {
+			executor.execute("blocking database task", () -> {
+				workersStarted.countDown();
+				releaseWorkers.await();
+			});
+		}
+		assertTrue(workersStarted.await(2, TimeUnit.SECONDS));
+		executor.execute("queued database task", queuedTaskCompleted::countDown);
+		Thread shutdown = new Thread(executor::close);
+		shutdown.start();
+		releaseWorkers.countDown();
+
+		assertTrue(queuedTaskCompleted.await(2, TimeUnit.SECONDS));
+		shutdown.join(2_000);
+		assertFalse(shutdown.isAlive());
 	}
 }

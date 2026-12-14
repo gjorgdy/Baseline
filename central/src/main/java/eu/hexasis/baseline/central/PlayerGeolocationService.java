@@ -192,6 +192,18 @@ final class PlayerGeolocationService implements AutoCloseable {
 	@Override
 	public void close() {
 		retryScheduler.shutdownNow();
-		executor.shutdownNow();
+		executor.shutdown();
+		try {
+			if (!executor.awaitTermination(10, TimeUnit.SECONDS)) {
+				int abandonedLookups = executor.shutdownNow().size();
+				LOGGER.log(System.Logger.Level.WARNING,
+						"Geolocation shutdown timed out; cancelled " + abandonedLookups + " pending lookups");
+			}
+		} catch (InterruptedException exception) {
+			int abandonedLookups = executor.shutdownNow().size();
+			LOGGER.log(System.Logger.Level.WARNING,
+					"Geolocation shutdown was interrupted; cancelled " + abandonedLookups + " pending lookups");
+			Thread.currentThread().interrupt();
+		}
 	}
 }
