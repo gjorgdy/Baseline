@@ -203,6 +203,14 @@
         <div class="relay-traffic-layout">
           <section class="card" aria-labelledby="relay-traffic-list-title">
             <div class="card-heading"><div><h2 id="relay-traffic-list-title">Messages</h2><p class="muted">Most recent messages appear first.</p></div></div>
+            <form id="relay-traffic-filter" class="traffic-filter" aria-label="Filter relay traffic">
+              <label>Event type<select id="relay-traffic-type-filter"><option value="">All event types</option></select></label>
+              <label>Server<input id="relay-traffic-server-filter" type="search" placeholder="Name or ID"></label>
+              <label>Player<input id="relay-traffic-player-filter" type="search" placeholder="Name or ID"></label>
+              <label>From<input id="relay-traffic-start-filter" type="datetime-local"></label>
+              <label>To<input id="relay-traffic-end-filter" type="datetime-local"></label>
+              <button class="quiet-button" type="reset">Clear filters</button>
+            </form>
             <div class="traffic-list-header" aria-hidden="true"><span>Timestamp</span><span>Type</span><span>Direction</span><span>Source</span></div>
             <div id="relay-traffic-list" class="relay-traffic-list" role="list" aria-label="Recent relay messages">
               <p class="empty-state">Relay messages will appear here as they arrive.</p>
@@ -279,6 +287,18 @@
             </section>
             <button type="submit">Save settings</button>
           </form>
+          <section class="card settings-panel" aria-labelledby="discord-deliveries-title">
+            <div class="card-heading">
+              <div><h2 id="discord-deliveries-title">Webhook delivery status</h2><p class="muted">Recent delivery attempts and retries; message bodies are not stored.</p></div>
+              <button id="refresh-discord-deliveries" class="quiet-button" type="button">Refresh</button>
+            </div>
+            <p id="discord-deliveries-status" class="muted" role="status" aria-live="polite">Select Settings to load delivery history.</p>
+            <div id="discord-deliveries" class="discord-delivery-list"></div>
+          </section>
+          <section class="card settings-panel" aria-labelledby="discord-diagnostics-title">
+            <div class="card-heading"><div><h2 id="discord-diagnostics-title">Discord diagnostics</h2><p class="muted">Recent permission and integration warnings with setup guidance.</p></div></div>
+            <div id="discord-diagnostics" class="discord-diagnostic-list" aria-live="polite"></div>
+          </section>
         </div>
       </section>
 

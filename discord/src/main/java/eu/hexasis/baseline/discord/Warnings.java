@@ -4,11 +4,19 @@ import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
+import net.dv8tion.jda.api.exceptions.ErrorResponseException;
 
+import java.util.ArrayDeque;
 import java.util.EnumSet;
+import java.util.List;
+import java.util.regex.Pattern;
 
 final class Warnings {
+	private static final int MAX_DIAGNOSTICS = 100;
+	private static final Pattern CREDENTIAL_PATTERN = Pattern.compile(
+			"(?i)(token|secret|password)(\\s*[:=]\\s*)[^\\s,;]+|https?://discord(?:app)?\\.com/api/webhooks/\\d+/[^\\s]+");
 	private final Configuration configuration;
+	private final ArrayDeque<DiscordDiagnostic> diagnostics = new ArrayDeque<>();
 	private Guild guild;
 
 	Warnings(Configuration configuration) {
@@ -20,7 +28,18 @@ final class Warnings {
 	}
 
 	void warn(String message) {
-		System.err.println("Discord warning: " + message);
+		String redactedMessage = redact(message);
+		System.err.println("Discord warning: " + redactedMessage);
+		synchronized (diagnostics) {
+			diagnostics.addLast(new DiscordDiagnostic(System.currentTimeMillis(), redactedMessage));
+			while (diagnostics.size() > MAX_DIAGNOSTICS) diagnostics.removeFirst();
+		}
+	}
+
+	List<DiscordDiagnostic> recentDiagnostics() {
+		synchronized (diagnostics) {
+			return List.copyOf(diagnostics);
+		}
 	}
 
 	void checkChannel(TextChannel channel) {
@@ -55,8 +74,10 @@ final class Warnings {
 	}
 
 	void warnDiscordFailure(String operation, Throwable failure) {
-		String message = "Discord could not " + operation + ": " + failure.getMessage()
-				+ ". Check the bot's guild/channel permissions and role hierarchy.";
+		String failureType = failure instanceof ErrorResponseException responseException
+				? responseException.getErrorResponse().name() : failure.getClass().getSimpleName();
+		String message = "Discord could not " + operation + " (" + failureType
+				+ "). Check the bot's guild/channel permissions and role hierarchy.";
 		warn(message);
 		if (guild == null || configuration.logChannelId() == null) {
 			return;
@@ -70,6 +91,14 @@ final class Warnings {
 				.setAllowedMentions(EnumSet.noneOf(net.dv8tion.jda.api.entities.Message.MentionType.class))
 				.queue(ignored -> { }, logFailure ->
 						warn("Could not post a Discord sync warning to the configured log channel: "
-								+ logFailure.getMessage()));
+							+ logFailure.getClass().getSimpleName()));
+	}
+
+	private static String redact(String message) {
+		return CREDENTIAL_PATTERN.matcher(message).replaceAll(match -> {
+			String credentialName = match.group(1);
+			return credentialName == null ? "[Discord webhook URL redacted]"
+					: credentialName + match.group(2) + "[redacted]";
+		});
 	}
 }

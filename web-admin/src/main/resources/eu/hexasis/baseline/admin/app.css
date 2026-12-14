@@ -162,6 +162,9 @@ summary { color: var(--summary-color); font-size: 11px; cursor: pointer; }
 .world-map-location strong { color: var(--text); font-size: 11px; font-weight: 500; }
 .world-map-location span { color: var(--muted); font-size: 10px; }
 .relay-traffic-list { display: grid; max-height: calc(100vh - 300px); min-height: 120px; overflow-y: auto; }
+.traffic-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 0 0 10px; }
+.traffic-filter label { flex: 1 1 120px; min-width: 100px; margin: 0; font-size: 9px; }
+.traffic-filter button { flex: none; min-height: 32px; }
 .traffic-list-header, .traffic-entry { display: grid; grid-template-columns: minmax(145px, .9fr) minmax(90px, .55fr) minmax(85px, .5fr) minmax(120px, 1fr); align-items: center; gap: 9px; }
 .traffic-list-header { padding: 8px; color: var(--muted); border-bottom: 1px solid var(--border); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
 .traffic-entry { width: 100%; padding: 9px 8px; color: var(--text); border: 0; border-bottom: 1px solid var(--table-rule); background: transparent; box-shadow: none; font-size: 10px; font-weight: 400; letter-spacing: 0; text-align: left; text-transform: none; }
@@ -283,6 +286,14 @@ td:last-child:not([colspan]) > .resource-actions, td:last-child:not([colspan]) >
 .activity-legend::before { width: 18px; border-top: 3px solid var(--accent); content: ""; }
 .activity-legend-joins::before { border-top-color: var(--accent-strong); border-top-style: dashed; }
 .statistics-tables { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.discord-delivery-list, .discord-diagnostic-list { display: grid; gap: 8px; max-height: 360px; overflow-y: auto; }
+.discord-delivery, .discord-diagnostic { display: grid; gap: 6px; padding: 9px; border: 1px solid var(--border); background: var(--surface); }
+.discord-delivery-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.delivery-status { padding: 3px 6px; border: 1px solid var(--border); color: var(--muted); font-size: 9px; text-transform: uppercase; }
+.delivery-status-delivered { color: var(--accent); }
+.delivery-status-rejected, .delivery-status-failed { color: var(--danger); }
+.discord-delivery-history { display: grid; gap: 4px; margin: 0; padding-left: 20px; color: var(--muted); font-size: 9px; }
+.discord-diagnostic p, .delivery-diagnostic { margin: 0; color: var(--muted); font-size: 10px; }
 .statistics-tables > .card:last-child { grid-column: 1 / -1; }
 @media (max-width: 760px) {
   .statistics-tables { grid-template-columns: 1fr; }

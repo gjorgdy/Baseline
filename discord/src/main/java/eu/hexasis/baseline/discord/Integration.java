@@ -13,6 +13,7 @@ import net.dv8tion.jda.api.requests.GatewayIntent;
 import net.dv8tion.jda.api.utils.MemberCachePolicy;
 
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -120,6 +121,25 @@ public final class Integration implements AutoCloseable {
 		if (webhookSender != null) {
 			webhookSender.publishEvent(event);
 		}
+	}
+
+	/**
+	 * Returns the bounded, redacted diagnostic history for the local web administration panel.
+	 *
+	 * @return recent Discord warnings without raw exception messages or credentials
+	 */
+	public List<DiscordDiagnostic> recentDiagnostics() {
+		return warnings.recentDiagnostics();
+	}
+
+	/**
+	 * Returns recent webhook delivery states and retry history for the local web administration panel.
+	 *
+	 * @return recent delivery snapshots without message content or webhook credentials
+	 */
+	public List<WebhookDeliverySnapshot> recentWebhookDeliveries() {
+		WebhookSender activeWebhookSender = webhookSender;
+		return activeWebhookSender == null ? List.of() : activeWebhookSender.recentDeliveries();
 	}
 
 	public void updateServerStatus(String serverId, String serverName, long uptimeSeconds, int onlinePlayers,
@@ -241,6 +261,9 @@ public final class Integration implements AutoCloseable {
 		accounts.setAccountChangeListener(null);
 		if (synchronizer != null) {
 			synchronizer.close();
+		}
+		if (webhookSender != null) {
+			webhookSender.close();
 		}
 		if (jda != null) {
 			jda.shutdown();

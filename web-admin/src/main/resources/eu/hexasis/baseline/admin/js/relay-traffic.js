@@ -5,6 +5,12 @@ const trafficList = document.querySelector("#relay-traffic-list");
 const trafficStatus = document.querySelector("#relay-traffic-status");
 const detailMeta = document.querySelector("#relay-traffic-detail-meta");
 const detailData = document.querySelector("#relay-traffic-details");
+const filterForm = document.querySelector("#relay-traffic-filter");
+const typeFilter = document.querySelector("#relay-traffic-type-filter");
+const serverFilter = document.querySelector("#relay-traffic-server-filter");
+const playerFilter = document.querySelector("#relay-traffic-player-filter");
+const startFilter = document.querySelector("#relay-traffic-start-filter");
+const endFilter = document.querySelector("#relay-traffic-end-filter");
 let events = [];
 let selectedEventId = null;
 const eventIdentifiers = new WeakMap();
@@ -35,6 +41,34 @@ function groupConsecutiveEvents(orderedEvents) {
   return groups;
 }
 
+function updateEventTypeOptions() {
+  const selectedType = typeFilter.value;
+  const types = [...new Set(events.map(event => event.type).filter(Boolean))].sort();
+  typeFilter.replaceChildren(new Option("All event types", ""),
+    ...types.map(type => new Option(type, type)));
+  if (types.includes(selectedType)) typeFilter.value = selectedType;
+}
+
+function matchesFilters(event) {
+  if (typeFilter.value && event.type !== typeFilter.value) return false;
+  const eventData = JSON.stringify(event.data ?? {}).toLowerCase();
+  const selectedServer = serverFilter.value.trim().toLowerCase();
+  if (selectedServer && !`${event.source ?? ""} ${eventData}`.toLowerCase().includes(selectedServer)) return false;
+  const selectedPlayer = playerFilter.value.trim().toLowerCase();
+  if (selectedPlayer && !eventData.includes(selectedPlayer)) return false;
+
+  const timestamp = Date.parse(event.timestamp);
+  if (startFilter.value) {
+    const start = Date.parse(startFilter.value);
+    if (!Number.isFinite(timestamp) || !Number.isFinite(start) || timestamp < start) return false;
+  }
+  if (endFilter.value) {
+    const end = Date.parse(endFilter.value);
+    if (!Number.isFinite(timestamp) || !Number.isFinite(end) || timestamp >= end + 60_000) return false;
+  }
+  return true;
+}
+
 function selectEvent(event, repeatCount) {
   selectedEventId = eventId(event);
   const repeatDescription = repeatCount > 1 ? ` · ${repeatCount} consecutive similar messages` : "";
@@ -51,7 +85,21 @@ function renderEvents() {
     return;
   }
 
-  const groups = groupConsecutiveEvents(events);
+  updateEventTypeOptions();
+  const filteredEvents = events.filter(matchesFilters);
+  if (selectedEventId !== null && !filteredEvents.some(entry => eventId(entry) === selectedEventId)) {
+    selectedEventId = null;
+    detailMeta.textContent = "Select a message to inspect its data.";
+    detailData.textContent = "";
+    detailData.hidden = true;
+  }
+  if (filteredEvents.length === 0) {
+    trafficList.replaceChildren(node("p", "empty-state", "No relay messages match these filters."));
+    trafficStatus.textContent = `Showing 0 of ${events.length} recent relay messages.`;
+    return;
+  }
+
+  const groups = groupConsecutiveEvents(filteredEvents);
   trafficList.replaceChildren(...groups.map(group => {
     const event = group.events[0];
     const repeatCount = group.events.length;
@@ -80,9 +128,13 @@ function renderEvents() {
     item.append(button);
     return item;
   }));
-  trafficStatus.textContent = groups.length === events.length
-    ? `Showing ${events.length} recent relay message${events.length === 1 ? "" : "s"}.`
-    : `Showing ${events.length} recent relay messages in ${groups.length} entries; consecutive duplicates are grouped.`;
+  if (filteredEvents.length !== events.length) {
+    trafficStatus.textContent = `Showing ${filteredEvents.length} of ${events.length} recent relay messages in ${groups.length} entries.`;
+  } else if (groups.length !== filteredEvents.length) {
+    trafficStatus.textContent = `Showing ${events.length} recent relay messages in ${groups.length} entries; consecutive duplicates are grouped.`;
+  } else {
+    trafficStatus.textContent = `Showing ${events.length} recent relay message${events.length === 1 ? "" : "s"}.`;
+  }
 }
 
 export function appendRelayTraffic(event) {
@@ -96,3 +148,7 @@ export function appendRelayTraffic(event) {
   }
   renderEvents();
 }
+
+filterForm.addEventListener("input", renderEvents);
+filterForm.addEventListener("change", renderEvents);
+filterForm.addEventListener("reset", () => setTimeout(renderEvents, 0));

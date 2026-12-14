@@ -63,6 +63,21 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     discordStatusCategoryId: "",
     websocketPath: "/baseline"
   };
+  const discordDiagnostics = [{
+    occurredAtMillis: Date.now(),
+    message: "Bot lacks Manage Webhooks; grant the permission in the target channel."
+  }];
+  const webhookDeliveries = [{
+    id: 1,
+    submittedAtMillis: Date.now() - 2_000,
+    operation: "Chat",
+    channel: "survival/general",
+    status: "retrying",
+    attemptCount: 2,
+    attemptHistory: ["Attempt 1 queued", "Attempt 1 failed temporarily; attempt 2 scheduled"],
+    updatedAtMillis: Date.now(),
+    diagnostic: "Temporary Discord or network failure; retrying automatically."
+  }];
   const overviewData = {
     statistics: { onlinePlayers: 4, connectedServers: 1, registeredServers: 1 },
     accounts: [],
@@ -91,6 +106,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     requests.push({ url, options });
     if (url === "/api/audit") return jsonResponse(auditEntries);
     if (url === "/api/settings") return jsonResponse(centralSettings);
+    if (url === "/api/discord-diagnostics") return jsonResponse(discordDiagnostics);
+    if (url === "/api/discord-deliveries") return jsonResponse(webhookDeliveries);
     if (url.startsWith("/api/statistics?")) return jsonResponse(statistics);
     if (url.startsWith("/api/geography?")) return jsonResponse(geography);
     if (url === "/api/action") {
@@ -187,6 +204,11 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector("#view-settings").textContent).not.toContain("Clients connect to");
     expect(target.querySelector("#view-settings").textContent).not.toContain("deployment settings");
     await vi.waitFor(() => expect(target.querySelector("#central-settings-status").textContent).toBe(""));
+    await vi.waitFor(() => expect(target.querySelector("#discord-deliveries").textContent)
+      .toContain("attempt 2 scheduled"));
+    expect(target.querySelector("#discord-deliveries .delivery-status").textContent).toBe("retrying");
+    expect(target.querySelector("#discord-diagnostics").textContent).toContain("Manage Webhooks");
+    expect(target.querySelector("#discord-deliveries").textContent).not.toContain("message body");
     expect(settingsForm.elements.namedItem("discordGuildId").value).toBe("123456789012345678");
     expect(settingsForm.elements.namedItem("discordToken").value).toBe("");
     expect(target.querySelector("#discord-token-status").textContent).toContain("A bot token is stored");
@@ -218,7 +240,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       direction: "inbound",
       source: "Survival (survival)",
       type: "MESSAGE",
-      data: { channel: "general", message: "hello relay" }
+      data: { channel: "general", user: { nickname: "Alex" }, message: "hello relay" }
     });
     eventSources[0].emit("relay-traffic", {
       id: 2,
@@ -226,12 +248,32 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       direction: "inbound",
       source: "Survival (survival)",
       type: "MESSAGE",
-      data: { channel: "general", message: "hello relay" }
+      data: { channel: "general", user: { nickname: "Alex" }, message: "hello relay" }
     });
     await vi.waitFor(() => expect(target.querySelector("#relay-traffic-list").textContent)
       .toContain("×2"));
     expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(1);
-    expect(target.querySelector("#relay-traffic-list").textContent).toContain("Survival (survival)");
+    const relayTypeFilter = target.querySelector("#relay-traffic-type-filter");
+    relayTypeFilter.value = "MESSAGE";
+    relayTypeFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    target.querySelector("#relay-traffic-server-filter").value = "survival";
+    target.querySelector("#relay-traffic-server-filter").dispatchEvent(new Event("input", { bubbles: true }));
+    target.querySelector("#relay-traffic-player-filter").value = "Alex";
+    target.querySelector("#relay-traffic-player-filter").dispatchEvent(new Event("input", { bubbles: true }));
+    const eventTimestamp = Date.parse("2026-10-01T10:02:01Z");
+    const asLocalDateTime = milliseconds => {
+      const localTime = milliseconds - new Date(milliseconds).getTimezoneOffset() * 60_000;
+      return new Date(localTime).toISOString().slice(0, 16);
+    };
+    target.querySelector("#relay-traffic-start-filter").value = asLocalDateTime(eventTimestamp - 60_000);
+    target.querySelector("#relay-traffic-end-filter").value = asLocalDateTime(eventTimestamp + 60_000);
+    target.querySelector("#relay-traffic-end-filter").dispatchEvent(new Event("change", { bubbles: true }));
+    expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(1);
+    target.querySelector("#relay-traffic-player-filter").value = "missing-player";
+    target.querySelector("#relay-traffic-player-filter").dispatchEvent(new Event("input", { bubbles: true }));
+    expect(target.querySelector("#relay-traffic-list").textContent).toContain("No relay messages match");
+    target.querySelector("#relay-traffic-filter").reset();
+    await vi.waitFor(() => expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(1));
     target.querySelector("#relay-traffic-list button").click();
     expect(target.querySelector("#relay-traffic-details").textContent).toContain('"message": "hello relay"');
     expect(target.querySelector("#relay-traffic-detail-meta").textContent).toContain("2 consecutive similar messages");

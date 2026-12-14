@@ -92,6 +92,29 @@ final class AdminPanelTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-WEB-012")
+	void servesDiscordDiagnosticsAndDeliveryHistoryAsReadOnlyApis() throws Exception {
+		try (AdminPanel panel = new AdminPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), emptyAdminPanelService())) {
+			panel.start();
+			HttpClient client = HttpClient.newHttpClient();
+			URI diagnosticsUri = URI.create("http://127.0.0.1:" + panel.port() + "/api/discord-diagnostics");
+			URI deliveriesUri = URI.create("http://127.0.0.1:" + panel.port() + "/api/discord-deliveries");
+			HttpResponse<String> diagnostics = client.send(
+					HttpRequest.newBuilder(diagnosticsUri).GET().build(), HttpResponse.BodyHandlers.ofString());
+			HttpResponse<String> deliveries = client.send(
+					HttpRequest.newBuilder(deliveriesUri).GET().build(), HttpResponse.BodyHandlers.ofString());
+
+			assertEquals(200, diagnostics.statusCode());
+			assertEquals("[]", diagnostics.body());
+			assertEquals(200, deliveries.statusCode());
+			assertEquals("[]", deliveries.body());
+			assertEquals(405, client.send(HttpRequest.newBuilder(deliveriesUri)
+					.POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-STA-001")
 	void parsesAndValidatesStatisticsFilterParameters() throws Exception {
 		String[] requestedRange = new String[1];

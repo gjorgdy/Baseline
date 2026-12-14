@@ -18,10 +18,12 @@ import eu.hexasis.baseline.discord.AccountStore.LinkResult;
 import eu.hexasis.baseline.discord.BaselineChannelReference;
 import eu.hexasis.baseline.discord.BaselineRoleReference;
 import eu.hexasis.baseline.discord.Configuration;
+import eu.hexasis.baseline.discord.DiscordDiagnostic;
 import eu.hexasis.baseline.discord.Integration;
 import eu.hexasis.baseline.discord.MinecraftProfileNameResolver;
 import eu.hexasis.baseline.discord.MinecraftUsernameResolver;
 import eu.hexasis.baseline.discord.MojangProfileResolver;
+import eu.hexasis.baseline.discord.WebhookDeliverySnapshot;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.stats.BaselineStatistics;
 
@@ -240,6 +242,43 @@ final class CentralAdminPanelService implements AdminPanelService {
 			entries.add(entryJson);
 		}
 		return entries;
+	}
+
+	@Override
+	public JsonArray discordDiagnostics() {
+		Integration integration = discordIntegration == null ? null : discordIntegration.get();
+		JsonArray diagnostics = new JsonArray();
+		if (integration == null) return diagnostics;
+		for (DiscordDiagnostic diagnostic : integration.recentDiagnostics()) {
+			JsonObject entry = new JsonObject();
+			entry.addProperty("occurredAtMillis", diagnostic.occurredAtMillis());
+			entry.addProperty("message", diagnostic.message());
+			diagnostics.add(entry);
+		}
+		return diagnostics;
+	}
+
+	@Override
+	public JsonArray webhookDeliveries() {
+		Integration integration = discordIntegration == null ? null : discordIntegration.get();
+		JsonArray deliveries = new JsonArray();
+		if (integration == null) return deliveries;
+		for (WebhookDeliverySnapshot delivery : integration.recentWebhookDeliveries()) {
+			JsonObject entry = new JsonObject();
+			entry.addProperty("id", delivery.id());
+			entry.addProperty("submittedAtMillis", delivery.submittedAtMillis());
+			entry.addProperty("operation", delivery.operation());
+			entry.addProperty("channel", delivery.channel());
+			entry.addProperty("status", delivery.status());
+			entry.addProperty("attemptCount", delivery.attemptCount());
+			JsonArray attempts = new JsonArray();
+			delivery.attemptHistory().forEach(attempts::add);
+			entry.add("attemptHistory", attempts);
+			entry.addProperty("updatedAtMillis", delivery.updatedAtMillis());
+			entry.addProperty("diagnostic", delivery.diagnostic());
+			deliveries.add(entry);
+		}
+		return deliveries;
 	}
 
 	@Override

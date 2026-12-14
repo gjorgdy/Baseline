@@ -14,6 +14,8 @@ Channel mappings use `*/<channel-id>` for global channels and `<server-id>/<chan
 
 Minecraft image uploads are sent to the mapped Discord webhook before the central relay publishes an image-share notice. The notice uses Discord's validated media-proxy URL; if Discord rejects the upload or returns no usable proxy URL, no notice is sent.
 
+Chat, event, and image webhook deliveries are tracked in a bounded runtime history with retry timestamps and redacted terminal diagnostics. Transient failures are retried up to three attempts; Discord permission/access rejections are not retried. The status snapshots contain the operation and channel only, never message content or webhook credentials.
+
 Run its unit tests from the repository root:
 
 ```powershell

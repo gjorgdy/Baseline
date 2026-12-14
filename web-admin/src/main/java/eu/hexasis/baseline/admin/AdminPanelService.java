@@ -45,6 +45,26 @@ public interface AdminPanelService {
 	}
 
 	/**
+	 * Returns recent redacted Discord permission and integration diagnostics.
+	 *
+	 * @return recent actionable warnings without credential or raw exception details
+	 * @throws Exception if diagnostics cannot be read
+	 */
+	default JsonArray discordDiagnostics() throws Exception {
+		return new JsonArray();
+	}
+
+	/**
+	 * Returns recent Discord webhook delivery states and bounded retry history.
+	 *
+	 * @return delivery snapshots without message bodies or webhook credentials
+	 * @throws Exception if delivery history cannot be read
+	 */
+	default JsonArray webhookDeliveries() throws Exception {
+		return new JsonArray();
+	}
+
+	/**
 	 * Registers a listener for sanitized relay-traffic events while an admin event stream is connected.
 	 *
 	 * @param listener callback that receives each live relay event

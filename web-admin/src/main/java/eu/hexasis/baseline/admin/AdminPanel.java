@@ -137,6 +137,8 @@ public final class AdminPanel implements AutoCloseable {
 				case "/api/overview" -> serveOverview(exchange);
 				case "/api/settings" -> serveSettings(exchange);
 				case "/api/audit" -> serveAuditLog(exchange);
+				case "/api/discord-diagnostics" -> serveDiscordDiagnostics(exchange);
+				case "/api/discord-deliveries" -> serveWebhookDeliveries(exchange);
 				case "/api/statistics" -> servePlayerStatistics(exchange);
 				case "/api/geography" -> serveSessionGeography(exchange);
 				case "/api/action" -> performAction(exchange);
@@ -284,6 +286,22 @@ public final class AdminPanel implements AutoCloseable {
 			return;
 		}
 		sendJson(exchange, 200, service.auditLog());
+	}
+
+	private void serveDiscordDiagnostics(HttpExchange exchange) throws Exception {
+		if (!exchange.getRequestMethod().equals("GET")) {
+			sendJson(exchange, 405, error("Use GET to read Discord diagnostics"));
+			return;
+		}
+		sendJson(exchange, 200, service.discordDiagnostics());
+	}
+
+	private void serveWebhookDeliveries(HttpExchange exchange) throws Exception {
+		if (!exchange.getRequestMethod().equals("GET")) {
+			sendJson(exchange, 405, error("Use GET to read Discord webhook delivery history"));
+			return;
+		}
+		sendJson(exchange, 200, service.webhookDeliveries());
 	}
 
 	private void servePlayerStatistics(HttpExchange exchange) throws Exception {
