@@ -58,6 +58,7 @@ import java.util.stream.Collectors;
 public final class RelayConnection {
 	private static final int RECONNECT_DELAY_SECONDS = 5;
 	private static final int MENTION_QUERY_TIMEOUT_SECONDS = 5;
+	private static final int MAX_CACHED_MENTION_COLORS = 256;
 	private static final int OUTBOUND_QUEUE_CAPACITY = 256;
 	private static final int OUTBOUND_IMAGE_QUEUE_CAPACITY = 1;
 	private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
@@ -88,6 +89,7 @@ public final class RelayConnection {
 			new ConcurrentHashMap<>();
 	private final Map<UUID, CompletableFuture<BaselineMentionSuggestions>> pendingMentionQueries =
 			new ConcurrentHashMap<>();
+	private final Map<String, String> mentionColors = new ConcurrentHashMap<>();
 	private final SnapshotAssembler whitelistSnapshotAssembler = new SnapshotAssembler();
 	private final LinkedBlockingQueue<String> outbound = new LinkedBlockingQueue<>(OUTBOUND_QUEUE_CAPACITY);
 	private final LinkedBlockingQueue<BaselineImageUpload> outboundImages =
@@ -215,7 +217,8 @@ public final class RelayConnection {
 		BaselineUser user = minecraftUser(playerUuid, displayName);
 		synchronized (connectionLock) {
 			if (!connected) {
-				chatHandler.accept(offlineChatMessage(config, playerUuid, originalUsername, text, serverScope));
+				chatHandler.accept(offlineChatMessage(config, playerUuid, originalUsername, text, serverScope)
+						.withMentionColors(Map.copyOf(mentionColors)));
 				return SendResult.NOT_CONNECTED;
 			}
 			JsonObject data = new JsonObject();
@@ -229,7 +232,8 @@ public final class RelayConnection {
 			}
 		}
 		chatHandler.accept(new BaselineChatMessage(
-				serverScope, config.serverName(), channel, user, message, "Minecraft", originalUsername));
+				serverScope, config.serverName(), channel, user, message, "Minecraft", originalUsername)
+					.withMentionColors(Map.copyOf(mentionColors)));
 		return SendResult.ACCEPTED;
 	}
 
@@ -684,7 +688,7 @@ public final class RelayConnection {
 					chatHandler.accept(new BaselineChatMessage(
 							received.sourceServerId(), received.sourceServerName(), received.channel(),
 							user, received.message(), received.sourcePlatform(), received.sourceUsername(),
-							received.replyToNickname(), received.replyToMessage()));
+							received.replyToNickname(), received.replyToMessage(), received.mentionColors()));
 				} catch (IllegalArgumentException e) {
 					logger.warn("Ignoring malformed chat from the relay.", e);
 				}
@@ -847,10 +851,20 @@ public final class RelayConnection {
 			CompletableFuture<BaselineMentionSuggestions> pending =
 					pendingMentionQueries.remove(result.requestId());
 			if (pending != null) {
+				cacheMentionColors(result);
 				pending.complete(result);
 			}
 		} catch (IllegalArgumentException e) {
 			logger.warn("Ignoring malformed mention suggestions from the relay.", e);
+		}
+	}
+
+	private void cacheMentionColors(BaselineMentionSuggestions suggestions) {
+		if (mentionColors.size() + suggestions.suggestions().size() > MAX_CACHED_MENTION_COLORS) {
+			mentionColors.clear();
+		}
+		for (var suggestion : suggestions.suggestions()) {
+			mentionColors.put(suggestion.displayName(), suggestion.roleColor());
 		}
 	}
 

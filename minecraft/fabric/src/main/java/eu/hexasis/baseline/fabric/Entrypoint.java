@@ -56,6 +56,7 @@ import org.slf4j.Logger;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -151,7 +152,7 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 					String text = message.signedContent();
 					if (!RelayConnection.normalizeMessage(text).isBlank()) {
 						sender.sendSystemMessage(Component.translatable(
-								"chat.type.text", sender.getDisplayName(), formatChatText(text)));
+								"chat.type.text", sender.getDisplayName(), formatChatText(text, Map.of())));
 					}
 					return false;
 				}
@@ -525,7 +526,7 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 		}
 		return Component.literal("[").append(label).append(Component.literal("] <"))
 				.append(player).append(Component.literal("> "))
-				.append(replyContext).append(formatChatText(message.message()));
+				.append(replyContext).append(formatChatText(message.message(), message.mentionColors()));
 	}
 
 	private static Component playerHoverText(BaselineChatMessage message, TextColor nicknameColor) {
@@ -544,9 +545,9 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 		return tooltip;
 	}
 
-	private static MutableComponent formatChatText(String text) {
+	private static MutableComponent formatChatText(String text, Map<String, String> mentionColors) {
 		MutableComponent formatted = Component.empty();
-		for (MarkdownParser.Segment segment : MarkdownParser.parse(text)) {
+		for (MarkdownParser.Segment segment : MarkdownParser.parse(text, mentionColors)) {
 			Component component = Component.literal(segment.text()).withStyle(style -> {
 				var updated = style.withColor(segment.color() == null ? 0xCCCCCC : segment.color())
 						.withBold(segment.bold())

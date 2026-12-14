@@ -88,6 +88,20 @@ final class BaselineChatProtocolTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-MNC-002")
+	void chatRoundTripsMentionColorsWithoutChangingMessageText() {
+		BaselineChatMessage chat = new BaselineChatMessage(
+				"discord", "Discord", "baseline/general",
+				new BaselineUser(UUID.randomUUID(), "Jordy", Map.of("discord", "123456789012345678")),
+				"Hello @Alex!").withMentionColors(Map.of("Alex", "#55AAFF"));
+
+		BaselineChatMessage decoded = BaselineProtocol.decodeChat(BaselineProtocol.encodeChat(chat));
+		assertEquals("Hello @Alex!", decoded.message());
+		assertEquals(Map.of("Alex", "#55AAFF"), decoded.mentionColors());
+		assertEquals(chat, decoded);
+	}
+
+	@Test
 	void convertsEscapedNewlinesForChatDelivery() {
 		assertEquals("first\nsecond", BaselineProtocol.normalizeEscapedNewlines("first\\nsecond"));
 	}

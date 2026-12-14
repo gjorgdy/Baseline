@@ -1,8 +1,10 @@
 package eu.hexasis.baseline.client.chat;
 
+import eu.hexasis.baseline.protocol.BaselineMentionTags;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,7 +27,12 @@ public final class MarkdownParser {
 	}
 
 	public static List<Segment> parse(String text) {
+		return parse(text, Map.of());
+	}
+
+	public static List<Segment> parse(String text, Map<String, String> mentionColors) {
 		List<Segment> result = new ArrayList<>();
+		List<Map.Entry<String, Integer>> parsedMentionColors = parseMentionColors(mentionColors);
 		String[] lines = BaselineProtocol.normalizeEscapedNewlines(text).split("\\n", -1);
 		boolean inCodeBlock = false;
 		boolean inMultilineQuote = false;
@@ -45,14 +52,16 @@ public final class MarkdownParser {
 			if (inCodeBlock) {
 				add(result, current, 0, 0xAAAAAA, null, false);
 			} else {
-				parseLine(current, inMultilineQuote, result);
+				parseLine(current, inMultilineQuote, result, parsedMentionColors);
 			}
 			renderedLine = true;
 		}
 		return List.copyOf(result);
 	}
 
-	private static void parseLine(String text, boolean inMultilineQuote, List<Segment> result) {
+	private static void parseLine(
+			String text, boolean inMultilineQuote, List<Segment> result,
+			List<Map.Entry<String, Integer>> mentionColors) {
 		int start = 0;
 		int flags = 0;
 		Integer color = null;
@@ -83,11 +92,12 @@ public final class MarkdownParser {
 			flags |= ITALIC;
 			color = 0xAAAAAA;
 		}
-		parseInline(text, start, text.length(), flags, color, false, result);
+		parseInline(text, start, text.length(), flags, color, false, mentionColors, result);
 	}
 
 	private static void parseInline(
-			String text, int start, int end, int flags, Integer color, boolean spoiler, List<Segment> result) {
+			String text, int start, int end, int flags, Integer color, boolean spoiler,
+			List<Map.Entry<String, Integer>> mentionColors, List<Segment> result) {
 		Map<Integer, LinkParser.Link> links = new HashMap<>();
 		for (LinkParser.Link link : LinkParser.findLinks(text.substring(start, end))) {
 			links.put(start + link.start(), new LinkParser.Link(
@@ -154,14 +164,53 @@ public final class MarkdownParser {
 						nextFlags ^= flag;
 					}
 					parseInline(text, index + delimiter.length(), closing, nextFlags,
-							color, nextSpoiler, result);
+							color, nextSpoiler, mentionColors, result);
 					index = closing + delimiter.length();
 					continue;
 				}
 			}
+			Map.Entry<String, Integer> mention = mentionColorAt(text, index, end, mentionColors);
+			if (mention != null) {
+				flush(result, plain, flags, color, spoiler);
+				int mentionEnd = index + mention.getKey().length() + 1;
+				add(result, text.substring(index, mentionEnd), flags, mention.getValue(), null, spoiler);
+				index = mentionEnd;
+				continue;
+			}
 			plain.append(text.charAt(index++));
 		}
 		flush(result, plain, flags, color, spoiler);
+	}
+
+	private static List<Map.Entry<String, Integer>> parseMentionColors(Map<String, String> mentionColors) {
+		List<Map.Entry<String, Integer>> parsedColors = new ArrayList<>();
+		mentionColors.forEach((displayName, color) -> {
+			if (displayName != null && !displayName.isBlank() && color != null
+					&& color.matches("#[0-9A-Fa-f]{6}")) {
+				parsedColors.add(Map.entry(displayName, Integer.parseInt(color.substring(1), 16)));
+			}
+		});
+		parsedColors.sort(Comparator.comparingInt(
+				(Map.Entry<String, Integer> mention) -> mention.getKey().length()).reversed());
+		return List.copyOf(parsedColors);
+	}
+
+	private static Map.Entry<String, Integer> mentionColorAt(
+			String text, int start, int end, List<Map.Entry<String, Integer>> mentionColors) {
+		if (mentionColors.isEmpty() || text.charAt(start) != '@'
+				|| (start > 0 && BaselineMentionTags.isNameCharacter(text.charAt(start - 1)))) {
+			return null;
+		}
+		for (Map.Entry<String, Integer> mention : mentionColors) {
+			String displayName = mention.getKey();
+			int mentionEnd = start + displayName.length() + 1;
+			if (mentionEnd > end || !text.regionMatches(true, start + 1, displayName, 0, displayName.length())
+					|| (mentionEnd < end && BaselineMentionTags.isNameCharacter(text.charAt(mentionEnd)))) {
+				continue;
+			}
+			return mention;
+		}
+		return null;
 	}
 
 	private static String delimiterAt(String text, int index, int end) {

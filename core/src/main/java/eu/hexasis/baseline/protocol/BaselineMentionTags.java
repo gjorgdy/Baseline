@@ -25,6 +25,24 @@ public final class BaselineMentionTags {
 		return findAtSorted(text, start, sortedUsers(users));
 	}
 
+	/** Finds each complete linked-user tag in chat text, preserving repeated occurrences. */
+	public static List<BaselineUser> findMentions(String text, Collection<BaselineUser> users) {
+		Objects.requireNonNull(text);
+		Objects.requireNonNull(users);
+		List<BaselineUser> sortedUsers = sortedUsers(users);
+		List<BaselineUser> mentions = new ArrayList<>();
+		for (int index = 0; index < text.length();) {
+			BaselineUser user = text.charAt(index) == '@' ? findAtSorted(text, index, sortedUsers) : null;
+			if (user == null) {
+				index++;
+				continue;
+			}
+			mentions.add(user);
+			index += user.displayName().length() + 1;
+		}
+		return List.copyOf(mentions);
+	}
+
 	/** Returns whether a linked Baseline user has a display name beginning with the supplied prefix. */
 	public static boolean matchesPrefix(BaselineUser user, String prefix) {
 		Objects.requireNonNull(user);

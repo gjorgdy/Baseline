@@ -28,6 +28,7 @@ import eu.hexasis.baseline.stats.BaselineStatistics;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -180,6 +181,36 @@ public final class AccountService implements AutoCloseable {
 			throw new IllegalArgumentException("Mention query must not be null");
 		}
 		List<BaselineMentionSuggestion> suggestions = new ArrayList<>();
+		for (BaselineUser mentionUser : mentionableUsers()) {
+			if (!BaselineMentionTags.matchesPrefix(mentionUser, query.prefix())) {
+				continue;
+			}
+			suggestions.add(new BaselineMentionSuggestion(
+					mentionUser.id(), mentionUser.displayName(), mentionUser.roleColor()));
+			if (suggestions.size() == BaselineProtocol.MAX_MENTION_SUGGESTION_COUNT) {
+				break;
+			}
+		}
+		return new BaselineMentionSuggestions(query.requestId(), suggestions);
+	}
+
+	/** Resolves role colors for complete linked-user mentions in chat text. */
+	public synchronized Map<String, String> mentionColors(String text) throws SQLException {
+		if (text == null) {
+			throw new IllegalArgumentException("Chat text must not be null");
+		}
+		if (text.indexOf('@') < 0) {
+			return Map.of();
+		}
+		Map<String, String> colors = new LinkedHashMap<>();
+		for (BaselineUser mention : BaselineMentionTags.findMentions(text, mentionableUsers())) {
+			colors.put(mention.displayName(), mention.roleColor());
+		}
+		return Map.copyOf(colors);
+	}
+
+	private List<BaselineUser> mentionableUsers() throws SQLException {
+		List<BaselineUser> users = new ArrayList<>();
 		for (Account account : store.list()) {
 			String discordId = account.links().stream()
 					.filter(identity -> identity.platform().equals("discord"))
@@ -195,16 +226,11 @@ public final class AccountService implements AutoCloseable {
 					|| displayName.chars().anyMatch(Character::isISOControl)) {
 				continue;
 			}
-			BaselineUser mentionUser = new BaselineUser(account.id(), displayName, Map.of("discord", discordId));
-			if (!BaselineMentionTags.matchesPrefix(mentionUser, query.prefix())) {
-				continue;
-			}
-			suggestions.add(new BaselineMentionSuggestion(account.id(), displayName));
-			if (suggestions.size() == BaselineProtocol.MAX_MENTION_SUGGESTION_COUNT) {
-				break;
-			}
+			String roleColor = highestRoleColor(account);
+			users.add(new BaselineUser(account.id(), displayName, Map.of("discord", discordId),
+					roleColor == null ? "#FFFFFF" : roleColor));
 		}
-		return new BaselineMentionSuggestions(query.requestId(), suggestions);
+		return List.copyOf(users);
 	}
 
 	/** Registers an additional callback for account identity or nickname changes. */

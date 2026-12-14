@@ -30,13 +30,13 @@ final class BaselineMentionProtocolTest {
 		assertEquals(query, BaselineProtocol.decodeMentionQuery(queryFrame));
 
 		BaselineMentionSuggestions result = new BaselineMentionSuggestions(
-				REQUEST_ID, List.of(new BaselineMentionSuggestion(ACCOUNT_ID, "Alex")));
+				REQUEST_ID, List.of(new BaselineMentionSuggestion(ACCOUNT_ID, "Alex", "#55AAFF")));
 		String encodedResult = BaselineProtocol.encodeMentionSuggestions(result);
 		BaselineProtocol.Frame resultFrame = BaselineProtocol.parseFrame(encodedResult);
 
 		assertEquals("MENTION_SUGGESTIONS", resultFrame.type());
 		assertEquals(REQUEST_ID.toString(), resultFrame.data().get("request_id").getAsString());
-		assertEquals(Set.of("account_id", "display_name"),
+		assertEquals(Set.of("account_id", "display_name", "role_color"),
 				resultFrame.data().getAsJsonArray("suggestions").get(0).getAsJsonObject().keySet());
 		assertEquals(result, BaselineProtocol.decodeMentionSuggestions(resultFrame));
 	}
@@ -85,5 +85,20 @@ final class BaselineMentionProtocolTest {
 		assertFalse(BaselineMentionTags.matchesPrefix(unlinked, ""));
 		assertFalse(BaselineMentionTags.matchesPrefix(unlinked, "Al"));
 		assertFalse(BaselineMentionTags.matchesPrefix(invalidDiscordLink, "Al"));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-MNC-001")
+	void acceptsOlderSuggestionFramesWithoutRoleColors() {
+		BaselineProtocol.Frame legacyFrame = BaselineProtocol.parseFrame(BaselineProtocol.frame(
+				"MENTION_SUGGESTIONS", Map.of(
+						"request_id", REQUEST_ID.toString(),
+						"suggestions", List.of(Map.of(
+								"account_id", ACCOUNT_ID.toString(),
+								"display_name", "Alex")))));
+
+		BaselineMentionSuggestion suggestion = BaselineProtocol.decodeMentionSuggestions(legacyFrame)
+				.suggestions().getFirst();
+		assertEquals("#FFFFFF", suggestion.roleColor());
 	}
 }

@@ -77,6 +77,11 @@ public final class BaselineProtocol {
 		if (message.replyToMessage() != null) {
 			data.addProperty("reply_to_message", message.replyToMessage());
 		}
+		if (!message.mentionColors().isEmpty()) {
+			JsonObject mentionColors = new JsonObject();
+			message.mentionColors().forEach(mentionColors::addProperty);
+			data.add("mention_colors", mentionColors);
+		}
 		return frame("CHAT", data);
 	}
 
@@ -100,7 +105,27 @@ public final class BaselineProtocol {
 				sourcePlatform == null ? (sourceServerId.equals("discord") ? "Discord" : "Minecraft") : sourcePlatform,
 				optionalString(data, "source_username"),
 				optionalString(data, "reply_to_nickname"),
-				optionalString(data, "reply_to_message"));
+				optionalString(data, "reply_to_message"),
+				decodeMentionColors(data));
+	}
+
+	private static Map<String, String> decodeMentionColors(JsonObject data) {
+		JsonElement colorsElement = data.get("mention_colors");
+		if (colorsElement == null) {
+			return Map.of();
+		}
+		if (!colorsElement.isJsonObject()) {
+			throw new IllegalArgumentException("Frame field 'mention_colors' must be an object");
+		}
+		Map<String, String> colors = new LinkedHashMap<>();
+		for (Map.Entry<String, JsonElement> color : colorsElement.getAsJsonObject().entrySet()) {
+			JsonElement value = color.getValue();
+			if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+				throw new IllegalArgumentException("Mention color values must be strings");
+			}
+			colors.put(color.getKey(), value.getAsString());
+		}
+		return colors;
 	}
 
 	public static String encodeServerStatus(BaselineServerStatus status) {
@@ -230,7 +255,7 @@ public final class BaselineProtocol {
 		return BaselineMentionCodec.decodeQuery(frame);
 	}
 
-	/** Encodes a bounded result containing Baseline account IDs and display names only. */
+	/** Encodes a bounded result containing Baseline account IDs, display names, and role colors. */
 	public static String encodeMentionSuggestions(BaselineMentionSuggestions suggestions) {
 		return BaselineMentionCodec.encodeSuggestions(suggestions);
 	}

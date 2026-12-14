@@ -113,11 +113,13 @@ Supported content types are `image/png`, `image/jpeg`, `image/gif`, and `image/w
 
 **Direction:** central server → connected Minecraft servers/clients in the channel audience
 
-**Data fields:** `source_server_id`, `source_server_name`, `channel`, `user` (object), and `message` (string) are required. `source_platform`, `source_username`, `reply_to_nickname`, and `reply_to_message` are optional.
+**Data fields:** `source_server_id`, `source_server_name`, `channel`, `user` (object), and `message` (string) are required. `source_platform`, `source_username`, `reply_to_nickname`, `reply_to_message`, and `mention_colors` are optional.
 
 `source_server_id` and `source_server_name` identify the origin. The `user` object describes a Baseline identity independently of any specific chat platform. Central relays network-scope messages to every connected server and local messages only to the server whose ID matches the local channel. A receiving Minecraft server displays messages from other server IDs and ignores its own echoed messages.
 
 The `message` remains plain text within this `CHAT` frame. Discord custom emoji and supported stickers use readable inline Markdown-style markers: `[:wave:](https://cdn.discordapp.com/emojis/123456789012345678.png?size=64)` and `[[sticker_cool_dog]](https://cdn.discordapp.com/stickers/123456789012345678.png?size=256)`. Emoji names are 2–32 ASCII letters, digits, or underscores; sticker names use lowercase words separated by underscores; media IDs are 17–20 digits. Clients only render marker links from the HTTPS `cdn.discordapp.com` emoji or sticker paths with supported image extensions. When Minecraft chat sends a valid marker to Discord, emoji markers become native Discord emoji mentions and sticker markers become a readable label plus the CDN image URL. A marker escaped with a backslash, inside a code span, malformed, or using unsupported media remains ordinary text. Unsupported sticker formats use a readable `[Sticker: name]` fallback.
+
+`mention_colors`, when present, maps display names (without the `@`) to the highest-priority role color of linked Baseline accounts in `#RRGGBB` format. Central computes this metadata from the account database; it does not change `message`. Minecraft clients color only complete matching tags, leaving email addresses, partial names, and unknown tags unchanged. Older payloads may omit `mention_colors`.
 
 Discord image and video embeds use the `[[<filename>]](<url>)` marker, with the filename displayed as the linked label and the URL used for the media preview.
 
@@ -256,9 +258,9 @@ Central performs a case-insensitive prefix match using the same display name use
 
 **Direction:** central server → authenticated Minecraft server
 
-**Data fields:** `request_id` (the request UUID) and `suggestions` (up to 20 objects with `account_id` and `display_name`)
+**Data fields:** `request_id` (the request UUID) and `suggestions` (up to 20 objects with `account_id`, `display_name`, and `role_color`)
 
-Each suggestion contains only the stable Baseline account UUID and display name; no separate Discord external-ID field or links are returned. The display name may equal the existing Discord-ID fallback when the account has no nickname. Clients correlate responses by `request_id` and discard results for superseded input. Invalid or unavailable requests do not change ordinary chat submission behavior.
+Each suggestion contains the stable Baseline account UUID, display name, and highest-priority role color (`#RRGGBB`, default `#FFFFFF`); no separate Discord external-ID field or links are returned. The display name may equal the existing Discord-ID fallback when the account has no nickname. Older suggestions without `role_color` are interpreted as white. Clients correlate responses by `request_id` and discard results for superseded input. Invalid or unavailable requests do not change ordinary chat submission behavior.
 
 ### Minecraft play payloads
 

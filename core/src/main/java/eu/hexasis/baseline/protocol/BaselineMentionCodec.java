@@ -41,6 +41,7 @@ final class BaselineMentionCodec {
 			JsonObject encodedSuggestion = new JsonObject();
 			encodedSuggestion.addProperty("account_id", suggestion.accountId().toString());
 			encodedSuggestion.addProperty("display_name", suggestion.displayName());
+			encodedSuggestion.addProperty("role_color", suggestion.roleColor());
 			suggestions.add(encodedSuggestion);
 		}
 		data.add("suggestions", suggestions);
@@ -67,7 +68,9 @@ final class BaselineMentionCodec {
 			JsonObject suggestion = element.getAsJsonObject();
 			suggestions.add(new BaselineMentionSuggestion(
 					canonicalUuid(suggestion, "account_id"),
-					BaselineProtocol.requireString(suggestion, "display_name")));
+					BaselineProtocol.requireString(suggestion, "display_name"),
+					suggestion.has("role_color")
+							? BaselineProtocol.requireString(suggestion, "role_color") : "#FFFFFF"));
 		}
 		return new BaselineMentionSuggestions(canonicalUuid(frame.data(), "request_id"), suggestions);
 	}

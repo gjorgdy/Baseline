@@ -5,6 +5,7 @@ import eu.hexasis.baseline.central.objects.Channel;
 import eu.hexasis.baseline.central.objects.RoleDefinition;
 import eu.hexasis.baseline.central.objects.UserRole;
 import eu.hexasis.baseline.central.stores.AccountService;
+import eu.hexasis.baseline.protocol.BaselineMentionQuery;
 import eu.hexasis.baseline.stats.BaselineStatistics;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -94,6 +95,24 @@ final class AccountServiceTest {
 			addresses.put(playerId, null);
 		}
 		return addresses;
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-MNC-003")
+	void resolvesRoleColorsOnlyForCompleteLinkedAccountMentions() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("mention-colors.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+			accounts.registerRole("survival", "member", "Member", "#55AAFF");
+			UUID alex = accounts.create("Alex");
+			accounts.link(alex, "discord", "123456789012345678");
+			accounts.grantRole(alex, "survival", "member");
+
+			assertEquals(Map.of("Alex", "#55AAFF"), accounts.mentionColors("Hi @aLeX!"));
+			assertEquals(Map.of(), accounts.mentionColors("mail@Alex.example @Alexander"));
+			assertEquals(Map.of(), accounts.mentionColors("No mention here"));
+			assertEquals("#55AAFF", accounts.mentionSuggestions(
+					new BaselineMentionQuery(UUID.randomUUID(), "Al")).suggestions().getFirst().roleColor());
+		}
 	}
 
 	@Test

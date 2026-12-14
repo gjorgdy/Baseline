@@ -469,7 +469,14 @@ final class RelaySocketServer extends WebSocketServer {
 	void broadcastChat(BaselineChatMessage message, boolean publishToDiscord) {
 		long fanoutStartedAt = System.nanoTime();
 		try {
-			String json = BaselineProtocol.encodeChat(message);
+			BaselineChatMessage relayedMessage;
+			try {
+				relayedMessage = message.withMentionColors(accountService.mentionColors(message.message()));
+			} catch (SQLException e) {
+				logLogicMessage("Could not resolve chat mention colors: " + e.getMessage());
+				relayedMessage = message.withMentionColors(Map.of());
+			}
+			String json = BaselineProtocol.encodeChat(relayedMessage);
 			int fanoutFailures = 0;
 			ArrayList<RelayClientConnection> recipients;
 			synchronized (clients) {
