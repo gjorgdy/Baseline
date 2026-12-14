@@ -6,11 +6,46 @@ The application composes `core`, `client`, `discord`, and `web-admin`; shared ac
 
 For Minecraft image uploads, central waits for the mapped Discord webhook to accept the attachment before relaying a chat notice with its validated media-proxy URL. Failed uploads or missing proxy URLs do not produce a notice, and Baseline does not host or persist the image.
 
-The web panel is enabled by default at `http://127.0.0.1:25580` (override its port with `--admin-port`). Its Settings tab stores Discord integration credentials and the relay WebSocket path in SQLite; the bot token is never returned to the browser. The path defaults to `/baseline`, and `/` serves connections at the root. Configure the matching path in each Minecraft server's `central_server.url`; settings changes take effect after a central restart. The panel has no separate login and binds to loopback by default; `--admin-host 0.0.0.0` is intended only for container deployments that publish the port on host loopback, as in the Compose configuration below. Do not expose its port publicly; use a trusted SSH tunnel for remote access. The panel does not accept typed command strings.
+The web panel is enabled by default at `http://127.0.0.1:25580` (override its port with `--admin-port`) and requires built-in Pocket ID OIDC authentication. Its Settings tab stores Discord integration credentials and the relay WebSocket path in SQLite; the bot token is never returned to the browser. The path defaults to `/baseline`, and `/` serves connections at the root. Configure the matching path in each Minecraft server's `central_server.url`; settings changes take effect after a central restart. The panel binds to loopback by default; `--admin-host 0.0.0.0` is intended only for container deployments that publish the port on host loopback, as in the Compose configuration below. OIDC settings and an explicit admin-subject allowlist are mandatory; missing or invalid values stop startup. The panel does not accept typed command strings.
+
+### Pocket ID OIDC
+
+Central requires all of these environment variables before it starts:
+
+| Variable | Purpose |
+| --- | --- |
+| `ADMIN_OIDC_ISSUER` | Exact issuer URL from Pocket ID's OIDC configuration. |
+| `ADMIN_OIDC_DISCOVERY_URL` | Discovery document URL reachable by central. |
+| `ADMIN_OIDC_CLIENT_ID` / `ADMIN_OIDC_CLIENT_SECRET` | Confidential client credentials registered in Pocket ID. |
+| `ADMIN_OIDC_REDIRECT_URI` | Exact externally visible panel callback URI ending in `/auth/callback`. |
+| `ADMIN_OIDC_ALLOWED_SUBJECTS` | Comma-separated immutable OIDC `sub` identifiers allowed to administer this instance. |
+
+The client uses authorization code flow, `client_secret_basic`, S256 PKCE, state and nonce validation, RS256 ID-token signature validation, issuer/audience/expiry validation, and an exact subject allowlist. Sessions are opaque, server-side, idle-expiring and capped at 12 hours; cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` when the configured callback uses HTTPS. Actions and logout require a per-session CSRF token and same-origin `Host`/`Origin` validation. `/health/live` and `/health/ready` remain public; dashboard assets, APIs, and SSE require an authenticated allowlisted session. The audit log records the verified subject.
+
+For a disposable local Compose test provider:
+
+1. Copy `example.env` to `.env`. Set `POCKET_ID_ENCRYPTION_KEY` to a unique random value before retaining any Pocket ID data; the Compose fallback is explicitly for disposable local testing only.
+2. Start Pocket ID, which is published only on host loopback:
+
+   ```text
+   docker compose --profile oidc-test up -d pocket-id
+   ```
+
+3. Visit `http://localhost:1411` on the Docker host and complete Pocket ID's first-admin setup. Create a confidential client under **Administration → Clients**, enable PKCE with S256, and register the exact redirect URI from `.env` (by default `http://127.0.0.1/auth/callback`). Record the client ID and one-time client secret securely.
+4. Set `ADMIN_OIDC_CLIENT_ID`, `ADMIN_OIDC_CLIENT_SECRET`, and `ADMIN_OIDC_ALLOWED_SUBJECTS` in `.env`. The allowlist must contain the admin user's stable `sub`, not a display name or email. The sample issuer is `http://localhost:1411`; discovery uses `http://pocket-id:1411/.well-known/openid-configuration`, while Pocket ID's `INTERNAL_APP_URL` makes token and JWKS URLs reachable from central.
+5. Start both services:
+
+   ```text
+   docker compose --profile oidc-test up --build -d central pocket-id
+   ```
+
+If `WEB_ADMIN_PORT` changes, update the registered callback and `ADMIN_OIDC_REDIRECT_URI` to include that port. The Compose test provider's `APP_URL` must match the browser URL and issuer; Pocket ID's first-admin setup is open to the first visitor, so do not expose this test service outside loopback. Keep the encryption key and OIDC client secret out of source control.
+
+For a public deployment, use Pocket ID's HTTPS `APP_URL` as the issuer, set the exact public panel callback such as `https://admin.example.com/auth/callback`, and register that callback on the client. Configure `ADMIN_OIDC_DISCOVERY_URL` to a central-reachable HTTPS discovery URL; if Pocket ID advertises internal token/JWKS URLs, keep those calls on an isolated private network (the built-in HTTP exception is limited to the `pocket-id:1411` Compose service). Terminate TLS at a trusted reverse proxy, keep the panel backend private, and preserve the original `Host` and `Origin` headers. The panel performs its own OIDC authentication; proxy authentication may be added as defense in depth.
 
 On shutdown, central stops accepting new relay work, drains queued image uploads, sends active WebSocket clients a `1001 Going Away` close frame, and waits for disconnections before stopping the relay. Pending Discord persistence tasks and active geolocation writes are given a bounded drain period before SQLite closes; timed-out work is logged and cancelled rather than left using a closed store.
 
-The panel provides `GET /health/live` and `GET /health/ready`; readiness returns HTTP `503` until central startup completes. The Docker image probes readiness with its `HEALTHCHECK`. Administrative actions submitted through the panel are stored in SQLite and listed in its Audit log page or through `GET /api/audit` (latest 200 records, retained for up to 180 days). Records include timestamps, outcomes, source addresses, and only an allow-listed summary of target identifiers; message content, request details, and credentials are excluded. Because the panel has no authentication, the recorded operator identity is `unauthenticated`; the source address is the only available request attribution. Audit entries inherit the database's filesystem access controls and backup protections described below.
+The panel provides public `GET /health/live` and `GET /health/ready`; readiness returns HTTP `503` until central startup completes. The Docker image probes readiness with its `HEALTHCHECK`. Dashboard assets, every API, and `/api/events` require an allowlisted OIDC session. Administrative actions submitted through the panel are stored in SQLite and listed in its Audit log page or through `GET /api/audit` (latest 200 records, retained for up to 180 days). Records include timestamps, outcomes, the verified Pocket ID `sub`, source addresses, and only an allow-listed summary of target identifiers; message content, request details, and credentials are excluded. Audit entries inherit the database's filesystem access controls and backup protections described below.
 
 Discord diagnostics and webhook delivery history are available at `GET /api/discord-diagnostics` and `GET /api/discord-deliveries`. Delivery records are kept in a bounded in-memory history, track pending/retrying/delivered/rejected/failed states and attempt timestamps, and never store message bodies or webhook credentials. Transient webhook failures are retried up to three attempts; permanent Discord permission/access errors include actionable guidance in the admin panel.
 
@@ -56,7 +91,7 @@ docker compose logs -f central
 docker compose attach central
 ```
 
-The relay is available at `ws://localhost:25579/baseline` by default; the admin panel is available at `http://127.0.0.1` (host port 80 by default). Set `WEB_ADMIN_PORT` and `WEBSOCKET_PORT` in `.env` to select other host ports. Configure the WebSocket path and Discord integration in the panel Settings tab, then restart central to apply changes. For an existing Compose installation, any legacy `DISCORD_*` values in `.env` are imported once when the database has no settings yet; after that, SQLite settings take precedence. Compose binds the unauthenticated panel to all container interfaces but publishes it only on host loopback; do not change that host binding or expose the panel through a public reverse proxy. SQLite data is stored at `/data/baseline.sqlite` in the persistent `baseline-data` volume. Stop the service with `docker compose down`; the named volume is retained. Use `docker compose down --volumes` only when you intend to delete the database.
+The relay is available at `ws://localhost:25579/baseline` by default; the OIDC-protected admin panel is available at `http://127.0.0.1` (host port 80 by default). Set `WEB_ADMIN_PORT` and `WEBSOCKET_PORT` in `.env` to select other host ports. Configure the WebSocket path and Discord integration in the panel Settings tab, then restart central to apply changes. For an existing Compose installation, any legacy `DISCORD_*` values in `.env` are imported once when the database has no settings yet; after that, SQLite settings take precedence. The panel listens on all container interfaces but publishes only on host loopback; preserve that host binding. A separate proxy should be the only network peer able to reach the backend. SQLite data is stored at `/data/baseline.sqlite` in the persistent `baseline-data` volume. Stop the service with `docker compose down`; the named volume is retained. Use `docker compose down --volumes` only when you intend to delete the database.
 
 For a one-off Docker run instead, set the published host ports manually, then build and run the image from the repository root:
 
@@ -65,6 +100,6 @@ docker build -t baseline-central .
 docker run --rm -it --name baseline-central -p 25579:25579 -p 127.0.0.1:80:25580 -v baseline-data:/data --env-file .env baseline-central --host 0.0.0.0 --port 25579 --admin-host 0.0.0.0 --admin-port 25580 --database /data/baseline.sqlite
 ```
 
-In this one-off command, `--env-file .env` supports importing legacy Discord settings on the first launch; configure Discord in the Settings tab afterward. The `WEB_ADMIN_PORT` and `WEBSOCKET_PORT` variables are applied by Compose and do not alter manual `docker run` port mappings.
+In this one-off command, `--env-file .env` supplies the required OIDC settings and supports importing legacy Discord settings on the first launch; configure Discord in the Settings tab afterward. The `WEB_ADMIN_PORT` and `WEBSOCKET_PORT` variables are applied by Compose and do not alter manual `docker run` port mappings. Do not publish the admin port on a public host interface.
 
 See the primary [README](../README.md) for configuration, account-management commands, and deployment guidance.

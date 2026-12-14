@@ -205,25 +205,27 @@ final class CentralAdminPanelServiceTest {
 	void auditsSuccessfulAndFailedActionsWithoutPersistingSensitiveFields() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("admin-audit-service.sqlite"))) {
 			CentralAdminPanelService service = createService(accounts);
-			service.perform("account.list", new JsonObject(), "127.0.0.1");
+			service.perform("account.list", new JsonObject(), "127.0.0.1", "pocket-id-admin-subject");
 
 			JsonObject failedFields = new JsonObject();
 			failedFields.addProperty("serverId", "survival");
 			failedFields.addProperty("message", "private chat contents");
 			failedFields.addProperty("webhookToken", "secret-webhook-token");
 			assertThrows(IllegalArgumentException.class,
-					() -> service.perform("unknown.operation", failedFields, "127.0.0.1"));
+					() -> service.perform("unknown.operation", failedFields,
+							"127.0.0.1", "pocket-id-admin-subject"));
 
 			JsonArray auditEntries = service.auditLog();
 			assertEquals(2, auditEntries.size());
 			JsonObject failure = auditEntries.get(0).getAsJsonObject();
 			assertEquals("unknown.operation", failure.get("action").getAsString());
 			assertEquals("failure", failure.get("outcome").getAsString());
+			assertEquals("pocket-id-admin-subject", failure.get("operatorIdentity").getAsString());
 			assertEquals("127.0.0.1", failure.get("sourceAddress").getAsString());
 			assertTrue(failure.get("target").getAsString().contains("survival"));
 			JsonObject success = auditEntries.get(1).getAsJsonObject();
 			assertEquals("success", success.get("outcome").getAsString());
-			assertEquals("unauthenticated", success.get("operatorIdentity").getAsString());
+			assertEquals("pocket-id-admin-subject", success.get("operatorIdentity").getAsString());
 			assertFalse(auditEntries.toString().contains("private chat contents"));
 			assertFalse(auditEntries.toString().contains("secret-webhook-token"));
 		}

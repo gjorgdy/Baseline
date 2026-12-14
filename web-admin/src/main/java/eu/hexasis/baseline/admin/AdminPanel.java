@@ -15,6 +15,7 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -31,12 +32,15 @@ import java.util.function.Consumer;
 public final class AdminPanel implements AutoCloseable {
 	private static final int MAX_REQUEST_BYTES = 16 * 1024;
 	static final int MAX_EVENT_STREAMS = 16;
+	private static final String SESSION_COOKIE_NAME = "baseline-admin-session";
+	private static final String OIDC_STATE_COOKIE_NAME = "baseline-admin-oidc-state";
 	private static final long OVERVIEW_POLL_INTERVAL_MILLIS = 1_000;
 	private static final long STREAM_KEEP_ALIVE_INTERVAL_MILLIS = 15_000;
 	private static final int MAX_PENDING_RELAY_TRAFFIC_EVENTS = 128;
 	private static final String RESOURCE_ROOT = "/eu/hexasis/baseline/admin/";
 	private final HttpServer server;
 	private final AdminPanelService service;
+	private final AdminAuthenticator authenticator;
 	private final ExecutorService executor;
 	private final ExecutorService eventStreamExecutor;
 	private final Semaphore eventStreamPermits = new Semaphore(MAX_EVENT_STREAMS);
@@ -46,10 +50,13 @@ public final class AdminPanel implements AutoCloseable {
 	 *
 	 * @param address loopback address or any-local address and HTTP port
 	 * @param service service that supplies panel data and operations
+	 * @param authenticator OIDC authenticator that validates operators and stores sessions
 	 * @throws IOException if the HTTP server cannot bind to the address
-	 * @throws IllegalArgumentException if the address is neither loopback nor any-local
+	 * @throws IllegalArgumentException if the address is neither loopback nor any-local, or a required dependency
+	 *                                  is null
 	 */
-	public AdminPanel(InetSocketAddress address, AdminPanelService service) throws IOException {
+	public AdminPanel(InetSocketAddress address, AdminPanelService service, AdminAuthenticator authenticator)
+			throws IOException {
 		if (address == null || address.getAddress() == null
 				|| (!address.getAddress().isLoopbackAddress() && !address.getAddress().isAnyLocalAddress())) {
 			throw new IllegalArgumentException("The admin panel must bind to a loopback or any-local address");
@@ -57,7 +64,11 @@ public final class AdminPanel implements AutoCloseable {
 		if (service == null) {
 			throw new IllegalArgumentException("Admin panel service must not be null");
 		}
+		if (authenticator == null) {
+			throw new IllegalArgumentException("Admin panel authentication must be configured");
+		}
 		this.service = service;
+		this.authenticator = authenticator;
 		server = HttpServer.create(address, 32);
 		executor = Executors.newFixedThreadPool(4, runnable -> {
 			Thread thread = new Thread(runnable, "baseline-admin-web");
@@ -92,16 +103,45 @@ public final class AdminPanel implements AutoCloseable {
 
 	private void handleRequest(HttpExchange exchange) throws IOException {
 		addSecurityHeaders(exchange);
-		if (exchange.getRequestURI().getPath().equals("/api/events")) {
-			serveEvents(exchange);
+		String path = exchange.getRequestURI().getPath();
+		if (path.equals("/api/events")) {
+			AdminSession session = currentSession(exchange);
+			if (session == null) {
+				sendJson(exchange, 401, error("Sign in is required"));
+				exchange.close();
+				return;
+			}
+			serveEvents(exchange, session);
 			return;
 		}
 		try {
-			String path = exchange.getRequestURI().getPath();
+			if (path.equals("/health/live")) {
+				serveHealth(exchange, "live", 200);
+				return;
+			}
+			if (path.equals("/health/ready")) {
+				serveReadiness(exchange);
+				return;
+			}
+			if (path.equals("/auth/login")) {
+				beginLogin(exchange);
+				return;
+			}
+			if (path.equals("/auth/callback")) {
+				completeLogin(exchange);
+				return;
+			}
+			AdminSession session = currentSession(exchange);
+			if (session == null) {
+				rejectUnauthenticatedRequest(exchange, path);
+				return;
+			}
+			if (path.equals("/auth/logout")) {
+				logout(exchange, session);
+				return;
+			}
 			switch (path) {
-				case "/health/live" -> serveHealth(exchange, "live", 200);
-				case "/health/ready" -> serveReadiness(exchange);
-				case "/" -> serveAsset(exchange, "index.html", "text/html; charset=utf-8");
+				case "/" -> serveAsset(exchange, "index.html", "text/html; charset=utf-8", session.csrfToken());
 				case "/app.css" -> serveAsset(exchange, "app.css", "text/css; charset=utf-8");
 				case "/themes/blade-runner.css" -> serveAsset(exchange, "themes/blade-runner.css", "text/css; charset=utf-8");
 				case "/themes/minecraft.css" -> serveAsset(exchange, "themes/minecraft.css", "text/css; charset=utf-8");
@@ -141,11 +181,13 @@ public final class AdminPanel implements AutoCloseable {
 				case "/api/discord-deliveries" -> serveWebhookDeliveries(exchange);
 				case "/api/statistics" -> servePlayerStatistics(exchange);
 				case "/api/geography" -> serveSessionGeography(exchange);
-				case "/api/action" -> performAction(exchange);
+				case "/api/action" -> performAction(exchange, session);
 				default -> sendJson(exchange, 404, error("Not found"));
 			}
 		} catch (IllegalArgumentException | JsonSyntaxException exception) {
 			sendJson(exchange, 400, error(exception.getMessage()));
+		} catch (SecurityException exception) {
+			sendJson(exchange, 401, error("Sign-in could not be verified"));
 		} catch (Exception exception) {
 			sendJson(exchange, 500, error("Admin operation failed: " + safeMessage(exception)));
 		} finally {
@@ -153,7 +195,183 @@ public final class AdminPanel implements AutoCloseable {
 		}
 	}
 
-	private void serveEvents(HttpExchange exchange) throws IOException {
+	private void beginLogin(HttpExchange exchange) throws IOException {
+		if (!exchange.getRequestMethod().equals("GET")) {
+			sendJson(exchange, 405, error("Use GET to sign in"));
+			return;
+		}
+		AdminSession session = currentSession(exchange);
+		if (session != null) {
+			redirect(exchange, "/");
+			return;
+		}
+		try {
+			URI authorizationUri = authenticator.authorizationUri();
+			String state = queryParameter(authorizationUri, "state");
+			if (state == null || !state.matches("[A-Za-z0-9_-]{43}")) {
+				throw new IOException("OIDC authorization request did not contain a valid state");
+			}
+			setOidcStateCookie(exchange, state);
+			redirect(exchange, authorizationUri.toString());
+		} catch (IOException exception) {
+			sendJson(exchange, 503, error("Pocket ID is unavailable; try signing in again later"));
+		}
+	}
+
+	private void completeLogin(HttpExchange exchange) throws IOException {
+		if (!exchange.getRequestMethod().equals("GET")) {
+			sendJson(exchange, 405, error("Use GET to complete sign-in"));
+			return;
+		}
+		Map<String, String> parameters = queryParameters(exchange.getRequestURI(),
+				Set.of("code", "state", "error", "error_description", "error_uri", "iss"), "Sign-in");
+		String state = parameters.get("state");
+		String stateCookie = requestCookie(exchange, OIDC_STATE_COOKIE_NAME, "[A-Za-z0-9_-]{43}");
+		if (state == null || stateCookie == null || !constantTimeEquals(state, stateCookie)) {
+			sendJson(exchange, 401, error("OIDC sign-in state is invalid or expired"));
+			return;
+		}
+		String responseIssuer = parameters.get("iss");
+		if (responseIssuer != null && !responseIssuer.equals(authenticator.issuer().toString())) {
+			authenticator.cancelLogin(state);
+			clearOidcStateCookie(exchange);
+			sendJson(exchange, 401, error("OIDC authorization response issuer does not match"));
+			return;
+		}
+		if (parameters.containsKey("error")) {
+			authenticator.cancelLogin(state);
+			clearOidcStateCookie(exchange);
+			sendJson(exchange, 401, error("Pocket ID sign-in was not completed"));
+			return;
+		}
+		AdminSession session;
+		try {
+			session = authenticator.completeLogin(parameters.get("code"), state);
+		} finally {
+			clearOidcStateCookie(exchange);
+		}
+		setSessionCookie(exchange, session);
+		redirect(exchange, "/");
+	}
+
+	private void logout(HttpExchange exchange, AdminSession session) throws IOException {
+		if (!exchange.getRequestMethod().equals("POST")) {
+			sendJson(exchange, 405, error("Use POST to sign out"));
+			return;
+		}
+		if (!hasValidCsrfToken(exchange, session)) {
+			sendJson(exchange, 403, error("Sign-out request failed CSRF validation"));
+			return;
+		}
+		authenticator.logout(session.sessionId());
+		clearSessionCookie(exchange);
+		exchange.getResponseHeaders().set("Cache-Control", "no-store");
+		exchange.sendResponseHeaders(204, -1);
+	}
+
+	private AdminSession currentSession(HttpExchange exchange) {
+		return authenticator.findSession(sessionCookie(exchange)).orElse(null);
+	}
+
+	private void rejectUnauthenticatedRequest(HttpExchange exchange, String path) throws IOException {
+		if (path.startsWith("/api/")) {
+			sendJson(exchange, 401, error("Sign in is required"));
+		} else {
+			redirect(exchange, "/auth/login");
+		}
+	}
+
+	private static String sessionCookie(HttpExchange exchange) {
+		return requestCookie(exchange, SESSION_COOKIE_NAME, "[A-Za-z0-9_-]{43}");
+	}
+
+	private static String requestCookie(HttpExchange exchange, String name, String allowedValuePattern) {
+		var cookieHeaders = exchange.getRequestHeaders().get("Cookie");
+		if (cookieHeaders == null) {
+			return null;
+		}
+		String sessionId = null;
+		for (String cookieHeader : cookieHeaders) {
+			for (String cookie : cookieHeader.split(";")) {
+				String[] parts = cookie.strip().split("=", 2);
+				if (parts.length == 2 && parts[0].equals(name)) {
+					if (sessionId != null || !parts[1].matches(allowedValuePattern)) {
+						return null;
+					}
+					sessionId = parts[1];
+				}
+			}
+		}
+		return sessionId;
+	}
+
+	private static String queryParameter(URI uri, String name) throws IOException {
+		String query = uri.getRawQuery();
+		if (query == null || query.length() > 4096) {
+			return null;
+		}
+		String value = null;
+		for (String parameter : query.split("&")) {
+			int separator = parameter.indexOf('=');
+			String parameterName = URLDecoder.decode(
+					separator < 0 ? parameter : parameter.substring(0, separator), StandardCharsets.UTF_8);
+			if (parameterName.equals(name)) {
+				if (value != null) {
+					throw new IOException("OIDC authorization request contains duplicate state values");
+				}
+				value = URLDecoder.decode(
+						separator < 0 ? "" : parameter.substring(separator + 1), StandardCharsets.UTF_8);
+			}
+		}
+		return value;
+	}
+
+	private void setOidcStateCookie(HttpExchange exchange, String state) {
+		exchange.getResponseHeaders().add("Set-Cookie", OIDC_STATE_COOKIE_NAME + "=" + state
+				+ "; Path=/auth/callback; Max-Age=300; HttpOnly; SameSite=Lax"
+				+ (authenticator.secureCookies() ? "; Secure" : ""));
+	}
+
+	private void clearOidcStateCookie(HttpExchange exchange) {
+		exchange.getResponseHeaders().add("Set-Cookie", OIDC_STATE_COOKIE_NAME
+				+ "=; Path=/auth/callback; Max-Age=0; HttpOnly; SameSite=Lax"
+				+ (authenticator.secureCookies() ? "; Secure" : ""));
+	}
+
+	private static boolean constantTimeEquals(String first, String second) {
+		return MessageDigest.isEqual(first.getBytes(StandardCharsets.US_ASCII),
+				second.getBytes(StandardCharsets.US_ASCII));
+	}
+
+	private boolean hasValidCsrfToken(HttpExchange exchange, AdminSession session) {
+		var csrfHeaders = exchange.getRequestHeaders().get("X-CSRF-Token");
+		if (!hasSameOrigin(exchange) || csrfHeaders == null || csrfHeaders.size() != 1) {
+			return false;
+		}
+		byte[] expected = session.csrfToken().getBytes(StandardCharsets.US_ASCII);
+		byte[] supplied = csrfHeaders.get(0).getBytes(StandardCharsets.US_ASCII);
+		return MessageDigest.isEqual(expected, supplied);
+	}
+
+	private void setSessionCookie(HttpExchange exchange, AdminSession session) {
+		exchange.getResponseHeaders().add("Set-Cookie", SESSION_COOKIE_NAME + "=" + session.sessionId()
+				+ "; Path=/; Max-Age=" + AdminSessionStore.sessionCookieMaxAgeSeconds()
+				+ "; HttpOnly; SameSite=Lax" + (authenticator.secureCookies() ? "; Secure" : ""));
+	}
+
+	private void clearSessionCookie(HttpExchange exchange) {
+		exchange.getResponseHeaders().add("Set-Cookie", SESSION_COOKIE_NAME
+				+ "=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
+				+ (authenticator.secureCookies() ? "; Secure" : ""));
+	}
+
+	private static void redirect(HttpExchange exchange, String location) throws IOException {
+		exchange.getResponseHeaders().set("Location", location);
+		exchange.getResponseHeaders().set("Cache-Control", "no-store");
+		exchange.sendResponseHeaders(302, -1);
+	}
+
+	private void serveEvents(HttpExchange exchange, AdminSession session) throws IOException {
 		boolean streamScheduled = false;
 		boolean permitAcquired = false;
 		try {
@@ -171,7 +389,7 @@ public final class AdminPanel implements AutoCloseable {
 			exchange.getResponseHeaders().set("X-Accel-Buffering", "no");
 			exchange.sendResponseHeaders(200, 0);
 			try {
-				eventStreamExecutor.execute(() -> streamOverview(exchange));
+				eventStreamExecutor.execute(() -> streamOverview(exchange, session.sessionId()));
 				streamScheduled = true;
 			} catch (RejectedExecutionException ignored) {
 				// The panel is shutting down, so the stream cannot be accepted.
@@ -184,7 +402,7 @@ public final class AdminPanel implements AutoCloseable {
 		}
 	}
 
-	private void streamOverview(HttpExchange exchange) {
+	private void streamOverview(HttpExchange exchange, String sessionId) {
 		BlockingQueue<JsonObject> relayTrafficEvents = new ArrayBlockingQueue<>(MAX_PENDING_RELAY_TRAFFIC_EVENTS);
 		Consumer<JsonObject> relayTrafficListener = event -> enqueueRelayTrafficEvent(relayTrafficEvents, event);
 		service.addRelayTrafficListener(relayTrafficListener);
@@ -193,6 +411,7 @@ public final class AdminPanel implements AutoCloseable {
 			String lastOverview = null;
 			long lastHeartbeat = System.nanoTime();
 			long nextOverviewPoll = 0;
+			long nextSessionValidation = 0;
 			while (!Thread.currentThread().isInterrupted()) {
 				int drainedEvents = 0;
 				JsonObject relayTrafficEvent;
@@ -201,6 +420,12 @@ public final class AdminPanel implements AutoCloseable {
 					lastHeartbeat = System.nanoTime();
 				}
 				long now = System.nanoTime();
+				if (now >= nextSessionValidation) {
+					if (authenticator.findSession(sessionId).isEmpty()) {
+						break;
+					}
+					nextSessionValidation = now + TimeUnit.SECONDS.toNanos(1);
+				}
 				if (now >= nextOverviewPoll) {
 					try {
 						String currentOverview = service.overview().toString();
@@ -366,13 +591,13 @@ public final class AdminPanel implements AutoCloseable {
 		serveHealth(exchange, ready ? "ready" : "starting", ready ? 200 : 503);
 	}
 
-	private void performAction(HttpExchange exchange) throws Exception {
+	private void performAction(HttpExchange exchange, AdminSession session) throws Exception {
 		if (!exchange.getRequestMethod().equals("POST")) {
 			sendJson(exchange, 405, error("Use POST to perform an action"));
 			return;
 		}
-		if (!hasSameOrigin(exchange)) {
-			sendJson(exchange, 403, error("Action requests must come from this admin panel origin"));
+		if (!hasValidCsrfToken(exchange, session)) {
+			sendJson(exchange, 403, error("Action request failed CSRF validation"));
 			return;
 		}
 		String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
@@ -402,7 +627,8 @@ public final class AdminPanel implements AutoCloseable {
 		InetAddress remoteAddress = exchange.getRemoteAddress().getAddress();
 		String sourceAddress = remoteAddress == null
 				? exchange.getRemoteAddress().getHostString() : remoteAddress.getHostAddress();
-		String output = service.perform(request.get("action").getAsString(), fields, sourceAddress);
+		String output = service.perform(
+				request.get("action").getAsString(), fields, sourceAddress, session.subject());
 		JsonObject response = new JsonObject();
 		response.addProperty("message", output);
 		sendJson(exchange, 200, response);
@@ -423,11 +649,14 @@ public final class AdminPanel implements AutoCloseable {
 			String originScheme = originUri.getScheme();
 			boolean supportedOriginScheme = originScheme != null
 					&& (originScheme.equalsIgnoreCase("http") || originScheme.equalsIgnoreCase("https"));
+			boolean configuredOriginScheme = authenticator.secureCookies()
+				? originScheme != null && originScheme.equalsIgnoreCase("https")
+				: originScheme != null && originScheme.equalsIgnoreCase("http");
 			int defaultOriginPort = originScheme != null && originScheme.equalsIgnoreCase("https") ? 443 : 80;
 			int hostPort = hostUri.getPort() >= 0 ? hostUri.getPort() : defaultOriginPort;
 			return hostUri.getRawUserInfo() == null && hostUri.getRawPath().isEmpty()
 					&& hostUri.getRawQuery() == null && hostUri.getRawFragment() == null
-					&& supportedOriginScheme
+					&& supportedOriginScheme && configuredOriginScheme
 					&& originUri.getRawUserInfo() == null && originUri.getRawPath().isEmpty()
 					&& originUri.getRawQuery() == null && originUri.getRawFragment() == null
 					&& host != null && host.equalsIgnoreCase(originHost)
@@ -455,6 +684,11 @@ public final class AdminPanel implements AutoCloseable {
 	}
 
 	private void serveAsset(HttpExchange exchange, String name, String contentType) throws IOException {
+		serveAsset(exchange, name, contentType, null);
+	}
+
+	private void serveAsset(HttpExchange exchange, String name, String contentType, String csrfToken)
+			throws IOException {
 		if (!exchange.getRequestMethod().equals("GET")) {
 			sendJson(exchange, 405, error("Use GET to load the panel"));
 			return;
@@ -465,6 +699,11 @@ public final class AdminPanel implements AutoCloseable {
 				return;
 			}
 			byte[] bytes = input.readAllBytes();
+			if (csrfToken != null) {
+				String html = new String(bytes, StandardCharsets.UTF_8)
+						.replace("__BASELINE_CSRF_TOKEN__", csrfToken);
+				bytes = html.getBytes(StandardCharsets.UTF_8);
+			}
 			exchange.getResponseHeaders().set("Content-Type", contentType);
 			exchange.getResponseHeaders().set("Cache-Control", "no-store");
 			exchange.sendResponseHeaders(200, bytes.length);

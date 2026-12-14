@@ -10,6 +10,7 @@ sourceSets.main.resources.srcDir(generatedFrontendResources)
 
 dependencies {
 	api libs.gson
+	implementation libs.nimbus.oidc
 	testImplementation libs.junit.jupiter
 	testRuntimeOnly libs.junit.platform.launcher
 }

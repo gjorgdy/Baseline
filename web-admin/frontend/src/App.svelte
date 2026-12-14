@@ -16,6 +16,7 @@
   <div class="brand-copy"><strong>Central</strong><span>Server administration</span></div>
   <div class="topbar-actions">
     <span id="connection-status" class="connection-status" role="status" aria-live="polite" data-state="connecting">Connecting to live updates</span>
+    <button id="logout-button" class="quiet-button" type="button">Sign out</button>
   </div>
 </header>
 <main>
@@ -23,7 +24,7 @@
     <div>
       <h1>Administration</h1>
     </div>
-    <div class="local-badge"><span></span> Local access only</div>
+    <div class="local-badge"><span></span> Authenticated access</div>
   </section>
   <div class="workspace">
     <nav class="sidebar" aria-label="Administration sections">

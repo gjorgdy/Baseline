@@ -44,6 +44,8 @@ From the repository root, build the project:
 
 1. Start the central relay:
 
+   Configure the required `ADMIN_OIDC_*` variables first; central fails startup if OIDC settings or the subject allowlist are missing. See [Central's Pocket ID setup](central/README.md#pocket-id-oidc) for local and Compose testing.
+
    ```powershell
    .\gradlew.bat :central:run
    ```
@@ -78,7 +80,7 @@ In-game, regular messages stay on their server; prefix a message with `!` to sen
 
 For remote deployments, use `wss://` through a TLS reverse proxy and keep the proxy-to-relay connection on a trusted network. Server tokens are required; central account-management commands have no remote authentication.
 
-The central server also starts a local admin panel at `http://127.0.0.1:25580` by default. The Settings tab manages Discord integration and the WebSocket path; the panel does not accept typed command strings. Normal runs bind only to loopback; configure its port with `--admin-port <port>`. Docker Compose publishes the panel on host loopback at `http://127.0.0.1` (host port 80 by default; set `WEB_ADMIN_PORT` in `.env` to change it) and publishes the relay on host port 25579 by default (`WEBSOCKET_PORT`). The panel has no built-in authentication. For public-hostname access, put it behind an HTTPS reverse proxy that authenticates every panel path, including `/api/*` and `/api/events`; keep the backend reachable only from the proxy and preserve the original `Host` and `Origin` headers. The panel accepts matching HTTP or HTTPS origins for same-origin actions. Do not expose the panel directly; use a trusted SSH tunnel if an authenticated proxy is unavailable.
+The central server also starts its OIDC-protected admin panel at `http://127.0.0.1:25580` by default. Normal runs bind only to loopback; configure its port with `--admin-port <port>`. Docker Compose publishes the panel on host loopback at `http://127.0.0.1` (host port 80 by default; set `WEB_ADMIN_PORT` in `.env` to change it) and publishes the relay on host port 25579 by default (`WEBSOCKET_PORT`). Pocket ID is available as an opt-in Compose test service (`docker compose --profile oidc-test up -d pocket-id`); see [Central's Pocket ID setup](central/README.md#pocket-id-oidc). For a public hostname, set the exact HTTPS callback URI and issuer, keep the backend reachable only through a trusted TLS reverse proxy, and preserve the original `Host` and `Origin` headers. The panel validates OIDC sessions itself; a proxy can add another authentication layer but does not replace the required OIDC configuration.
 
 ## Module guides
 

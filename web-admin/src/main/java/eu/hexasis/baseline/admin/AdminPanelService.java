@@ -176,4 +176,19 @@ public interface AdminPanelService {
 	default String perform(String action, JsonObject fields, String sourceAddress) throws Exception {
 		return perform(action, fields);
 	}
+
+	/**
+	 * Performs an admin action with the authenticated OIDC subject for audit attribution.
+	 *
+	 * @param action action identifier
+	 * @param fields action fields
+	 * @param sourceAddress remote address observed by the panel
+	 * @param operatorIdentity verified OIDC subject of the operator
+	 * @return operation result
+	 * @throws Exception if the action fails
+	 */
+	default String perform(String action, JsonObject fields, String sourceAddress, String operatorIdentity)
+			throws Exception {
+		return perform(action, fields, sourceAddress);
+	}
 }

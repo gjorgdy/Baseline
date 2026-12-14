@@ -7,7 +7,11 @@ export async function performAction(action, fields, confirmation, draftKind = nu
   try {
     const response = await fetch("/api/action", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content
+      },
       body: JSON.stringify({ action, fields })
     });
     const result = await response.json();

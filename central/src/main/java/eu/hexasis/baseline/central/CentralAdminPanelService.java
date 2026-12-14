@@ -315,8 +315,16 @@ final class CentralAdminPanelService implements AdminPanelService {
 
 	@Override
 	public String perform(String action, JsonObject fields, String sourceAddress) throws Exception {
+		return perform(action, fields, sourceAddress, "unauthenticated");
+	}
+
+	@Override
+	public String perform(String action, JsonObject fields, String sourceAddress, String operatorIdentity)
+			throws Exception {
 		String auditAction = action != null && action.matches("[A-Za-z0-9._-]{1,128}") ? action : "invalid";
 		String auditTarget = auditTarget(fields);
+		String auditOperator = operatorIdentity == null || operatorIdentity.isBlank()
+				? "unauthenticated" : operatorIdentity;
 		String output;
 		try {
 			if (action == null || action.isBlank() || fields == null) {
@@ -326,13 +334,13 @@ final class CentralAdminPanelService implements AdminPanelService {
 		} catch (Exception failure) {
 			try {
 				accounts.recordAdminAction(
-						auditAction, auditTarget, "failure", "unauthenticated", sourceAddress);
+						auditAction, auditTarget, "failure", auditOperator, sourceAddress);
 			} catch (SQLException auditFailure) {
 				failure.addSuppressed(auditFailure);
 			}
 			throw failure;
 		}
-		accounts.recordAdminAction(auditAction, auditTarget, "success", "unauthenticated", sourceAddress);
+		accounts.recordAdminAction(auditAction, auditTarget, "success", auditOperator, sourceAddress);
 		return output;
 	}
 

@@ -151,7 +151,10 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     }
   });
 
-  document.head.replaceChildren(Object.assign(document.createElement("link"), { id: "theme-stylesheet" }));
+  document.head.replaceChildren(
+    Object.assign(document.createElement("link"), { id: "theme-stylesheet" }),
+    Object.assign(document.createElement("meta"), { name: "csrf-token", content: "test-csrf-token" })
+  );
   const target = document.createElement("div");
   document.body.replaceChildren(target);
   const component = mount(App, { target });
@@ -226,6 +229,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       websocketPath: "/",
       clearDiscordToken: "false"
     });
+    expect(settingsAction.options.headers["X-CSRF-Token"]).toBe("test-csrf-token");
     await vi.waitFor(() => expect(requests.filter(request => request.url === "/api/settings").length)
       .toBeGreaterThanOrEqual(2));
     await vi.waitFor(() => expect(settingsForm.elements.namedItem("discordToken").value).toBe(""));

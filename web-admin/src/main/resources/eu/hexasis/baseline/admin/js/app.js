@@ -80,6 +80,18 @@ document.querySelector("#copy-server-token").addEventListener("click", async () 
     showToast("Select and copy the token manually");
   }
 });
+document.querySelector("#logout-button")?.addEventListener("click", async () => {
+  try {
+    const response = await fetch("/auth/logout", {
+      method: "POST",
+      headers: { "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content }
+    });
+    if (!response.ok) throw new Error("Sign out failed");
+    window.location.assign("/auth/login");
+  } catch (error) {
+    showToast(error.message);
+  }
+});
 document.querySelector("#server-token-dialog").addEventListener("close", () => {
   document.querySelector("#server-token-value").value = "";
 });

@@ -39,7 +39,7 @@ final class AdminPanelTest {
 	@Test
 	@Tag("TestID=VCS-UT-WEB-008")
 	void allowsWildcardBindingForContainerPortPublishing() throws Exception {
-		try (AdminPanel panel = new AdminPanel(
+		try (AdminPanel panel = newPanel(
 				new InetSocketAddress(InetAddress.getByName("0.0.0.0"), 0), emptyAdminPanelService())) {
 			panel.start();
 			HttpResponse<String> response = HttpClient.newHttpClient().send(
@@ -48,7 +48,7 @@ final class AdminPanelTest {
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, response.statusCode());
 		}
-		assertThrows(IllegalArgumentException.class, () -> new AdminPanel(
+		assertThrows(IllegalArgumentException.class, () -> newPanel(
 				new InetSocketAddress(InetAddress.getByName("192.0.2.1"), 0), emptyAdminPanelService()));
 	}
 
@@ -74,7 +74,7 @@ final class AdminPanelTest {
 				return "";
 			}
 		};
-		try (AdminPanel panel = new AdminPanel(
+		try (AdminPanel panel = newPanel(
 				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
 			panel.start();
 			HttpClient client = HttpClient.newHttpClient();
@@ -94,7 +94,7 @@ final class AdminPanelTest {
 	@Test
 	@Tag("TestID=VCS-UT-WEB-012")
 	void servesDiscordDiagnosticsAndDeliveryHistoryAsReadOnlyApis() throws Exception {
-		try (AdminPanel panel = new AdminPanel(
+		try (AdminPanel panel = newPanel(
 				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), emptyAdminPanelService())) {
 			panel.start();
 			HttpClient client = HttpClient.newHttpClient();
@@ -139,7 +139,7 @@ final class AdminPanelTest {
 				return new JsonObject();
 			}
 		};
-		try (AdminPanel panel = new AdminPanel(
+		try (AdminPanel panel = newPanel(
 				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
 			panel.start();
 			HttpClient client = HttpClient.newHttpClient();
@@ -184,7 +184,7 @@ final class AdminPanelTest {
 				return new JsonObject();
 			}
 		};
-		try (AdminPanel panel = new AdminPanel(
+		try (AdminPanel panel = newPanel(
 				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
 			panel.start();
 			URI statisticsUri = URI.create("http://127.0.0.1:" + panel.port()
@@ -223,7 +223,7 @@ final class AdminPanelTest {
 				return JsonParser.parseString("{\"locations\":[]}").getAsJsonObject();
 			}
 		};
-		try (AdminPanel panel = new AdminPanel(
+		try (AdminPanel panel = newPanel(
 				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
 			panel.start();
 			HttpClient client = HttpClient.newHttpClient();
@@ -247,7 +247,7 @@ final class AdminPanelTest {
 	@Test
 	@Tag("TestID=VCS-UT-AUD-001")
 	void exposesRecentAuditRecordsThroughReadOnlyEndpoint() throws Exception {
-		try (AdminPanel panel = new AdminPanel(
+		try (AdminPanel panel = newPanel(
 				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), emptyAdminPanelService())) {
 			panel.start();
 			HttpClient client = HttpClient.newHttpClient();
@@ -285,7 +285,7 @@ final class AdminPanelTest {
 				return ready.get();
 			}
 		};
-		try (AdminPanel panel = new AdminPanel(
+		try (AdminPanel panel = newPanel(
 				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
 			panel.start();
 			HttpClient client = HttpClient.newHttpClient();
@@ -337,7 +337,7 @@ final class AdminPanelTest {
 				return "performed: " + action + " with " + fields.get("nickname").getAsString();
 			}
 		};
-		try (AdminPanel panel = new AdminPanel(
+		try (AdminPanel panel = newPanel(
 				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
 			panel.start();
 			HttpClient client = HttpClient.newHttpClient();
@@ -347,6 +347,8 @@ final class AdminPanelTest {
 					HttpRequest.newBuilder(baseUri).GET().build(), HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, page.statusCode());
 			assertTrue(page.body().contains("<div id=\"app\"></div>"));
+			assertTrue(page.body().contains("<meta name=\"csrf-token\" content=\""
+					+ TestAdminAuthenticator.CSRF_TOKEN + "\">"));
 			assertTrue(page.body().contains("href=\"/app.css\""));
 			assertTrue(page.body().contains("id=\"theme-stylesheet\""));
 			assertTrue(page.body().contains("src=\"/js/admin-app.js\""));
@@ -555,6 +557,7 @@ final class AdminPanelTest {
 					HttpRequest.newBuilder(baseUri.resolve("/api/action"))
 							.header("Content-Type", "application/json")
 							.header("Origin", baseUri.getScheme() + "://" + baseUri.getAuthority())
+							.header("X-CSRF-Token", TestAdminAuthenticator.CSRF_TOKEN)
 							.POST(HttpRequest.BodyPublishers.ofString(
 									"{\"action\":\"account.create\",\"fields\":{\"nickname\":\"Alice\"}}"))
 							.build(), HttpResponse.BodyHandlers.ofString());
@@ -574,13 +577,144 @@ final class AdminPanelTest {
 	void refusesPublicBindAddresses() throws Exception {
 		InetSocketAddress externalAddress = new InetSocketAddress(InetAddress.getByName("192.0.2.1"), 0);
 		assertThrows(IllegalArgumentException.class,
-				() -> new AdminPanel(externalAddress, emptyAdminPanelService()));
+				() -> newPanel(externalAddress, emptyAdminPanelService()));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WEB-016")
+	void requiresAnAuthenticatedSessionForPanelAssetsApisAndEventStreams() throws Exception {
+		try (AdminPanel panel = newPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), emptyAdminPanelService(),
+				new TestAdminAuthenticator(false))) {
+			panel.start();
+			HttpClient client = HttpClient.newHttpClient();
+			URI baseUri = URI.create("http://127.0.0.1:" + panel.port());
+
+			HttpResponse<String> dashboard = client.send(
+					HttpRequest.newBuilder(baseUri).GET().build(), HttpResponse.BodyHandlers.ofString());
+			HttpResponse<String> overview = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/api/overview")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			HttpResponse<String> events = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/api/events")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			HttpResponse<String> stylesheet = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/app.css")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			HttpResponse<String> health = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/health/live")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			HttpResponse<String> login = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/auth/login")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+
+			assertEquals(302, dashboard.statusCode());
+			assertEquals("/auth/login", dashboard.headers().firstValue("Location").orElseThrow());
+			assertEquals(401, overview.statusCode());
+			assertEquals(401, events.statusCode());
+			assertEquals(302, stylesheet.statusCode());
+			assertEquals(200, health.statusCode());
+			assertEquals("https://identity.example.test/authorize?state=" + TestAdminAuthenticator.OIDC_STATE,
+					login.headers().firstValue("Location").orElseThrow());
+			String oidcStateCookie = login.headers().firstValue("Set-Cookie").orElseThrow();
+			assertTrue(oidcStateCookie.contains("HttpOnly"));
+			assertTrue(oidcStateCookie.contains("SameSite=Lax"));
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WEB-017")
+	void completesLoginSetsSecureSessionCookieAndInvalidatesItOnCsrfProtectedLogout() throws Exception {
+		TestAdminAuthenticator authenticator = new TestAdminAuthenticator(false, true);
+		try (AdminPanel panel = newPanel(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0),
+				emptyAdminPanelService(), authenticator)) {
+			panel.start();
+			HttpClient client = HttpClient.newHttpClient();
+			URI baseUri = URI.create("http://127.0.0.1:" + panel.port());
+			HttpResponse<String> signIn = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/auth/login")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			String oidcStateCookie = signIn.headers().firstValue("Set-Cookie").orElseThrow().split(";", 2)[0];
+			HttpResponse<String> callbackWithoutStateCookie = client.send(
+					HttpRequest.newBuilder(baseUri.resolve(
+							"/auth/callback?code=login-code&state=" + TestAdminAuthenticator.OIDC_STATE))
+							.GET().build(), HttpResponse.BodyHandlers.ofString());
+			assertEquals(401, callbackWithoutStateCookie.statusCode());
+			HttpResponse<String> callback = client.send(
+					HttpRequest.newBuilder(baseUri.resolve(
+							"/auth/callback?code=login-code&state=" + TestAdminAuthenticator.OIDC_STATE
+								+ "&iss=https%3A%2F%2Fidentity.example.test"))
+							.header("Cookie", oidcStateCookie)
+							.GET().build(), HttpResponse.BodyHandlers.ofString());
+
+			assertEquals(302, callback.statusCode());
+			assertEquals("/", callback.headers().firstValue("Location").orElseThrow());
+			String sessionCookie = callback.headers().allValues("Set-Cookie").stream()
+					.filter(cookie -> cookie.startsWith("baseline-admin-session="))
+					.findFirst().orElseThrow();
+			assertTrue(sessionCookie.contains("HttpOnly"));
+			assertTrue(sessionCookie.contains("SameSite=Lax"));
+			assertTrue(sessionCookie.contains("Secure"));
+			String cookieValue = "baseline-admin-session=" + TestAdminAuthenticator.SESSION_ID;
+			HttpResponse<String> logoutWithoutCsrf = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/auth/logout"))
+							.header("Cookie", cookieValue)
+							.header("Origin", "https://127.0.0.1:" + panel.port())
+							.POST(HttpRequest.BodyPublishers.noBody()).build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(403, logoutWithoutCsrf.statusCode());
+
+			HttpResponse<String> overview = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/api/overview")).header("Cookie", cookieValue).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, overview.statusCode());
+
+			HttpResponse<String> logout = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/auth/logout"))
+							.header("Cookie", cookieValue)
+							.header("Origin", "https://127.0.0.1:" + panel.port())
+							.header("X-CSRF-Token", TestAdminAuthenticator.CSRF_TOKEN)
+							.POST(HttpRequest.BodyPublishers.noBody()).build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(204, logout.statusCode());
+			assertTrue(logout.headers().firstValue("Set-Cookie").orElseThrow().contains("Max-Age=0"));
+
+			HttpResponse<String> expiredSession = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/api/overview")).header("Cookie", cookieValue).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(401, expiredSession.statusCode());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WEB-018")
+	void rejectsAuthorizationCallbacksFromAnUnexpectedIssuer() throws Exception {
+		try (AdminPanel panel = newPanel(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0),
+				emptyAdminPanelService(), new TestAdminAuthenticator(false, true))) {
+			panel.start();
+			HttpClient client = HttpClient.newHttpClient();
+			URI baseUri = URI.create("http://127.0.0.1:" + panel.port());
+			HttpResponse<String> signIn = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/auth/login")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			String oidcStateCookie = signIn.headers().firstValue("Set-Cookie").orElseThrow().split(";", 2)[0];
+			HttpResponse<String> callback = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/auth/callback?code=login-code&state="
+							+ TestAdminAuthenticator.OIDC_STATE + "&iss=https%3A%2F%2Fattacker.example"))
+							.header("Cookie", oidcStateCookie)
+							.GET().build(), HttpResponse.BodyHandlers.ofString());
+
+			assertEquals(401, callback.statusCode());
+			assertTrue(callback.headers().allValues("Set-Cookie").stream()
+					.noneMatch(cookie -> cookie.startsWith("baseline-admin-session=")));
+		}
 	}
 
 	@Test
 	@Tag("TestID=VCS-UT-WEB-009")
 	void acceptsSameOriginActionsThroughPublishedPortMappings() throws Exception {
 		AtomicInteger performedActions = new AtomicInteger();
+		String[] operatorIdentity = new String[1];
 		AdminPanelService service = new AdminPanelService() {
 			@Override
 			public JsonObject overview() {
@@ -589,11 +723,17 @@ final class AdminPanelTest {
 
 			@Override
 			public String perform(String action, JsonObject fields) {
+				return "performed";
+			}
+
+			@Override
+			public String perform(String action, JsonObject fields, String sourceAddress, String operator) {
 				performedActions.incrementAndGet();
+				operatorIdentity[0] = operator;
 				return "performed";
 			}
 		};
-		try (AdminPanel panel = new AdminPanel(
+		try (AdminPanel panel = newPanel(
 				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
 			panel.start();
 			String authority = "127.0.0.1:8080";
@@ -601,6 +741,7 @@ final class AdminPanelTest {
 
 			assertTrue(responseLine.contains(" 200 "), responseLine);
 			assertEquals(1, performedActions.get());
+			assertEquals("test-operator-subject", operatorIdentity[0]);
 		}
 	}
 
@@ -620,13 +761,17 @@ final class AdminPanelTest {
 				return "performed";
 			}
 		};
-		try (AdminPanel panel = new AdminPanel(
-				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
+		try (AdminPanel panel = newPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service,
+				new TestAdminAuthenticator(true, true))) {
 			panel.start();
 			String hostname = "admin.example.com";
 			String responseLine = sendActionWithHeaders(panel.port(), hostname, "https://" + hostname);
 
 			assertTrue(responseLine.contains(" 200 "), responseLine);
+			assertEquals(1, performedActions.get());
+			String wrongSchemeResponse = sendActionWithHeaders(panel.port(), hostname, "http://" + hostname);
+			assertTrue(wrongSchemeResponse.contains(" 403 "), wrongSchemeResponse);
 			assertEquals(1, performedActions.get());
 		}
 	}
@@ -634,7 +779,7 @@ final class AdminPanelTest {
 	@Test
 	@Tag("TestID=VCS-UT-WEB-003")
 	void rejectsNonJsonActionRequests() throws Exception {
-		try (AdminPanel panel = new AdminPanel(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0),
+		try (AdminPanel panel = newPanel(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0),
 				emptyAdminPanelService())) {
 			panel.start();
 			URI actionUri = URI.create("http://127.0.0.1:" + panel.port() + "/api/action");
@@ -642,6 +787,7 @@ final class AdminPanelTest {
 					HttpRequest.newBuilder(actionUri)
 							.header("Content-Type", "text/plain")
 							.header("Origin", "http://127.0.0.1:" + panel.port())
+							.header("X-CSRF-Token", TestAdminAuthenticator.CSRF_TOKEN)
 							.POST(HttpRequest.BodyPublishers.ofString("account.create"))
 							.build(), HttpResponse.BodyHandlers.ofString());
 			assertEquals(415, response.statusCode());
@@ -664,7 +810,7 @@ final class AdminPanelTest {
 				return "performed";
 			}
 		};
-		try (AdminPanel panel = new AdminPanel(
+		try (AdminPanel panel = newPanel(
 				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
 			panel.start();
 			URI actionUri = URI.create("http://127.0.0.1:" + panel.port() + "/api/action");
@@ -696,7 +842,7 @@ final class AdminPanelTest {
 				return "performed";
 			}
 		};
-		try (AdminPanel panel = new AdminPanel(
+		try (AdminPanel panel = newPanel(
 				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
 			panel.start();
 			String authority = "admin.example.com";
@@ -724,7 +870,7 @@ final class AdminPanelTest {
 				return "";
 			}
 		};
-		try (AdminPanel panel = new AdminPanel(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
+		try (AdminPanel panel = newPanel(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
 			panel.start();
 			URI eventsUri = URI.create("http://127.0.0.1:" + panel.port() + "/api/events");
 			HttpResponse<InputStream> response = HttpClient.newHttpClient().send(
@@ -766,7 +912,7 @@ final class AdminPanelTest {
 				subscribed.countDown();
 			}
 		};
-		try (AdminPanel panel = new AdminPanel(
+		try (AdminPanel panel = newPanel(
 				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
 			panel.start();
 			URI eventsUri = URI.create("http://127.0.0.1:" + panel.port() + "/api/events");
@@ -796,7 +942,7 @@ final class AdminPanelTest {
 	@Test
 	@Tag("TestID=VCS-UT-WEB-005")
 	void rejectsEventStreamsWhenSubscriberLimitIsReached() throws Exception {
-		try (AdminPanel panel = new AdminPanel(
+		try (AdminPanel panel = newPanel(
 				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), emptyAdminPanelService())) {
 			panel.start();
 			HttpClient client = HttpClient.newHttpClient();
@@ -882,6 +1028,8 @@ final class AdminPanelTest {
 			String requestHeaders = "POST /api/action HTTP/1.1\r\n"
 					+ "Host: " + host + "\r\n"
 					+ "Origin: " + origin + "\r\n"
+					+ "Cookie: baseline-admin-session=" + TestAdminAuthenticator.SESSION_ID + "\r\n"
+					+ "X-CSRF-Token: " + TestAdminAuthenticator.CSRF_TOKEN + "\r\n"
 					+ "Content-Type: application/json\r\n"
 					+ "Content-Length: " + bodyBytes.length + "\r\n"
 					+ "Connection: close\r\n\r\n";
@@ -891,6 +1039,15 @@ final class AdminPanelTest {
 			return new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))
 					.readLine();
 		}
+	}
+
+	private static AdminPanel newPanel(InetSocketAddress address, AdminPanelService service) throws IOException {
+		return newPanel(address, service, new TestAdminAuthenticator());
+	}
+
+	private static AdminPanel newPanel(
+			InetSocketAddress address, AdminPanelService service, AdminAuthenticator authenticator) throws IOException {
+		return new AdminPanel(address, service, authenticator);
 	}
 
 	private static AdminPanelService emptyAdminPanelService() {

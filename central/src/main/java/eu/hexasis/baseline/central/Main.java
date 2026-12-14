@@ -1,5 +1,7 @@
 package eu.hexasis.baseline.central;
 
+import eu.hexasis.baseline.admin.AdminOidcConfiguration;
+import eu.hexasis.baseline.admin.PocketIdOidcClient;
 import eu.hexasis.baseline.central.stores.AccountService;
 
 import java.nio.file.Path;
@@ -42,11 +44,13 @@ public final class Main {
 			throw new IllegalArgumentException("--admin-port must be between 1 and 65535");
 		}
 		BaselineServer.validateChannelNames(channelPrefix, generalChannelName);
+		AdminOidcConfiguration oidcConfiguration = AdminOidcConfiguration.fromEnvironment(System.getenv());
 
 		try (AccountService accounts = new AccountService(databaseFile, channelPrefix, generalChannelName)) {
 			CentralSettings settings = CentralSettings.loadOrInitialize(accounts);
 			new BaselineServer(host, port, adminHost, adminPort,
-					new ChatScopeConfiguration(channelPrefix, generalChannelName), accounts, settings).run();
+					new ChatScopeConfiguration(channelPrefix, generalChannelName), accounts, settings,
+					new PocketIdOidcClient(oidcConfiguration)).run();
 		} catch (SQLException e) {
 			throw new IllegalStateException("Could not open account database.", e);
 		}

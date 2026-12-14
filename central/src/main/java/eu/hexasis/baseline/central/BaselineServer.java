@@ -1,6 +1,7 @@
 package eu.hexasis.baseline.central;
 
 import com.google.gson.JsonObject;
+import eu.hexasis.baseline.admin.AdminAuthenticator;
 import eu.hexasis.baseline.admin.AdminPanel;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.discord.Configuration;
@@ -30,6 +31,7 @@ final class BaselineServer {
 	private final ChatScopeConfiguration chatScopes;
 	private final AccountService accountService;
 	private final Configuration discordConfiguration;
+	private final AdminAuthenticator adminAuthenticator;
 	private final CentralConsole console;
 	private volatile RelaySocketServer relay;
 	private volatile Integration discordModule;
@@ -41,13 +43,20 @@ final class BaselineServer {
 			ChatScopeConfiguration chatScopes, AccountService accountService,
 			Configuration discordConfiguration) {
 		this(host, port, adminHost, adminPort, chatScopes, accountService,
-				new CentralSettings(discordConfiguration, WebSocketPath.DEFAULT_PATH));
+				new CentralSettings(discordConfiguration, WebSocketPath.DEFAULT_PATH), null);
 	}
 
 	BaselineServer(
 			String host, int port, String adminHost, int adminPort,
 			ChatScopeConfiguration chatScopes, AccountService accountService,
 			CentralSettings settings) {
+		this(host, port, adminHost, adminPort, chatScopes, accountService, settings, null);
+	}
+
+	BaselineServer(
+			String host, int port, String adminHost, int adminPort,
+			ChatScopeConfiguration chatScopes, AccountService accountService,
+			CentralSettings settings, AdminAuthenticator adminAuthenticator) {
 		this.host = host;
 		this.port = port;
 		this.adminHost = adminHost;
@@ -56,6 +65,7 @@ final class BaselineServer {
 		this.chatScopes = chatScopes;
 		this.accountService = accountService;
 		this.discordConfiguration = settings.discordConfiguration();
+		this.adminAuthenticator = adminAuthenticator;
 		console = new CentralConsole(accountService, chatScopes, this::broadcastConsoleFrame,
 				this::connectedServerNames, channel -> relay != null && relay.hasChatAudience(channel));
 	}
@@ -140,7 +150,7 @@ final class BaselineServer {
 					System.out.println("Discord integration is disabled (enable it in admin panel settings).");
 				}
 				adminPanel = new AdminPanel(new InetSocketAddress(adminHost, adminPort),
-						new CentralAdminPanelService(accountService, this, () -> discordModule));
+						new CentralAdminPanelService(accountService, this, () -> discordModule), adminAuthenticator);
 				adminPanel.start();
 				System.out.printf("Admin panel listening on http://%s:%d%n", adminHost, adminPanel.port());
 				ready = true;

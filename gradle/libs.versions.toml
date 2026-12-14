@@ -17,6 +17,7 @@ neoforge = "21.1.268"
 
 # Application dependencies
 gson = "2.13.1"
+nimbus-oidc = "11.39"
 gson-neoforge-compatible = "2.10.1"
 jda = "5.3.2"
 jcodec = "0.2.5"
@@ -44,6 +45,7 @@ mixin = { module = "org.spongepowered:mixin", version.ref = "mixin" }
 
 # Gson (the older version is required for NeoForge compatibility)
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
+nimbus-oidc = { module = "com.nimbusds:oauth2-oidc-sdk", version.ref = "nimbus-oidc" }
 gson-neoforge-compatible = { module = "com.google.code.gson:gson", version.ref = "gson-neoforge-compatible" }
 
 # Application libraries
