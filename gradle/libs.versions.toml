@@ -28,7 +28,7 @@ sqlite-jdbc = "3.50.2.0"
 webp-imageio = "0.11.0"
 
 # Test dependencies
-junit-jupiter = "5.12.2"
+junit-jupiter = "6.1.3"
 junit-platform-launcher = "1.12.2"
 
 [libraries]
