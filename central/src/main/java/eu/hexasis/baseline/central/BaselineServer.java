@@ -26,6 +26,7 @@ final class BaselineServer {
 	private final int port;
 	private final String adminHost;
 	private final int adminPort;
+	private final String websocketPath;
 	private final ChatScopeConfiguration chatScopes;
 	private final AccountService accountService;
 	private final Configuration discordConfiguration;
@@ -39,13 +40,22 @@ final class BaselineServer {
 			String host, int port, String adminHost, int adminPort,
 			ChatScopeConfiguration chatScopes, AccountService accountService,
 			Configuration discordConfiguration) {
+		this(host, port, adminHost, adminPort, chatScopes, accountService,
+				new CentralSettings(discordConfiguration, WebSocketPath.DEFAULT_PATH));
+	}
+
+	BaselineServer(
+			String host, int port, String adminHost, int adminPort,
+			ChatScopeConfiguration chatScopes, AccountService accountService,
+			CentralSettings settings) {
 		this.host = host;
 		this.port = port;
 		this.adminHost = adminHost;
 		this.adminPort = adminPort;
+		this.websocketPath = settings.websocketPath();
 		this.chatScopes = chatScopes;
 		this.accountService = accountService;
-		this.discordConfiguration = discordConfiguration;
+		this.discordConfiguration = settings.discordConfiguration();
 		console = new CentralConsole(accountService, chatScopes, this::broadcastConsoleFrame,
 				this::connectedServerNames, channel -> relay != null && relay.hasChatAudience(channel));
 	}
@@ -111,15 +121,15 @@ final class BaselineServer {
 
 	void run() throws IOException, InterruptedException {
 		try (PlayerGeolocationService geolocationService = new PlayerGeolocationService(accountService)) {
-			relay = new RelaySocketServer(new InetSocketAddress(host, port), chatScopes, accountService,
-					() -> discordModule, geolocationService::geolocate);
+			relay = new RelaySocketServer(new InetSocketAddress(host, port), websocketPath,
+					chatScopes, accountService, () -> discordModule, geolocationService::geolocate);
 			relay.start();
 			if (!relay.awaitStarted()) {
 				relay.stop(1000);
 				throw new IOException("Timed out starting WebSocket server");
 			}
 			try {
-				System.out.printf("WebSocket server listening on %s:%d%n", host, port);
+				System.out.printf("WebSocket server listening on %s:%d%s%n", host, port, websocketPath);
 				if (discordConfiguration.enabled()) {
 					discordModule = new Integration(
 							discordConfiguration, new AccountServiceDiscordAdapter(accountService),
@@ -127,7 +137,7 @@ final class BaselineServer {
 					discordModule.start();
 					relay.publishConnectedStatuses();
 				} else {
-					System.out.println("Discord integration is disabled (set DISCORD_ENABLED=true to enable).");
+					System.out.println("Discord integration is disabled (enable it in admin panel settings).");
 				}
 				adminPanel = new AdminPanel(new InetSocketAddress(adminHost, adminPort),
 						new CentralAdminPanelService(accountService, this, () -> discordModule));

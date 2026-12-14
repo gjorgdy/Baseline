@@ -79,6 +79,40 @@ final class BaselineServerSocketIntegrationTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-WSP-003")
+	void acceptsCustomAndRootWebSocketPathsAndRejectsOtherPaths() throws Exception {
+		relay.stop(1000);
+		relay = new RelaySocketServer(new InetSocketAddress("127.0.0.1", 0), "/relay/v2",
+				new ChatScopeConfiguration("baseline", "general"), accounts, () -> null, ignored -> { });
+		relay.start();
+		assertTrue(relay.awaitStarted());
+
+		TestWebSocketClient customPathClient = new TestWebSocketClient(
+				URI.create("ws://127.0.0.1:" + relay.getPort() + "/relay/v2"));
+		clients.add(customPathClient);
+		assertTrue(customPathClient.connectBlocking(2, java.util.concurrent.TimeUnit.SECONDS));
+		assertTrue(customPathClient.awaitOpen(FRAME_TIMEOUT));
+		customPathClient.closeBlocking();
+
+		TestWebSocketClient wrongPathClient = new TestWebSocketClient(
+				URI.create("ws://127.0.0.1:" + relay.getPort() + "/baseline"));
+		clients.add(wrongPathClient);
+		assertTrue(wrongPathClient.connectBlocking(2, java.util.concurrent.TimeUnit.SECONDS));
+		assertTrue(wrongPathClient.awaitClosed(FRAME_TIMEOUT));
+
+		relay.stop(1000);
+		relay = new RelaySocketServer(new InetSocketAddress("127.0.0.1", 0), "/",
+				new ChatScopeConfiguration("baseline", "general"), accounts, () -> null, ignored -> { });
+		relay.start();
+		assertTrue(relay.awaitStarted());
+		TestWebSocketClient rootPathClient = new TestWebSocketClient(
+				URI.create("ws://127.0.0.1:" + relay.getPort() + "/"));
+		clients.add(rootPathClient);
+		assertTrue(rootPathClient.connectBlocking(2, java.util.concurrent.TimeUnit.SECONDS));
+		assertTrue(rootPathClient.awaitOpen(FRAME_TIMEOUT));
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-SES-002")
 	void recordsSessionsFromPlayerSnapshotsAndClosesThemWhenTheServerDisconnects() throws Exception {
 		UUID accountId = accounts.create("Alex");
@@ -505,7 +539,8 @@ final class BaselineServerSocketIntegrationTest {
 	}
 
 	private TestWebSocketClient connectClient() throws Exception {
-		TestWebSocketClient client = new TestWebSocketClient(URI.create("ws://127.0.0.1:" + relay.getPort()));
+		TestWebSocketClient client = new TestWebSocketClient(
+				URI.create("ws://127.0.0.1:" + relay.getPort() + "/baseline"));
 		clients.add(client);
 		assertTrue(client.connectBlocking(2, java.util.concurrent.TimeUnit.SECONDS));
 		assertTrue(client.awaitOpen(Duration.ofSeconds(2)));

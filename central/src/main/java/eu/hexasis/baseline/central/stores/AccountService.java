@@ -802,6 +802,31 @@ public final class AccountService implements AutoCloseable {
 	}
 
 	/**
+	 * Returns the central server's persisted application settings.
+	 *
+	 * @return an immutable map of setting names to values
+	 * @throws SQLException if settings cannot be read
+	 */
+	public synchronized Map<String, String> applicationSettings() throws SQLException {
+		return store.applicationSettings();
+	}
+
+	/**
+	 * Saves the central server's application settings atomically.
+	 *
+	 * @param settings setting names and non-null values to persist
+	 * @throws IllegalArgumentException if the settings map or any entry is invalid
+	 * @throws SQLException if settings cannot be stored
+	 */
+	public synchronized void saveApplicationSettings(Map<String, String> settings) throws SQLException {
+		if (settings == null || settings.entrySet().stream().anyMatch(entry -> entry.getKey() == null
+				|| !entry.getKey().matches("[a-z][a-z0-9_]{0,63}") || entry.getValue() == null)) {
+			throw new IllegalArgumentException("Application settings must have valid keys and non-null values");
+		}
+		store.saveApplicationSettings(Map.copyOf(settings));
+	}
+
+	/**
 	 * Persists the outcome of an administrative action using an already-redacted target summary.
 	 *
 	 * @param action validated administrative action identifier

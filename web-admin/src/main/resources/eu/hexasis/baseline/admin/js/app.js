@@ -9,6 +9,7 @@ import { cancelResourceDraft, addResourceDraft } from "./resource-drafts.js";
 import { renderServers } from "./servers.js";
 import { initializeTableSearch } from "./table-search.js";
 import { initializeTheme } from "./theme.js";
+import { initializeSettings } from "./settings.js";
 import { initializeWorldMap } from "./world-map.js";
 
 const accountsElement = document.querySelector("#accounts");
@@ -26,6 +27,7 @@ function setView(viewName) {
 }
 
 initializeTheme();
+initializeSettings();
 initializeTableSearch();
 connectOverviewEvents();
 document.querySelectorAll("[data-view-target]").forEach(button => button.addEventListener("click", () => setView(button.dataset.viewTarget)));
@@ -120,7 +122,7 @@ document.addEventListener("submit", async event => {
   submitButton.disabled = true;
   try {
     const completed = await performAction(action, fields, confirmation, form.dataset.draftKind);
-    if (completed && form.classList.contains("action-form")) form.reset();
+    if (completed && form.classList.contains("action-form") && action !== "central.settings.save") form.reset();
     if (completed && form.closest("dialog")) form.closest("dialog").close();
   } finally {
     submitButton.disabled = false;

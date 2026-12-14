@@ -66,7 +66,7 @@ final class BaselineServerConnectionLimitsTest {
 
 	private TestWebSocketClient connectClient() throws Exception {
 		TestWebSocketClient client = new TestWebSocketClient(
-				URI.create("ws://127.0.0.1:" + relay.getPort()));
+				URI.create("ws://127.0.0.1:" + relay.getPort() + "/baseline"));
 		clients.add(client);
 		assertTrue(client.connectBlocking(2, TimeUnit.SECONDS));
 		assertTrue(client.awaitOpen(Duration.ofSeconds(2)));

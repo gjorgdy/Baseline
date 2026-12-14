@@ -175,7 +175,8 @@ final class BaselinePrivateMessageTest {
 
 	private TestWebSocketClient connectAuthenticatedServer(String serverId, String name) throws Exception {
 		String token = accounts.registerServer(serverId, name);
-		TestWebSocketClient client = new TestWebSocketClient(URI.create("ws://127.0.0.1:" + relay.getPort()));
+		TestWebSocketClient client = new TestWebSocketClient(
+				URI.create("ws://127.0.0.1:" + relay.getPort() + "/baseline"));
 		clients.add(client);
 		assertTrue(client.connectBlocking(2, java.util.concurrent.TimeUnit.SECONDS));
 		assertTrue(client.awaitOpen(Duration.ofSeconds(2)));

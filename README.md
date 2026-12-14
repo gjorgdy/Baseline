@@ -44,7 +44,7 @@ From the repository root, build the project:
    .\gradlew.bat :central:run
    ```
 
-   By default, it listens locally at `ws://127.0.0.1:25579/baseline`.
+   By default, it listens locally at `ws://127.0.0.1:25579/baseline`. Set the WebSocket path in the admin panel Settings tab; use `/` for the root path. Each Minecraft server's `central_server.url` must use the same path.
 
 2. In the relay console, register each Minecraft server and copy its one-time token:
 
@@ -74,7 +74,7 @@ In-game, regular messages stay on their server; prefix a message with `!` to sen
 
 For remote deployments, use `wss://` through a TLS reverse proxy and keep the proxy-to-relay connection on a trusted network. Server tokens are required; central account-management commands have no remote authentication.
 
-The central server also starts a local admin panel at `http://127.0.0.1:25580` by default. Dedicated forms provide the same administration operations as the console and Discord commands; the panel does not accept typed command strings. Normal runs bind only to loopback; configure its port with `--admin-port <port>`. Docker Compose includes the panel at `http://127.0.0.1` (host port 80 by default; set `WEB_ADMIN_PORT` in `.env` to change it) and keeps the published port on host loopback. The panel has no authentication, so do not expose it directly to the network. For remote access, use a trusted SSH tunnel.
+The central server also starts a local admin panel at `http://127.0.0.1:25580` by default. The Settings tab manages Discord integration and the WebSocket path; the panel does not accept typed command strings. Normal runs bind only to loopback; configure its port with `--admin-port <port>`. Docker Compose publishes the panel on host loopback at `http://127.0.0.1` (host port 80 by default; set `WEB_ADMIN_PORT` in `.env` to change it) and publishes the relay on host port 25579 by default (`WEBSOCKET_PORT`). The panel has no authentication, so do not expose it directly to the network. For remote access, use a trusted SSH tunnel.
 
 ## Module guides
 

@@ -6,7 +6,7 @@ The application composes `core`, `client`, `discord`, and `web-admin`; shared ac
 
 For Minecraft image uploads, central waits for the mapped Discord webhook to accept the attachment before relaying a chat notice with its validated media-proxy URL. Failed uploads or missing proxy URLs do not produce a notice, and Baseline does not host or persist the image.
 
-The web panel is enabled by default at `http://127.0.0.1:25580` (override its port with `--admin-port`). It has no separate login and binds to loopback by default; `--admin-host 0.0.0.0` is intended only for container deployments that publish the port on host loopback, as in the Compose configuration below. Do not expose its port publicly; use a trusted SSH tunnel for remote access. Dedicated forms provide the central console account/chat/event operations and Discord account/channel/role administration; the panel does not accept typed command strings.
+The web panel is enabled by default at `http://127.0.0.1:25580` (override its port with `--admin-port`). Its Settings tab stores Discord integration credentials and the relay WebSocket path in SQLite; the bot token is never returned to the browser. The path defaults to `/baseline`, and `/` serves connections at the root. Configure the matching path in each Minecraft server's `central_server.url`; settings changes take effect after a central restart. The panel has no separate login and binds to loopback by default; `--admin-host 0.0.0.0` is intended only for container deployments that publish the port on host loopback, as in the Compose configuration below. Do not expose its port publicly; use a trusted SSH tunnel for remote access. The panel does not accept typed command strings.
 
 The panel provides `GET /health/live` and `GET /health/ready`; readiness returns HTTP `503` until central startup completes. The Docker image probes readiness with its `HEALTHCHECK`. Administrative actions submitted through the panel are stored in SQLite and listed in its Audit log page or through `GET /api/audit` (latest 200 records, retained for up to 180 days). Records include timestamps, outcomes, source addresses, and only an allow-listed summary of target identifiers; message content, request details, and credentials are excluded. Because the panel has no authentication, the recorded operator identity is `unauthenticated`; the source address is the only available request attribution. Audit entries inherit the database's filesystem access controls and backup protections described below.
 
@@ -16,7 +16,7 @@ The player-statistics page reports live and peak concurrency, active/first-seen/
 
 ## Database security and backups
 
-The SQLite database stores Discord webhook tokens in plaintext because the relay needs them to deliver messages; Minecraft server authentication tokens are stored as hashes. SQLite is not encrypted at rest, so access to the database, its `-wal`/`-shm` sidecars, or a backup is equivalent to access to the stored webhook credentials. Treat the service account, host, and persistent volume as trusted.
+The SQLite database stores Discord bot and webhook tokens in plaintext because the relay needs them to connect and deliver messages; Minecraft server authentication tokens are stored as hashes. SQLite is not encrypted at rest, so access to the database, its `-wal`/`-shm` sidecars, or a backup is equivalent to access to the stored Discord credentials. Treat the service account, host, and persistent volume as trusted.
 
 On POSIX systems, newly created database directories use owner-only (`0700`) permissions, and the database and existing SQLite sidecars are restricted to owner read/write (`0600`). Existing parent directories are not changed automatically: use a dedicated directory with owner-only access for custom `--database` paths. The Docker image creates `/data` as owner-only for UID `10001`; verify host permissions when using an existing named volume or bind mount, since mounts retain their own permissions.
 
@@ -31,7 +31,7 @@ Start the service and run its unit tests from the repository root:
 
 ## Docker Compose
 
-From the repository root, copy `example.env` to `.env` and set the optional Discord settings or web-admin host port if needed. In PowerShell, create the file with:
+From the repository root, copy `example.env` to `.env` and set the host ports if needed. In PowerShell, create the file with:
 
 ```powershell
 Copy-Item example.env .env
@@ -50,13 +50,15 @@ docker compose logs -f central
 docker compose attach central
 ```
 
-The relay is available at `ws://localhost:25579/baseline`; the admin panel is available at `http://127.0.0.1` (host port 80 by default). Set `WEB_ADMIN_PORT` in `.env` to select another host port. Compose binds the unauthenticated panel to all container interfaces but publishes it only on host loopback; do not change that host binding or expose the panel through a public reverse proxy. SQLite data is stored at `/data/baseline.sqlite` in the persistent `baseline-data` volume. Stop the service with `docker compose down`; the named volume is retained. Use `docker compose down --volumes` only when you intend to delete the database.
+The relay is available at `ws://localhost:25579/baseline` by default; the admin panel is available at `http://127.0.0.1` (host port 80 by default). Set `WEB_ADMIN_PORT` and `WEBSOCKET_PORT` in `.env` to select other host ports. Configure the WebSocket path and Discord integration in the panel Settings tab, then restart central to apply changes. For an existing Compose installation, any legacy `DISCORD_*` values in `.env` are imported once when the database has no settings yet; after that, SQLite settings take precedence. Compose binds the unauthenticated panel to all container interfaces but publishes it only on host loopback; do not change that host binding or expose the panel through a public reverse proxy. SQLite data is stored at `/data/baseline.sqlite` in the persistent `baseline-data` volume. Stop the service with `docker compose down`; the named volume is retained. Use `docker compose down --volumes` only when you intend to delete the database.
 
-For a one-off Docker run instead, build the image from the repository root and use:
+For a one-off Docker run instead, set the published host ports manually, then build and run the image from the repository root:
 
 ```text
 docker build -t baseline-central .
 docker run --rm -it --name baseline-central -p 25579:25579 -p 127.0.0.1:80:25580 -v baseline-data:/data --env-file .env baseline-central --host 0.0.0.0 --port 25579 --admin-host 0.0.0.0 --admin-port 25580 --database /data/baseline.sqlite
 ```
+
+In this one-off command, `--env-file .env` supports importing legacy Discord settings on the first launch; configure Discord in the Settings tab afterward. The `WEB_ADMIN_PORT` and `WEBSOCKET_PORT` variables are applied by Compose and do not alter manual `docker run` port mappings.
 
 See the primary [README](../README.md) for configuration, account-management commands, and deployment guidance.

@@ -53,10 +53,20 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       playerCount: 2
     }]
   };
+  const centralSettings = {
+    discordEnabled: false,
+    discordTokenConfigured: true,
+    discordGuildId: "123456789012345678",
+    discordAdminUserIds: "234567890123456789",
+    discordLogChannelId: "",
+    discordStatusCategoryId: "",
+    websocketPath: "/baseline"
+  };
   const fetchMock = vi.fn(async (input, options = {}) => {
     const url = String(input);
     requests.push({ url, options });
     if (url === "/api/audit") return jsonResponse(auditEntries);
+    if (url === "/api/settings") return jsonResponse(centralSettings);
     if (url.startsWith("/api/statistics?")) return jsonResponse(statistics);
     if (url.startsWith("/api/geography?")) return jsonResponse(geography);
     if (url === "/api/action") {
@@ -65,12 +75,14 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
         id: 2,
         occurredAt: "2026-10-01T10:01:00Z",
         action: request.action,
-        target: JSON.stringify(request.fields),
+        target: request.action === "central.settings.save" ? "{}" : JSON.stringify(request.fields),
         outcome: "success",
         operatorIdentity: "unauthenticated",
         sourceAddress: "127.0.0.1"
       }, ...auditEntries];
-      return jsonResponse({ message: "Changes saved" });
+      return jsonResponse({ message: request.action === "central.settings.save"
+        ? "Settings saved. Restart the central server for changes to take effect."
+        : "Changes saved" });
     }
     if (url === "/api/overview") return jsonResponse({ error: "No overview fixture" }, false);
     throw new Error(`Unexpected request: ${url}`);
@@ -115,6 +127,30 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     target.querySelector('[data-view-target="settings"]').click();
     expect(target.querySelector("#view-settings").hidden).toBe(false);
     expect(target.querySelector("#view-settings #theme-select")).not.toBeNull();
+    await vi.waitFor(() => expect(target.querySelector("#central-settings-status").textContent)
+      .toContain("Settings loaded"));
+    const settingsForm = target.querySelector("#central-settings-form");
+    expect(settingsForm.elements.namedItem("discordGuildId").value).toBe("123456789012345678");
+    expect(settingsForm.elements.namedItem("discordToken").value).toBe("");
+    expect(target.querySelector("#discord-token-status").textContent).toContain("A bot token is saved");
+    settingsForm.elements.namedItem("discordEnabled").value = "true";
+    settingsForm.elements.namedItem("discordToken").value = "secret-discord-token";
+    settingsForm.elements.namedItem("websocketPath").value = "/";
+    settingsForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(requests.some(request => request.url === "/api/action"
+      && JSON.parse(request.options.body).action === "central.settings.save")).toBe(true));
+    const settingsAction = requests.find(request => request.url === "/api/action"
+      && JSON.parse(request.options.body).action === "central.settings.save");
+    expect(JSON.parse(settingsAction.options.body).fields).toMatchObject({
+      discordEnabled: "true",
+      discordToken: "secret-discord-token",
+      websocketPath: "/",
+      clearDiscordToken: "false"
+    });
+    await vi.waitFor(() => expect(requests.filter(request => request.url === "/api/settings").length)
+      .toBeGreaterThanOrEqual(2));
+    await vi.waitFor(() => expect(settingsForm.elements.namedItem("discordToken").value).toBe(""));
+    expect(target.querySelector("#view-settings").textContent).not.toContain("secret-discord-token");
 
     target.querySelector('[data-view-target="traffic"]').click();
     const trafficView = target.querySelector("#view-traffic");
@@ -176,7 +212,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
 
     await vi.waitFor(() => expect(target.querySelector("#audit-entries").textContent)
       .toContain("server.register"));
-    const actionRequest = requests.find(request => request.url === "/api/action");
+    const actionRequest = requests.find(request => request.url === "/api/action"
+      && JSON.parse(request.options.body).action === "server.register");
     expect(actionRequest.options.method).toBe("POST");
     expect(JSON.parse(actionRequest.options.body)).toEqual({
       action: "server.register",

@@ -1189,6 +1189,37 @@ final class AccountStore implements AutoCloseable {
 		}
 	}
 
+	/** Returns persisted central application settings. */
+	synchronized Map<String, String> applicationSettings() throws SQLException {
+		Map<String, String> settings = new LinkedHashMap<>();
+		try (PreparedStatement statement = connection.prepareStatement(
+				"SELECT setting_key, setting_value FROM application_settings");
+				ResultSet result = statement.executeQuery()) {
+			while (result.next()) {
+				settings.put(result.getString("setting_key"), result.getString("setting_value"));
+			}
+		}
+		return Map.copyOf(settings);
+	}
+
+	/** Persists central application settings atomically. */
+	synchronized void saveApplicationSettings(Map<String, String> settings) throws SQLException {
+		inTransaction(() -> {
+			try (PreparedStatement statement = connection.prepareStatement("""
+					INSERT INTO application_settings (setting_key, setting_value) VALUES (?, ?)
+					ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value
+					""")) {
+				for (Map.Entry<String, String> setting : settings.entrySet()) {
+					statement.setString(1, setting.getKey());
+					statement.setString(2, setting.getValue());
+					statement.addBatch();
+				}
+				statement.executeBatch();
+			}
+			return null;
+		});
+	}
+
 	/** Executes a database operation atomically, rolling back if it fails. */
 	<T> T inTransaction(SqlOperation<T> operation) throws SQLException {
 		boolean previousAutoCommit = connection.getAutoCommit();

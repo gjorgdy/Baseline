@@ -206,6 +206,12 @@ final class AccountDatabaseSchema {
 					""");
 			statement.execute("CREATE INDEX IF NOT EXISTS relay_volume_by_server_time "
 					+ "ON relay_volume_minutely(server_id, minute_start DESC)");
+			statement.execute("""
+					CREATE TABLE IF NOT EXISTS application_settings (
+						setting_key TEXT PRIMARY KEY NOT NULL,
+						setting_value TEXT NOT NULL
+					)
+					""");
 		}
 	}
 }

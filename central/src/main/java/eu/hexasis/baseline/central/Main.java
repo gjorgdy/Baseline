@@ -1,7 +1,6 @@
 package eu.hexasis.baseline.central;
 
 import eu.hexasis.baseline.central.stores.AccountService;
-import eu.hexasis.baseline.discord.Configuration;
 
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -24,8 +23,6 @@ public final class Main {
 		Path databaseFile = Path.of("data", "baseline.sqlite");
 		String channelPrefix = "baseline";
 		String generalChannelName = "general";
-		Configuration discordConfiguration = Configuration.load();
-		boolean discordEnabled = discordConfiguration.enabled();
 
 		for (int i = 0; i < args.length; i++) {
 			switch (args[i]) {
@@ -38,21 +35,18 @@ public final class Main {
 						requireValue(args, ++i, "--channel-prefix");
 				case "--general-channel-name" -> generalChannelName =
 						requireValue(args, ++i, "--general-channel-name");
-				case "--discord-enabled" -> discordEnabled = true;
-				case "--no-discord" -> discordEnabled = false;
 				default -> throw new IllegalArgumentException("Unknown option: " + args[i]);
 			}
 		}
 		if (adminPort < 1 || adminPort > 65535) {
 			throw new IllegalArgumentException("--admin-port must be between 1 and 65535");
 		}
-		discordConfiguration = discordConfiguration.withEnabled(discordEnabled);
-		discordConfiguration.validate();
 		BaselineServer.validateChannelNames(channelPrefix, generalChannelName);
 
 		try (AccountService accounts = new AccountService(databaseFile, channelPrefix, generalChannelName)) {
+			CentralSettings settings = CentralSettings.loadOrInitialize(accounts);
 			new BaselineServer(host, port, adminHost, adminPort,
-					new ChatScopeConfiguration(channelPrefix, generalChannelName), accounts, discordConfiguration).run();
+					new ChatScopeConfiguration(channelPrefix, generalChannelName), accounts, settings).run();
 		} catch (SQLException e) {
 			throw new IllegalStateException("Could not open account database.", e);
 		}

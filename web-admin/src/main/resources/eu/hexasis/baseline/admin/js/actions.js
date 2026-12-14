@@ -14,7 +14,8 @@ export async function performAction(action, fields, confirmation, draftKind = nu
     if (!response.ok) throw new Error(result.error || "Operation failed");
     if (action === "server.register") state.selectedServerId = fields.serverId;
     if (draftKind) state.resourceDrafts.delete(draftKind);
-    const successMessage = action === "chat.say" ? "Message sent"
+    const successMessage = action === "central.settings.save" ? result.message
+      : action === "chat.say" ? "Message sent"
       : action === "event.broadcast" ? "Event sent" : "Changes saved";
     showToast(successMessage);
     await refreshOverview();
@@ -24,7 +25,7 @@ export async function performAction(action, fields, confirmation, draftKind = nu
     showToast(error.message);
     return false;
   } finally {
-    document.dispatchEvent(new CustomEvent("baseline-admin-action-completed"));
+    document.dispatchEvent(new CustomEvent("baseline-admin-action-completed", { detail: { action } }));
   }
 }
 

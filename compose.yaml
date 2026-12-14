@@ -6,7 +6,10 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:${WEB_ADMIN_PORT:-80}:25580"
-      - "25579:25579"
+      - "${WEBSOCKET_PORT:-25579}:25579"
+    env_file:
+      - path: .env
+        required: false
     command:
       - --host
       - 0.0.0.0
@@ -18,13 +21,6 @@ services:
       - "25580"
       - --database
       - /data/baseline.sqlite
-    environment:
-      DISCORD_ENABLED: ${DISCORD_ENABLED:-false}
-      DISCORD_TOKEN: ${DISCORD_TOKEN:-}
-      DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:-}
-      DISCORD_ADMIN_USER_IDS: ${DISCORD_ADMIN_USER_IDS:-}
-      DISCORD_LOG_CHANNEL_ID: ${DISCORD_LOG_CHANNEL_ID:-}
-      DISCORD_STATUS_CATEGORY_ID: ${DISCORD_STATUS_CATEGORY_ID:-}
     volumes:
       - baseline-data:/data
     stdin_open: true

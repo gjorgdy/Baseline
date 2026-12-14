@@ -69,6 +69,7 @@ final class RelaySocketServer extends WebSocketServer {
 	private final Semaphore connectionPermits;
 	private final ScheduledExecutorService registrationTimeoutExecutor;
 	private final Object userSubscriptionLock = new Object();
+	private final String websocketPath;
 	private final Map<UUID, Set<RelayClientConnection>> userSubscribers = new HashMap<>();
 	private final Map<UUID, UUID> subscribedAccountIds = new HashMap<>();
 	private final Map<UUID, BaselineUserUpdate> lastUserUpdates = new HashMap<>();
@@ -114,7 +115,24 @@ final class RelaySocketServer extends WebSocketServer {
 			ChatScopeConfiguration chatScopes, AccountService accountService,
 			Supplier<Integration> discordModule, Consumer<String> logicMessageLogger,
 			Consumer<List<String>> playerIpAddressListener) {
+		this(address, WebSocketPath.DEFAULT_PATH, maxConnections, registrationTimeout,
+				chatScopes, accountService, discordModule, logicMessageLogger, playerIpAddressListener);
+	}
+
+	RelaySocketServer(InetSocketAddress address, String websocketPath,
+			ChatScopeConfiguration chatScopes, AccountService accountService,
+			Supplier<Integration> discordModule, Consumer<List<String>> playerIpAddressListener) {
+		this(address, websocketPath, MAX_RELAY_CONNECTIONS, REGISTRATION_TIMEOUT,
+				chatScopes, accountService, discordModule, CentralConsole::printLogicMessage, playerIpAddressListener);
+	}
+
+	private RelaySocketServer(InetSocketAddress address, String websocketPath,
+			int maxConnections, Duration registrationTimeout,
+			ChatScopeConfiguration chatScopes, AccountService accountService,
+			Supplier<Integration> discordModule, Consumer<String> logicMessageLogger,
+			Consumer<List<String>> playerIpAddressListener) {
 		super(address, List.of(new Draft_6455(List.of(), BaselineImageUploadValidator.MAX_FRAME_BYTES)));
+		this.websocketPath = WebSocketPath.normalize(websocketPath);
 		if (maxConnections < 1) {
 			throw new IllegalArgumentException("Maximum relay connections must be positive");
 		}
@@ -211,6 +229,11 @@ final class RelaySocketServer extends WebSocketServer {
 
 	@Override
 	public void onOpen(WebSocket socket, ClientHandshake handshake) {
+		if (!WebSocketPath.matches(websocketPath, handshake.getResourceDescriptor())) {
+			logLogicMessage("Rejected WebSocket connection with an unexpected resource path");
+			socket.close(REGISTRATION_TIMEOUT_CLOSE_CODE, "Unexpected WebSocket path");
+			return;
+		}
 		if (!connectionPermits.tryAcquire()) {
 			logLogicMessage(String.format("Rejected WebSocket connection from %s: maximum of %d reached",
 					socket.getRemoteSocketAddress(), maxConnections));

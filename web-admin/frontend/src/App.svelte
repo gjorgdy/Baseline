@@ -236,6 +236,46 @@
             </select>
           </label>
         </section>
+        <section class="card" aria-labelledby="central-settings-title">
+          <div class="card-heading"><div><h2 id="central-settings-title">Central server</h2><p class="muted">Discord integration and relay connection settings.</p></div></div>
+          <p id="central-settings-status" class="muted" role="status" aria-live="polite">Select Settings to load the current configuration.</p>
+          <form id="central-settings-form" class="action-form" data-action="central.settings.save">
+            <label for="discord-enabled">Discord integration
+              <select id="discord-enabled" name="discordEnabled" required>
+                <option value="false">Disabled</option>
+                <option value="true">Enabled</option>
+              </select>
+            </label>
+            <label for="discord-token">Discord bot token
+              <input id="discord-token" name="discordToken" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved token">
+            </label>
+            <p id="discord-token-status" class="muted" role="status">Token status has not been loaded.</p>
+            <label for="clear-discord-token">Saved token
+              <select id="clear-discord-token" name="clearDiscordToken">
+                <option value="false">Keep saved token</option>
+                <option value="true">Remove saved token</option>
+              </select>
+            </label>
+            <label for="discord-guild-id">Discord server (guild) ID
+              <input id="discord-guild-id" name="discordGuildId" inputmode="numeric" autocomplete="off">
+            </label>
+            <label for="discord-admin-user-ids">Discord admin user IDs
+              <textarea id="discord-admin-user-ids" name="discordAdminUserIds" rows="3" placeholder="One or more numeric IDs, separated by commas"></textarea>
+            </label>
+            <label for="discord-log-channel-id">Optional Discord log channel ID
+              <input id="discord-log-channel-id" name="discordLogChannelId" inputmode="numeric" autocomplete="off">
+            </label>
+            <label for="discord-status-category-id">Optional Discord status category ID
+              <input id="discord-status-category-id" name="discordStatusCategoryId" inputmode="numeric" autocomplete="off">
+            </label>
+            <label for="websocket-path">WebSocket path
+              <input id="websocket-path" name="websocketPath" autocomplete="off" placeholder="/baseline">
+            </label>
+            <p class="muted">Clients connect to <code>ws://127.0.0.1:&lt;WEBSOCKET_PORT&gt;/&lt;path&gt;</code>. Use <code>/</code> as the path to serve the relay at the root.</p>
+            <button type="submit">Save server settings</button>
+          </form>
+          <p class="muted">Changes to Discord integration and the WebSocket path take effect after restarting central. Web panel and WebSocket ports remain deployment settings in <code>.env</code>.</p>
+        </section>
       </section>
 
       <section id="view-statistics" class="view" aria-labelledby="statistics-title" hidden>

@@ -68,20 +68,20 @@ public record Configuration(boolean enabled, String token, String guildId,
 			return;
 		}
 		if (token == null || token.isBlank()) {
-			throw new IllegalArgumentException("Discord is enabled but DISCORD_TOKEN is missing from .env");
+			throw new IllegalArgumentException("Discord is enabled but the bot token is missing from admin settings");
 		}
 		if (isNotSnowflake(guildId)) {
-			throw new IllegalArgumentException("Discord is enabled but DISCORD_GUILD_ID is missing or invalid");
+			throw new IllegalArgumentException("Discord is enabled but the guild ID in admin settings is missing or invalid");
 		}
 		if (adminUserIds.isEmpty() || adminUserIds.stream().anyMatch(id -> isNotSnowflake(id))) {
 			throw new IllegalArgumentException(
-					"Discord is enabled but DISCORD_ADMIN_USER_IDS must contain one or more numeric user IDs");
+					"Discord is enabled but admin settings must contain one or more numeric Discord user IDs");
 		}
 		if (logChannelId != null && isNotSnowflake(logChannelId)) {
-			throw new IllegalArgumentException("DISCORD_LOG_CHANNEL_ID must be a numeric Discord channel ID");
+			throw new IllegalArgumentException("Discord log channel ID must be numeric");
 		}
 		if (statusCategoryId != null && isNotSnowflake(statusCategoryId)) {
-			throw new IllegalArgumentException("DISCORD_STATUS_CATEGORY_ID must be a numeric Discord channel ID");
+			throw new IllegalArgumentException("Discord status category ID must be numeric");
 		}
 	}
 

@@ -16,6 +16,16 @@ public interface AdminPanelService {
 	JsonObject overview() throws Exception;
 
 	/**
+	 * Returns editable server settings without exposing stored credentials.
+	 *
+	 * @return settings data safe to send to the browser
+	 * @throws Exception if settings cannot be loaded
+	 */
+	default JsonObject settings() throws Exception {
+		return new JsonObject();
+	}
+
+	/**
 	 * Reports whether the central service can accept normal operations.
 	 *
 	 * @return true when the service is ready, otherwise false

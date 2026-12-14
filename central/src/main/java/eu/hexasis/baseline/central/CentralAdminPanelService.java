@@ -17,6 +17,7 @@ import eu.hexasis.baseline.discord.AccountStore.ChannelMapping;
 import eu.hexasis.baseline.discord.AccountStore.LinkResult;
 import eu.hexasis.baseline.discord.BaselineChannelReference;
 import eu.hexasis.baseline.discord.BaselineRoleReference;
+import eu.hexasis.baseline.discord.Configuration;
 import eu.hexasis.baseline.discord.Integration;
 import eu.hexasis.baseline.discord.MinecraftProfileNameResolver;
 import eu.hexasis.baseline.discord.MinecraftUsernameResolver;
@@ -190,6 +191,21 @@ final class CentralAdminPanelService implements AdminPanelService {
 	}
 
 	@Override
+	public JsonObject settings() throws SQLException {
+		CentralSettings settings = CentralSettings.fromStoredValuesOrDefaults(accounts.applicationSettings());
+		Configuration discord = settings.discordConfiguration();
+		JsonObject response = new JsonObject();
+		response.addProperty("discordEnabled", discord.enabled());
+		response.addProperty("discordTokenConfigured", discord.token() != null && !discord.token().isBlank());
+		response.addProperty("discordGuildId", valueOrEmpty(discord.guildId()));
+		response.addProperty("discordAdminUserIds", String.join(", ", discord.adminUserIds().stream().sorted().toList()));
+		response.addProperty("discordLogChannelId", valueOrEmpty(discord.logChannelId()));
+		response.addProperty("discordStatusCategoryId", valueOrEmpty(discord.statusCategoryId()));
+		response.addProperty("websocketPath", settings.websocketPath());
+		return response;
+	}
+
+	@Override
 	public boolean isReady() {
 		return server.isReady();
 	}
@@ -270,6 +286,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 		}
 		return switch (action) {
 			case "stats", "account.stats" -> runAccountCommand(new String[] {"stats"});
+			case "central.settings.save" -> saveCentralSettings(fields);
 			case "chat.say" -> server.executeAdminSay(
 					requiredField(fields, "channel"), requiredField(fields, "message"));
 			case "event.broadcast" -> server.executeAdminEvent(
@@ -309,6 +326,48 @@ final class CentralAdminPanelService implements AdminPanelService {
 				performDiscordAction(action, fields);
 			default -> throw new IllegalArgumentException("Unsupported admin action: " + action);
 		};
+	}
+
+	private String saveCentralSettings(JsonObject fields) throws SQLException {
+		CentralSettings current = CentralSettings.fromStoredValuesOrDefaults(accounts.applicationSettings());
+		Configuration currentDiscord = current.discordConfiguration();
+		String enabledValue = requiredField(fields, "discordEnabled").strip();
+		if (!enabledValue.equals("true") && !enabledValue.equals("false")) {
+			throw new IllegalArgumentException("Discord enabled must be true or false");
+		}
+		String clearTokenValue = optionalField(fields, "clearDiscordToken");
+		if (clearTokenValue != null && !clearTokenValue.equals("true") && !clearTokenValue.equals("false")) {
+			throw new IllegalArgumentException("Clear Discord token must be true or false");
+		}
+		boolean clearToken = "true".equals(clearTokenValue);
+		String token = optionalField(fields, "discordToken");
+		if (clearToken) {
+			token = null;
+		} else if (token == null) {
+			token = currentDiscord.token();
+		} else {
+			token = token.strip();
+		}
+		Set<String> adminUserIds = new LinkedHashSet<>();
+		String configuredAdminUserIds = optionalField(fields, "discordAdminUserIds");
+		if (configuredAdminUserIds != null) {
+			for (String userId : configuredAdminUserIds.split(",")) {
+				if (!userId.isBlank()) {
+					adminUserIds.add(userId.strip());
+				}
+			}
+		}
+		Configuration discord = new Configuration(
+				Boolean.parseBoolean(enabledValue), token,
+				emptyToNull(optionalField(fields, "discordGuildId")), adminUserIds,
+				emptyToNull(optionalField(fields, "discordLogChannelId")),
+				emptyToNull(optionalField(fields, "discordStatusCategoryId")));
+		discord.validate();
+		String submittedPath = optionalField(fields, "websocketPath");
+		CentralSettings updated = new CentralSettings(discord,
+				submittedPath == null ? "/" : submittedPath);
+		accounts.saveApplicationSettings(updated.toStoredValues());
+		return "Settings saved. Restart the central server for changes to take effect.";
 	}
 
 	private static String auditTarget(JsonObject fields) {
@@ -560,6 +619,14 @@ final class CentralAdminPanelService implements AdminPanelService {
 		}
 		String value = fields.get(name).getAsString();
 		return value.isBlank() ? null : value;
+	}
+
+	private static String emptyToNull(String value) {
+		return value == null || value.isBlank() ? null : value;
+	}
+
+	private static String valueOrEmpty(String value) {
+		return value == null ? "" : value;
 	}
 
 	static JsonElement liveStatusJson(

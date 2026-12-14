@@ -53,6 +53,45 @@ final class AdminPanelTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-WEB-010")
+	void servesCentralSettingsAndAllowsOnlyGetRequests() throws Exception {
+		JsonObject expectedSettings = JsonParser.parseString("""
+				{"discordEnabled":false,"discordTokenConfigured":true,"websocketPath":"/"}
+				""").getAsJsonObject();
+		AdminPanelService service = new AdminPanelService() {
+			@Override
+			public JsonObject overview() {
+				return new JsonObject();
+			}
+
+			@Override
+			public JsonObject settings() {
+				return expectedSettings;
+			}
+
+			@Override
+			public String perform(String action, JsonObject fields) {
+				return "";
+			}
+		};
+		try (AdminPanel panel = new AdminPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
+			panel.start();
+			HttpClient client = HttpClient.newHttpClient();
+			URI settingsUri = URI.create("http://127.0.0.1:" + panel.port() + "/api/settings");
+			HttpResponse<String> getResponse = client.send(
+					HttpRequest.newBuilder(settingsUri).GET().build(), HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, getResponse.statusCode());
+			assertEquals(expectedSettings, JsonParser.parseString(getResponse.body()).getAsJsonObject());
+
+			HttpResponse<String> postResponse = client.send(
+					HttpRequest.newBuilder(settingsUri).POST(HttpRequest.BodyPublishers.noBody()).build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(405, postResponse.statusCode());
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-STA-001")
 	void parsesAndValidatesStatisticsFilterParameters() throws Exception {
 		String[] requestedRange = new String[1];

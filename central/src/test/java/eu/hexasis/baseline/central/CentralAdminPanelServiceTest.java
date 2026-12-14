@@ -35,6 +35,53 @@ final class CentralAdminPanelServiceTest {
 	Path temporaryDirectory;
 
 	@Test
+	@Tag("TestID=VCS-UT-CFG-001")
+	void savesSettingsWithoutReturningOrAuditingTheDiscordToken() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("central-settings.sqlite"))) {
+			CentralAdminPanelService service = createService(accounts);
+			JsonObject fields = new JsonObject();
+			fields.addProperty("discordEnabled", "true");
+			fields.addProperty("discordToken", "secret-discord-token");
+			fields.addProperty("discordGuildId", "123456789012345678");
+			fields.addProperty("discordAdminUserIds", "234567890123456789");
+			fields.addProperty("websocketPath", "/");
+
+			assertTrue(service.perform("central.settings.save", fields).contains("Restart the central server"));
+			JsonObject savedSettings = service.settings();
+			assertEquals("/", savedSettings.get("websocketPath").getAsString());
+			assertTrue(savedSettings.get("discordTokenConfigured").getAsBoolean());
+			assertFalse(savedSettings.toString().contains("secret-discord-token"));
+			assertFalse(accounts.recentAdminActions().getFirst().target().contains("secret-discord-token"));
+			assertEquals("secret-discord-token", CentralSettings
+					.fromStoredValuesOrDefaults(accounts.applicationSettings()).discordConfiguration().token());
+
+			fields.remove("discordToken");
+			fields.addProperty("websocketPath", "/relay/v2");
+			service.perform("central.settings.save", fields);
+			CentralSettings updated = CentralSettings.fromStoredValuesOrDefaults(accounts.applicationSettings());
+			assertEquals("/relay/v2", updated.websocketPath());
+			assertEquals("secret-discord-token", updated.discordConfiguration().token());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-CFG-002")
+	void rejectsInvalidEnabledDiscordSettingsBeforePersisting() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("invalid-central-settings.sqlite"))) {
+			CentralAdminPanelService service = createService(accounts);
+			JsonObject fields = new JsonObject();
+			fields.addProperty("discordEnabled", "true");
+			fields.addProperty("discordToken", "test-token");
+			fields.addProperty("discordGuildId", "not-a-snowflake");
+			fields.addProperty("discordAdminUserIds", "234567890123456789");
+			fields.addProperty("websocketPath", "/baseline");
+
+			assertThrows(IllegalArgumentException.class, () -> service.perform("central.settings.save", fields));
+			assertTrue(accounts.applicationSettings().isEmpty());
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-STA-003")
 	void summarizesPrivacySafeActivityAndEngagementAcrossServers() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("player-statistics.sqlite"))) {

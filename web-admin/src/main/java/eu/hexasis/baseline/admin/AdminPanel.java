@@ -134,6 +134,7 @@ public final class AdminPanel implements AutoCloseable {
 				case "/js/admin-app.js" -> serveAsset(exchange, "js/admin-app.js", "text/javascript; charset=utf-8");
 				case "/js/legacy-admin.js" -> serveAsset(exchange, "js/legacy-admin.js", "text/javascript; charset=utf-8");
 				case "/api/overview" -> serveOverview(exchange);
+				case "/api/settings" -> serveSettings(exchange);
 				case "/api/audit" -> serveAuditLog(exchange);
 				case "/api/statistics" -> servePlayerStatistics(exchange);
 				case "/api/geography" -> serveSessionGeography(exchange);
@@ -266,6 +267,14 @@ public final class AdminPanel implements AutoCloseable {
 			return;
 		}
 		sendJson(exchange, 200, service.overview());
+	}
+
+	private void serveSettings(HttpExchange exchange) throws Exception {
+		if (!exchange.getRequestMethod().equals("GET")) {
+			sendJson(exchange, 405, error("Use GET to read settings"));
+			return;
+		}
+		sendJson(exchange, 200, service.settings());
 	}
 
 	private void serveAuditLog(HttpExchange exchange) throws Exception {
