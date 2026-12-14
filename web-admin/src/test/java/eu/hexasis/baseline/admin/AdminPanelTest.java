@@ -138,6 +138,46 @@ final class AdminPanelTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-STA-002")
+	void acceptsExplicitStartAndEndDatesForStatistics() throws Exception {
+		String[] requestedDates = new String[3];
+		AdminPanelService service = new AdminPanelService() {
+			@Override
+			public JsonObject overview() {
+				return new JsonObject();
+			}
+
+			@Override
+			public String perform(String action, JsonObject fields) {
+				return "";
+			}
+
+			@Override
+			public JsonObject playerStatistics(
+					String range, String serverId, String userId, String startDate, String endDate) {
+				requestedDates[0] = range;
+				requestedDates[1] = startDate;
+				requestedDates[2] = endDate;
+				return new JsonObject();
+			}
+		};
+		try (AdminPanel panel = new AdminPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
+			panel.start();
+			URI statisticsUri = URI.create("http://127.0.0.1:" + panel.port()
+					+ "/api/statistics?range=custom&startDate=2026-11-01&endDate=2026-11-07");
+
+			HttpResponse<String> response = HttpClient.newHttpClient().send(
+					HttpRequest.newBuilder(statisticsUri).GET().build(), HttpResponse.BodyHandlers.ofString());
+
+			assertEquals(200, response.statusCode());
+			assertEquals("custom", requestedDates[0]);
+			assertEquals("2026-11-01", requestedDates[1]);
+			assertEquals("2026-11-07", requestedDates[2]);
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-GEO-005")
 	void servesSessionGeographyWithOnlySupportedFilters() throws Exception {
 		String[] requestedRange = new String[1];
@@ -289,6 +329,9 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("src=\"/js/admin-app.js\""));
 			assertFalse(page.body().contains("src=\"/js/app.js\""));
 			assertEquals("DENY", page.headers().firstValue("X-Frame-Options").orElseThrow());
+			assertEquals("strict-origin-when-cross-origin", page.headers().firstValue("Referrer-Policy").orElseThrow());
+			assertTrue(page.headers().firstValue("Content-Security-Policy").orElseThrow()
+					.contains("img-src 'self' https://tile.openstreetmap.org"));
 
 			HttpResponse<String> appBundle = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/js/admin-app.js")).GET().build(),
@@ -334,6 +377,9 @@ final class AdminPanelTest {
 			assertTrue(scripts.get("theme.js").contains("const themeCookieName = \"baseline-admin-theme\";"));
 			assertTrue(scripts.get("theme.js").contains("/themes/${selectedTheme}.css"));
 			assertTrue(scripts.get("theme.js").contains("Max-Age=31536000; Path=/; SameSite=Lax"));
+			assertTrue(scripts.get("statistics.js").contains("initializeDateRangeFilter"));
+			assertTrue(scripts.get("date-range-filter.js").contains("Start date must not be after end date."));
+			assertTrue(scripts.get("world-map.js").contains("https://tile.openstreetmap.org/1"));
 			assertTrue(scripts.get("table-search.js").contains("Array.from(row.cells, getCellSearchText)"));
 			assertTrue(scripts.get("table-search.js").contains("cell.querySelectorAll(\"input, select, textarea, button, time\")"));
 			assertTrue(scripts.get("table-search.js").contains("new MutationObserver(updateFilter)"));
@@ -358,6 +404,8 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains("button[data-create-resource] { padding: 6px 9px; color: var(--button-text); border-color: var(--button-border); background: var(--button-background); }"));
 			assertTrue(styles.body().contains("button[data-create-resource]:hover { color: var(--button-text); border-color: var(--button-border); background: var(--button-hover-background); }"));
 			assertTrue(styles.body().contains(".nav-group { display: grid; gap: 5px; }"));
+			assertTrue(styles.body().contains(".activity-line-players { stroke: var(--accent); }"));
+			assertTrue(styles.body().contains(".world-map-attribution {"));
 			assertTrue(styles.body().contains(".nav-group + .nav-group { margin-top: 5px; padding-top: 10px; border-top: 1px solid var(--border); }"));
 			assertTrue(styles.body().contains(".settings-theme-selector { display: grid; gap: 7px; max-width: 320px; }"));
 			assertTrue(styles.body().contains(".settings-theme-selector select { width: 100%; min-width: 0; }"));
@@ -727,7 +775,7 @@ final class AdminPanelTest {
 
 	private static Map<String, String> fetchJavaScriptModules(HttpClient client, URI baseUri) throws Exception {
 		Map<String, String> scripts = new LinkedHashMap<>();
-		for (String moduleName : List.of("app.js", "audit.js", "statistics.js", "state.js", "dom.js", "theme.js", "table-search.js",
+		for (String moduleName : List.of("app.js", "audit.js", "statistics.js", "date-range-filter.js", "state.js", "dom.js", "theme.js", "table-search.js",
 				"accounts.js", "servers.js", "channels.js", "roles.js", "discord-mappings.js", "overview.js", "actions.js",
 				"relay-traffic.js", "world-map.js", "resource-drafts.js")) {
 			HttpResponse<String> script = client.send(

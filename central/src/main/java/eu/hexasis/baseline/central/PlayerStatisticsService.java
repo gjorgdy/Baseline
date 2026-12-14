@@ -1,6 +1,7 @@
 package eu.hexasis.baseline.central;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.ChatRelayVolume;
@@ -31,11 +32,6 @@ final class PlayerStatisticsService {
 	private static final long DAY_MILLIS = 24 * HOUR_MILLIS;
 	private static final long WEEK_MILLIS = 7 * DAY_MILLIS;
 	private static final long RETENTION_MILLIS = 180 * DAY_MILLIS;
-	private static final Map<String, Long> RANGE_MILLIS = Map.of(
-			"24h", DAY_MILLIS,
-			"7d", WEEK_MILLIS,
-			"30d", 30 * DAY_MILLIS,
-			"90d", 90 * DAY_MILLIS);
 	private static final DateTimeFormatter HOUR_LABEL = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 			.withZone(ZoneOffset.UTC);
 	private static final DateTimeFormatter DAY_LABEL = DateTimeFormatter.ofPattern("MMM d", Locale.ROOT)
@@ -49,14 +45,19 @@ final class PlayerStatisticsService {
 	}
 
 	JsonObject statistics(String range, String serverId, String userIdValue) throws SQLException {
-		Long rangeMillis = RANGE_MILLIS.get(range);
-		if (rangeMillis == null) {
-			throw new IllegalArgumentException("Statistics range must be 24h, 7d, 30d, or 90d");
-		}
+		return statistics(range, serverId, userIdValue, null, null);
+	}
+
+	JsonObject statistics(String range, String serverId, String userIdValue, String startDate, String endDate)
+			throws SQLException {
 		if (serverId != null && !accounts.isRegisteredServer(serverId)) {
 			throw new IllegalArgumentException("Statistics server is not registered");
 		}
 		UUID userId = parseUserId(userIdValue);
+		long now = System.currentTimeMillis();
+		StatisticsDateRange dateRange = StatisticsDateRange.resolve(range, startDate, endDate, now, "Statistics");
+		long rangeStart = dateRange.startMillis();
+		long rangeEnd = dateRange.endMillis();
 		Map<UUID, UUID> userIdsByMinecraft = new HashMap<>();
 		JsonArray userOptions = new JsonArray();
 		List<Account> linkedUsers = accounts.list().stream()
@@ -76,12 +77,10 @@ final class PlayerStatisticsService {
 			userOptions.add(option);
 		}
 
-		long now = System.currentTimeMillis();
-		long rangeStart = now - rangeMillis;
-		long historyStart = now - RETENTION_MILLIS;
+		long historyStart = Math.max(0, now - RETENTION_MILLIS);
 		List<PlayerSession> history = accounts.playerSessionsBetween(historyStart, now + 1, serverId, userId);
 		List<PlayerSession> rangeSessions = history.stream()
-				.filter(session -> overlaps(session, rangeStart, now))
+				.filter(session -> overlaps(session, rangeStart, rangeEnd))
 				.toList();
 		Set<UUID> uniquePlayers = new HashSet<>();
 		Set<UUID> firstTimePlayerIds = new HashSet<>();
@@ -97,7 +96,7 @@ final class PlayerStatisticsService {
 			if (firstSeen.get(session.userId()) >= rangeStart) {
 				firstTimePlayerIds.add(session.userId());
 			}
-			long durationMillis = durationInRange(session, rangeStart, now, now);
+			long durationMillis = durationInRange(session, rangeStart, rangeEnd, rangeEnd);
 			if (durationMillis > 0) {
 				sessionDurations.add(durationMillis);
 				totalPlaytimeMillis += durationMillis;
@@ -110,9 +109,9 @@ final class PlayerStatisticsService {
 		long medianSessionMillis = median(sessionDurations);
 
 		JsonObject response = new JsonObject();
-		response.addProperty("range", range);
+		response.addProperty("range", dateRange.range());
 		response.addProperty("rangeStart", rangeStart);
-		response.addProperty("rangeEnd", now);
+		response.addProperty("rangeEnd", rangeEnd);
 		response.addProperty("userId", userId == null ? null : userId.toString());
 		response.addProperty("uniquePlayers", uniquePlayers.size());
 		response.addProperty("firstTimePlayers", firstTimePlayers);
@@ -121,34 +120,41 @@ final class PlayerStatisticsService {
 		response.addProperty("totalPlaytimeMillis", totalPlaytimeMillis);
 		response.addProperty("averageSessionMillis", averageSessionMillis);
 		response.addProperty("medianSessionMillis", medianSessionMillis);
-		response.addProperty("dailyPeak", peakConcurrency(history, now - DAY_MILLIS, now, now));
-		response.addProperty("weeklyPeak", peakConcurrency(history, now - WEEK_MILLIS, now, now));
+		response.addProperty("dailyPeak", peakConcurrency(
+				history, Math.max(rangeStart, rangeEnd - DAY_MILLIS), rangeEnd, rangeEnd));
+		response.addProperty("weeklyPeak", peakConcurrency(
+				history, Math.max(rangeStart, rangeEnd - WEEK_MILLIS), rangeEnd, rangeEnd));
 		response.add("live", liveCounts(serverId, userId, userIdsByMinecraft));
-		response.add("activity", activity(rangeSessions, rangeStart, now, range.equals("24h")));
-		response.add("serverEngagement", serverEngagement(rangeSessions, rangeStart, now, serverId));
-		response.add("chatRelayVolume", chatRelayVolume(accounts.chatRelayVolume(rangeStart, now + 1, serverId)));
+		response.add("activity", activity(rangeSessions, rangeStart, rangeEnd, rangeEnd - rangeStart <= DAY_MILLIS));
+		response.add("serverEngagement", serverEngagement(rangeSessions, rangeStart, rangeEnd, serverId));
+		response.add("chatRelayVolume", chatRelayVolume(
+				accounts.chatRelayVolume(rangeStart, rangeEnd, null), serverId));
+		response.add("activePlayerState", userId == null ? JsonNull.INSTANCE : activePlayerState(userId, now));
 		response.add("serverOptions", serverOptions());
 		response.add("userOptions", userOptions);
 		return response;
 	}
 
 	JsonObject sessionGeography(String range, String serverId) throws SQLException {
-		Long rangeMillis = RANGE_MILLIS.get(range);
-		if (rangeMillis == null) {
-			throw new IllegalArgumentException("Geography range must be 24h, 7d, 30d, or 90d");
-		}
+		return sessionGeography(range, serverId, null, null);
+	}
+
+	JsonObject sessionGeography(String range, String serverId, String startDate, String endDate) throws SQLException {
 		if (serverId != null && !accounts.isRegisteredServer(serverId)) {
 			throw new IllegalArgumentException("Geography server is not registered");
 		}
 		long now = System.currentTimeMillis();
+		StatisticsDateRange dateRange = StatisticsDateRange.resolve(range, startDate, endDate, now, "Geography");
 		JsonObject response = new JsonObject();
-		response.addProperty("range", range);
+		response.addProperty("range", dateRange.range());
+		response.addProperty("rangeStart", dateRange.startMillis());
+		response.addProperty("rangeEnd", dateRange.endMillis());
 		if (serverId != null) {
 			response.addProperty("serverId", serverId);
 		}
 		JsonArray locations = new JsonArray();
 		for (PlayerSessionLocation location : accounts.playerSessionLocationsBetween(
-				now - rangeMillis, now + 1, serverId)) {
+				dateRange.startMillis(), dateRange.endMillis(), serverId)) {
 			JsonObject point = new JsonObject();
 			point.addProperty("city", location.city());
 			point.addProperty("region", location.region());
@@ -225,6 +231,23 @@ final class PlayerStatisticsService {
 		return live;
 	}
 
+	private JsonObject activePlayerState(UUID userId, long now) throws SQLException {
+		PlayerSession activeSession = accounts.playerSessionHistory(userId).stream()
+				.filter(session -> session.endedAtMillis() == null)
+				.findFirst().orElse(null);
+		JsonObject state = new JsonObject();
+		state.addProperty("active", activeSession != null);
+		if (activeSession == null) {
+			return state;
+		}
+		state.addProperty("serverId", activeSession.serverId());
+		state.addProperty("serverName", accounts.serverDisplayNames()
+				.getOrDefault(activeSession.serverId(), activeSession.serverId()));
+		state.addProperty("startedAt", activeSession.startedAtMillis());
+		state.addProperty("durationMillis", Math.max(0, now - activeSession.startedAtMillis()));
+		return state;
+	}
+
 	private JsonArray activity(List<PlayerSession> sessions, long rangeStart, long now, boolean hourly) {
 		long bucketMillis = hourly ? HOUR_MILLIS : DAY_MILLIS;
 		long firstBucket = Math.floorDiv(rangeStart, bucketMillis) * bucketMillis;
@@ -289,16 +312,35 @@ final class PlayerStatisticsService {
 		return engagement;
 	}
 
-	private JsonArray chatRelayVolume(List<ChatRelayVolume> volume) {
-		JsonArray result = new JsonArray();
+	private JsonArray chatRelayVolume(List<ChatRelayVolume> volume, String serverFilter) throws SQLException {
+		Map<String, long[]> totalsByServerAndPlatform = new TreeMap<>();
+		Map<String, String> configuredServers = accounts.serverDisplayNames();
 		for (ChatRelayVolume row : volume) {
-			JsonObject item = new JsonObject();
-			item.addProperty("serverId", row.serverId());
-			item.addProperty("platform", row.platform());
-			item.addProperty("messages", row.messages());
-			item.addProperty("fanoutFailures", row.fanoutFailures());
-			result.add(item);
+			String serverId = row.serverId();
+			if (serverId.endsWith("-image-share")) {
+				String baseServerId = serverId.substring(0, serverId.length() - "-image-share".length());
+				if (!configuredServers.containsKey(serverId) && configuredServers.containsKey(baseServerId)) {
+					serverId = baseServerId;
+				}
+			}
+			if (serverFilter != null && !serverFilter.equals(serverId)) {
+				continue;
+			}
+			long[] totals = totalsByServerAndPlatform.computeIfAbsent(
+					serverId + "\u0000" + row.platform(), ignored -> new long[2]);
+			totals[0] += row.messages();
+			totals[1] += row.fanoutFailures();
 		}
+		JsonArray result = new JsonArray();
+		totalsByServerAndPlatform.forEach((key, totals) -> {
+			int separator = key.indexOf('\u0000');
+			JsonObject item = new JsonObject();
+			item.addProperty("serverId", key.substring(0, separator));
+			item.addProperty("platform", key.substring(separator + 1));
+			item.addProperty("messages", totals[0]);
+			item.addProperty("fanoutFailures", totals[1]);
+			result.add(item);
+		});
 		return result;
 	}
 

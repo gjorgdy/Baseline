@@ -35,6 +35,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       byServer: [{ serverId: "survival", name: "Survival", playersNow: 2, connected: true }]
     },
     activity: [{ bucketStart: Date.now() - 3_600_000, label: "14:00", joins: 2, activePlayers: 3 }],
+    activePlayerState: { active: true, serverName: "Survival", startedAt: Date.now() - 3_600_000, durationMillis: 3_600_000 },
     serverEngagement: [{ serverId: "survival", name: "Survival", uniquePlayers: 5, sessions: 7, playtimeMillis: 3_600_000 }],
     chatRelayVolume: [{ serverId: "survival", platform: "Minecraft", messages: 12, fanoutFailures: 1 }],
     serverOptions: [{ serverId: "survival", name: "Survival" }],
@@ -135,11 +136,10 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(discordPanel.querySelector("#discord-enabled")).not.toBeNull();
     expect(target.querySelector("#view-settings").textContent).not.toContain("Clients connect to");
     expect(target.querySelector("#view-settings").textContent).not.toContain("deployment settings");
-    await vi.waitFor(() => expect(target.querySelector("#central-settings-status").textContent)
-      .toContain("Settings loaded"));
+    await vi.waitFor(() => expect(target.querySelector("#central-settings-status").textContent).toBe(""));
     expect(settingsForm.elements.namedItem("discordGuildId").value).toBe("123456789012345678");
     expect(settingsForm.elements.namedItem("discordToken").value).toBe("");
-    expect(target.querySelector("#discord-token-status").textContent).toContain("A bot token is saved");
+    expect(target.querySelector("#discord-token-status").textContent).toContain("A bot token is stored");
     settingsForm.elements.namedItem("discordEnabled").value = "true";
     settingsForm.elements.namedItem("discordToken").value = "secret-discord-token";
     settingsForm.elements.namedItem("websocketPath").value = "/";
@@ -186,9 +186,18 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(worldMapView.hidden).toBe(false);
     await vi.waitFor(() => expect(target.querySelector("#world-map-locations").textContent).toContain("San Jose"));
     expect(target.querySelectorAll("#world-map-markers circle")).toHaveLength(1);
+    expect(target.querySelectorAll("#world-map-svg image")).toHaveLength(4);
+    expect(target.querySelector("#world-map-svg image").getAttribute("href")).toContain("https://tile.openstreetmap.org/1/");
+    expect(target.querySelector(".world-map-attribution a").textContent).toContain("OpenStreetMap contributors");
     expect(target.querySelector("#world-map-locations").textContent).toContain("3 sessions");
     const geographyRequest = requests.find(request => request.url.startsWith("/api/geography?"));
     expect(geographyRequest.url).toContain("range=7d");
+    target.querySelector("#world-map-range").value = "custom";
+    target.querySelector("#world-map-start-date").value = "2026-11-01";
+    target.querySelector("#world-map-end-date").value = "2026-11-07";
+    target.querySelector("#world-map-filter").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(requests.some(request => request.url.startsWith("/api/geography?")
+      && request.url.includes("startDate=2026-11-01") && request.url.includes("endDate=2026-11-07"))).toBe(true));
     const mapAccessibility = await axe.run(worldMapView, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
       rules: { "color-contrast": { enabled: false } }
@@ -235,12 +244,16 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       .toContain("Players online"));
     expect(target.querySelector("#statistics-summary").textContent).toContain("Unique players");
     expect(target.querySelector("#statistics-server-engagement").textContent).toContain("Survival");
-    expect(target.querySelector("#statistics-activity").textContent).toContain("Active players: 3");
+    expect(target.querySelectorAll("#statistics-activity .activity-line")).toHaveLength(2);
+    expect(target.querySelector("#statistics-activity-svg-description").textContent).toContain("3 active players, 2 joins");
 
     const statisticsRange = target.querySelector("#statistics-range");
     const statisticsServer = target.querySelector("#statistics-server");
     const statisticsUser = target.querySelector("#statistics-user");
-    statisticsRange.value = "30d";
+    statisticsRange.value = "custom";
+    statisticsRange.dispatchEvent(new Event("change", { bubbles: true }));
+    target.querySelector("#statistics-start-date").value = "2026-11-01";
+    target.querySelector("#statistics-end-date").value = "2026-11-07";
     statisticsServer.value = "survival";
     statisticsUser.value = "123e4567-e89b-12d3-a456-426614174000";
     target.querySelector("#statistics-filter").dispatchEvent(
@@ -248,10 +261,19 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     await vi.waitFor(() => expect(requests.filter(request => request.url.startsWith("/api/statistics?")).length)
       .toBeGreaterThanOrEqual(2));
     const statisticsRequest = requests.filter(request => request.url.startsWith("/api/statistics?")).at(-1);
-    expect(statisticsRequest.url).toContain("range=30d");
+    expect(statisticsRequest.url).toContain("range=custom");
+    expect(statisticsRequest.url).toContain("startDate=2026-11-01");
+    expect(statisticsRequest.url).toContain("endDate=2026-11-07");
     expect(statisticsRequest.url).toContain("serverId=survival");
     expect(statisticsRequest.url).toContain("userId=123e4567-e89b-12d3-a456-426614174000");
     expect(statisticsUser.options[1].textContent).toBe("Alex");
+    await vi.waitFor(() => expect(target.querySelector("#statistics-active-player-card").hidden).toBe(false));
+    expect(target.querySelector("#statistics-active-player-card").hidden).toBe(false);
+    expect(target.querySelector("#statistics-active-player-state").textContent).toContain("Active on Survival");
+    expect(target.querySelector("#statistics-live-card").hidden).toBe(true);
+    expect(target.querySelector("#statistics-chat-volume-card").hidden).toBe(true);
+    expect([...target.querySelectorAll("#statistics-summary .stat")]
+      .find(card => card.textContent.includes("Unique players")).hidden).toBe(true);
 
     const statisticsAccessibility = await axe.run(statisticsView, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },

@@ -1,4 +1,5 @@
 import { node } from "./dom.js";
+import { initializeDateRangeFilter } from "./date-range-filter.js";
 
 const statisticsView = document.querySelector("#view-statistics");
 const statisticsForm = document.querySelector("#statistics-filter");
@@ -8,6 +9,13 @@ const statisticsUser = document.querySelector("#statistics-user");
 const statisticsStatus = document.querySelector("#statistics-status");
 const statisticsSummary = document.querySelector("#statistics-summary");
 const activityList = document.querySelector("#statistics-activity");
+const dateRangeFilter = initializeDateRangeFilter({
+  range: statisticsRange,
+  startDate: document.querySelector("#statistics-start-date"),
+  endDate: document.querySelector("#statistics-end-date"),
+  startDateField: document.querySelector("#statistics-start-date-field"),
+  endDateField: document.querySelector("#statistics-end-date-field")
+});
 let latestRequest = 0;
 
 function formatNumber(value) {
@@ -24,8 +32,9 @@ function formatDuration(milliseconds) {
   return `${minutes}m`;
 }
 
-function summaryCard(label, value) {
+function summaryCard(label, value, hidden = false) {
   const card = node("div", "stat");
+  card.hidden = hidden;
   card.append(node("span", "stat-label", label), node("strong", "stat-value", value));
   return card;
 }
@@ -60,14 +69,14 @@ function updateUserOptions(options) {
   }
 }
 
-function renderSummary(statistics) {
+function renderSummary(statistics, hasUserFilter) {
   const live = statistics.live;
   statisticsSummary.replaceChildren(
     summaryCard("Players online", formatNumber(live.playersNow)),
-    summaryCard("Connected game servers", formatNumber(live.connectedGameServers)),
+    summaryCard("Connected game servers", formatNumber(live.connectedGameServers), hasUserFilter),
     summaryCard("Peak · 24 hours", formatNumber(statistics.dailyPeak)),
     summaryCard("Peak · 7 days", formatNumber(statistics.weeklyPeak)),
-    summaryCard("Unique players", formatNumber(statistics.uniquePlayers)),
+    summaryCard("Unique players", formatNumber(statistics.uniquePlayers), hasUserFilter),
     summaryCard("First recorded", formatNumber(statistics.firstTimePlayers)),
     summaryCard("Returning", formatNumber(statistics.returningPlayers)),
     summaryCard("Play time", formatDuration(statistics.totalPlaytimeMillis)),
@@ -81,49 +90,107 @@ function renderActivity(points) {
     activityList.replaceChildren(emptyRow("No activity recorded for this period."));
     return;
   }
+  const width = 960;
+  const height = 340;
+  const plotLeft = 52;
+  const plotRight = width - 52;
+  const plotTop = 34;
+  const plotBottom = height - 46;
   const maxPlayers = Math.max(1, ...points.map(point => point.activePlayers));
   const maxJoins = Math.max(1, ...points.map(point => point.joins));
-  const rows = points.map(point => {
-    const item = node("li", "activity-point");
-    const time = node("time", "activity-time", point.label);
-    time.dateTime = new Date(point.bucketStart).toISOString();
-    const measures = node("div", "activity-measures");
-    measures.append(progressMeasure("Active players", point.activePlayers, maxPlayers));
-    measures.append(progressMeasure("Joins", point.joins, maxJoins));
-    item.append(time, measures);
-    return item;
-  });
-  activityList.replaceChildren(...rows);
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("class", "activity-chart-svg");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-labelledby", "statistics-activity-svg-title statistics-activity-svg-description");
+  svg.append(
+    svgElement("title", { id: "statistics-activity-svg-title" }, "Joins and active players"),
+    svgElement("desc", { id: "statistics-activity-svg-description" },
+      points.map(point => `${point.label}: ${point.activePlayers} active players, ${point.joins} joins`).join("; "))
+  );
+
+  for (let tick = 0; tick <= 4; tick++) {
+    const ratio = tick / 4;
+    const y = plotBottom - ratio * (plotBottom - plotTop);
+    svg.append(
+      svgElement("line", { x1: plotLeft, x2: plotRight, y1: y, y2: y, class: "activity-gridline" }),
+      svgElement("text", { x: plotLeft - 8, y: y + 4, class: "activity-axis-label", "text-anchor": "end" },
+        formatNumber(Math.round(maxPlayers * ratio))),
+      svgElement("text", { x: plotRight + 8, y: y + 4, class: "activity-axis-label" },
+        formatNumber(Math.round(maxJoins * ratio)))
+    );
+  }
+
+  const xForIndex = index => points.length === 1
+    ? (plotLeft + plotRight) / 2
+    : plotLeft + (index / (points.length - 1)) * (plotRight - plotLeft);
+  const activeCoordinates = points.map((point, index) =>
+    `${xForIndex(index)},${plotBottom - (point.activePlayers / maxPlayers) * (plotBottom - plotTop)}`).join(" ");
+  const joinCoordinates = points.map((point, index) =>
+    `${xForIndex(index)},${plotBottom - (point.joins / maxJoins) * (plotBottom - plotTop)}`).join(" ");
+  svg.append(
+    svgElement("polyline", { points: activeCoordinates, class: "activity-line activity-line-players" }),
+    svgElement("polyline", { points: joinCoordinates, class: "activity-line activity-line-joins" })
+  );
+
+  if (points.length === 1) {
+    const point = points[0];
+    svg.append(
+      svgElement("circle", {
+        cx: xForIndex(0),
+        cy: plotBottom - (point.activePlayers / maxPlayers) * (plotBottom - plotTop),
+        r: 4,
+        class: "activity-point-marker activity-line-players"
+      }),
+      svgElement("circle", {
+        cx: xForIndex(0),
+        cy: plotBottom - (point.joins / maxJoins) * (plotBottom - plotTop),
+        r: 4,
+        class: "activity-point-marker activity-line-joins"
+      })
+    );
+  }
+
+  const labelIndexes = [...new Set([0, Math.floor((points.length - 1) / 2), points.length - 1])];
+  for (const index of labelIndexes) {
+    svg.append(svgElement("text", {
+      x: xForIndex(index),
+      y: height - 15,
+      class: "activity-axis-label",
+      "text-anchor": index === 0 ? "start" : index === points.length - 1 ? "end" : "middle"
+    }, points[index].label));
+  }
+  const legend = node("div", "activity-chart-legend");
+  legend.append(
+    node("span", "activity-legend activity-legend-players", "Active players · left axis"),
+    node("span", "activity-legend activity-legend-joins", "Joins · right axis")
+  );
+  activityList.replaceChildren(svg, legend);
 }
 
-function progressMeasure(label, value, maximum) {
-  const measure = node("div", "activity-measure");
-  measure.append(node("span", "activity-measure-label", `${label}: ${formatNumber(value)}`));
-  const progress = node("progress", "activity-progress");
-  progress.max = maximum;
-  progress.value = value;
-  progress.setAttribute("aria-label", label);
-  measure.append(progress);
-  return measure;
+function svgElement(tagName, attributes, text = null) {
+  const element = document.createElementNS("http://www.w3.org/2000/svg", tagName);
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  if (text !== null) element.textContent = text;
+  return element;
 }
 
-function renderServerEngagement(servers) {
+function renderServerEngagement(servers, hasUserFilter) {
+  document.querySelector("[data-general-statistics]").hidden = hasUserFilter;
   const rows = servers.map(server => {
     const row = node("tr");
-    row.append(
-      node("td", "", server.name),
-      node("td", "", formatNumber(server.uniquePlayers)),
-      node("td", "", formatNumber(server.sessions)),
-      node("td", "", formatDuration(server.playtimeMillis))
-    );
+    row.append(node("td", "", server.name));
+    if (!hasUserFilter) row.append(node("td", "", formatNumber(server.uniquePlayers)));
+    row.append(node("td", "", formatNumber(server.sessions)), node("td", "", formatDuration(server.playtimeMillis)));
     return row;
   });
   document.querySelector("#statistics-server-engagement").replaceChildren(
-    ...(rows.length ? rows : [emptyRow("No sessions in this period.", 4)])
+    ...(rows.length ? rows : [emptyRow("No sessions in this period.", hasUserFilter ? 3 : 4)])
   );
 }
 
-function renderLiveServers(live) {
+function renderLiveServers(live, hasUserFilter) {
+  document.querySelector("#statistics-live-card").hidden = hasUserFilter;
   const rows = live.byServer.map(server => {
     const row = node("tr");
     row.append(
@@ -138,7 +205,27 @@ function renderLiveServers(live) {
   );
 }
 
-function renderChatVolume(entries) {
+function renderActivePlayerState(state, hasUserFilter) {
+  const card = document.querySelector("#statistics-active-player-card");
+  const description = document.querySelector("#statistics-active-player-state");
+  card.hidden = !hasUserFilter;
+  if (!hasUserFilter) return;
+  if (!state?.active) {
+    description.textContent = "This player does not have an active server session.";
+    return;
+  }
+  const startedAt = new Date(state.startedAt);
+  description.replaceChildren(
+    node("strong", "", `Active on ${state.serverName}`),
+    document.createTextNode(` for ${formatDuration(state.durationMillis)} · started `),
+    Object.assign(node("time"), { dateTime: startedAt.toISOString(), textContent: startedAt.toLocaleString(undefined, { timeZone: "UTC" }) + " UTC" })
+  );
+}
+
+function renderChatVolume(entries, hasUserFilter) {
+  const card = document.querySelector("#statistics-chat-volume-card");
+  card.hidden = hasUserFilter;
+  if (hasUserFilter) return;
   const rows = entries.map(entry => {
     const row = node("tr");
     row.append(
@@ -162,7 +249,7 @@ function emptyRow(message, columns = 1) {
     row.append(cell);
     return row;
   }
-  return node("li", "muted", message);
+  return node("p", "empty-state", message);
 }
 
 async function refreshStatistics() {
@@ -170,6 +257,11 @@ async function refreshStatistics() {
   const requestId = ++latestRequest;
   statisticsStatus.textContent = "Loading player statistics…";
   const query = new URLSearchParams({ range: statisticsRange.value });
+  const dateRangeError = dateRangeFilter.appendTo(query);
+  if (dateRangeError) {
+    statisticsStatus.textContent = dateRangeError;
+    return;
+  }
   if (statisticsServer.value) query.set("serverId", statisticsServer.value);
   if (statisticsUser.value) query.set("userId", statisticsUser.value);
   try {
@@ -177,14 +269,19 @@ async function refreshStatistics() {
     if (!response.ok) throw new Error("Player statistics could not be loaded");
     const statistics = await response.json();
     if (requestId !== latestRequest) return;
+    const hasUserFilter = Boolean(statisticsUser.value);
     updateServerOptions(statistics.serverOptions);
     updateUserOptions(statistics.userOptions);
-    renderSummary(statistics);
+    renderSummary(statistics, hasUserFilter);
     renderActivity(statistics.activity);
-    renderServerEngagement(statistics.serverEngagement);
-    renderLiveServers(statistics.live);
-    renderChatVolume(statistics.chatRelayVolume);
-    statisticsStatus.textContent = `Showing ${statistics.range} of aggregate activity; times are UTC. Chat and relay volume is not filtered by player.`;
+    renderServerEngagement(statistics.serverEngagement, hasUserFilter);
+    renderLiveServers(statistics.live, hasUserFilter);
+    renderActivePlayerState(statistics.activePlayerState, hasUserFilter);
+    renderChatVolume(statistics.chatRelayVolume, hasUserFilter);
+    const period = dateRangeFilter.periodLabel();
+    statisticsStatus.textContent = hasUserFilter
+      ? `Showing ${period} for the selected player; general player counts and aggregate chat/relay volume are hidden.`
+      : `Showing ${period} of aggregate activity; times are UTC.`;
   } catch (error) {
     if (requestId !== latestRequest) return;
     statisticsStatus.textContent = error.message;

@@ -14,6 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -107,6 +109,7 @@ final class CentralAdminPanelServiceTest {
 					.allMatch(session -> session.userId().equals(firstUser)));
 			assertEquals(1, accounts.playerSessionHistory(secondUser).size());
 			accounts.recordChatRelayVolume("survival", "Minecraft", start + 19_000, 3, 1);
+			accounts.recordChatRelayVolume("survival-image-share", "Minecraft", start + 19_000, 5, 2);
 			accounts.recordChatRelayVolume("discord", "Discord", start + 19_000, 2, 0);
 
 			CentralAdminPanelService service = createService(accounts);
@@ -127,6 +130,12 @@ final class CentralAdminPanelServiceTest {
 			assertEquals(2, survival.get("uniquePlayers").getAsLong());
 			assertEquals(2, survival.get("sessions").getAsLong());
 			assertEquals(2, statistics.getAsJsonArray("chatRelayVolume").size());
+			JsonObject survivalVolume = statistics.getAsJsonArray("chatRelayVolume").asList().stream()
+					.map(element -> element.getAsJsonObject())
+					.filter(entry -> entry.get("serverId").getAsString().equals("survival"))
+					.findFirst().orElseThrow();
+			assertEquals(8, survivalVolume.get("messages").getAsLong());
+			assertEquals(3, survivalVolume.get("fanoutFailures").getAsLong());
 
 			JsonObject filtered = service.playerStatistics("7d", "survival", null);
 			assertEquals(2, filtered.get("uniquePlayers").getAsLong());
@@ -152,6 +161,42 @@ final class CentralAdminPanelServiceTest {
 					.get("uniquePlayers").getAsLong());
 			assertEquals(firstUser, accounts.merge(firstUser, secondUser));
 			assertEquals(3, accounts.playerSessionHistory(firstUser).size());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-STA-004")
+	void appliesInclusiveUtcDatesToStatisticsAndGeography() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("custom-statistics-range.sqlite"))) {
+			CentralAdminPanelService service = createService(accounts);
+			LocalDate endDate = LocalDate.now(ZoneOffset.UTC).minusDays(1);
+			LocalDate startDate = endDate.minusDays(6);
+			String start = startDate.toString();
+			String end = endDate.toString();
+			long expectedStart = startDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli();
+			long expectedEnd = endDate.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli();
+
+			JsonObject statistics = service.playerStatistics("custom", null, null, start, end);
+			assertEquals(expectedStart, statistics.get("rangeStart").getAsLong());
+			assertEquals(expectedEnd, statistics.get("rangeEnd").getAsLong());
+			assertEquals(7, statistics.getAsJsonArray("activity").size());
+
+			JsonObject geography = service.sessionGeography("custom", null, start, end);
+			assertEquals(expectedStart, geography.get("rangeStart").getAsLong());
+			assertEquals(expectedEnd, geography.get("rangeEnd").getAsLong());
+			assertTrue(geography.getAsJsonArray("locations").isEmpty());
+			assertThrows(IllegalArgumentException.class,
+					() -> service.playerStatistics("custom", null, null, end, start));
+			assertThrows(IllegalArgumentException.class,
+					() -> service.sessionGeography("custom", null, start, endDate.plusDays(2).toString()));
+			assertThrows(IllegalArgumentException.class,
+					() -> service.playerStatistics("custom", null, null, endDate.minusDays(180).toString(), end));
+			LocalDate expiredEndDate = LocalDate.now(ZoneOffset.UTC).minusDays(200);
+			assertThrows(IllegalArgumentException.class,
+					() -> service.playerStatistics("custom", null, null,
+							expiredEndDate.minusDays(1).toString(), expiredEndDate.toString()));
+			assertThrows(IllegalArgumentException.class,
+					() -> service.sessionGeography("custom", null, start, null));
 		}
 	}
 

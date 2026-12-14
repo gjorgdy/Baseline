@@ -86,6 +86,25 @@ public interface AdminPanelService {
 	}
 
 	/**
+	 * Returns aggregate player statistics for a preset period or an explicit inclusive UTC date interval.
+	 *
+	 * @param range supported preset, or {@code custom} when both dates are supplied
+	 * @param serverId optional configured game-server identifier
+	 * @param userId optional Baseline account identifier
+	 * @param startDate inclusive start date in ISO-8601 UTC date format, or null for a preset
+	 * @param endDate inclusive end date in ISO-8601 UTC date format, or null for a preset
+	 * @return aggregate statistics and available filter options
+	 * @throws Exception if the statistics cannot be loaded or the service does not support custom dates
+	 */
+	default JsonObject playerStatistics(
+			String range, String serverId, String userId, String startDate, String endDate) throws Exception {
+		if (startDate != null || endDate != null) {
+			throw new UnsupportedOperationException("Explicit statistics date ranges are not supported");
+		}
+		return playerStatistics(range, serverId, userId);
+	}
+
+	/**
 	 * Returns session counts grouped by approximate location for the requested period and optional server filter.
 	 *
 	 * @param range one of the service-supported date ranges
@@ -95,6 +114,24 @@ public interface AdminPanelService {
 	 */
 	default JsonObject sessionGeography(String range, String serverId) throws Exception {
 		return new JsonObject();
+	}
+
+	/**
+	 * Returns aggregate session locations for a preset period or an explicit inclusive UTC date interval.
+	 *
+	 * @param range supported preset, or {@code custom} when both dates are supplied
+	 * @param serverId optional configured game-server identifier
+	 * @param startDate inclusive start date in ISO-8601 UTC date format, or null for a preset
+	 * @param endDate inclusive end date in ISO-8601 UTC date format, or null for a preset
+	 * @return aggregate location counts without player identifiers or IP addresses
+	 * @throws Exception if locations cannot be loaded or the service does not support custom dates
+	 */
+	default JsonObject sessionGeography(String range, String serverId, String startDate, String endDate)
+			throws Exception {
+		if (startDate != null || endDate != null) {
+			throw new UnsupportedOperationException("Explicit geography date ranges are not supported");
+		}
+		return sessionGeography(range, serverId);
 	}
 
 	/**

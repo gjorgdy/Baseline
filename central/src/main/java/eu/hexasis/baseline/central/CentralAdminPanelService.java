@@ -244,12 +244,24 @@ final class CentralAdminPanelService implements AdminPanelService {
 
 	@Override
 	public JsonObject playerStatistics(String range, String serverId, String userId) throws SQLException {
-		return playerStatistics.statistics(range, serverId, userId);
+		return playerStatistics(range, serverId, userId, null, null);
+	}
+
+	@Override
+	public JsonObject playerStatistics(
+			String range, String serverId, String userId, String startDate, String endDate) throws SQLException {
+		return playerStatistics.statistics(range, serverId, userId, startDate, endDate);
 	}
 
 	@Override
 	public JsonObject sessionGeography(String range, String serverId) throws SQLException {
-		return playerStatistics.sessionGeography(range, serverId);
+		return sessionGeography(range, serverId, null, null);
+	}
+
+	@Override
+	public JsonObject sessionGeography(String range, String serverId, String startDate, String endDate)
+			throws SQLException {
+		return playerStatistics.sessionGeography(range, serverId, startDate, endDate);
 	}
 
 	@Override

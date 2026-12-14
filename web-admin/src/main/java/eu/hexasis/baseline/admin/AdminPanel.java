@@ -117,6 +117,7 @@ public final class AdminPanel implements AutoCloseable {
 				case "/js/app.js" -> serveAsset(exchange, "js/app.js", "text/javascript; charset=utf-8");
 				case "/js/audit.js" -> serveAsset(exchange, "js/audit.js", "text/javascript; charset=utf-8");
 				case "/js/statistics.js" -> serveAsset(exchange, "js/statistics.js", "text/javascript; charset=utf-8");
+				case "/js/date-range-filter.js" -> serveAsset(exchange, "js/date-range-filter.js", "text/javascript; charset=utf-8");
 				case "/js/state.js" -> serveAsset(exchange, "js/state.js", "text/javascript; charset=utf-8");
 				case "/js/dom.js" -> serveAsset(exchange, "js/dom.js", "text/javascript; charset=utf-8");
 				case "/js/theme.js" -> serveAsset(exchange, "js/theme.js", "text/javascript; charset=utf-8");
@@ -291,9 +292,10 @@ public final class AdminPanel implements AutoCloseable {
 			return;
 		}
 		Map<String, String> parameters = queryParameters(
-				exchange.getRequestURI(), Set.of("range", "serverId", "userId"), "Statistics");
+				exchange.getRequestURI(), Set.of("range", "serverId", "userId", "startDate", "endDate"), "Statistics");
 		sendJson(exchange, 200, service.playerStatistics(
-				parameters.getOrDefault("range", "7d"), parameters.get("serverId"), parameters.get("userId")));
+				parameters.getOrDefault("range", "7d"), parameters.get("serverId"), parameters.get("userId"),
+				parameters.get("startDate"), parameters.get("endDate")));
 	}
 
 	private void serveSessionGeography(HttpExchange exchange) throws Exception {
@@ -302,9 +304,10 @@ public final class AdminPanel implements AutoCloseable {
 			return;
 		}
 		Map<String, String> parameters = queryParameters(
-				exchange.getRequestURI(), Set.of("range", "serverId"), "Geography");
+				exchange.getRequestURI(), Set.of("range", "serverId", "startDate", "endDate"), "Geography");
 		sendJson(exchange, 200, service.sessionGeography(
-				parameters.getOrDefault("range", "7d"), parameters.get("serverId")));
+				parameters.getOrDefault("range", "7d"), parameters.get("serverId"),
+				parameters.get("startDate"), parameters.get("endDate")));
 	}
 
 	private static Map<String, String> queryParameters(URI requestUri, Set<String> allowedNames, String queryName) {
@@ -482,9 +485,10 @@ public final class AdminPanel implements AutoCloseable {
 	private static void addSecurityHeaders(HttpExchange exchange) {
 		exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
 		exchange.getResponseHeaders().set("X-Frame-Options", "DENY");
-		exchange.getResponseHeaders().set("Referrer-Policy", "no-referrer");
+		exchange.getResponseHeaders().set("Referrer-Policy", "strict-origin-when-cross-origin");
 		exchange.getResponseHeaders().set("Content-Security-Policy",
-				"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; "
+				"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://tile.openstreetmap.org; "
+						+ "connect-src 'self'; object-src 'none'; "
 						+ "base-uri 'none'; frame-ancestors 'none'");
 	}
 

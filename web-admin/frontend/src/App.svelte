@@ -254,15 +254,16 @@
                 </select>
               </label>
               <label for="discord-token">Discord bot token
-                <input id="discord-token" name="discordToken" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved token">
+                <input id="discord-token" name="discordToken" type="password" autocomplete="new-password" placeholder="Enter a new token to replace the stored token">
               </label>
               <p id="discord-token-status" class="muted" role="status"></p>
-              <label for="clear-discord-token">Saved token
+              <label for="clear-discord-token">Stored token
                 <select id="clear-discord-token" name="clearDiscordToken">
-                  <option value="false">Keep saved token</option>
-                  <option value="true">Remove saved token</option>
+                  <option value="false">Keep stored token</option>
+                  <option value="true">Remove stored token</option>
                 </select>
               </label>
+              <p class="muted">This control keeps or removes the stored Discord bot token; the token itself is never returned to the browser.</p>
               <label for="discord-guild-id">Discord server (guild) ID
                 <input id="discord-guild-id" name="discordGuildId" inputmode="numeric" autocomplete="off">
               </label>
@@ -286,32 +287,42 @@
         <form id="statistics-filter" class="statistics-filter">
           <label>Date range<select id="statistics-range" name="range">
             <option value="24h">Last 24 hours</option><option value="7d" selected>Last 7 days</option>
-            <option value="30d">Last 30 days</option><option value="90d">Last 90 days</option>
+            <option value="30d">Last 30 days</option><option value="90d">Last 90 days</option><option value="custom">Custom dates</option>
           </select></label>
+          <label id="statistics-start-date-field" hidden>Start date (UTC)
+            <input id="statistics-start-date" name="startDate" type="date">
+          </label>
+          <label id="statistics-end-date-field" hidden>End date (UTC)
+            <input id="statistics-end-date" name="endDate" type="date">
+          </label>
           <label>Server<select id="statistics-server" name="serverId"><option value="">All servers</option></select></label>
           <label>Player<select id="statistics-user" name="userId"><option value="">All players</option></select></label>
           <button type="submit">Apply filters</button>
           <button id="refresh-statistics" class="quiet-button" type="button">Refresh</button>
         </form>
         <p id="statistics-status" class="muted" role="status" aria-live="polite">Loading player statistics…</p>
-        <p class="muted statistics-privacy-note">Sessions are keyed by Baseline account; only Minecraft-linked accounts appear in the player filter. First-seen counts use the retained 180-day history. Chat and relay counts remain aggregate. Active-session time is included up to now and clipped to the selected date range.</p>
+        <p class="muted statistics-privacy-note">Sessions are keyed by Baseline account; only Minecraft-linked accounts appear in the player filter. First-seen counts use the retained 180-day history. Selecting one player hides general unique-player and chat/relay aggregates. Active-session time is clipped to the selected date range.</p>
         <div id="statistics-summary" class="stats-grid" aria-live="polite"></div>
         <section class="card statistics-chart-card" aria-labelledby="statistics-activity-title">
-          <div class="card-heading"><div><h2 id="statistics-activity-title">Joins and active players</h2><p class="muted">Hourly for 24 hours; daily for longer ranges, UTC.</p></div></div>
-          <ol id="statistics-activity" class="activity-chart" aria-label="Player joins and activity by time bucket"></ol>
+          <div class="card-heading"><div><h2 id="statistics-activity-title">Joins and active players</h2><p class="muted">Hourly for periods up to 24 hours; daily for longer periods, UTC.</p></div></div>
+          <div id="statistics-activity" class="activity-chart" aria-label="Player joins and activity by time bucket"></div>
         </section>
         <div class="management-grid statistics-tables">
           <section class="card" aria-labelledby="statistics-server-title">
             <div class="card-heading"><div><h2 id="statistics-server-title">Server engagement</h2><p class="muted">Unique players, sessions, and play time.</p></div></div>
-            <div class="table-scroll"><table><thead><tr><th>Server</th><th>Unique</th><th>Sessions</th><th>Play time</th></tr></thead>
+            <div class="table-scroll"><table><thead><tr><th>Server</th><th data-general-statistics>Unique</th><th>Sessions</th><th>Play time</th></tr></thead>
               <tbody id="statistics-server-engagement"><tr><td colspan="4" class="muted">Loading statistics…</td></tr></tbody></table></div>
           </section>
-          <section class="card" aria-labelledby="statistics-live-title">
+          <section id="statistics-live-card" class="card" aria-labelledby="statistics-live-title">
             <div class="card-heading"><div><h2 id="statistics-live-title">Live players</h2><p class="muted">Player and connected-server counts are separate.</p></div></div>
             <div class="table-scroll"><table><thead><tr><th>Server</th><th>Players</th><th>Connection</th></tr></thead>
               <tbody id="statistics-live-servers"><tr><td colspan="3" class="muted">Loading live counts…</td></tr></tbody></table></div>
           </section>
-          <section class="card" aria-labelledby="statistics-volume-title">
+          <section id="statistics-active-player-card" class="card" aria-labelledby="statistics-active-player-title" hidden>
+            <div class="card-heading"><div><h2 id="statistics-active-player-title">Active Player State</h2><p class="muted">Current session state for the selected player.</p></div></div>
+            <p id="statistics-active-player-state" class="empty-state" role="status" aria-live="polite"></p>
+          </section>
+          <section id="statistics-chat-volume-card" class="card" aria-labelledby="statistics-volume-title">
             <div class="card-heading"><div><h2 id="statistics-volume-title">Chat and relay volume</h2><p class="muted">Counts only; message bodies and private messages are not retained.</p></div></div>
             <div class="table-scroll"><table><thead><tr><th>Server</th><th>Platform</th><th>Messages</th><th>Fan-out failures</th></tr></thead>
               <tbody id="statistics-chat-volume"><tr><td colspan="4" class="muted">Loading volume…</td></tr></tbody></table></div>
@@ -324,17 +335,24 @@
         <form id="world-map-filter" class="statistics-filter">
           <label>Date range<select id="world-map-range" name="range">
             <option value="24h">Last 24 hours</option><option value="7d" selected>Last 7 days</option>
-            <option value="30d">Last 30 days</option><option value="90d">Last 90 days</option>
+            <option value="30d">Last 30 days</option><option value="90d">Last 90 days</option><option value="custom">Custom dates</option>
           </select></label>
+          <label id="world-map-start-date-field" hidden>Start date (UTC)
+            <input id="world-map-start-date" name="startDate" type="date">
+          </label>
+          <label id="world-map-end-date-field" hidden>End date (UTC)
+            <input id="world-map-end-date" name="endDate" type="date">
+          </label>
           <label>Server<select id="world-map-server" name="serverId"><option value="">All servers</option></select></label>
           <button type="submit">Apply filters</button>
         </form>
-        <p class="muted world-map-privacy-note">Approximate city-level IP geolocation is provided by ipwho.is. Only public IPs are looked up; map coordinates are rounded and raw addresses are never shown here.</p>
+        <p class="muted world-map-privacy-note">Approximate city-level IP geolocation is provided by ipwho.is. Only public IPs are looked up; map coordinates are rounded and raw addresses are never shown. The map loads four world tiles from OpenStreetMap when opened; this reveals your browser IP and map-tile requests to that service, but not player coordinates.</p>
         <p id="world-map-status" class="muted" role="status" aria-live="polite">Select World Map to load session locations.</p>
         <div class="world-map-layout">
           <section class="card world-map-card" aria-label="World map of player session concentrations">
-            <svg id="world-map-svg" class="world-map-svg" viewBox="0 0 1000 500" role="img"
+            <svg id="world-map-svg" class="world-map-svg" viewBox="0 0 512 512" role="img"
                  aria-labelledby="world-map-svg-title world-map-svg-description"></svg>
+            <p class="world-map-attribution"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></p>
           </section>
           <section class="card" aria-labelledby="world-map-locations-title">
             <div class="card-heading"><div><h2 id="world-map-locations-title">Session locations</h2><p class="muted">Locations are grouped by rounded coordinates.</p></div></div>

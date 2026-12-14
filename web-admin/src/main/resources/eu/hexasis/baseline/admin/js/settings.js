@@ -18,9 +18,9 @@ async function loadSettings() {
     settingsForm.elements.namedItem("discordStatusCategoryId").value = settings.discordStatusCategoryId || "";
     settingsForm.elements.namedItem("websocketPath").value = settings.websocketPath || "/baseline";
     tokenStatus.textContent = settings.discordTokenConfigured
-      ? "A bot token is saved."
-      : "No bot token is saved.";
-    settingsStatus.textContent = "Settings loaded.";
+      ? "A bot token is stored."
+      : "No bot token is stored.";
+    settingsStatus.textContent = "";
   } catch (error) {
     settingsStatus.textContent = error.message;
   }
