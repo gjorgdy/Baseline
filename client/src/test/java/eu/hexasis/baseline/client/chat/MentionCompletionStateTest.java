@@ -145,16 +145,13 @@ final class MentionCompletionStateTest {
 
 	@Test
 	@Tag("TestID=VCS-UT-MEN-017")
-	void requestsSuggestionsForAnEmptyPrefixAfterTypingAt() {
+	void doesNotRequestSuggestionsForAnEmptyPrefixAfterTypingAt() {
 		MentionCompletionState state = new MentionCompletionState();
 		String input = "@";
 
 		assertNull(state.update(input, input.length(), START_TIME_MILLIS, true));
-		BaselineMentionQuery query = state.update(input, input.length(),
-				START_TIME_MILLIS + MentionCompletionState.QUERY_DEBOUNCE_MILLIS, true);
-
-		assertNotNull(query);
-		assertEquals("", query.prefix());
+		assertNull(state.update(input, input.length(),
+				START_TIME_MILLIS + MentionCompletionState.QUERY_DEBOUNCE_MILLIS, true));
 	}
 
 	private static BaselineMentionSuggestions suggestions(UUID requestId, String... names) {

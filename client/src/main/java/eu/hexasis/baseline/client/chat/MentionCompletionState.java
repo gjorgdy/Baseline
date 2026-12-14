@@ -29,7 +29,7 @@ public final class MentionCompletionState {
 			return null;
 		}
 		String prefix = text.substring(bounds[0] + 1, cursorPosition);
-		if (prefix.length() > BaselineProtocol.MAX_MENTION_PREFIX_LENGTH) {
+		if (prefix.isEmpty() || prefix.length() > BaselineProtocol.MAX_MENTION_PREFIX_LENGTH) {
 			clear();
 			return null;
 		}
