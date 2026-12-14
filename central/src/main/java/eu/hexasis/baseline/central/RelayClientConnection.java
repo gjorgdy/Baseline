@@ -140,12 +140,13 @@ final class RelayClientConnection {
 				BaselineProtocol.validateImageUrl(profilePictureUrl, "server profile picture");
 			}
 			accountService.registerConnectedServer(id, name, profilePictureUrl);
+			accountService.ensureRole(whitelistRoleScope(), whitelistRoleId, whitelistRoleDisplayName(), null);
 		} catch (IllegalArgumentException e) {
 			sendError(e.getMessage());
 			socket.close();
 			return;
 		} catch (SQLException e) {
-			throw new IOException("Could not save server registration: " + e.getMessage(), e);
+			throw new IOException("Could not save server registration or whitelist role: " + e.getMessage(), e);
 		}
 
 		synchronized (relay.clients) {
@@ -170,6 +171,24 @@ final class RelayClientConnection {
 		if (discord != null) {
 			discord.markServerOnline(id, name);
 		}
+	}
+
+	private String whitelistRoleScope() {
+		if ("*".equals(whitelistServerId)) {
+			return null;
+		}
+		return whitelistServerId == null ? id : whitelistServerId;
+	}
+
+	private String whitelistRoleDisplayName() {
+		StringBuilder displayName = new StringBuilder();
+		for (String word : whitelistRoleId.split("-")) {
+			if (!displayName.isEmpty()) {
+				displayName.append(' ');
+			}
+			displayName.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
+		}
+		return displayName.length() > 100 ? displayName.substring(0, 100) : displayName.toString();
 	}
 
 	private String optionalString(JsonObject data, String key) {

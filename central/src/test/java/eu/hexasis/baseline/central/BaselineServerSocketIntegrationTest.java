@@ -1,5 +1,6 @@
 package eu.hexasis.baseline.central;
 
+import eu.hexasis.baseline.central.objects.RoleDetails;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
@@ -464,6 +465,39 @@ final class BaselineServerSocketIntegrationTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-WLS-016")
+	void registrationCreatesMissingWhitelistRoleInItsConfiguredScope() throws Exception {
+		accounts.registerServer("survival", "Survival");
+		accounts.registerServer("creative", "Creative");
+		accounts.registerServer("minigames", "Minigames");
+
+		connectAuthenticatedServer("survival", "Survival", accounts.createServerToken("survival"));
+		connectAuthenticatedServer("creative", "Creative", accounts.createServerToken("creative"), "*",
+				"network-member");
+		connectAuthenticatedServer("minigames", "Minigames", accounts.createServerToken("minigames"), "survival",
+				"operator");
+
+		List<RoleDetails> roles = accounts.roleDetails();
+		assertTrue(roles.contains(new RoleDetails("survival", "whitelist", "Whitelist", null, 0)));
+		assertTrue(roles.contains(new RoleDetails(null, "network-member", "Network Member", null, 0)));
+		assertTrue(roles.contains(new RoleDetails("survival", "operator", "Operator", null, 0)));
+		assertFalse(roles.contains(new RoleDetails("minigames", "operator", "Operator", null, 0)));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WLS-017")
+	void registrationPreservesAnExistingWhitelistRoleDefinition() throws Exception {
+		accounts.registerServer("survival", "Survival");
+		accounts.registerRole("survival", "verified", "Existing Name", "#336699", 7);
+
+		connectAuthenticatedServer("survival", "Survival", accounts.createServerToken("survival"), null,
+				"verified");
+
+		assertTrue(accounts.roleDetails().contains(
+				new RoleDetails("survival", "verified", "Existing Name", "#336699", 7)));
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-RLY-007")
 	void reportsMalformedFramesAndClosesConnectionsOnOversizedFrames() throws Exception {
 		TestWebSocketClient client = connectAuthenticatedServer(
@@ -528,11 +562,11 @@ final class BaselineServerSocketIntegrationTest {
 			String serverId, String name, String token, String whitelistServerId, String whitelistRoleId)
 			throws Exception {
 		TestWebSocketClient client = connectClient();
-		client.send(BaselineProtocol.frame("HELLO", Map.of(
-				"server_name", name,
-				"server_token", token,
-				"whitelist_server_id", whitelistServerId,
-				"whitelist_role_id", whitelistRoleId)));
+		Map<String, Object> registration = whitelistServerId == null
+				? Map.of("server_name", name, "server_token", token, "whitelist_role_id", whitelistRoleId)
+				: Map.of("server_name", name, "server_token", token,
+						"whitelist_server_id", whitelistServerId, "whitelist_role_id", whitelistRoleId);
+		client.send(BaselineProtocol.frame("HELLO", registration));
 		assertNotNull(client.awaitFrame("WELCOME", FRAME_TIMEOUT));
 		assertNotNull(client.awaitFrame("SYNC", FRAME_TIMEOUT));
 		return client;
