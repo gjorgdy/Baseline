@@ -12,6 +12,7 @@ import eu.hexasis.baseline.client.chat.PrivateMessageNameColor;
 import eu.hexasis.baseline.client.config.Config;
 import eu.hexasis.baseline.client.config.LanguageConfig;
 import eu.hexasis.baseline.client.connection.RelayConnection;
+import eu.hexasis.baseline.client.connection.MentionSuggestionsReceiver;
 import eu.hexasis.baseline.client.image.UploadReceiver;
 import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
@@ -22,6 +23,7 @@ import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineImageUploadChunk;
+import eu.hexasis.baseline.protocol.BaselineMentionSuggestion;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
@@ -33,6 +35,7 @@ import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.AdvancementEvent;
@@ -82,6 +85,16 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 
 	private void registerPayloadHandlers(RegisterPayloadHandlersEvent event) {
 		var registrar = event.registrar("1");
+		registrar.playToServer(MentionQueryPayload.TYPE, MentionQueryPayload.STREAM_CODEC,
+				(payload, context) -> context.enqueueWork(() -> {
+					if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) {
+						runtime.requestMentionSuggestions(player.level().getServer(), player.getUUID(),
+								payload.requestId(), payload.prefix());
+					}
+				}));
+		registrar.playToClient(MentionSuggestionsPayload.TYPE, MentionSuggestionsPayload.STREAM_CODEC,
+				(payload, context) -> context.enqueueWork(
+						() -> MentionSuggestionsReceiver.receive(payload.result())));
 		registrar.playToServer(ImageUploadChunkPayload.TYPE, ImageUploadChunkPayload.STREAM_CODEC,
 				(payload, context) -> context.enqueueWork(() -> {
 					if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) {
@@ -299,6 +312,15 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		refreshPlayerList(server, playerId);
 		server.getPlayerList().getPlayers().forEach(
 				viewer -> BookNicknameUpdater.refreshBooksForAuthor(viewer, playerId));
+	}
+
+	@Override
+	public void deliverMentionSuggestions(
+			MinecraftServer server, UUID playerId, UUID requestId, List<BaselineMentionSuggestion> suggestions) {
+		net.minecraft.server.level.ServerPlayer player = server.getPlayerList().getPlayer(playerId);
+		if (player != null) {
+			PacketDistributor.sendToPlayer(player, new MentionSuggestionsPayload(requestId, suggestions));
+		}
 	}
 
 	public static Component whitelistDenial(String playerName, UUID playerId) {

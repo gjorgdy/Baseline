@@ -7,6 +7,8 @@ import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselineMentionSuggestion;
+import eu.hexasis.baseline.protocol.BaselineMentionSuggestions;
 import eu.hexasis.baseline.protocol.BaselinePlayerLoginResult;
 import eu.hexasis.baseline.protocol.BaselinePlayerProfile;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
@@ -33,6 +35,7 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class MinecraftServerRuntimeTest {
@@ -173,10 +176,66 @@ final class MinecraftServerRuntimeTest {
 		}
 	}
 
+	@Test
+	@Tag("TestID=VCS-UT-MEN-007")
+	void proxiesMentionQueriesAndReturnsCorrelatedResultsToTheRequestingPlayer() throws Exception {
+		Object server = new Object();
+		TestRelayServer relay = new TestRelayServer();
+		relay.start();
+		assertTrue(relay.awaitStarted());
+		MinecraftServerRuntime<Object> runtime = new MinecraftServerRuntime<>();
+		TestHost host = new TestHost(temporaryDirectory.resolve("player_cache.json"), false,
+				URI.create("ws://127.0.0.1:" + relay.getPort() + "/baseline"));
+		runtime.onServerStarting(server, host);
+
+		try {
+			runtime.onServerTick(server, host, 0);
+			assertEquals("STATUS", BaselineProtocol.parseFrame(
+					relay.awaitMessage(Duration.ofSeconds(5))).type());
+
+			UUID clientRequestId = UUID.fromString("00000000-0000-0000-0000-000000000301");
+			runtime.requestMentionSuggestions(server, PLAYER_ID, clientRequestId, "Al");
+			BaselineProtocol.Frame queryFrame = BaselineProtocol.parseFrame(
+					relay.awaitMessage(Duration.ofSeconds(5)));
+			assertEquals("MENTION_QUERY", queryFrame.type());
+			assertEquals("Al", BaselineProtocol.decodeMentionQuery(queryFrame).prefix());
+			assertTrue(host.mentionSuggestionsDelivered.await(5, TimeUnit.SECONDS));
+			assertEquals(PLAYER_ID, host.mentionSuggestionPlayerId);
+			assertEquals(new BaselineMentionSuggestions(clientRequestId,
+					List.of(new BaselineMentionSuggestion(
+							UUID.fromString("00000000-0000-0000-0000-000000000099"), "Alex"))),
+				host.deliveredMentionSuggestions);
+		} finally {
+			runtime.onServerStopping(server, host);
+			relay.stop(1_000);
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-MEN-008")
+	void doesNotDeliverMentionSuggestionsWhenRelayIsUnavailable() throws Exception {
+		Object server = new Object();
+		MinecraftServerRuntime<Object> runtime = new MinecraftServerRuntime<>();
+		TestHost host = new TestHost(temporaryDirectory.resolve("player_cache.json"), false);
+		runtime.onServerStarting(server, host);
+
+		try {
+			runtime.requestMentionSuggestions(server, PLAYER_ID,
+					UUID.fromString("00000000-0000-0000-0000-000000000302"), "Al");
+			assertFalse(host.mentionSuggestionsDelivered.await(100, TimeUnit.MILLISECONDS));
+			assertNull(host.deliveredMentionSuggestions);
+		} finally {
+			runtime.onServerStopping(server, host);
+		}
+	}
+
 	private static final class TestHost implements MinecraftServerRuntimeHost<Object> {
 		private final Path cachePath;
 		private final Config config;
+		private final CountDownLatch mentionSuggestionsDelivered = new CountDownLatch(1);
 		private List<BaselineServerStatus.Player> players = List.of();
+		private UUID mentionSuggestionPlayerId;
+		private BaselineMentionSuggestions deliveredMentionSuggestions;
 
 		private TestHost(Path cachePath, boolean whitelistEnabled) {
 			this(cachePath, whitelistEnabled, URI.create("ws://127.0.0.1:25579/baseline"));
@@ -248,6 +307,14 @@ final class MinecraftServerRuntimeTest {
 
 		@Override
 		public void displayPrivateMessageResult(Object server, BaselinePrivateMessageResult result) {
+		}
+
+		@Override
+		public void deliverMentionSuggestions(
+				Object server, UUID playerId, UUID requestId, List<BaselineMentionSuggestion> suggestions) {
+			mentionSuggestionPlayerId = playerId;
+			deliveredMentionSuggestions = new BaselineMentionSuggestions(requestId, suggestions);
+			mentionSuggestionsDelivered.countDown();
 		}
 
 		@Override

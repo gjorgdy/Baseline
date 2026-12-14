@@ -29,6 +29,9 @@ public final class BaselineProtocol {
 	public static final int MAX_EVENT_TITLE_LENGTH = 256;
 	public static final int MAX_EVENT_CONTENT_LENGTH = 2000;
 	public static final int MAX_EVENT_IMAGE_URL_LENGTH = 2048;
+	public static final int MAX_MENTION_PREFIX_LENGTH = 128;
+	public static final int MAX_MENTION_DISPLAY_NAME_LENGTH = 128;
+	public static final int MAX_MENTION_SUGGESTION_COUNT = 20;
 	private static final Pattern SERVER_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
 
 	private BaselineProtocol() {
@@ -215,6 +218,26 @@ public final class BaselineProtocol {
 				whitelistedElement.getAsBoolean(), decodeRoles(frame.data()));
 		validatePlayerLoginResult(result);
 		return result;
+	}
+
+	/** Encodes a bounded query for linked Baseline accounts matching a mention prefix. */
+	public static String encodeMentionQuery(BaselineMentionQuery query) {
+		return BaselineMentionCodec.encodeQuery(query);
+	}
+
+	/** Decodes and validates a correlated linked-user mention query. */
+	public static BaselineMentionQuery decodeMentionQuery(Frame frame) {
+		return BaselineMentionCodec.decodeQuery(frame);
+	}
+
+	/** Encodes a bounded result containing Baseline account IDs and display names only. */
+	public static String encodeMentionSuggestions(BaselineMentionSuggestions suggestions) {
+		return BaselineMentionCodec.encodeSuggestions(suggestions);
+	}
+
+	/** Decodes and validates a correlated linked-user mention result. */
+	public static BaselineMentionSuggestions decodeMentionSuggestions(Frame frame) {
+		return BaselineMentionCodec.decodeSuggestions(frame);
 	}
 
 	/** Encodes a complete chunk of authorized-player profile data. */

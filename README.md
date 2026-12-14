@@ -72,7 +72,7 @@ From the repository root, build the project:
    .\gradlew.bat :minecraft:neoforge:runServer
    ```
 
-4. Start the Minecraft server again. Install the matching mod on clients too for colored nametags, event-message styling, image pasting, and rich media previews.
+4. Start the Minecraft server again. Install the matching mod on clients too for colored nametags, event-message styling, image pasting, rich media previews, and `@` mention autocomplete. Mention suggestions require a compatible Baseline mod on both the client and the connected game server; without it, ordinary chat continues to work without autocomplete.
 
 In-game, regular messages stay on their server; prefix a message with `!` to send it to the shared network chat. For complete configuration, account, and Discord instructions, see the module guides below.
 

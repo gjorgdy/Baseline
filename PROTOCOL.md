@@ -242,7 +242,34 @@ Removes this connection's subscription for the player. Central also drops subscr
 
 ## Mentions
 
-Minecraft chat clients treat `@name` text as ordinary chat and receive no linked-account directory or mention UI. When publishing chat to Discord, the server resolves case-insensitive `@name` tags against linked Baseline accounts; linked matches become Discord user mentions, while unmatched name-like tags and raw Discord user-mention markup are neutralized to prevent unintended pings.
+Minecraft chat clients may request bounded live suggestions while the cursor is in an `@prefix` token, including immediately after typing `@` with an empty prefix. The relay query is available only to an authenticated Minecraft server; the server proxies the client request and returns the correlated result to that client. Suggestions include offline accounts, but only accounts with a valid numeric Discord link. The existing message conversion still resolves complete case-insensitive `@name` tags against linked Baseline accounts; unmatched name-like tags and raw Discord user-mention markup are neutralized to prevent unintended pings.
+
+### `MENTION_QUERY`
+
+**Direction:** authenticated Minecraft server → central server
+
+**Data fields:** `request_id` (canonical UUID) and `prefix` (0–128 characters without control characters)
+
+Central performs a case-insensitive prefix match using the same display name used for Discord mentions: the nonblank Baseline nickname, or the linked Discord ID when no nickname exists. This request is accepted only from a currently registered authenticated server.
+
+### `MENTION_SUGGESTIONS`
+
+**Direction:** central server → authenticated Minecraft server
+
+**Data fields:** `request_id` (the request UUID) and `suggestions` (up to 20 objects with `account_id` and `display_name`)
+
+Each suggestion contains only the stable Baseline account UUID and display name; no separate Discord external-ID field or links are returned. The display name may equal the existing Discord-ID fallback when the account has no nickname. Clients correlate responses by `request_id` and discard results for superseded input. Invalid or unavailable requests do not change ordinary chat submission behavior.
+
+### Minecraft play payloads
+
+Fabric and NeoForge use the following namespaced custom payloads between the Minecraft client and its game server:
+
+| Payload | Direction | Fields and limits |
+| --- | --- | --- |
+| `baseline:mention_query` | client → game server | `requestId` (UUID) and `prefix` (0–128 characters, no control characters) |
+| `baseline:mention_suggestions` | game server → client | `requestId` (the client UUID) and up to 20 suggestions, each with `accountId` (UUID) and `displayName` (1–128 nonblank characters, no control characters) |
+
+The game server generates a separate relay `request_id` and correlates the central response back to the originating player and client `requestId`. Clients send queries only when the connected server advertises the payload; both client and game server need a compatible Baseline mod for suggestions. The client debounces typing by 200 ms and discards results for an inactive token or superseded query. These field and result-count limits bound payload sizes; they do not transfer a user directory.
 
 ## Whitelist snapshots
 

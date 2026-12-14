@@ -1,21 +1,31 @@
 package eu.hexasis.baseline.neoforge.mixin.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.brigadier.context.StringRange;
+import com.mojang.brigadier.suggestion.Suggestion;
+import com.mojang.brigadier.suggestion.Suggestions;
 import eu.hexasis.baseline.client.chat.ImagePreview;
 import eu.hexasis.baseline.client.chat.MediaPreviewHitboxes;
+import eu.hexasis.baseline.client.chat.MentionCompletionState;
+import eu.hexasis.baseline.client.connection.MentionSuggestionsReceiver;
 import eu.hexasis.baseline.client.image.UploadProcessor;
 import eu.hexasis.baseline.client.image.ScreenshotShareState;
 import eu.hexasis.baseline.neoforge.ImageSharing;
 import eu.hexasis.baseline.neoforge.LegacyCursor;
+import eu.hexasis.baseline.neoforge.MentionQueryPayload;
 import eu.hexasis.baseline.neoforge.MediaViewerScreen;
 import eu.hexasis.baseline.neoforge.ScreenshotShareScreen;
+import eu.hexasis.baseline.protocol.BaselineMentionQuery;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.CommandSuggestions;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Style;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -28,14 +38,39 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.net.URI;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 @Mixin(ChatScreen.class)
 abstract class ChatScreenMixin {
 	@Shadow @Final private EditBox input;
+	@Shadow private CommandSuggestions commandSuggestions;
+	@Unique private MentionCompletionState baseline$mentionState;
+	@Unique private boolean baseline$nativeMentionSuggestionsVisible;
+
+	@Inject(method = "init", at = @At("TAIL"))
+	private void baseline$registerMentionSuggestionHandler(CallbackInfo callback) {
+		baseline$mentionState().clear();
+		MentionSuggestionsReceiver.setHandler(suggestions -> {
+			baseline$refreshMentionState();
+			if (baseline$mentionState().accept(suggestions, input.getValue(), input.getCursorPosition(),
+					baseline$canSendMentionQueries())) {
+				baseline$showNativeMentionSuggestions();
+			}
+		});
+	}
+
+	@Inject(method = "onEdited(Ljava/lang/String;)V", at = @At("TAIL"))
+	private void baseline$trackMentionInput(String value, CallbackInfo callback) {
+		baseline$refreshMentionState();
+		baseline$showNativeMentionSuggestions();
+	}
 
 	@Inject(method = "keyPressed(III)Z", at = @At("HEAD"), cancellable = true)
 	private void baseline$pasteClipboardImage(int keyCode, int scanCode, int modifiers,
 			CallbackInfoReturnable<Boolean> callback) {
+		baseline$refreshMentionState();
 		if (keyCode != InputConstants.KEY_V
 				|| (modifiers & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER)) == 0
 				|| !UploadProcessor.clipboardContainsImage()) {
@@ -50,11 +85,21 @@ abstract class ChatScreenMixin {
 	@Inject(method = "removed", at = @At("HEAD"))
 	private void baseline$resetCursor(CallbackInfo callback) {
 		LegacyCursor.setPointingHand(false);
+		baseline$hideNativeMentionSuggestions();
+		baseline$mentionState().clear();
+		MentionSuggestionsReceiver.setHandler(ignored -> { });
+	}
+
+	@Inject(method = "render(Lnet/minecraft/client/gui/GuiGraphics;IIF)V", at = @At("TAIL"))
+	private void baseline$updateMentionSuggestions(
+			GuiGraphics graphics, int mouseX, int mouseY, float delta, CallbackInfo callback) {
+		baseline$refreshMentionState();
 	}
 
 	@Inject(method = "mouseClicked(DDI)Z", at = @At("HEAD"), cancellable = true)
 	private void baseline$openMediaViewer(double mouseX, double mouseY, int button,
 			CallbackInfoReturnable<Boolean> callback) {
+		baseline$refreshMentionState();
 		if (button != 0) {
 			return;
 		}
@@ -102,5 +147,60 @@ abstract class ChatScreenMixin {
 		minecraft.setScreen(new ScreenshotShareScreen((Screen) (Object) this,
 				screenshot, caption, () -> input.setValue("")));
 		return true;
+	}
+
+	@Unique
+	private MentionCompletionState baseline$mentionState() {
+		if (baseline$mentionState == null) {
+			baseline$mentionState = new MentionCompletionState();
+		}
+		return baseline$mentionState;
+	}
+
+	@Unique
+	private boolean baseline$canSendMentionQueries() {
+		var connection = Minecraft.getInstance().getConnection();
+		return connection != null && connection.hasChannel(
+				new MentionQueryPayload(new UUID(0, 0), "x"));
+	}
+
+	@Unique
+	private void baseline$refreshMentionState() {
+		MentionCompletionState state = baseline$mentionState();
+		boolean serverSupportsQueries = baseline$canSendMentionQueries();
+		BaselineMentionQuery query = state.update(input.getValue(), input.getCursorPosition(),
+				System.currentTimeMillis(), serverSupportsQueries);
+		if (!state.isVisible()) {
+			baseline$hideNativeMentionSuggestions();
+		}
+		if (query != null) {
+			PacketDistributor.sendToServer(new MentionQueryPayload(query.requestId(), query.prefix()));
+		}
+	}
+
+	@Unique
+	private void baseline$showNativeMentionSuggestions() {
+		MentionCompletionState state = baseline$mentionState();
+		if (!state.isVisible()) {
+			return;
+		}
+		baseline$hideNativeMentionSuggestions();
+		StringRange range = StringRange.between(state.tokenStart(), state.tokenEnd());
+		List<Suggestion> suggestions = state.suggestions().stream()
+				.map(suggestion -> new Suggestion(range, "@" + suggestion.displayName()))
+				.toList();
+		Suggestions nativeSuggestions = new Suggestions(range, suggestions);
+		((CommandSuggestionsAccessor) (Object) commandSuggestions).baseline$setPendingSuggestions(
+				CompletableFuture.completedFuture(nativeSuggestions));
+		commandSuggestions.showSuggestions(true);
+		baseline$nativeMentionSuggestionsVisible = commandSuggestions.isVisible();
+	}
+
+	@Unique
+	private void baseline$hideNativeMentionSuggestions() {
+		if (baseline$nativeMentionSuggestionsVisible) {
+			commandSuggestions.hide();
+			baseline$nativeMentionSuggestionsVisible = false;
+		}
 	}
 }

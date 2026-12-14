@@ -4,6 +4,9 @@ import eu.hexasis.baseline.central.objects.RoleDetails;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselineMentionQuery;
+import eu.hexasis.baseline.protocol.BaselineMentionSuggestion;
+import eu.hexasis.baseline.protocol.BaselineMentionSuggestions;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselinePlayerLoginRequest;
@@ -454,6 +457,74 @@ final class BaselineServerSocketIntegrationTest {
 				BaselineProtocol.parseFrame(client.awaitFrame("PLAYER_LOGIN_RESULT", FRAME_TIMEOUT)));
 		assertEquals("RenamedUsername", denied.username());
 		assertFalse(denied.whitelisted());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-MEN-005")
+	void returnsBoundedCaseInsensitiveSuggestionsForOfflineDiscordLinkedAccounts() throws Exception {
+		UUID namedAccountId = accounts.create("Alex Two");
+		accounts.link(namedAccountId, "discord", "123456789012345678");
+		UUID fallbackAccountId = accounts.create(null);
+		accounts.link(fallbackAccountId, "discord", "234567890123456789");
+		accounts.create("Alex Unlinked");
+		UUID unrelatedAccountId = accounts.create("Sam");
+		accounts.link(unrelatedAccountId, "discord", "345678901234567890");
+		for (int index = 0; index < BaselineProtocol.MAX_MENTION_SUGGESTION_COUNT + 1; index++) {
+			UUID accountId = accounts.create(null);
+			accounts.link(accountId, "discord", "9" + String.format(java.util.Locale.ROOT, "%017d", index + 1));
+		}
+
+		TestWebSocketClient client = connectAuthenticatedServer(
+				"survival", "Survival", accounts.registerServer("survival", "Survival"));
+		assertNotNull(client.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT));
+
+		UUID namedQueryId = UUID.fromString("00000000-0000-0000-0000-000000000205");
+		client.send(BaselineProtocol.encodeMentionQuery(new BaselineMentionQuery(namedQueryId, "aL")));
+		String namedResponse = client.awaitFrame("MENTION_SUGGESTIONS", FRAME_TIMEOUT);
+		assertNotNull(namedResponse);
+		BaselineMentionSuggestions namedSuggestions = BaselineProtocol.decodeMentionSuggestions(
+				BaselineProtocol.parseFrame(namedResponse));
+		assertEquals(namedQueryId, namedSuggestions.requestId());
+		assertEquals(List.of(new BaselineMentionSuggestion(namedAccountId, "Alex Two")),
+				namedSuggestions.suggestions());
+		assertFalse(namedResponse.contains("123456789012345678"));
+		assertFalse(namedResponse.contains("discord_id"));
+		assertFalse(namedResponse.contains("links"));
+
+		UUID fallbackQueryId = UUID.fromString("00000000-0000-0000-0000-000000000208");
+		client.send(BaselineProtocol.encodeMentionQuery(new BaselineMentionQuery(fallbackQueryId, "23")));
+		BaselineMentionSuggestions fallbackSuggestions = BaselineProtocol.decodeMentionSuggestions(
+				BaselineProtocol.parseFrame(client.awaitFrame("MENTION_SUGGESTIONS", FRAME_TIMEOUT)));
+		assertEquals(List.of(new BaselineMentionSuggestion(fallbackAccountId, "234567890123456789")),
+				fallbackSuggestions.suggestions());
+
+		UUID boundedQueryId = UUID.fromString("00000000-0000-0000-0000-000000000206");
+		client.send(BaselineProtocol.encodeMentionQuery(new BaselineMentionQuery(boundedQueryId, "9")));
+		BaselineMentionSuggestions boundedSuggestions = BaselineProtocol.decodeMentionSuggestions(
+				BaselineProtocol.parseFrame(client.awaitFrame("MENTION_SUGGESTIONS", FRAME_TIMEOUT)));
+		assertEquals(boundedQueryId, boundedSuggestions.requestId());
+		assertEquals(BaselineProtocol.MAX_MENTION_SUGGESTION_COUNT, boundedSuggestions.suggestions().size());
+
+		UUID emptyPrefixQueryId = UUID.fromString("00000000-0000-0000-0000-000000000209");
+		client.send(BaselineProtocol.encodeMentionQuery(new BaselineMentionQuery(emptyPrefixQueryId, "")));
+		BaselineMentionSuggestions emptyPrefixSuggestions = BaselineProtocol.decodeMentionSuggestions(
+				BaselineProtocol.parseFrame(client.awaitFrame("MENTION_SUGGESTIONS", FRAME_TIMEOUT)));
+		assertEquals(emptyPrefixQueryId, emptyPrefixSuggestions.requestId());
+		assertEquals(BaselineProtocol.MAX_MENTION_SUGGESTION_COUNT, emptyPrefixSuggestions.suggestions().size());
+		assertTrue(emptyPrefixSuggestions.suggestions().contains(
+				new BaselineMentionSuggestion(namedAccountId, "Alex Two")));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-MEN-006")
+	void rejectsMentionQueriesBeforeServerAuthentication() throws Exception {
+		TestWebSocketClient client = connectClient();
+		client.send(BaselineProtocol.encodeMentionQuery(new BaselineMentionQuery(
+				UUID.fromString("00000000-0000-0000-0000-000000000207"), "Al")));
+
+		var error = BaselineProtocol.parseFrame(client.awaitFrame("ERROR", FRAME_TIMEOUT));
+		assertTrue(error.data().get("message").getAsString().contains("HELLO"));
+		assertTrue(client.awaitClosed(FRAME_TIMEOUT));
 	}
 
 	@Test

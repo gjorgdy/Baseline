@@ -5,6 +5,7 @@ import eu.hexasis.baseline.client.logging.Logger;
 import eu.hexasis.baseline.client.whitelist.Cache;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselineMentionSuggestion;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
@@ -46,6 +47,17 @@ public interface MinecraftServerRuntimeHost<S> {
 
 	/** Displays the result of a private-message request to its sender if that player remains online. */
 	void displayPrivateMessageResult(S server, BaselinePrivateMessageResult result);
+
+	/**
+	 * Delivers the suggestions from one client query to that player if they remain online.
+	 *
+	 * @param server server processing the response
+	 * @param playerId UUID of the player who made the query
+	 * @param requestId client-generated request UUID to preserve response correlation
+	 * @param suggestions bounded linked-user suggestion list
+	 */
+	void deliverMentionSuggestions(
+			S server, UUID playerId, UUID requestId, List<BaselineMentionSuggestion> suggestions);
 
 	/** Returns the current players in the protocol representation used for status updates. */
 	List<BaselineServerStatus.Player> players(S server);

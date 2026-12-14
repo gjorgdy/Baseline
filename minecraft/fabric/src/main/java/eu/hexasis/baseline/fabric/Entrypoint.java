@@ -22,6 +22,7 @@ import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineImageUploadChunk;
+import eu.hexasis.baseline.protocol.BaselineMentionSuggestion;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
@@ -66,8 +67,15 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 
 	@Override
 	public void onInitialize() {
+		PayloadTypeRegistry.serverboundPlay().register(MentionQueryPayload.TYPE, MentionQueryPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(
+				MentionSuggestionsPayload.TYPE, MentionSuggestionsPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(
 				ImageUploadChunkPayload.TYPE, ImageUploadChunkPayload.STREAM_CODEC);
+		ServerPlayNetworking.registerGlobalReceiver(MentionQueryPayload.TYPE,
+				(payload, context) -> RUNTIME.requestMentionSuggestions(
+						context.player().level().getServer(), context.player().getUUID(),
+						payload.requestId(), payload.prefix()));
 		ServerPlayNetworking.registerGlobalReceiver(ImageUploadChunkPayload.TYPE,
 				(payload, context) -> receiveImageUploadChunk(
 						context.player(), payload.chunk(), payload.globalChannel()));
@@ -266,6 +274,15 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 		refreshPlayerList(server, playerId);
 		server.getPlayerList().getPlayers().forEach(
 				viewer -> BookNicknameUpdater.refreshBooksForAuthor(viewer, playerId));
+	}
+
+	@Override
+	public void deliverMentionSuggestions(
+			MinecraftServer server, UUID playerId, UUID requestId, List<BaselineMentionSuggestion> suggestions) {
+		ServerPlayer player = server.getPlayerList().getPlayer(playerId);
+		if (player != null) {
+			ServerPlayNetworking.send(player, new MentionSuggestionsPayload(requestId, suggestions));
+		}
 	}
 
 	public static boolean isBaselineLoginCheckEnabled() {

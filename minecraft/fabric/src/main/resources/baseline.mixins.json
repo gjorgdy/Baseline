@@ -13,6 +13,7 @@
   ],
   "client": [
     "client.ChatComponentMixin",
+    "client.CommandSuggestionsAccessor",
     "client.ChatScreenMixin",
     "client.ScreenshotMixin"
   ],

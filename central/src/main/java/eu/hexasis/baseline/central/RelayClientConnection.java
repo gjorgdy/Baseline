@@ -8,6 +8,8 @@ import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineImageUpload;
 import eu.hexasis.baseline.protocol.BaselineImageUploadCodec;
 import eu.hexasis.baseline.protocol.BaselineImageUploadMetadata;
+import eu.hexasis.baseline.protocol.BaselineMentionQuery;
+import eu.hexasis.baseline.protocol.BaselineMentionSuggestions;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessageRequest;
@@ -203,10 +205,11 @@ final class RelayClientConnection {
 	}
 
 	void handleFrame(Frame frame) throws IOException {
-		switch (frame.type()) {
+			switch (frame.type()) {
 			case "QUIT" -> socket.close();
 			case "WHITELIST_REQUEST" -> sendWhitelistSnapshot();
 			case "PLAYER_LOGIN_CHECK" -> handlePlayerLoginCheck(frame);
+			case "MENTION_QUERY" -> handleMentionQuery(frame);
 			case "USER_SUBSCRIBE" -> relay.subscribeUser(this, BaselineProtocol.decodeUserSubscription(frame));
 			case "USER_UNSUBSCRIBE" -> relay.unsubscribeUser(this, BaselineProtocol.decodeUserSubscription(frame));
 			case "MESSAGE" -> handleMessage(frame);
@@ -214,7 +217,7 @@ final class RelayClientConnection {
 			case "EVENT" -> handleEvent(frame);
 			case "STATUS" -> handleStatus(frame);
 			default -> sendError("Expected MESSAGE, PRIVATE_MESSAGE, EVENT, STATUS, USER_SUBSCRIBE, "
-					+ "USER_UNSUBSCRIBE, PLAYER_LOGIN_CHECK, WHITELIST_REQUEST, or QUIT");
+					+ "USER_UNSUBSCRIBE, PLAYER_LOGIN_CHECK, MENTION_QUERY, WHITELIST_REQUEST, or QUIT");
 		}
 	}
 
@@ -260,6 +263,22 @@ final class RelayClientConnection {
 			sendError(e.getMessage());
 		} catch (SQLException e) {
 			throw new IOException("Could not verify whitelist access for " + id, e);
+		}
+	}
+
+	private void handleMentionQuery(Frame frame) throws IOException {
+		if (!authenticated || id == null || relay.clients.get(id) != this) {
+			sendError("Mention queries require an authenticated Minecraft server");
+			return;
+		}
+		try {
+			BaselineMentionQuery query = BaselineProtocol.decodeMentionQuery(frame);
+			BaselineMentionSuggestions suggestions = accountService.mentionSuggestions(query);
+			send(BaselineProtocol.encodeMentionSuggestions(suggestions));
+		} catch (IllegalArgumentException e) {
+			sendError(e.getMessage());
+		} catch (SQLException e) {
+			throw new IOException("Could not load linked-user mention suggestions for " + id, e);
 		}
 	}
 

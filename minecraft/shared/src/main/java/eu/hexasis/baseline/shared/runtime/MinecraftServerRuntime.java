@@ -123,6 +123,28 @@ public final class MinecraftServerRuntime<S> {
 		return currentConnection.sendPrivateMessage(senderId, recipientName, message);
 	}
 
+	/** Sends a mention prefix query through the relay and returns results to the requesting online player. */
+	public void requestMentionSuggestions(S server, UUID playerId, UUID requestId, String prefix) {
+		if (server == null || playerId == null || requestId == null) {
+			throw new IllegalArgumentException("Mention query server and request identifiers must not be null");
+		}
+		RelayConnection currentConnection = connection;
+		MinecraftServerRuntimeHost<S> currentHost = host;
+		if (currentConnection == null || currentHost == null || !currentConnection.isConnected()) {
+			return;
+		}
+		currentConnection.requestMentionSuggestions(prefix).whenComplete((result, failure) -> {
+			if (failure != null || result == null) {
+				return;
+			}
+			currentHost.execute(server, () -> {
+				if (connection == currentConnection && currentHost.isBaselineEnabled(server)) {
+					currentHost.deliverMentionSuggestions(server, playerId, requestId, result.suggestions());
+				}
+			});
+		});
+	}
+
 	private RelayConnection.SendResult publishServerStatus(S server, RelayConnection currentConnection) {
 		var players = host.players(server);
 		RelayConnection.SendResult result = currentConnection.sendStatus(

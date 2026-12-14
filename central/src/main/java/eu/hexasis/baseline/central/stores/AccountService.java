@@ -13,6 +13,10 @@ import eu.hexasis.baseline.discord.AccountStore.ChannelMapping;
 import eu.hexasis.baseline.discord.AccountStore.LinkResult;
 import eu.hexasis.baseline.discord.BaselineChannelReference;
 import eu.hexasis.baseline.protocol.BaselineIpAddress;
+import eu.hexasis.baseline.protocol.BaselineMentionQuery;
+import eu.hexasis.baseline.protocol.BaselineMentionSuggestion;
+import eu.hexasis.baseline.protocol.BaselineMentionSuggestions;
+import eu.hexasis.baseline.protocol.BaselineMentionTags;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselinePlayerLoginRequest;
 import eu.hexasis.baseline.protocol.BaselinePlayerLoginResult;
@@ -40,6 +44,7 @@ public final class AccountService implements AutoCloseable {
 			Pattern.compile("[A-Za-z0-9_](?:[A-Za-z0-9_ ]{0,30}[A-Za-z0-9_])?");
 	private static final Pattern ROLE_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
 	private static final Pattern COLOR_PATTERN = Pattern.compile("#[0-9a-fA-F]{6}");
+	private static final Pattern DISCORD_ID_PATTERN = Pattern.compile("[0-9]{1,24}");
 
 	private final AccountStore store;
 	private final ServerRegistryService servers;
@@ -167,6 +172,39 @@ public final class AccountService implements AutoCloseable {
 	 */
 	public synchronized List<Account> list() throws SQLException {
 		return store.list();
+	}
+
+	/** Finds bounded mention suggestions for Discord-linked accounts, including accounts that are offline. */
+	public synchronized BaselineMentionSuggestions mentionSuggestions(BaselineMentionQuery query) throws SQLException {
+		if (query == null) {
+			throw new IllegalArgumentException("Mention query must not be null");
+		}
+		List<BaselineMentionSuggestion> suggestions = new ArrayList<>();
+		for (Account account : store.list()) {
+			String discordId = account.links().stream()
+					.filter(identity -> identity.platform().equals("discord"))
+					.map(identity -> identity.externalId())
+					.filter(DISCORD_ID_PATTERN.asPredicate())
+					.findFirst().orElse(null);
+			if (discordId == null) {
+				continue;
+			}
+			String displayName = account.nickname() == null || account.nickname().isBlank()
+					? discordId : account.nickname();
+			if (displayName.length() > BaselineProtocol.MAX_MENTION_DISPLAY_NAME_LENGTH
+					|| displayName.chars().anyMatch(Character::isISOControl)) {
+				continue;
+			}
+			BaselineUser mentionUser = new BaselineUser(account.id(), displayName, Map.of("discord", discordId));
+			if (!BaselineMentionTags.matchesPrefix(mentionUser, query.prefix())) {
+				continue;
+			}
+			suggestions.add(new BaselineMentionSuggestion(account.id(), displayName));
+			if (suggestions.size() == BaselineProtocol.MAX_MENTION_SUGGESTION_COUNT) {
+				break;
+			}
+		}
+		return new BaselineMentionSuggestions(query.requestId(), suggestions);
 	}
 
 	/** Registers an additional callback for account identity or nickname changes. */

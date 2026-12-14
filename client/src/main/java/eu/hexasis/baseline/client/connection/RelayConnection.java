@@ -15,6 +15,8 @@ import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineImageUpload;
 import eu.hexasis.baseline.protocol.BaselineImageUploadChunk;
 import eu.hexasis.baseline.protocol.BaselineImageUploadCodec;
+import eu.hexasis.baseline.protocol.BaselineMentionQuery;
+import eu.hexasis.baseline.protocol.BaselineMentionSuggestions;
 import eu.hexasis.baseline.protocol.BaselineOnlinePlayer;
 import eu.hexasis.baseline.protocol.BaselinePlayerLoginRequest;
 import eu.hexasis.baseline.protocol.BaselinePlayerLoginResult;
@@ -55,6 +57,7 @@ import java.util.stream.Collectors;
 
 public final class RelayConnection {
 	private static final int RECONNECT_DELAY_SECONDS = 5;
+	private static final int MENTION_QUERY_TIMEOUT_SECONDS = 5;
 	private static final int OUTBOUND_QUEUE_CAPACITY = 256;
 	private static final int OUTBOUND_IMAGE_QUEUE_CAPACITY = 1;
 	private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
@@ -82,6 +85,8 @@ public final class RelayConnection {
 	private volatile Set<UUID> localPlayerIds = Set.of();
 	private BaselineServerStatus latestServerStatus;
 	private final Map<UUID, CompletableFuture<BaselinePlayerLoginResult>> pendingPlayerLoginChecks =
+			new ConcurrentHashMap<>();
+	private final Map<UUID, CompletableFuture<BaselineMentionSuggestions>> pendingMentionQueries =
 			new ConcurrentHashMap<>();
 	private final SnapshotAssembler whitelistSnapshotAssembler = new SnapshotAssembler();
 	private final LinkedBlockingQueue<String> outbound = new LinkedBlockingQueue<>(OUTBOUND_QUEUE_CAPACITY);
@@ -323,6 +328,29 @@ public final class RelayConnection {
 		return result;
 	}
 
+	/** Requests bounded linked-user mention suggestions asynchronously through the relay. */
+	public CompletableFuture<BaselineMentionSuggestions> requestMentionSuggestions(String prefix) {
+		UUID requestId = UUID.randomUUID();
+		String frame;
+		try {
+			frame = BaselineProtocol.encodeMentionQuery(new BaselineMentionQuery(requestId, prefix));
+		} catch (IllegalArgumentException e) {
+			return CompletableFuture.failedFuture(e);
+		}
+		CompletableFuture<BaselineMentionSuggestions> result = new CompletableFuture<>();
+		result.orTimeout(MENTION_QUERY_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		result.whenComplete((ignored, failure) -> pendingMentionQueries.remove(requestId, result));
+		pendingMentionQueries.put(requestId, result);
+		synchronized (connectionLock) {
+			if (!connected) {
+				result.completeExceptionally(new IllegalStateException("Relay is not connected"));
+			} else if (!outbound.offer(frame)) {
+				result.completeExceptionally(new IllegalStateException("Outbound queue is full"));
+			}
+		}
+		return result;
+	}
+
 	public SendResult sendEvent(int color, String title, String icon, String image, String content) {
 		return sendEvent(color, title, icon, image, content, null);
 	}
@@ -485,6 +513,7 @@ public final class RelayConnection {
 			outboundImages.clear();
 		}
 		failPendingPlayerLoginChecks(new IllegalStateException("Relay connection stopped"));
+		failPendingMentionQueries(new IllegalStateException("Relay connection stopped"));
 		WebSocket socket = activeSocket;
 		if (socket != null) {
 			socket.abort();
@@ -551,6 +580,7 @@ public final class RelayConnection {
 						requestedUserSubscriptions.clear();
 					}
 					failPendingPlayerLoginChecks(new IllegalStateException("Relay connection closed"));
+					failPendingMentionQueries(new IllegalStateException("Relay connection closed"));
 					socket.abort();
 					writerThread.interrupt();
 					writerThread.join(1000);
@@ -567,6 +597,7 @@ public final class RelayConnection {
 			} finally {
 				whitelistSnapshotHandler.accept(Optional.empty());
 				failPendingPlayerLoginChecks(new IllegalStateException("Relay connection unavailable"));
+				failPendingMentionQueries(new IllegalStateException("Relay connection unavailable"));
 				activeSocket = null;
 				onlinePlayers.clear();
 				Set<UUID> retainedPlayerIds = new HashSet<>();
@@ -671,6 +702,7 @@ public final class RelayConnection {
 			case "ERROR" -> logger.warn("Relay: " + BaselineProtocol.requireString(data, "message"));
 			case "WHITELIST_SYNC" -> handleWhitelistSnapshot(frame);
 			case "PLAYER_LOGIN_RESULT" -> handlePlayerLoginResult(frame);
+			case "MENTION_SUGGESTIONS" -> handleMentionSuggestions(frame);
 			case "PLAYER_PRESENCE" -> handlePlayerPresence(frame);
 			case "USER_UPDATE" -> handleUserUpdate(frame);
 			case "PRIVATE_MESSAGE_DELIVER" -> handlePrivateMessage(frame);
@@ -809,6 +841,19 @@ public final class RelayConnection {
 		}
 	}
 
+	private void handleMentionSuggestions(Frame frame) {
+		try {
+			BaselineMentionSuggestions result = BaselineProtocol.decodeMentionSuggestions(frame);
+			CompletableFuture<BaselineMentionSuggestions> pending =
+					pendingMentionQueries.remove(result.requestId());
+			if (pending != null) {
+				pending.complete(result);
+			}
+		} catch (IllegalArgumentException e) {
+			logger.warn("Ignoring malformed mention suggestions from the relay.", e);
+		}
+	}
+
 	private void enqueuePendingUserSubscriptions() {
 		if (!connected) {
 			return;
@@ -855,6 +900,11 @@ public final class RelayConnection {
 	private void failPendingPlayerLoginChecks(Throwable failure) {
 		pendingPlayerLoginChecks.values().forEach(pending -> pending.completeExceptionally(failure));
 		pendingPlayerLoginChecks.clear();
+	}
+
+	private void failPendingMentionQueries(Throwable failure) {
+		pendingMentionQueries.values().forEach(pending -> pending.completeExceptionally(failure));
+		pendingMentionQueries.clear();
 	}
 
 }

@@ -25,6 +25,17 @@ public final class BaselineMentionTags {
 		return findAtSorted(text, start, sortedUsers(users));
 	}
 
+	/** Returns whether a linked Baseline user has a display name beginning with the supplied prefix. */
+	public static boolean matchesPrefix(BaselineUser user, String prefix) {
+		Objects.requireNonNull(user);
+		if (prefix == null || !isDiscordLinked(user)) {
+			return false;
+		}
+		String name = user.displayName();
+		return !name.isBlank() && name.length() >= prefix.length()
+				&& name.regionMatches(true, 0, prefix, 0, prefix.length());
+	}
+
 	private static BaselineUser findAtSorted(String text, int start, List<BaselineUser> users) {
 		if (start < 0 || start >= text.length() || text.charAt(start) != '@'
 				|| (start > 0 && isNameCharacter(text.charAt(start - 1)))) {
@@ -70,7 +81,8 @@ public final class BaselineMentionTags {
 		return sortedUsers;
 	}
 
-	private static boolean isNameCharacter(char character) {
+	/** Returns whether a character belongs to a mention name for token boundary checks. */
+	public static boolean isNameCharacter(char character) {
 		return Character.isLetterOrDigit(character) || character == '_';
 	}
 

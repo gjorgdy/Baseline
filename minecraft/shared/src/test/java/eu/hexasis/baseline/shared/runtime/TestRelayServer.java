@@ -1,6 +1,9 @@
 package eu.hexasis.baseline.shared.runtime;
 
 import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.BaselineMentionQuery;
+import eu.hexasis.baseline.protocol.BaselineMentionSuggestion;
+import eu.hexasis.baseline.protocol.BaselineMentionSuggestions;
 import eu.hexasis.baseline.protocol.BaselineSyncChunk;
 import org.java_websocket.WebSocket;
 import org.java_websocket.handshake.ClientHandshake;
@@ -42,7 +45,8 @@ final class TestRelayServer extends WebSocketServer {
 
 	@Override
 	public void onMessage(WebSocket connection, String message) {
-		if (BaselineProtocol.parseFrame(message).type().equals("HELLO")) {
+		BaselineProtocol.Frame frame = BaselineProtocol.parseFrame(message);
+		if (frame.type().equals("HELLO")) {
 			connection.send(BaselineProtocol.frame("WELCOME", Map.of(
 					"network_scope", "baseline",
 					"server_scope", "survival",
@@ -52,6 +56,12 @@ final class TestRelayServer extends WebSocketServer {
 			return;
 		}
 		receivedMessages.offer(message);
+		if (frame.type().equals("MENTION_QUERY")) {
+			BaselineMentionQuery query = BaselineProtocol.decodeMentionQuery(frame);
+			connection.send(BaselineProtocol.encodeMentionSuggestions(new BaselineMentionSuggestions(
+					query.requestId(), List.of(new BaselineMentionSuggestion(
+							UUID.fromString("00000000-0000-0000-0000-000000000099"), "Alex")))));
+		}
 	}
 
 	@Override
