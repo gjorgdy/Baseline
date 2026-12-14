@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  module-tests:
+    name: Module tests and benchmark compilation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.2'
+          cache: npm
+          cache-dependency-path: web-admin/frontend/package-lock.json
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run focused tests for every module
+        run: ./gradlew --no-daemon :core:test :client:test :central:test :discord:test :web-admin:test :minecraft:shared:test :minecraft:fabric:test :minecraft:neoforge:test
+
+      - name: Compile performance benchmarks
+        run: ./gradlew --no-daemon :client:jmhClasses :central:jmhClasses
+
+      - name: Check changed-file whitespace
+        if: github.event_name == 'pull_request'
+        run: git diff --check '${{ github.event.pull_request.base.sha }}...${{ github.sha }}'
+
+  multi-loader-build:
+    name: Fabric and NeoForge builds
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.2'
+          cache: npm
+          cache-dependency-path: web-admin/frontend/package-lock.json
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build both Minecraft loaders
+        run: ./gradlew --no-daemon :minecraft:fabric:build :minecraft:neoforge:build
+
+  dependency-review:
+    name: Dependency vulnerability review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high

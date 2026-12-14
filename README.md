@@ -20,6 +20,10 @@ Baseline is also an experiment in agentic and vibe coding: development is iterat
 
 Dependency and plugin versions are centralized in `gradle/libs.versions.toml`. Run `.\gradlew.bat dependencyHealth` from the repository root to report available updates across all modules; GitHub Actions runs this check weekly and on demand.
 
+Pull requests run the test suites for all eight modules, compile the JMH benchmark sources, and build both Fabric and NeoForge. CodeQL scans Java/Kotlin on pull requests and weekly; dependency review checks pull-request dependency changes, Dependabot proposes weekly Gradle/npm/GitHub Actions updates, and CI checks changed-file whitespace with `git diff --check`.
+
+Run the chat/media and relay-throughput benchmarks with `.\gradlew.bat :client:jmh :central:jmh`. Results are written to `client/build/results/jmh/` and `central/build/results/jmh/`; throughput numbers are environment-specific and should be compared only on like-for-like machines.
+
 ## Quick start
 
 ### Requirements

@@ -3,6 +3,7 @@
 dependency-updates = "0.67.0"
 fabric-loom = "1.19.6"
 neoforged-moddev = "2.0.149"
+jmh-plugin = "0.7.4"
 
 # Minecraft platforms and tooling
 dev-auth-neo = "1.2.1"
@@ -66,3 +67,4 @@ dependency-updates = { id = "io.github.ben-manes.versions", version.ref = "depen
 # Minecraft plugins
 fabric-loom = { id = "net.fabricmc.fabric-loom", version.ref = "fabric-loom" }
 neoforged-moddev = { id = "net.neoforged.moddev", version.ref = "neoforged-moddev" }
+jmh = { id = "me.champeau.jmh", version.ref = "jmh-plugin" }

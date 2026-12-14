@@ -35,12 +35,12 @@
 
 ### Discord and relay
 
-- [ ] Show delivery status and retry history for Discord webhook actions in the admin panel. An administrator could quickly tell whether a missing message is pending, retried, or permanently rejected.
-- [ ] Add relay traffic filters for event type, server, player, and time range. Investigating one player's recent activity would not require scanning unrelated traffic.
-- [ ] Make webhook and bot permission problems visible with actionable diagnostics in the admin panel. Clear guidance such as a missing channel permission would reduce trial-and-error troubleshooting.
+- [x] Show delivery status and retry history for Discord webhook actions in the admin panel. An administrator could quickly tell whether a missing message is pending, retried, or permanently rejected.
+- [x] Add relay traffic filters for event type, server, player, and time range. Investigating one player's recent activity would not require scanning unrelated traffic.
+- [x] Make webhook and bot permission problems visible with actionable diagnostics in the admin panel. Clear guidance such as a missing channel permission would reduce trial-and-error troubleshooting.
 
 ### Development and maintainability
 
-- [ ] Add a CI workflow that runs focused tests for every module and a full multi-loader build on pull requests. Contributors would get early, repeatable feedback when a change breaks one platform but not another.
-- [ ] Add static analysis checks for dependency vulnerabilities, formatting, and common Java mistakes. Automated checks could catch preventable quality and security issues before code review.
-- [ ] Add performance benchmarks for chat rendering, image decoding, and high-volume relay message handling. Baseline measurements would reveal regressions that functional tests do not detect.
+- [x] Add a CI workflow that runs focused tests for every module and a full multi-loader build on pull requests. Contributors would get early, repeatable feedback when a change breaks one platform but not another.
+- [x] Add static analysis checks for dependency vulnerabilities, formatting, and common Java mistakes. Automated checks could catch preventable quality and security issues before code review.
+- [x] Add performance benchmarks for chat rendering, image decoding, and high-volume relay message handling. Baseline measurements would reveal regressions that functional tests do not detect.
