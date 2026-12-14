@@ -29,7 +29,7 @@ jobs:
           cache-dependency-path: web-admin/frontend/package-lock.json
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Run client and relay benchmarks
         run: ./gradlew --no-daemon :client:jmh :central:jmh

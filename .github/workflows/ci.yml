@@ -33,7 +33,7 @@ jobs:
           cache-dependency-path: web-admin/frontend/package-lock.json
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Run focused tests for every module
         run: ./gradlew --no-daemon :core:test :client:test :central:test :discord:test :web-admin:test :minecraft:shared:test :minecraft:fabric:test :minecraft:neoforge:test
@@ -66,7 +66,7 @@ jobs:
           cache-dependency-path: web-admin/frontend/package-lock.json
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Build both Minecraft loaders
         run: ./gradlew --no-daemon :minecraft:fabric:build :minecraft:neoforge:build
