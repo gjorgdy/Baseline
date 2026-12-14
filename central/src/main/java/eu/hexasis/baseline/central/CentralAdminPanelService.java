@@ -90,11 +90,17 @@ final class CentralAdminPanelService implements AdminPanelService {
 	public JsonObject overview() throws SQLException {
 		JsonObject overview = new JsonObject();
 		BaselineStatistics statistics = accounts.statistics();
+		Map<String, String> registeredServers = accounts.serverDisplayNames();
+		Map<String, String> connectedServers = server.connectedServerNames();
 		JsonObject statisticsJson = new JsonObject();
 		statisticsJson.addProperty("linkedAccounts", statistics.linkedAccounts());
 		statisticsJson.addProperty("linkedChannels", statistics.linkedChannels());
 		statisticsJson.addProperty("linkedRoles", statistics.linkedRoles());
 		statisticsJson.addProperty("parentRoles", statistics.parentRoles());
+		statisticsJson.addProperty("onlinePlayers", server.onlinePlayers().stream()
+				.map(player -> player.playerId()).distinct().count());
+		statisticsJson.addProperty("connectedServers", connectedServers.size());
+		statisticsJson.addProperty("registeredServers", registeredServers.size());
 		overview.add("statistics", statisticsJson);
 		overview.addProperty("globalChannel", server.adminGlobalChannel());
 
@@ -138,9 +144,8 @@ final class CentralAdminPanelService implements AdminPanelService {
 		}
 		overview.add("roleDetails", roleDetails);
 
-		Map<String, String> connectedServers = server.connectedServerNames();
 		JsonArray servers = new JsonArray();
-		for (Map.Entry<String, String> entry : accounts.serverDisplayNames().entrySet().stream()
+		for (Map.Entry<String, String> entry : registeredServers.entrySet().stream()
 				.sorted(Map.Entry.comparingByKey()).toList()) {
 			JsonObject serverJson = new JsonObject();
 			serverJson.addProperty("id", entry.getKey());
@@ -649,15 +654,23 @@ final class CentralAdminPanelService implements AdminPanelService {
 		JsonObject statusJson = new JsonObject();
 		statusJson.addProperty("uptimeSeconds", status.uptimeSeconds());
 		Set<UUID> onlineUserIds = new LinkedHashSet<>();
+		JsonArray onlineUserDetails = new JsonArray();
 		for (BaselineServerStatus.Player player : status.players()) {
 			Account account = minecraftAccounts.get(player.id());
-			if (account != null) {
-				onlineUserIds.add(account.id());
+			if (account != null && onlineUserIds.add(account.id())) {
+				String nickname = account.nickname();
+				if (nickname == null || nickname.isBlank()) {
+					nickname = player.username();
+				}
+				JsonObject onlineUser = new JsonObject();
+				onlineUser.addProperty("nickname", nickname == null || nickname.isBlank() ? "Unknown user" : nickname);
+				onlineUserDetails.add(onlineUser);
 			}
 		}
 		JsonArray onlineUsers = new JsonArray();
 		onlineUserIds.forEach(userId -> onlineUsers.add(userId.toString()));
 		statusJson.add("online_users", onlineUsers);
+		statusJson.add("online_user_details", onlineUserDetails);
 		return statusJson;
 	}
 

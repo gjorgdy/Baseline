@@ -75,6 +75,7 @@ function renderServerDetails(server) {
 
   const liveStatus = server.liveStatus;
   const onlineUsers = liveStatus?.online_users || [];
+  const onlineUserDetails = liveStatus?.online_user_details || onlineUsers.map(userId => ({ nickname: userId }));
   document.querySelector("#server-online-count").textContent = liveStatus
     ? String(onlineUsers.length)
     : server.online ? "—" : "0";
@@ -83,8 +84,8 @@ function renderServerDetails(server) {
     : server.online ? "Waiting for telemetry" : "Offline";
   const onlinePlayerList = document.querySelector("#server-online-players");
   if (liveStatus) {
-    onlinePlayerList.replaceChildren(...(onlineUsers.length
-      ? onlineUsers.map(userId => node("div", "server-player-row", userId))
+    onlinePlayerList.replaceChildren(...(onlineUserDetails.length
+      ? onlineUserDetails.map(user => node("div", "server-player-row", user.nickname || "Unknown user"))
       : [node("p", "muted", "No linked users are online.")]));
   } else {
     onlinePlayerList.replaceChildren(node("p", "muted", server.online

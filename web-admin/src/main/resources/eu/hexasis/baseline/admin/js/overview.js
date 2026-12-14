@@ -13,6 +13,9 @@ const statsElement = document.querySelector("#stats");
 function renderStats(stats, counts) {
   const values = [
     ["Accounts", counts.accounts],
+    ["Online players", stats.onlinePlayers ?? 0],
+    ["Connected game servers", stats.connectedServers ?? 0],
+    ["Registered game servers", stats.registeredServers ?? 0],
     ["Linked accounts", stats.linkedAccounts ?? 0],
     ["Linked channels", stats.linkedChannels ?? 0],
     ["Mapped Discord roles", stats.linkedRoles ?? 0],
@@ -23,6 +26,46 @@ function renderStats(stats, counts) {
     card.append(node("span", "stat-label", label), node("strong", "stat-value", String(value)));
     return card;
   }));
+}
+
+function editableFieldKey(input) {
+  const form = input.form;
+  if (!form) return null;
+  const identity = [...form.querySelectorAll('input[type="hidden"]')]
+    .map(field => [field.name, field.value])
+    .sort(([leftName, leftValue], [rightName, rightValue]) =>
+      leftName.localeCompare(rightName) || leftValue.localeCompare(rightValue));
+  return JSON.stringify([form.dataset.action, identity, input.name]);
+}
+
+function captureEditableValues() {
+  const focusedInput = document.activeElement;
+  const values = new Map();
+  document.querySelectorAll(".resource-edit-input").forEach(input => {
+    const key = editableFieldKey(input);
+    if (!key || (input !== focusedInput && input.value === input.dataset.initialValue)) return;
+    const supportsTextSelection = ["text", "search", "url", "tel", "password"].includes(input.type);
+    values.set(key, {
+      value: input.value,
+      focused: input === focusedInput,
+      selectionStart: supportsTextSelection ? input.selectionStart : null,
+      selectionEnd: supportsTextSelection ? input.selectionEnd : null
+    });
+  });
+  return values;
+}
+
+function restoreEditableValues(values) {
+  document.querySelectorAll(".resource-edit-input").forEach(input => {
+    const value = values.get(editableFieldKey(input));
+    if (!value) return;
+    input.value = value.value;
+    if (!value.focused) return;
+    input.focus({ preventScroll: true });
+    if (typeof value.selectionStart === "number" && typeof input.setSelectionRange === "function") {
+      input.setSelectionRange(value.selectionStart, value.selectionEnd);
+    }
+  });
 }
 
 function renderList(container, rows, emptyMessage) {
@@ -83,6 +126,7 @@ function renderActionChoices(data) {
 }
 
 export function renderOverview(data) {
+  const editableValues = captureEditableValues();
   state.overviewData = data;
   state.accountRows = data.accounts;
   document.querySelector("#account-count").textContent = String(data.accounts.length);
@@ -107,6 +151,7 @@ export function renderOverview(data) {
   ];
   renderList(document.querySelector("#overview-mappings"), mappings, "No Discord mappings configured.");
   renderDiscordMappings(data);
+  restoreEditableValues(editableValues);
 }
 
 export async function refreshOverview() {

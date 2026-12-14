@@ -63,6 +63,29 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     discordStatusCategoryId: "",
     websocketPath: "/baseline"
   };
+  const overviewData = {
+    statistics: { onlinePlayers: 4, connectedServers: 1, registeredServers: 1 },
+    accounts: [],
+    servers: [{
+      id: "survival",
+      name: "Survival",
+      profilePictureUrl: "",
+      online: true,
+      liveStatus: {
+        uptimeSeconds: 120,
+        online_users: ["123e4567-e89b-12d3-a456-426614174000"],
+        online_user_details: [{ nickname: "Baseline Alex" }]
+      },
+      whitelistedPlayers: []
+    }],
+    channels: [],
+    roles: [],
+    roleDetails: [],
+    roleParents: [],
+    discordChannels: [],
+    discordRoles: [],
+    globalChannel: "baseline/general"
+  };
   const fetchMock = vi.fn(async (input, options = {}) => {
     const url = String(input);
     requests.push({ url, options });
@@ -85,7 +108,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
         ? "Settings saved. Restart the central server for changes to take effect."
         : "Changes saved" });
     }
-    if (url === "/api/overview") return jsonResponse({ error: "No overview fixture" }, false);
+    if (url === "/api/overview") return jsonResponse(overviewData);
     throw new Error(`Unexpected request: ${url}`);
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -118,6 +141,33 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
 
   try {
     await vi.waitFor(() => expect(eventSources).toHaveLength(1));
+    eventSources[0].emit("overview", overviewData);
+    await vi.waitFor(() => expect(target.querySelector("#stats").textContent).toContain("Online players"));
+    expect(target.querySelector("#stats").textContent).toContain("4");
+    expect(target.querySelector("#server-online-players").textContent).toContain("Baseline Alex");
+    target.querySelector('[data-view-target="servers"]').click();
+    const serverNameInput = target.querySelector('#servers input[name="displayName"]');
+    serverNameInput.focus();
+    serverNameInput.value = "Unsaved display name";
+    serverNameInput.dispatchEvent(new Event("input", { bubbles: true }));
+    const refreshedOverview = {
+      ...overviewData,
+      statistics: { ...overviewData.statistics, onlinePlayers: 5 },
+      servers: [{
+        ...overviewData.servers[0],
+        name: "Updated Survival",
+        liveStatus: {
+          ...overviewData.servers[0].liveStatus,
+          online_user_details: [{ nickname: "Updated Baseline Alex" }]
+        }
+      }]
+    };
+    eventSources[0].emit("overview", refreshedOverview);
+    await vi.waitFor(() => expect(target.querySelector("#server-online-players").textContent)
+      .toContain("Updated Baseline Alex"));
+    expect(target.querySelector('#servers input[name="displayName"]').value).toBe("Unsaved display name");
+    expect(document.activeElement).toBe(target.querySelector('#servers input[name="displayName"]'));
+    expect(target.querySelector("#stats").textContent).toContain("5");
     const navigationGroups = [...target.querySelectorAll(".nav-group")];
     expect(navigationGroups.map(group => [...group.querySelectorAll(".nav-button")]
       .map(button => button.dataset.viewTarget))).toEqual([
@@ -170,11 +220,21 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       type: "MESSAGE",
       data: { channel: "general", message: "hello relay" }
     });
+    eventSources[0].emit("relay-traffic", {
+      id: 2,
+      timestamp: "2026-10-01T10:02:01Z",
+      direction: "inbound",
+      source: "Survival (survival)",
+      type: "MESSAGE",
+      data: { channel: "general", message: "hello relay" }
+    });
     await vi.waitFor(() => expect(target.querySelector("#relay-traffic-list").textContent)
-      .toContain("MESSAGE"));
+      .toContain("×2"));
+    expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(1);
     expect(target.querySelector("#relay-traffic-list").textContent).toContain("Survival (survival)");
     target.querySelector("#relay-traffic-list button").click();
     expect(target.querySelector("#relay-traffic-details").textContent).toContain('"message": "hello relay"');
+    expect(target.querySelector("#relay-traffic-detail-meta").textContent).toContain("2 consecutive similar messages");
     const trafficAccessibility = await axe.run(trafficView, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
       rules: { "color-contrast": { enabled: false } }

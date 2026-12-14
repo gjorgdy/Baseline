@@ -12,6 +12,7 @@ export function resourceEditInput(formId, name, value, label, options = {}) {
   input.type = options.type || "text";
   input.name = name;
   input.value = value ?? "";
+  input.dataset.initialValue = input.value;
   input.setAttribute("form", formId);
   input.setAttribute("aria-label", label);
   input.className = options.className || "resource-edit-input";
@@ -41,6 +42,7 @@ export function resourceEditSelect(formId, name, value, label, options) {
     select.append(option);
   });
   select.value = value ?? "";
+  select.dataset.initialValue = select.value;
   return select;
 }
 

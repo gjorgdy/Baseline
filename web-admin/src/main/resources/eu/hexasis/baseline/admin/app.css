@@ -170,6 +170,7 @@ summary { color: var(--summary-color); font-size: 11px; cursor: pointer; }
 .traffic-timestamp, .traffic-direction { color: var(--muted); font-size: 9px; }
 .traffic-type { font-weight: 600; }
 .traffic-source { font-family: var(--font-family, sans-serif); }
+.traffic-repeat-count { display: inline-block; margin-left: 6px; padding: 2px 5px; color: var(--accent); border: 1px solid var(--border); font-size: 9px; }
 .relay-traffic-details-panel { position: sticky; top: 82px; max-height: calc(100vh - 98px); overflow-y: auto; }
 .relay-traffic-details-panel p { margin: 0 0 12px; overflow-wrap: anywhere; font-size: 10px; }
 #relay-traffic-details { max-height: calc(100vh - 190px); margin: 0; padding: 11px; overflow: auto; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 10px/1.6 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -69,11 +69,13 @@ function serverScopeSelect(formId, servers) {
   globalOption.value = "*";
   globalOption.textContent = "Global";
   select.append(globalOption);
+  select.dataset.initialValue = "*";
   servers.forEach(server => {
     const option = document.createElement("option");
     option.value = server.id;
     option.textContent = `${server.name} (${server.id})`;
     select.append(option);
   });
+  select.dataset.initialValue = select.value;
   return select;
 }

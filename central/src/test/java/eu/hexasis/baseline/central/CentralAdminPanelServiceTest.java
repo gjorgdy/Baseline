@@ -554,6 +554,10 @@ final class CentralAdminPanelServiceTest {
 			JsonObject serverJson = service.overview().getAsJsonArray("servers").get(0).getAsJsonObject();
 			assertFalse(serverJson.get("online").getAsBoolean());
 			assertTrue(serverJson.get("liveStatus").isJsonNull());
+			JsonObject statistics = service.overview().getAsJsonObject("statistics");
+			assertEquals(1, statistics.get("registeredServers").getAsInt());
+			assertEquals(0, statistics.get("connectedServers").getAsInt());
+			assertEquals(0, statistics.get("onlinePlayers").getAsInt());
 			JsonObject whitelistedPlayer = serverJson.getAsJsonArray("whitelistedPlayers").get(0).getAsJsonObject();
 			assertEquals(minecraftId.toString(), whitelistedPlayer.get("id").getAsString());
 			assertEquals("Player", whitelistedPlayer.get("username").getAsString());
@@ -569,7 +573,7 @@ final class CentralAdminPanelServiceTest {
 
 	@Test
 	@Tag("TestID=VCS-UT-WEB-014")
-	void liveServerStatusExposesBaselineIdsWithoutPlayerNames() throws Exception {
+	void liveServerStatusExposesBaselineNicknamesWithoutMinecraftNamesOrAddresses() throws Exception {
 		UUID minecraftId = UUID.fromString("123e4567-e89b-12d3-a456-426614174001");
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("admin-live-status.sqlite"))) {
 			UUID baselineId = accounts.create("Private Nickname");
@@ -583,12 +587,14 @@ final class CentralAdminPanelServiceTest {
 			JsonObject statusJson = CentralAdminPanelService.liveStatusJson(liveStatus, Map.of(minecraftId, account))
 					.getAsJsonObject();
 
-			assertEquals(Set.of("uptimeSeconds", "online_users"), statusJson.keySet());
+			assertEquals(Set.of("uptimeSeconds", "online_users", "online_user_details"), statusJson.keySet());
 			assertEquals(1, statusJson.getAsJsonArray("online_users").size());
 			assertEquals(baselineId.toString(), statusJson.getAsJsonArray("online_users").get(0).getAsString());
+			assertEquals("Private Nickname", statusJson.getAsJsonArray("online_user_details").get(0)
+					.getAsJsonObject().get("nickname").getAsString());
 			assertFalse(statusJson.toString().contains("MinecraftName"));
 			assertFalse(statusJson.toString().contains("198.51.100.42"));
-			assertFalse(statusJson.toString().contains("Private Nickname"));
+			assertTrue(statusJson.toString().contains("Private Nickname"));
 			assertFalse(statusJson.toString().contains("UnlinkedPlayer"));
 		}
 	}
