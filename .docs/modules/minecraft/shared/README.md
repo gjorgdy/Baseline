@@ -10,4 +10,4 @@ Build the module from the repository root:
 .\gradlew.bat :minecraft:shared:build
 ```
 
-See the primary [README](../../README.md) for project and mod setup instructions.
+See the primary [README](../../../../README.md) for project and mod setup instructions.

@@ -12,4 +12,4 @@ Build the mod from the repository root:
 
 Mention suggestions use Fabric play payloads from the client to its game server and back; the server proxies bounded prefix queries through its authenticated central relay connection. Minecraft's native command-suggestion UI displays matching offline and online Discord-linked accounts. Both the client and a compatible Fabric server must have Baseline installed; unsupported servers keep ordinary chat behavior without autocomplete.
 
-See the primary [README](../../README.md) for development-server and installation instructions, and the [vanilla-client compatibility checklist](../COMPATIBILITY.md) for the join test.
+See the primary [README](../../../../README.md) for development-server and installation instructions, and the [vanilla-client compatibility checklist](../COMPATIBILITY.md) for the join test.

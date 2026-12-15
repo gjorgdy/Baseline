@@ -59,7 +59,7 @@ Completed items moved from `TODO.md` on 2026-12-12.
 
 ### P2 — Chat presentation
 
-- [x] **[P2 · L] Add colored user nametags compatibly.** Reused the existing nickname and role-color profile sync and activated player-name styling on both loaders without changing the protocol; vanilla-client runtime joins remain unverified in `minecraft/COMPATIBILITY.md`.
+- [x] **[P2 · L] Add colored user nametags compatibly.** Reused the existing nickname and role-color profile sync and activated player-name styling on both loaders without changing the protocol; vanilla-client runtime joins remain unverified in `modules/minecraft/COMPATIBILITY.md`.
 - [x] **[P2 · S] Match vanilla advancement message text color in recaps.** Applied gray styling to the full advancement recap sentence, matching the vanilla event-message treatment.
 - [x] **[P2 · S] Make advancement names in recaps hoverable.** Added a hover tooltip containing the advancement description.
 - [x] **[P2 · S] Make player names in event messages hoverable.** Added identity tooltips to names in join, leave, death, and advancement messages.

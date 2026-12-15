@@ -105,4 +105,4 @@ docker run --rm -it --name baseline-central -p 25579:25579 -p 127.0.0.1:80:25580
 
 In this one-off command, `--env-file .env` supplies optional OIDC and Discord settings. Without a complete OIDC configuration, Central forces the container admin listener to loopback, so the published host port cannot reach it; use a native run for local-only unauthenticated access or configure OIDC for container access. The `WEB_ADMIN_PORT` and `WEBSOCKET_PORT` variables are applied by Compose and do not alter manual `docker run` port mappings. Do not publish the admin port on a public host interface.
 
-See the primary [README](../README.md) for configuration, account-management commands, and deployment guidance.
+See the primary [README](../../../README.md) for configuration, account-management commands, and deployment guidance.

@@ -30,7 +30,7 @@ From the repository root, build the project:
 
 ### Set Up your Network
 
-1. **Start Central.** Copy `example.env` to `.env`, then run `docker compose up --build -d`. OIDC is optional; without it, the admin panel accepts loopback connections only (inside Compose it is not reachable through the published host port). Configure OIDC to use the published panel port, or set `WEB_ADMIN_ENABLED=false` to disable the panel. The relay is available at `ws://<central-host>:25579/baseline` by default. See [Central's Docker Compose guide](central/README.md#docker-compose) and [OIDC setup](central/README.md#pocket-id-oidc) for details.
+1. **Start Central.** Copy `example.env` to `.env`, then run `docker compose up --build -d`. OIDC is optional; without it, the admin panel accepts loopback connections only (inside Compose it is not reachable through the published host port). Configure OIDC to use the published panel port, or set `WEB_ADMIN_ENABLED=false` to disable the panel. The relay is available at `ws://<central-host>:25579/baseline` by default. See [Central's Docker Compose guide](.docs/modules/central/README.md#docker-compose) and [OIDC setup](.docs/modules/central/README.md#pocket-id-oidc) for details.
 2. **Install the mod.** Install the Fabric or NeoForge mod that matches your game server, then start the server once. This creates `config/baseline/config.json5`.
 3. **Register the game server.** In the Central console, run `account server register <server-id> <display-name>` (for example, `account server register survival Survival`), or register it in the admin panel. Save the generated access token.
 4. **Connect the mod.** In `config/baseline/config.json5`, set `central_server.url` to the relay URL reachable from the game server and `central_server.access_token` to the token you saved. Restart the game server.
@@ -44,22 +44,24 @@ From the repository root, build the project:
 
 ## Module guides
 
-- [Core](core/README.md) — protocol types and shared chat utilities.
-- [Client](client/README.md) — relay connection, chat dispatch, and media previews.
-- [Central](central/README.md) — relay service, accounts, and console commands.
-- [Discord](discord/README.md) — optional Discord bot and integrations.
-- [Web Admin](web-admin/README.md) — central management panel, normally bound to loopback.
-- [Minecraft Shared](minecraft/shared/README.md) — shared Minecraft runtime.
-- [Minecraft Fabric](minecraft/fabric/README.md) — Fabric 26.3 mod.
-- [Minecraft NeoForge](minecraft/neoforge/README.md) — NeoForge 1.21.1 mod.
-- [Vanilla-client compatibility](minecraft/COMPATIBILITY.md) — version matrix and local join-check procedure.
+- [Core](.docs/modules/core/README.md) — protocol types and shared chat utilities.
+- [Client](.docs/modules/client/README.md) — relay connection, chat dispatch, and media previews.
+- [Central](.docs/modules/central/README.md) — relay service, accounts, and console commands.
+- [Discord](.docs/modules/discord/README.md) — optional Discord bot and integrations.
+- [Web Admin](.docs/modules/web-admin/README.md) — central management panel, normally bound to loopback.
+- [Minecraft Shared](.docs/modules/minecraft/shared/README.md) — shared Minecraft runtime.
+- [Minecraft Fabric](.docs/modules/minecraft/fabric/README.md) — Fabric 26.3 mod.
+- [Minecraft NeoForge](.docs/modules/minecraft/neoforge/README.md) — NeoForge 1.21.1 mod.
+- [Vanilla-client compatibility](.docs/modules/minecraft/COMPATIBILITY.md) — version matrix and local join-check procedure.
 
-See [DIAGRAMS.md](DIAGRAMS.md) for architecture diagrams and the project's historical source-size timeline.
+See [DIAGRAMS.md](.docs/DIAGRAMS.md) for architecture diagrams and the project's historical source-size timeline.
+
+See [SYNCHRONIZATION.md](.docs/SYNCHRONIZATION.md) for synchronized objects, event triggers, and reconciliation behavior.
 
 ## Protocol
 
-See [PROTOCOL.md](PROTOCOL.md) for wire-message formats, directions, fields, and validation rules.
+See [PROTOCOL.md](.docs/PROTOCOL.md) for wire-message formats, directions, fields, and validation rules.
 
 ## Mod API
 
-See [API.md](API.md) for the public Minecraft API, Maven Local coordinates, and integration examples.
+See [API.md](.docs/API.md) for the public Minecraft API, Maven Local coordinates, and integration examples.

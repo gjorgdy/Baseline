@@ -20,4 +20,4 @@ For example, launch NeoForge with a configured `main` account using:
 .\gradlew.bat :minecraft:neoforge:runClient -Pdevauth.account=main
 ```
 
-See the primary [README](../../README.md) for development-server and installation instructions, and the [vanilla-client compatibility checklist](../COMPATIBILITY.md) for the join test.
+See the primary [README](../../../../README.md) for development-server and installation instructions, and the [vanilla-client compatibility checklist](../COMPATIBILITY.md) for the join test.

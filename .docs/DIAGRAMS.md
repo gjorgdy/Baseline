@@ -163,6 +163,6 @@ sequenceDiagram
 ## Implementation references
 
 - [Protocol and sync semantics](PROTOCOL.md)
-- [Project overview and module guides](README.md)
-- [Central relay](central/README.md), [client library](client/README.md), and [core protocol](core/README.md)
-- [Discord integration](discord/README.md), [web admin](web-admin/README.md), [shared Minecraft runtime](minecraft/shared/README.md), [Fabric adapter](minecraft/fabric/README.md), and [NeoForge adapter](minecraft/neoforge/README.md)
+- [Project overview and module guides](../README.md)
+- [Central relay](modules/central/README.md), [client library](modules/client/README.md), and [core protocol](modules/core/README.md)
+- [Discord integration](modules/discord/README.md), [web admin](modules/web-admin/README.md), [shared Minecraft runtime](modules/minecraft/shared/README.md), [Fabric adapter](modules/minecraft/fabric/README.md), and [NeoForge adapter](modules/minecraft/neoforge/README.md)
