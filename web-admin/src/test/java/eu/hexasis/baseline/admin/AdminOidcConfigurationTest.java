@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -15,6 +16,25 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class AdminOidcConfigurationTest {
+	@Test
+	@Tag("TestID=VCS-UT-OIDC-006")
+	void treatsBlankOidcValuesAsNotConfiguredAndRejectsPartialConfiguration(@TempDir Path temporaryDirectory)
+				throws Exception {
+		Path envFile = temporaryDirectory.resolve(".env");
+		Files.writeString(envFile, """
+				ADMIN_OIDC_ISSUER=
+				ADMIN_OIDC_DISCOVERY_URL=
+				ADMIN_OIDC_CLIENT_ID=
+				ADMIN_OIDC_CLIENT_SECRET=
+				ADMIN_OIDC_REDIRECT_URI=
+				ADMIN_OIDC_ALLOWED_GROUPS=
+				""");
+
+		assertEquals(Optional.empty(), AdminOidcConfiguration.fromEnvironmentFileIfConfigured(envFile, Map.of()));
+		assertThrows(IllegalArgumentException.class, () -> AdminOidcConfiguration.fromEnvironmentIfConfigured(
+				Map.of("ADMIN_OIDC_CLIENT_ID", "partially-configured")));
+	}
+
 	@Test
 	@Tag("TestID=VCS-UT-OIDC-001")
 	void acceptsSecurePublicProviderAndPanelUrls() {
@@ -93,6 +113,19 @@ final class AdminOidcConfigurationTest {
 		publicHttpDiscovery.put("ADMIN_OIDC_DISCOVERY_URL", "http://id.example.test/.well-known/openid-configuration");
 		assertThrows(IllegalArgumentException.class,
 				() -> AdminOidcConfiguration.fromEnvironment(publicHttpDiscovery));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-OIDC-007")
+	void acceptsAnOptionalViewerGroup() {
+		Map<String, String> environment = validEnvironment();
+		environment.put("ADMIN_OIDC_VIEWER_GROUP", " baseline-viewers ");
+
+		assertEquals(Optional.of("baseline-viewers"),
+				AdminOidcConfiguration.fromEnvironment(environment).viewerGroup());
+
+		environment.put("ADMIN_OIDC_VIEWER_GROUP", " ");
+		assertEquals(Optional.empty(), AdminOidcConfiguration.fromEnvironment(environment).viewerGroup());
 	}
 
 	private static Map<String, String> validEnvironment() {

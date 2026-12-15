@@ -1,8 +1,13 @@
 import { state } from "./state.js";
 import { createActionForm, node, showToast } from "./dom.js";
 import { refreshOverview } from "./overview.js";
+import { isViewerMode } from "./viewer-mode.js";
 
 export async function performAction(action, fields, confirmation, draftKind = null) {
+  if (isViewerMode()) {
+    showToast("Viewer access is read-only");
+    return false;
+  }
   if (confirmation && !window.confirm(confirmation)) return false;
   try {
     const response = await fetch("/api/action", {
@@ -34,6 +39,7 @@ export async function performAction(action, fields, confirmation, draftKind = nu
 }
 
 export function openMergeDialog(accountId) {
+  if (isViewerMode()) return;
   const account = state.accountRows.find(candidate => candidate.id === accountId);
   if (!account) return;
   const options = state.accountRows
@@ -57,6 +63,7 @@ export function openMergeDialog(accountId) {
 }
 
 export function openAssociationDialog(kind, accountId) {
+  if (isViewerMode()) return;
   const dialog = document.querySelector("#association-dialog");
   const form = kind === "identity"
     ? createActionForm("account.link", "Add identity mapping", [

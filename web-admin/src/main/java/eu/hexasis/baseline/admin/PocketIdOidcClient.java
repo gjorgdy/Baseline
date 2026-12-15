@@ -106,12 +106,17 @@ public final class PocketIdOidcClient implements AdminAuthenticator {
 					oidcTokenResponse.getOIDCTokens().getIDToken(), new Nonce(pendingLogin.nonce()));
 			String subject = claims.getSubject().getValue();
 			Object groupClaim = claims.getClaim("groups");
-			if (!(groupClaim instanceof List<?> groups)
-					|| groups.stream().noneMatch(group -> group instanceof String groupName
-							&& configuration.allowedGroups().contains(groupName))) {
+			if (!(groupClaim instanceof List<?> groups)) {
 				throw new SecurityException("OIDC user is not a member of an authorized Pocket ID group");
 			}
-			return sessions.createSession(subject);
+			boolean administrator = groups.stream().anyMatch(group -> group instanceof String groupName
+					&& configuration.allowedGroups().contains(groupName));
+			String viewerGroup = configuration.viewerGroup().orElse(null);
+			boolean viewer = viewerGroup != null && groups.contains(viewerGroup);
+			if (!administrator && !viewer) {
+				throw new SecurityException("OIDC user is not a member of an authorized Pocket ID group");
+			}
+			return sessions.createSession(subject, viewer && !administrator);
 		} catch (SecurityException exception) {
 			throw exception;
 		} catch (Exception exception) {

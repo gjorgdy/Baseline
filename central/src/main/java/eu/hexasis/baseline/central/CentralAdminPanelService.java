@@ -18,6 +18,7 @@ import eu.hexasis.baseline.discord.AccountStore.LinkResult;
 import eu.hexasis.baseline.discord.BaselineChannelReference;
 import eu.hexasis.baseline.discord.BaselineRoleReference;
 import eu.hexasis.baseline.discord.Configuration;
+import eu.hexasis.baseline.discord.DiscordEnvironmentSettings;
 import eu.hexasis.baseline.discord.DiscordDiagnostic;
 import eu.hexasis.baseline.discord.Integration;
 import eu.hexasis.baseline.discord.MinecraftProfileNameResolver;
@@ -58,6 +59,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 	private final BaselineServer server;
 	private final PlayerStatisticsService playerStatistics;
 	private final Supplier<Integration> discordIntegration;
+	private final DiscordEnvironmentSettings discordEnvironmentSettings;
 	private final MinecraftUsernameResolver profileResolver;
 	private final ExternalUsernameCache discordUsernameCache;
 	private final ExternalUsernameCache minecraftUsernameCache;
@@ -65,23 +67,39 @@ final class CentralAdminPanelService implements AdminPanelService {
 	CentralAdminPanelService(AccountService accounts, BaselineServer server,
 			Supplier<Integration> discordIntegration) {
 		this(accounts, server, discordIntegration, new MojangProfileResolver(), new MojangProfileResolver(),
-			discordUsernameResolver(discordIntegration));
+			discordUsernameResolver(discordIntegration), DiscordEnvironmentSettings.empty());
+	}
+
+	CentralAdminPanelService(AccountService accounts, BaselineServer server,
+			Supplier<Integration> discordIntegration, DiscordEnvironmentSettings discordEnvironmentSettings) {
+		this(accounts, server, discordIntegration, new MojangProfileResolver(), new MojangProfileResolver(),
+			discordUsernameResolver(discordIntegration), discordEnvironmentSettings);
 	}
 
 	CentralAdminPanelService(AccountService accounts, BaselineServer server,
 			Supplier<Integration> discordIntegration, MinecraftUsernameResolver profileResolver) {
 		this(accounts, server, discordIntegration, profileResolver, new MojangProfileResolver(),
-			discordUsernameResolver(discordIntegration));
+			discordUsernameResolver(discordIntegration), DiscordEnvironmentSettings.empty());
 	}
 
 	CentralAdminPanelService(AccountService accounts, BaselineServer server,
 			Supplier<Integration> discordIntegration, MinecraftUsernameResolver profileResolver,
 			MinecraftProfileNameResolver profileNameResolver,
 			Function<String, CompletableFuture<Optional<String>>> discordUsernameResolver) {
+		this(accounts, server, discordIntegration, profileResolver, profileNameResolver,
+			discordUsernameResolver, DiscordEnvironmentSettings.empty());
+	}
+
+	private CentralAdminPanelService(AccountService accounts, BaselineServer server,
+			Supplier<Integration> discordIntegration, MinecraftUsernameResolver profileResolver,
+			MinecraftProfileNameResolver profileNameResolver,
+			Function<String, CompletableFuture<Optional<String>>> discordUsernameResolver,
+			DiscordEnvironmentSettings discordEnvironmentSettings) {
 		this.accounts = accounts;
 		this.server = server;
 		playerStatistics = new PlayerStatisticsService(accounts, server);
 		this.discordIntegration = discordIntegration;
+		this.discordEnvironmentSettings = discordEnvironmentSettings;
 		this.profileResolver = profileResolver;
 		discordUsernameCache = new ExternalUsernameCache(discordUsernameResolver);
 		minecraftUsernameCache = new ExternalUsernameCache(
@@ -200,7 +218,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 	@Override
 	public JsonObject settings() throws SQLException {
 		CentralSettings settings = CentralSettings.fromStoredValuesOrDefaults(accounts.applicationSettings());
-		Configuration discord = settings.discordConfiguration();
+		Configuration discord = discordEnvironmentSettings.applyTo(settings.discordConfiguration());
 		JsonObject response = new JsonObject();
 		response.addProperty("discordEnabled", discord.enabled());
 		response.addProperty("discordTokenConfigured", discord.token() != null && !discord.token().isBlank());
@@ -208,6 +226,17 @@ final class CentralAdminPanelService implements AdminPanelService {
 		response.addProperty("discordAdminUserIds", String.join(", ", discord.adminUserIds().stream().sorted().toList()));
 		response.addProperty("discordLogChannelId", valueOrEmpty(discord.logChannelId()));
 		response.addProperty("discordStatusCategoryId", valueOrEmpty(discord.statusCategoryId()));
+		JsonObject environmentManaged = new JsonObject();
+		environmentManaged.addProperty("discordEnabled", discordEnvironmentSettings.isConfigured("DISCORD_ENABLED"));
+		environmentManaged.addProperty("discordToken", discordEnvironmentSettings.isConfigured("DISCORD_TOKEN"));
+		environmentManaged.addProperty("discordGuildId", discordEnvironmentSettings.isConfigured("DISCORD_GUILD_ID"));
+		environmentManaged.addProperty("discordAdminUserIds",
+				discordEnvironmentSettings.isConfigured("DISCORD_ADMIN_USER_IDS"));
+		environmentManaged.addProperty("discordLogChannelId",
+				discordEnvironmentSettings.isConfigured("DISCORD_LOG_CHANNEL_ID"));
+		environmentManaged.addProperty("discordStatusCategoryId",
+				discordEnvironmentSettings.isConfigured("DISCORD_STATUS_CATEGORY_ID"));
+		response.add("discordEnvironmentManaged", environmentManaged);
 		response.addProperty("websocketPath", settings.websocketPath());
 		return response;
 	}
@@ -395,17 +424,17 @@ final class CentralAdminPanelService implements AdminPanelService {
 	private String saveCentralSettings(JsonObject fields) throws SQLException {
 		CentralSettings current = CentralSettings.fromStoredValuesOrDefaults(accounts.applicationSettings());
 		Configuration currentDiscord = current.discordConfiguration();
-		String enabledValue = requiredField(fields, "discordEnabled").strip();
-		if (!enabledValue.equals("true") && !enabledValue.equals("false")) {
-			throw new IllegalArgumentException("Discord enabled must be true or false");
-		}
+		boolean enabled = discordEnvironmentSettings.isConfigured("DISCORD_ENABLED")
+				? currentDiscord.enabled() : parseBooleanField(requiredField(fields, "discordEnabled"), "Discord enabled");
 		String clearTokenValue = optionalField(fields, "clearDiscordToken");
 		if (clearTokenValue != null && !clearTokenValue.equals("true") && !clearTokenValue.equals("false")) {
 			throw new IllegalArgumentException("Clear Discord token must be true or false");
 		}
 		boolean clearToken = "true".equals(clearTokenValue);
 		String token = optionalField(fields, "discordToken");
-		if (clearToken) {
+		if (discordEnvironmentSettings.isConfigured("DISCORD_TOKEN")) {
+			token = currentDiscord.token();
+		} else if (clearToken) {
 			token = null;
 		} else if (token == null) {
 			token = currentDiscord.token();
@@ -413,25 +442,44 @@ final class CentralAdminPanelService implements AdminPanelService {
 			token = token.strip();
 		}
 		Set<String> adminUserIds = new LinkedHashSet<>();
-		String configuredAdminUserIds = optionalField(fields, "discordAdminUserIds");
-		if (configuredAdminUserIds != null) {
-			for (String userId : configuredAdminUserIds.split(",")) {
-				if (!userId.isBlank()) {
-					adminUserIds.add(userId.strip());
+		if (discordEnvironmentSettings.isConfigured("DISCORD_ADMIN_USER_IDS")) {
+			adminUserIds.addAll(currentDiscord.adminUserIds());
+		} else {
+			String configuredAdminUserIds = optionalField(fields, "discordAdminUserIds");
+			if (configuredAdminUserIds != null) {
+				for (String userId : configuredAdminUserIds.split(",")) {
+					if (!userId.isBlank()) {
+						adminUserIds.add(userId.strip());
+					}
 				}
 			}
 		}
 		Configuration discord = new Configuration(
-				Boolean.parseBoolean(enabledValue), token,
-				emptyToNull(optionalField(fields, "discordGuildId")), adminUserIds,
-				emptyToNull(optionalField(fields, "discordLogChannelId")),
-				emptyToNull(optionalField(fields, "discordStatusCategoryId")));
-		discord.validate();
+				enabled, token,
+				discordEnvironmentSettings.isConfigured("DISCORD_GUILD_ID")
+						? currentDiscord.guildId() : emptyToNull(optionalField(fields, "discordGuildId")),
+				adminUserIds,
+				discordEnvironmentSettings.isConfigured("DISCORD_LOG_CHANNEL_ID")
+						? currentDiscord.logChannelId() : emptyToNull(optionalField(fields, "discordLogChannelId")),
+				discordEnvironmentSettings.isConfigured("DISCORD_STATUS_CATEGORY_ID")
+						? currentDiscord.statusCategoryId() : emptyToNull(optionalField(fields, "discordStatusCategoryId")));
+		discordEnvironmentSettings.applyTo(discord).validate();
 		String submittedPath = optionalField(fields, "websocketPath");
 		CentralSettings updated = new CentralSettings(discord,
 				submittedPath == null ? "/" : submittedPath);
 		accounts.saveApplicationSettings(updated.toStoredValues());
 		return "Settings saved. Restart the central server for changes to take effect.";
+	}
+
+	private static boolean parseBooleanField(String value, String fieldName) {
+		String normalized = value.strip();
+		if (normalized.equals("true")) {
+			return true;
+		}
+		if (normalized.equals("false")) {
+			return false;
+		}
+		throw new IllegalArgumentException(fieldName + " must be true or false");
 	}
 
 	private static String auditTarget(JsonObject fields) {

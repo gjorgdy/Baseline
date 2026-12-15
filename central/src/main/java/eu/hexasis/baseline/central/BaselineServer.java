@@ -5,6 +5,7 @@ import eu.hexasis.baseline.admin.AdminAuthenticator;
 import eu.hexasis.baseline.admin.AdminPanel;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.discord.Configuration;
+import eu.hexasis.baseline.discord.DiscordEnvironmentSettings;
 import eu.hexasis.baseline.discord.Integration;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
@@ -32,6 +33,8 @@ final class BaselineServer {
 	private final AccountService accountService;
 	private final Configuration discordConfiguration;
 	private final AdminAuthenticator adminAuthenticator;
+	private final boolean adminPanelEnabled;
+	private final DiscordEnvironmentSettings discordEnvironmentSettings;
 	private final CentralConsole console;
 	private volatile RelaySocketServer relay;
 	private volatile Integration discordModule;
@@ -57,6 +60,15 @@ final class BaselineServer {
 			String host, int port, String adminHost, int adminPort,
 			ChatScopeConfiguration chatScopes, AccountService accountService,
 			CentralSettings settings, AdminAuthenticator adminAuthenticator) {
+		this(host, port, adminHost, adminPort, chatScopes, accountService, settings, adminAuthenticator, true,
+				DiscordEnvironmentSettings.empty());
+	}
+
+	BaselineServer(
+			String host, int port, String adminHost, int adminPort,
+			ChatScopeConfiguration chatScopes, AccountService accountService,
+			CentralSettings settings, AdminAuthenticator adminAuthenticator, boolean adminPanelEnabled,
+			DiscordEnvironmentSettings discordEnvironmentSettings) {
 		this.host = host;
 		this.port = port;
 		this.adminHost = adminHost;
@@ -66,6 +78,8 @@ final class BaselineServer {
 		this.accountService = accountService;
 		this.discordConfiguration = settings.discordConfiguration();
 		this.adminAuthenticator = adminAuthenticator;
+		this.adminPanelEnabled = adminPanelEnabled;
+		this.discordEnvironmentSettings = discordEnvironmentSettings;
 		console = new CentralConsole(accountService, chatScopes, this::broadcastConsoleFrame,
 				this::connectedServerNames, channel -> relay != null && relay.hasChatAudience(channel));
 	}
@@ -147,12 +161,20 @@ final class BaselineServer {
 					discordModule.start();
 					relay.publishConnectedStatuses();
 				} else {
-					System.out.println("Discord integration is disabled (enable it in admin panel settings).");
+					System.out.println("Discord integration is disabled (enable it in DISCORD_ENABLED or admin settings).");
 				}
-				adminPanel = new AdminPanel(new InetSocketAddress(adminHost, adminPort),
-						new CentralAdminPanelService(accountService, this, () -> discordModule), adminAuthenticator);
-				adminPanel.start();
-				System.out.printf("Admin panel listening on http://%s:%d%n", adminHost, adminPanel.port());
+				if (adminPanelEnabled) {
+					adminPanel = new AdminPanel(new InetSocketAddress(adminHost, adminPort),
+							new CentralAdminPanelService(accountService, this, () -> discordModule,
+									discordEnvironmentSettings), adminAuthenticator);
+					adminPanel.start();
+					System.out.printf("Admin panel listening on http://%s:%d%n", adminHost, adminPanel.port());
+					if (adminAuthenticator == null) {
+						System.out.println("OIDC is not configured; the admin panel is unauthenticated and restricted to loopback.");
+					}
+				} else {
+					System.out.println("Admin panel is disabled (set WEB_ADMIN_ENABLED=true to enable it).");
+				}
 				ready = true;
 				System.out.println("Type /help to see available console commands.");
 				console.start();

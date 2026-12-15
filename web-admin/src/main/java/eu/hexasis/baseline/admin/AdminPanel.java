@@ -19,6 +19,7 @@ import java.security.MessageDigest;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
@@ -41,19 +42,20 @@ public final class AdminPanel implements AutoCloseable {
 	private final HttpServer server;
 	private final AdminPanelService service;
 	private final AdminAuthenticator authenticator;
+	private final AdminSession loopbackSession;
 	private final ExecutorService executor;
 	private final ExecutorService eventStreamExecutor;
 	private final Semaphore eventStreamPermits = new Semaphore(MAX_EVENT_STREAMS);
 
 	/**
-	 * Creates an admin panel HTTP server bound to a loopback or any-local address.
+	 * Creates an admin panel HTTP server bound to a loopback address, or any-local with OIDC authentication.
 	 *
 	 * @param address loopback address or any-local address and HTTP port
 	 * @param service service that supplies panel data and operations
-	 * @param authenticator OIDC authenticator that validates operators and stores sessions
+	 * @param authenticator OIDC authenticator, or null to allow loopback-only local access
 	 * @throws IOException if the HTTP server cannot bind to the address
-	 * @throws IllegalArgumentException if the address is neither loopback nor any-local, or a required dependency
-	 *                                  is null
+	 * @throws IllegalArgumentException if the address is not allowed for the authentication mode or a required
+	 *                                  dependency is null
 	 */
 	public AdminPanel(InetSocketAddress address, AdminPanelService service, AdminAuthenticator authenticator)
 			throws IOException {
@@ -64,11 +66,15 @@ public final class AdminPanel implements AutoCloseable {
 		if (service == null) {
 			throw new IllegalArgumentException("Admin panel service must not be null");
 		}
-		if (authenticator == null) {
-			throw new IllegalArgumentException("Admin panel authentication must be configured");
+		if (authenticator == null && !address.getAddress().isLoopbackAddress()) {
+			throw new IllegalArgumentException("The admin panel must bind to loopback when OIDC is not configured");
 		}
 		this.service = service;
 		this.authenticator = authenticator;
+		loopbackSession = authenticator == null
+				? new AdminSession("local-loopback", "local-loopback", UUID.randomUUID().toString(),
+						Long.MAX_VALUE, Long.MAX_VALUE, false)
+				: null;
 		server = HttpServer.create(address, 32);
 		executor = Executors.newFixedThreadPool(4, runnable -> {
 			Thread thread = new Thread(runnable, "baseline-admin-web");
@@ -103,6 +109,11 @@ public final class AdminPanel implements AutoCloseable {
 
 	private void handleRequest(HttpExchange exchange) throws IOException {
 		addSecurityHeaders(exchange);
+		if (authenticator == null && !exchange.getRemoteAddress().getAddress().isLoopbackAddress()) {
+			sendJson(exchange, 403, error("The admin panel is available only from loopback when OIDC is not configured"));
+			exchange.close();
+			return;
+		}
 		String path = exchange.getRequestURI().getPath();
 		if (path.equals("/api/events")) {
 			AdminSession session = currentSession(exchange);
@@ -141,7 +152,10 @@ public final class AdminPanel implements AutoCloseable {
 				return;
 			}
 			switch (path) {
-				case "/" -> serveAsset(exchange, "index.html", "text/html; charset=utf-8", session.csrfToken());
+				case "/", "/overview", "/statistics", "/world-map", "/accounts", "/links", "/roles",
+						"/servers", "/channels", "/discord", "/operations", "/traffic", "/audit", "/settings" ->
+					serveAsset(exchange, "index.html", "text/html; charset=utf-8", session.csrfToken(),
+							authenticator == null ? "loopback" : "oidc", session.viewer());
 				case "/app.css" -> serveAsset(exchange, "app.css", "text/css; charset=utf-8");
 				case "/themes/blade-runner.css" -> serveAsset(exchange, "themes/blade-runner.css", "text/css; charset=utf-8");
 				case "/themes/minecraft.css" -> serveAsset(exchange, "themes/minecraft.css", "text/css; charset=utf-8");
@@ -172,6 +186,7 @@ public final class AdminPanel implements AutoCloseable {
 				case "/js/world-map.js" -> serveAsset(exchange, "js/world-map.js", "text/javascript; charset=utf-8");
 				case "/js/actions.js" -> serveAsset(exchange, "js/actions.js", "text/javascript; charset=utf-8");
 				case "/js/resource-drafts.js" -> serveAsset(exchange, "js/resource-drafts.js", "text/javascript; charset=utf-8");
+				case "/js/viewer-mode.js" -> serveAsset(exchange, "js/viewer-mode.js", "text/javascript; charset=utf-8");
 				case "/js/admin-app.js" -> serveAsset(exchange, "js/admin-app.js", "text/javascript; charset=utf-8");
 				case "/js/legacy-admin.js" -> serveAsset(exchange, "js/legacy-admin.js", "text/javascript; charset=utf-8");
 				case "/api/overview" -> serveOverview(exchange);
@@ -219,6 +234,10 @@ public final class AdminPanel implements AutoCloseable {
 	}
 
 	private void completeLogin(HttpExchange exchange) throws IOException {
+		if (authenticator == null) {
+			sendJson(exchange, 404, error("OIDC sign-in is not configured"));
+			return;
+		}
 		if (!exchange.getRequestMethod().equals("GET")) {
 			sendJson(exchange, 405, error("Use GET to complete sign-in"));
 			return;
@@ -264,14 +283,17 @@ public final class AdminPanel implements AutoCloseable {
 			sendJson(exchange, 403, error("Sign-out request failed CSRF validation"));
 			return;
 		}
-		authenticator.logout(session.sessionId());
-		clearSessionCookie(exchange);
+		if (authenticator != null) {
+			authenticator.logout(session.sessionId());
+			clearSessionCookie(exchange);
+		}
 		exchange.getResponseHeaders().set("Cache-Control", "no-store");
 		exchange.sendResponseHeaders(204, -1);
 	}
 
 	private AdminSession currentSession(HttpExchange exchange) {
-		return authenticator.findSession(sessionCookie(exchange)).orElse(null);
+		return authenticator == null ? loopbackSession
+				: authenticator.findSession(sessionCookie(exchange)).orElse(null);
 	}
 
 	private void rejectUnauthenticatedRequest(HttpExchange exchange, String path) throws IOException {
@@ -330,13 +352,13 @@ public final class AdminPanel implements AutoCloseable {
 	private void setOidcStateCookie(HttpExchange exchange, String state) {
 		exchange.getResponseHeaders().add("Set-Cookie", OIDC_STATE_COOKIE_NAME + "=" + state
 				+ "; Path=/auth/callback; Max-Age=300; HttpOnly; SameSite=Lax"
-				+ (authenticator.secureCookies() ? "; Secure" : ""));
+				+ (secureCookies() ? "; Secure" : ""));
 	}
 
 	private void clearOidcStateCookie(HttpExchange exchange) {
 		exchange.getResponseHeaders().add("Set-Cookie", OIDC_STATE_COOKIE_NAME
 				+ "=; Path=/auth/callback; Max-Age=0; HttpOnly; SameSite=Lax"
-				+ (authenticator.secureCookies() ? "; Secure" : ""));
+				+ (secureCookies() ? "; Secure" : ""));
 	}
 
 	private static boolean constantTimeEquals(String first, String second) {
@@ -357,13 +379,17 @@ public final class AdminPanel implements AutoCloseable {
 	private void setSessionCookie(HttpExchange exchange, AdminSession session) {
 		exchange.getResponseHeaders().add("Set-Cookie", SESSION_COOKIE_NAME + "=" + session.sessionId()
 				+ "; Path=/; Max-Age=" + AdminSessionStore.sessionCookieMaxAgeSeconds()
-				+ "; HttpOnly; SameSite=Lax" + (authenticator.secureCookies() ? "; Secure" : ""));
+				+ "; HttpOnly; SameSite=Lax" + (secureCookies() ? "; Secure" : ""));
 	}
 
 	private void clearSessionCookie(HttpExchange exchange) {
 		exchange.getResponseHeaders().add("Set-Cookie", SESSION_COOKIE_NAME
 				+ "=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
-				+ (authenticator.secureCookies() ? "; Secure" : ""));
+				+ (secureCookies() ? "; Secure" : ""));
+	}
+
+	private boolean secureCookies() {
+		return authenticator != null && authenticator.secureCookies();
 	}
 
 	private static void redirect(HttpExchange exchange, String location) throws IOException {
@@ -422,7 +448,7 @@ public final class AdminPanel implements AutoCloseable {
 				}
 				long now = System.nanoTime();
 				if (now >= nextSessionValidation) {
-					if (authenticator.findSession(sessionId).isEmpty()) {
+					if (!isSessionActive(sessionId)) {
 						break;
 					}
 					nextSessionValidation = now + TimeUnit.SECONDS.toNanos(1);
@@ -471,6 +497,12 @@ public final class AdminPanel implements AutoCloseable {
 			exchange.close();
 			eventStreamPermits.release();
 		}
+	}
+
+	private boolean isSessionActive(String sessionId) {
+		return authenticator == null
+				? loopbackSession.sessionId().equals(sessionId)
+				: authenticator.findSession(sessionId).isPresent();
 	}
 
 	private static void enqueueRelayTrafficEvent(BlockingQueue<JsonObject> events, JsonObject event) {
@@ -607,6 +639,10 @@ public final class AdminPanel implements AutoCloseable {
 			sendJson(exchange, 405, error("Use POST to perform an action"));
 			return;
 		}
+		if (session.viewer()) {
+			sendJson(exchange, 403, error("Viewer sessions cannot perform administrative actions"));
+			return;
+		}
 		if (!hasValidCsrfToken(exchange, session)) {
 			sendJson(exchange, 403, error("Action request failed CSRF validation"));
 			return;
@@ -660,7 +696,7 @@ public final class AdminPanel implements AutoCloseable {
 			String originScheme = originUri.getScheme();
 			boolean supportedOriginScheme = originScheme != null
 					&& (originScheme.equalsIgnoreCase("http") || originScheme.equalsIgnoreCase("https"));
-			boolean configuredOriginScheme = authenticator.secureCookies()
+			boolean configuredOriginScheme = secureCookies()
 				? originScheme != null && originScheme.equalsIgnoreCase("https")
 				: originScheme != null && originScheme.equalsIgnoreCase("http");
 			int defaultOriginPort = originScheme != null && originScheme.equalsIgnoreCase("https") ? 443 : 80;
@@ -695,11 +731,17 @@ public final class AdminPanel implements AutoCloseable {
 	}
 
 	private void serveAsset(HttpExchange exchange, String name, String contentType) throws IOException {
-		serveAsset(exchange, name, contentType, null);
+		serveAsset(exchange, name, contentType, null, null, false);
 	}
 
 	private void serveAsset(HttpExchange exchange, String name, String contentType, String csrfToken)
 			throws IOException {
+		serveAsset(exchange, name, contentType, csrfToken, null, false);
+	}
+
+	private void serveAsset(
+			HttpExchange exchange, String name, String contentType, String csrfToken,
+			String authMode, boolean viewerMode) throws IOException {
 		if (!exchange.getRequestMethod().equals("GET")) {
 			sendJson(exchange, 405, error("Use GET to load the panel"));
 			return;
@@ -713,6 +755,10 @@ public final class AdminPanel implements AutoCloseable {
 			if (csrfToken != null) {
 				String html = new String(bytes, StandardCharsets.UTF_8)
 						.replace("__BASELINE_CSRF_TOKEN__", csrfToken);
+				if (authMode != null) {
+					html = html.replace("__BASELINE_AUTH_MODE__", authMode)
+							.replace("__BASELINE_VIEWER_MODE__", Boolean.toString(viewerMode));
+				}
 				bytes = html.getBytes(StandardCharsets.UTF_8);
 			}
 			exchange.getResponseHeaders().set("Content-Type", contentType);

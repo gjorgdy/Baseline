@@ -37,6 +37,41 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class AdminPanelTest {
 	@Test
+	@Tag("TestID=VCS-UT-WEB-018")
+	void allowsLoopbackPanelWithoutOidcAndRejectsWildcardBinding() throws Exception {
+		try (AdminPanel panel = new AdminPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), emptyAdminPanelService(), null)) {
+			panel.start();
+			HttpResponse<String> response = HttpClient.newHttpClient().send(
+					HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + panel.port() + "/api/settings"))
+							.GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+
+			assertEquals(200, response.statusCode());
+		}
+
+		assertThrows(IllegalArgumentException.class, () -> new AdminPanel(
+				new InetSocketAddress(InetAddress.getByName("0.0.0.0"), 0), emptyAdminPanelService(), null));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WEB-019")
+	void servesEventStreamWithoutOidcOnLoopback() throws Exception {
+		try (AdminPanel panel = new AdminPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), emptyAdminPanelService(), null)) {
+			panel.start();
+			URI eventsUri = URI.create("http://127.0.0.1:" + panel.port() + "/api/events");
+			HttpResponse<InputStream> response = HttpClient.newHttpClient().send(
+					HttpRequest.newBuilder(eventsUri).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+
+			assertEquals(200, response.statusCode());
+			try (InputStream eventStream = response.body()) {
+				assertEquals("{}", readNamedEventData(eventStream, "overview"));
+			}
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-WEB-008")
 	void allowsWildcardBindingForContainerPortPublishing() throws Exception {
 		try (AdminPanel panel = newPanel(
@@ -581,6 +616,52 @@ final class AdminPanelTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-WEB-020")
+	void servesTabPathsAndRejectsViewerWriteActions() throws Exception {
+		AtomicInteger performedActions = new AtomicInteger();
+		AdminPanelService service = new AdminPanelService() {
+			@Override
+			public JsonObject overview() {
+				return new JsonObject();
+			}
+
+			@Override
+			public String perform(String action, JsonObject fields) {
+				performedActions.incrementAndGet();
+				return "performed";
+			}
+		};
+		try (AdminPanel panel = newPanel(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0),
+				service, new TestAdminAuthenticator(false, false, true))) {
+			panel.start();
+			HttpClient client = HttpClient.newHttpClient();
+			URI baseUri = URI.create("http://127.0.0.1:" + panel.port());
+			for (String path : List.of("/overview", "/statistics", "/world-map", "/accounts", "/links",
+					"/roles", "/servers", "/channels", "/discord", "/operations", "/traffic", "/audit", "/settings")) {
+				HttpResponse<String> page = client.send(
+						HttpRequest.newBuilder(baseUri.resolve(path))
+								.header("Cookie", "baseline-admin-session=" + TestAdminAuthenticator.VIEWER_SESSION_ID)
+								.GET().build(), HttpResponse.BodyHandlers.ofString());
+				assertEquals(200, page.statusCode(), path);
+				assertTrue(page.body().contains("data-auth-mode=\"oidc\""), path);
+				assertTrue(page.body().contains("data-viewer-mode=\"true\""), path);
+			}
+
+			HttpResponse<String> action = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/api/action"))
+							.header("Cookie", "baseline-admin-session=" + TestAdminAuthenticator.VIEWER_SESSION_ID)
+							.header("Origin", baseUri.toString())
+							.header("X-CSRF-Token", TestAdminAuthenticator.CSRF_TOKEN)
+							.header("Content-Type", "application/json")
+							.POST(HttpRequest.BodyPublishers.ofString(
+									"{\"action\":\"account.create\",\"fields\":{\"nickname\":\"Alice\"}}"))
+							.build(), HttpResponse.BodyHandlers.ofString());
+			assertEquals(403, action.statusCode());
+			assertEquals(0, performedActions.get());
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-WEB-016")
 	void requiresAnAuthenticatedSessionForPanelAssetsApisAndEventStreams() throws Exception {
 		try (AdminPanel panel = newPanel(
@@ -974,7 +1055,7 @@ final class AdminPanelTest {
 		Map<String, String> scripts = new LinkedHashMap<>();
 		for (String moduleName : List.of("app.js", "audit.js", "statistics.js", "date-range-filter.js", "state.js", "dom.js", "theme.js", "table-search.js",
 				"accounts.js", "servers.js", "channels.js", "roles.js", "discord-mappings.js", "overview.js", "actions.js",
-				"relay-traffic.js", "world-map.js", "resource-drafts.js")) {
+				"relay-traffic.js", "world-map.js", "resource-drafts.js", "viewer-mode.js")) {
 			HttpResponse<String> script = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/js/" + moduleName)).GET().build(),
 					HttpResponse.BodyHandlers.ofString());

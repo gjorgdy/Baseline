@@ -3,7 +3,6 @@ package eu.hexasis.baseline.central;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.discord.Configuration;
 
-import java.io.IOException;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -34,17 +33,13 @@ record CentralSettings(Configuration discordConfiguration, String websocketPath)
 				WebSocketPath.DEFAULT_PATH);
 	}
 
-	static CentralSettings loadOrInitialize(AccountService accounts) throws IOException, SQLException {
+	static CentralSettings loadOrInitialize(AccountService accounts) throws SQLException {
 		Map<String, String> storedSettings = accounts.applicationSettings();
 		if (storedSettings.containsKey(VERSION_KEY)) {
-			CentralSettings settings = fromStoredValues(storedSettings);
-			settings.discordConfiguration().validate();
-			return settings;
+			return fromStoredValues(storedSettings);
 		}
 
-		Configuration legacyConfiguration = Configuration.load();
-		legacyConfiguration.validate();
-		CentralSettings settings = new CentralSettings(legacyConfiguration, WebSocketPath.DEFAULT_PATH);
+		CentralSettings settings = defaults();
 		accounts.saveApplicationSettings(settings.toStoredValues());
 		return settings;
 	}

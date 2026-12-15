@@ -1,0 +1,81 @@
+let viewerMode = false;
+
+const MUTATION_BUTTON_SELECTOR = [
+  "button[data-create-resource]",
+  "button.record-action",
+  "button[data-add-association]",
+  "button[data-merge-account-id]",
+  "button[data-cancel-draft]",
+  "button[data-action]",
+  ".resource-edit-form button",
+  ".action-form button[type=submit]"
+].join(", ");
+
+const EDITABLE_CONTROL_SELECTOR = [
+  ".resource-edit-form input:not([type=hidden])",
+  ".resource-edit-form select",
+  ".resource-edit-form textarea",
+  ".action-form input:not([type=hidden])",
+  ".action-form select",
+  ".action-form textarea"
+].join(", ");
+
+export function initializeViewerMode() {
+  const isOidc = document.documentElement.dataset.authMode === "oidc";
+  const toggle = document.querySelector("#viewer-mode-toggle");
+  viewerMode = isOidc
+    ? document.documentElement.dataset.viewerMode === "true"
+    : toggle?.getAttribute("aria-pressed") === "true";
+  applyViewerMode();
+
+  toggle?.addEventListener("click", () => {
+    setViewerMode(!viewerMode);
+  });
+
+  const observer = new MutationObserver(applyViewerMode);
+  observer.observe(document.querySelector("#app") || document.body, { childList: true, subtree: true });
+}
+
+export function isViewerMode() {
+  return viewerMode;
+}
+
+function setViewerMode(enabled) {
+  viewerMode = enabled;
+  applyViewerMode();
+}
+
+function applyViewerMode() {
+  document.body.classList.toggle("viewer-mode", viewerMode);
+  document.documentElement.dataset.viewerMode = String(viewerMode);
+
+  const toggle = document.querySelector("#viewer-mode-toggle");
+  if (toggle) {
+    toggle.setAttribute("aria-pressed", String(viewerMode));
+    toggle.textContent = `Viewer mode: ${viewerMode ? "On" : "Off"}`;
+  }
+
+  const role = document.querySelector("#access-role");
+  if (role) role.textContent = viewerMode ? "Viewer" : "Administrator";
+
+  document.querySelectorAll(MUTATION_BUTTON_SELECTOR).forEach(button => {
+    setViewerDisabledState(button, true);
+  });
+  document.querySelectorAll(EDITABLE_CONTROL_SELECTOR).forEach(control => {
+    setViewerDisabledState(control);
+  });
+}
+
+function setViewerDisabledState(control, hideInViewerMode = false) {
+  if (control.dataset.viewerModeOriginalDisabled === undefined) {
+    control.dataset.viewerModeOriginalDisabled = String(control.disabled);
+  }
+  control.disabled = viewerMode || control.dataset.viewerModeOriginalDisabled === "true";
+
+  if (hideInViewerMode) {
+    if (control.dataset.viewerModeOriginalHidden === undefined) {
+      control.dataset.viewerModeOriginalHidden = String(control.hidden);
+    }
+    control.hidden = viewerMode || control.dataset.viewerModeOriginalHidden === "true";
+  }
+}

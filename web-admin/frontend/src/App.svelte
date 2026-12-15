@@ -1,6 +1,9 @@
 <script>
   import { onMount } from "svelte";
 
+  const authMode = document.documentElement.dataset.authMode || "loopback";
+  const viewerMode = document.documentElement.dataset.viewerMode === "true";
+
   onMount(() => {
     import("../../src/main/resources/eu/hexasis/baseline/admin/js/app.js").catch(() => {
       const connectionStatus = document.querySelector("#connection-status");
@@ -14,9 +17,18 @@
 <header class="topbar">
   <div class="brand-mark">C</div>
   <div class="brand-copy"><strong>Central</strong><span>Server administration</span></div>
+  <button id="navigation-toggle" class="quiet-button navigation-toggle" type="button"
+          aria-expanded="false" aria-controls="admin-navigation" aria-label="Open navigation">
+    <span aria-hidden="true">☰</span>
+  </button>
   <div class="topbar-actions">
     <span id="connection-status" class="connection-status" role="status" aria-live="polite" data-state="connecting">Connecting to live updates</span>
-    <button id="logout-button" class="quiet-button" type="button">Sign out</button>
+    {#if authMode === "oidc"}
+      <span id="access-role" class="access-role">{viewerMode ? "Viewer" : "Administrator"}</span>
+      <button id="logout-button" class="quiet-button" type="button">Sign out</button>
+    {:else}
+      <button id="viewer-mode-toggle" class="quiet-button" type="button" aria-pressed="false">Viewer mode: Off</button>
+    {/if}
   </div>
 </header>
 <main>
@@ -24,28 +36,28 @@
     <div>
       <h1>Administration</h1>
     </div>
-    <div class="local-badge"><span></span> Authenticated access</div>
+    <div class="local-badge"><span></span> Restricted access</div>
   </section>
   <div class="workspace">
-    <nav class="sidebar" aria-label="Administration sections">
+    <nav id="admin-navigation" class="sidebar" aria-label="Administration sections">
       <div class="nav-group" role="group" aria-label="Overview, player statistics, and session map">
-        <button class="nav-button active" type="button" data-view-target="overview">Overview</button>
-        <button class="nav-button" type="button" data-view-target="statistics">Player Stats</button>
-        <button class="nav-button" type="button" data-view-target="world-map">World Map</button>
+        <a class="nav-button active" href="/overview" data-view-target="overview" aria-current="page">Overview</a>
+        <a class="nav-button" href="/statistics" data-view-target="statistics">Player Stats</a>
+        <a class="nav-button" href="/world-map" data-view-target="world-map">World Map</a>
       </div>
       <div class="nav-group" role="group" aria-label="Users and integrations">
-        <button class="nav-button" type="button" data-view-target="accounts">Users <span id="account-count" class="nav-count">0</span></button>
-        <button class="nav-button" type="button" data-view-target="links">Links <span id="account-link-count" class="nav-count">0</span></button>
-        <button class="nav-button" type="button" data-view-target="roles">Roles <span id="role-count" class="nav-count">0</span></button>
-        <button class="nav-button" type="button" data-view-target="servers">Servers <span id="server-count" class="nav-count">0</span></button>
-        <button class="nav-button" type="button" data-view-target="channels">Channels <span id="channel-count" class="nav-count">0</span></button>
-        <button class="nav-button" type="button" data-view-target="discord">Mappings <span id="discord-mapping-count" class="nav-count">0</span></button>
+        <a class="nav-button" href="/accounts" data-view-target="accounts">Users <span id="account-count" class="nav-count">0</span></a>
+        <a class="nav-button" href="/links" data-view-target="links">Links <span id="account-link-count" class="nav-count">0</span></a>
+        <a class="nav-button" href="/roles" data-view-target="roles">Roles <span id="role-count" class="nav-count">0</span></a>
+        <a class="nav-button" href="/servers" data-view-target="servers">Servers <span id="server-count" class="nav-count">0</span></a>
+        <a class="nav-button" href="/channels" data-view-target="channels">Channels <span id="channel-count" class="nav-count">0</span></a>
+        <a class="nav-button" href="/discord" data-view-target="discord">Mappings <span id="discord-mapping-count" class="nav-count">0</span></a>
       </div>
       <div class="nav-group" role="group" aria-label="Operations, relay traffic, and settings">
-        <button class="nav-button" type="button" data-view-target="operations">Operations</button>
-        <button class="nav-button" type="button" data-view-target="traffic">Relay Traffic</button>
-        <button class="nav-button" type="button" data-view-target="audit">Audit Log</button>
-        <button class="nav-button" type="button" data-view-target="settings">Settings</button>
+        <a class="nav-button" href="/operations" data-view-target="operations">Operations</a>
+        <a class="nav-button" href="/traffic" data-view-target="traffic">Relay Traffic</a>
+        <a class="nav-button" href="/audit" data-view-target="audit">Audit Log</a>
+        <a class="nav-button" href="/settings" data-view-target="settings">Settings</a>
       </div>
     </nav>
     <div class="workspace-content">
@@ -256,6 +268,7 @@
             </section>
             <section class="card settings-panel" aria-labelledby="discord-settings-title">
               <div class="card-heading"><div><h2 id="discord-settings-title">Discord</h2></div></div>
+              <p id="discord-environment-notice" class="muted" role="status" aria-live="polite"></p>
               <label for="discord-enabled">Discord integration
                 <select id="discord-enabled" name="discordEnabled" required>
                   <option value="false">Disabled</option>

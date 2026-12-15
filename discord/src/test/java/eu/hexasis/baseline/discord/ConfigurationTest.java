@@ -44,6 +44,24 @@ final class ConfigurationTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-DIS-006")
+	void tracksConfiguredEnvironmentFieldsAndAppliesThemOverStoredSettings() throws IOException {
+		Path envFile = temporaryDirectory.resolve("discord-overrides.env");
+		Files.writeString(envFile, "DISCORD_GUILD_ID=123456789012345678\nDISCORD_ENABLED=true\n");
+
+		DiscordEnvironmentSettings environmentSettings = DiscordEnvironmentSettings.load(envFile, Map.of());
+		Configuration stored = new Configuration(false, "stored-token", "234567890123456789",
+				Set.of("345678901234567890"), "456789012345678901", null);
+		Configuration effective = environmentSettings.applyTo(stored);
+
+		assertEquals(Set.of("DISCORD_GUILD_ID", "DISCORD_ENABLED"), environmentSettings.configuredVariables());
+		assertTrue(effective.enabled());
+		assertEquals("123456789012345678", effective.guildId());
+		assertEquals("stored-token", effective.token());
+		assertEquals("456789012345678901", effective.logChannelId());
+	}
+
+	@Test
 	@Tag("TestID:VCS-UT-DIS-002")
 	void loadsQuotedValuesAndIgnoresComments() throws IOException {
 		Path envFile = temporaryDirectory.resolve("quoted.env");

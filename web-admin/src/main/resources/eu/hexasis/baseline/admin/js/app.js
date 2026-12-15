@@ -11,31 +11,71 @@ import { initializeTableSearch } from "./table-search.js";
 import { initializeTheme } from "./theme.js";
 import { initializeSettings } from "./settings.js";
 import { initializeWorldMap } from "./world-map.js";
+import { initializeViewerMode, isViewerMode } from "./viewer-mode.js";
 
 const accountsElement = document.querySelector("#accounts");
 const serversElement = document.querySelector("#servers");
+const viewNames = new Set(Array.from(document.querySelectorAll(".view"), view => view.id.slice("view-".length)));
 
-function setView(viewName) {
+function setView(viewName, historyMode = "push") {
+  if (!viewNames.has(viewName)) return;
   document.querySelectorAll(".view").forEach(view => {
     const active = view.id === `view-${viewName}`;
     view.hidden = !active;
     view.classList.toggle("active", active);
   });
   document.querySelectorAll(".nav-button").forEach(button => {
-    button.classList.toggle("active", button.dataset.viewTarget === viewName);
+    const active = button.dataset.viewTarget === viewName;
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
   });
+  const path = `/${viewName}`;
+  if (historyMode !== "none" && window.location.pathname !== path) {
+    const updateHistory = historyMode === "replace" ? "replaceState" : "pushState";
+    window.history[updateHistory]({}, "", path);
+  }
+  setNavigationExpanded(false);
 }
 
+function setNavigationExpanded(expanded) {
+  const toggle = document.querySelector("#navigation-toggle");
+  const workspace = document.querySelector(".workspace");
+  if (!toggle || !workspace) return;
+  toggle.setAttribute("aria-expanded", String(expanded));
+  toggle.setAttribute("aria-label", expanded ? "Close navigation" : "Open navigation");
+  workspace.classList.toggle("navigation-open", expanded);
+}
+
+function viewFromLocation() {
+  const path = window.location.pathname.replace(/\/$/, "") || "/";
+  const viewName = path === "/" ? "overview" : path.slice(1);
+  return viewNames.has(viewName) ? viewName : "overview";
+}
+
+initializeViewerMode();
 initializeTheme();
 initializeSettings();
 initializeTableSearch();
 connectOverviewEvents();
-document.querySelectorAll("[data-view-target]").forEach(button => button.addEventListener("click", () => setView(button.dataset.viewTarget)));
-document.querySelectorAll("[data-open-view]").forEach(button => button.addEventListener("click", () => setView(button.dataset.openView)));
+document.querySelectorAll("[data-view-target]").forEach(link => link.addEventListener("click", event => {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  setView(link.dataset.viewTarget);
+}));
+document.querySelectorAll("[data-open-view]").forEach(button => button.addEventListener("click", () => {
+  setView(button.dataset.openView);
+}));
+document.querySelector("#navigation-toggle")?.addEventListener("click", event => {
+  setNavigationExpanded(event.currentTarget.getAttribute("aria-expanded") !== "true");
+});
+window.addEventListener("popstate", () => setView(viewFromLocation(), "none"));
+const initialView = viewFromLocation();
+setView(initialView, window.location.pathname === `/${initialView}` ? "none" : "replace");
 initializeWorldMap();
 accountsElement.addEventListener("click", event => {
   const addButton = event.target.closest("[data-add-association]");
-  if (addButton) {
+  if (addButton && !isViewerMode()) {
     openAssociationDialog(addButton.dataset.addAssociation, addButton.dataset.accountId);
   }
 });
@@ -48,11 +88,13 @@ serversElement.addEventListener("click", event => {
 document.addEventListener("click", event => {
   const createButton = event.target.closest("[data-create-resource]");
   if (createButton) {
+    if (isViewerMode()) return;
     addResourceDraft(createButton.dataset.createResource);
     return;
   }
   const cancelDraft = event.target.closest("[data-cancel-draft]");
   if (cancelDraft) {
+    if (isViewerMode()) return;
     cancelResourceDraft(cancelDraft.dataset.cancelDraft);
     return;
   }
@@ -63,11 +105,12 @@ document.addEventListener("click", event => {
   }
   const mergeButton = event.target.closest("[data-merge-account-id]");
   if (mergeButton) {
+    if (isViewerMode()) return;
     openMergeDialog(mergeButton.dataset.mergeAccountId);
     return;
   }
   const button = event.target.closest(".record-action");
-  if (!button) return;
+  if (!button || isViewerMode()) return;
   performAction(button.dataset.action, JSON.parse(button.dataset.fields), button.dataset.confirm);
 });
 document.querySelector("#copy-server-token").addEventListener("click", async () => {
@@ -99,6 +142,7 @@ document.addEventListener("submit", async event => {
   const form = event.target.closest(".action-form, .resource-edit-form");
   if (!form) return;
   event.preventDefault();
+  if (isViewerMode()) return;
   const submitButton = form.querySelector("button[type=submit]");
   const fields = Object.fromEntries(new FormData(form).entries());
   let action = form.dataset.emptyAction && !fields.nickname.trim() ? form.dataset.emptyAction : form.dataset.action;

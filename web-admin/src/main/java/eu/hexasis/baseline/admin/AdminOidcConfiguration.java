@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /** Validated configuration for the admin panel's OpenID Connect client. */
@@ -18,6 +19,7 @@ public final class AdminOidcConfiguration {
 	private static final String CLIENT_SECRET = "ADMIN_OIDC_CLIENT_SECRET";
 	private static final String REDIRECT_URI = "ADMIN_OIDC_REDIRECT_URI";
 	private static final String ALLOWED_GROUPS = "ADMIN_OIDC_ALLOWED_GROUPS";
+	private static final String VIEWER_GROUP = "ADMIN_OIDC_VIEWER_GROUP";
 
 	private final URI issuer;
 	private final URI discoveryUri;
@@ -25,16 +27,18 @@ public final class AdminOidcConfiguration {
 	private final String clientSecret;
 	private final URI redirectUri;
 	private final Set<String> allowedGroups;
+	private final Optional<String> viewerGroup;
 
 	private AdminOidcConfiguration(
 			URI issuer, URI discoveryUri, String clientId, String clientSecret,
-			URI redirectUri, Set<String> allowedGroups) {
+			URI redirectUri, Set<String> allowedGroups, String viewerGroup) {
 		this.issuer = issuer;
 		this.discoveryUri = discoveryUri;
 		this.clientId = clientId;
 		this.clientSecret = clientSecret;
 		this.redirectUri = redirectUri;
 		this.allowedGroups = Set.copyOf(allowedGroups);
+		this.viewerGroup = Optional.ofNullable(viewerGroup);
 	}
 
 	/**
@@ -64,8 +68,9 @@ public final class AdminOidcConfiguration {
 			throw new IllegalArgumentException(REDIRECT_URI + " must end with /auth/callback");
 		}
 		Set<String> allowedGroups = parseAllowedGroups(required(environment, ALLOWED_GROUPS));
+		String viewerGroup = parseViewerGroup(environment.get(VIEWER_GROUP));
 		return new AdminOidcConfiguration(issuer, discoveryUri, clientId, clientSecret,
-				redirectUri, allowedGroups);
+				redirectUri, allowedGroups, viewerGroup);
 	}
 
 	/**
@@ -79,8 +84,52 @@ public final class AdminOidcConfiguration {
 	 */
 	public static AdminOidcConfiguration fromEnvironmentFile(
 			Path envFile, Map<String, String> environment) throws IOException {
+		return fromEnvironment(readEnvironmentFile(envFile, environment));
+	}
+
+	/**
+	 * Reads OIDC settings from a dotenv file and returns empty when none are configured.
+	 *
+	 * @param envFile dotenv file to read when present
+	 * @param environment process environment values
+	 * @return validated OIDC configuration when any OIDC setting is configured, or empty otherwise
+	 * @throws IOException if the dotenv file cannot be read
+	 * @throws IllegalArgumentException if a partial or invalid OIDC configuration is supplied
+	 */
+	public static Optional<AdminOidcConfiguration> fromEnvironmentFileIfConfigured(
+			Path envFile, Map<String, String> environment) throws IOException {
+		return fromEnvironmentIfConfigured(readEnvironmentFile(envFile, environment));
+	}
+
+	/**
+	 * Returns empty when no OIDC setting has a non-blank value; partial configurations remain invalid.
+	 *
+	 * @param environment merged dotenv and process environment values
+	 * @return validated configuration when configured, otherwise empty
+	 */
+	public static Optional<AdminOidcConfiguration> fromEnvironmentIfConfigured(Map<String, String> environment) {
+		if (environment == null) {
+			throw new IllegalArgumentException("OIDC environment values are required");
+		}
+		boolean configured = Set.of(
+				ISSUER, DISCOVERY_URL, CLIENT_ID, CLIENT_SECRET, REDIRECT_URI, ALLOWED_GROUPS, VIEWER_GROUP)
+				.stream()
+				.anyMatch(key -> environment.containsKey(key) && !environment.get(key).isBlank());
+		return configured ? Optional.of(fromEnvironment(environment)) : Optional.empty();
+	}
+
+	/**
+	 * Reads dotenv values and overlays process environment values.
+	 *
+	 * @param envFile dotenv file to read when present
+	 * @param environment process environment values
+	 * @return immutable merged environment values
+	 * @throws IOException if the dotenv file cannot be read
+	 */
+	public static Map<String, String> readEnvironmentFile(Path envFile, Map<String, String> environment)
+			throws IOException {
 		if (envFile == null || environment == null) {
-			throw new IllegalArgumentException("OIDC environment file and values are required");
+			throw new IllegalArgumentException("Environment file and values are required");
 		}
 		Map<String, String> values = new LinkedHashMap<>();
 		if (Files.exists(envFile)) {
@@ -104,7 +153,7 @@ public final class AdminOidcConfiguration {
 			}
 		}
 		values.putAll(environment);
-		return fromEnvironment(values);
+		return Map.copyOf(values);
 	}
 
 	/** @return the exact configured OpenID Connect issuer */
@@ -135,6 +184,11 @@ public final class AdminOidcConfiguration {
 	/** @return immutable set of authorized Pocket ID group names */
 	public Set<String> allowedGroups() {
 		return allowedGroups;
+	}
+
+	/** @return configured Pocket ID group that receives read-only viewer access, if any */
+	public Optional<String> viewerGroup() {
+		return viewerGroup;
 	}
 
 	/** @return whether the session cookie must be marked Secure */
@@ -202,6 +256,18 @@ public final class AdminOidcConfiguration {
 			groups.add(trimmed);
 		}
 		return groups;
+	}
+
+	private static String parseViewerGroup(String value) {
+		if (value == null || value.isBlank()) {
+			return null;
+		}
+		String group = value.strip();
+		if (group.length() > 255 || group.chars().anyMatch(Character::isISOControl)) {
+			throw new IllegalArgumentException(VIEWER_GROUP
+					+ " must be a Pocket ID group name of at most 255 characters");
+		}
+		return group;
 	}
 
 	private static boolean containsControlCharacters(String value) {

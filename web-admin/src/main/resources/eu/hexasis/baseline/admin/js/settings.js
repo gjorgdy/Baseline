@@ -3,9 +3,34 @@ import { node } from "./dom.js";
 const settingsForm = document.querySelector("#central-settings-form");
 const settingsStatus = document.querySelector("#central-settings-status");
 const tokenStatus = document.querySelector("#discord-token-status");
+const discordEnvironmentNotice = document.querySelector("#discord-environment-notice");
 const deliveryList = document.querySelector("#discord-deliveries");
 const deliveryStatus = document.querySelector("#discord-deliveries-status");
 const diagnosticsList = document.querySelector("#discord-diagnostics");
+const discordEnvironmentFields = [
+  ["discordEnabled", "DISCORD_ENABLED"],
+  ["discordToken", "DISCORD_TOKEN"],
+  ["discordGuildId", "DISCORD_GUILD_ID"],
+  ["discordAdminUserIds", "DISCORD_ADMIN_USER_IDS"],
+  ["discordLogChannelId", "DISCORD_LOG_CHANNEL_ID"],
+  ["discordStatusCategoryId", "DISCORD_STATUS_CATEGORY_ID"]
+];
+
+function renderEnvironmentManagedFields(settings) {
+  const managedVariables = [];
+  for (const [fieldName, variableName] of discordEnvironmentFields) {
+    const managed = settings.discordEnvironmentManaged?.[fieldName] === true;
+    settingsForm.elements.namedItem(fieldName).disabled = managed;
+    if (managed) managedVariables.push(variableName);
+  }
+  settingsForm.elements.namedItem("clearDiscordToken").disabled =
+    settings.discordEnvironmentManaged?.discordToken === true;
+  if (managedVariables.length) {
+    discordEnvironmentNotice.textContent = `The following fields are disabled because they are assigned in the environment: ${managedVariables.join(", ")}. Environment values take precedence over settings saved here; edit the corresponding values in .env to change them.`;
+  } else {
+    discordEnvironmentNotice.textContent = "Discord settings can be managed here or assigned through DISCORD_* environment variables.";
+  }
+}
 
 async function loadSettings() {
   if (!settingsForm) return;
@@ -22,9 +47,10 @@ async function loadSettings() {
     settingsForm.elements.namedItem("discordLogChannelId").value = settings.discordLogChannelId || "";
     settingsForm.elements.namedItem("discordStatusCategoryId").value = settings.discordStatusCategoryId || "";
     settingsForm.elements.namedItem("websocketPath").value = settings.websocketPath || "/baseline";
-    tokenStatus.textContent = settings.discordTokenConfigured
-      ? "A bot token is stored."
-      : "No bot token is stored.";
+    renderEnvironmentManagedFields(settings);
+    tokenStatus.textContent = settings.discordEnvironmentManaged?.discordToken
+      ? "A bot token is assigned through DISCORD_TOKEN and is not shown here."
+      : settings.discordTokenConfigured ? "A bot token is stored." : "No bot token is stored.";
     settingsStatus.textContent = "";
   } catch (error) {
     settingsStatus.textContent = error.message;

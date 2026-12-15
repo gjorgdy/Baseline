@@ -61,6 +61,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     discordAdminUserIds: "234567890123456789",
     discordLogChannelId: "",
     discordStatusCategoryId: "",
+    discordEnvironmentManaged: { discordGuildId: true },
     websocketPath: "/baseline"
   };
   const discordDiagnostics = [{
@@ -157,10 +158,29 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
   );
   const target = document.createElement("div");
   document.body.replaceChildren(target);
+  window.history.replaceState({}, "", "/");
   const component = mount(App, { target });
 
   try {
     await vi.waitFor(() => expect(eventSources).toHaveLength(1));
+    expect(window.location.pathname).toBe("/overview");
+    expect(target.querySelector("#logout-button")).toBeNull();
+    expect(target.querySelector("#viewer-mode-toggle")).not.toBeNull();
+    const navigationToggle = target.querySelector("#navigation-toggle");
+    expect(navigationToggle.getAttribute("aria-expanded")).toBe("false");
+    navigationToggle.click();
+    expect(navigationToggle.getAttribute("aria-expanded")).toBe("true");
+    target.querySelector('[data-view-target="servers"]').click();
+    expect(window.location.pathname).toBe("/servers");
+    expect(navigationToggle.getAttribute("aria-expanded")).toBe("false");
+    target.querySelector('[data-view-target="accounts"]').click();
+    expect(window.location.pathname).toBe("/accounts");
+    window.history.back();
+    await vi.waitFor(() => expect(window.location.pathname).toBe("/servers"));
+    expect(target.querySelector("#view-servers").hidden).toBe(false);
+    window.history.forward();
+    await vi.waitFor(() => expect(window.location.pathname).toBe("/accounts"));
+    expect(target.querySelector("#view-accounts").hidden).toBe(false);
     eventSources[0].emit("overview", overviewData);
     await vi.waitFor(() => expect(target.querySelector("#stats").textContent).toContain("Online players"));
     expect(target.querySelector("#stats").textContent).toContain("4");
@@ -213,6 +233,10 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector("#discord-diagnostics").textContent).toContain("Manage Webhooks");
     expect(target.querySelector("#discord-deliveries").textContent).not.toContain("message body");
     expect(settingsForm.elements.namedItem("discordGuildId").value).toBe("123456789012345678");
+    expect(settingsForm.elements.namedItem("discordGuildId").disabled).toBe(true);
+    expect(settingsForm.elements.namedItem("discordEnabled").disabled).toBe(false);
+    expect(target.querySelector("#discord-environment-notice").textContent)
+      .toContain("DISCORD_GUILD_ID");
     expect(settingsForm.elements.namedItem("discordToken").value).toBe("");
     expect(target.querySelector("#discord-token-status").textContent).toContain("A bot token is stored");
     settingsForm.elements.namedItem("discordEnabled").value = "true";
@@ -229,6 +253,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       websocketPath: "/",
       clearDiscordToken: "false"
     });
+    expect(JSON.parse(settingsAction.options.body).fields).not.toHaveProperty("discordGuildId");
     expect(settingsAction.options.headers["X-CSRF-Token"]).toBe("test-csrf-token");
     await vi.waitFor(() => expect(requests.filter(request => request.url === "/api/settings").length)
       .toBeGreaterThanOrEqual(2));
@@ -386,6 +411,26 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       rules: { "color-contrast": { enabled: false } }
     });
     expect(statisticsAccessibility.violations).toEqual([]);
+
+    const viewerToggle = target.querySelector("#viewer-mode-toggle");
+    const createButton = target.querySelector("button[data-create-resource]");
+    const modifyButton = target.querySelector("button.record-action");
+    const editableServerName = target.querySelector('#servers input[name="displayName"]');
+    const actionCount = requests.filter(request => request.url === "/api/action").length;
+    viewerToggle.click();
+    expect(viewerToggle.getAttribute("aria-pressed")).toBe("true");
+    expect(createButton.hidden).toBe(true);
+    expect(createButton.disabled).toBe(true);
+    expect(modifyButton.hidden).toBe(true);
+    expect(modifyButton.disabled).toBe(true);
+    expect(editableServerName.disabled).toBe(true);
+    createButton.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    modifyButton.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(requests.filter(request => request.url === "/api/action")).toHaveLength(actionCount);
+    viewerToggle.click();
+    expect(viewerToggle.getAttribute("aria-pressed")).toBe("false");
+    expect(createButton.disabled).toBe(false);
+    expect(editableServerName.disabled).toBe(false);
   } finally {
     unmount(component);
     target.remove();

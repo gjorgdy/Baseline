@@ -6,6 +6,7 @@ import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.IpGeolocation;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.discord.Configuration;
+import eu.hexasis.baseline.discord.DiscordEnvironmentSettings;
 import eu.hexasis.baseline.discord.MinecraftProfileNameResolver;
 import eu.hexasis.baseline.discord.MinecraftUsernameResolver;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
@@ -80,6 +81,52 @@ final class CentralAdminPanelServiceTest {
 
 			assertThrows(IllegalArgumentException.class, () -> service.perform("central.settings.save", fields));
 			assertTrue(accounts.applicationSettings().isEmpty());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-CFG-003")
+	void environmentManagedDiscordSettingsOverrideAndCannotBeChangedFromThePanel() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("discord-env-settings.sqlite"))) {
+			Configuration storedDiscord = new Configuration(false, null, "234567890123456789", Set.of(), null, null);
+			accounts.saveApplicationSettings(new CentralSettings(storedDiscord, "/").toStoredValues());
+			DiscordEnvironmentSettings environment = DiscordEnvironmentSettings.fromEnvironment(
+					Map.of("DISCORD_GUILD_ID", "123456789012345678"));
+			CentralAdminPanelService service = createService(accounts, environment);
+
+			JsonObject settings = service.settings();
+			assertEquals("123456789012345678", settings.get("discordGuildId").getAsString());
+			assertTrue(settings.getAsJsonObject("discordEnvironmentManaged")
+					.get("discordGuildId").getAsBoolean());
+
+			JsonObject fields = new JsonObject();
+			fields.addProperty("discordEnabled", "false");
+			fields.addProperty("discordGuildId", "345678901234567890");
+			fields.addProperty("discordAdminUserIds", "");
+			fields.addProperty("websocketPath", "/");
+			service.perform("central.settings.save", fields);
+
+			CentralSettings persisted = CentralSettings.fromStoredValuesOrDefaults(accounts.applicationSettings());
+			assertEquals("234567890123456789", persisted.discordConfiguration().guildId());
+			assertEquals("123456789012345678", service.settings().get("discordGuildId").getAsString());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-CFG-004")
+	void validatesDiscordSettingsAfterApplyingEnvironmentOverrides() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("discord-env-startup.sqlite"))) {
+			Configuration incompleteStoredSettings = new Configuration(true, null, null, Set.of(), null, null);
+			accounts.saveApplicationSettings(new CentralSettings(incompleteStoredSettings, "/").toStoredValues());
+
+			CentralSettings storedSettings = CentralSettings.loadOrInitialize(accounts);
+			DiscordEnvironmentSettings environment = DiscordEnvironmentSettings.fromEnvironment(Map.of(
+					"DISCORD_ENABLED", "true",
+					"DISCORD_TOKEN", "environment-token",
+					"DISCORD_GUILD_ID", "123456789012345678",
+					"DISCORD_ADMIN_USER_IDS", "234567890123456789"));
+
+			environment.applyTo(storedSettings.discordConfiguration()).validate();
 		}
 	}
 
@@ -654,6 +701,14 @@ final class CentralAdminPanelServiceTest {
 				new ChatScopeConfiguration("baseline", "general"), accounts,
 				new Configuration(false, null, null, Set.of(), null, null));
 		return new CentralAdminPanelService(accounts, server, () -> null);
+	}
+
+	private CentralAdminPanelService createService(AccountService accounts,
+			DiscordEnvironmentSettings discordEnvironmentSettings) {
+		BaselineServer server = new BaselineServer("127.0.0.1", 25579, "127.0.0.1", 25580,
+				new ChatScopeConfiguration("baseline", "general"), accounts,
+				new Configuration(false, null, null, Set.of(), null, null));
+		return new CentralAdminPanelService(accounts, server, () -> null, discordEnvironmentSettings);
 	}
 
 	private CentralAdminPanelService createService(AccountService accounts, MinecraftUsernameResolver resolver) {

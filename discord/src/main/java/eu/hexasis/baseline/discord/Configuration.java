@@ -1,10 +1,8 @@
 package eu.hexasis.baseline.discord;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -20,28 +18,13 @@ public record Configuration(boolean enabled, String token, String guildId,
 	}
 
 	static Configuration load(Path envFile, Map<String, String> environment) throws IOException {
-		Map<String, String> values = new LinkedHashMap<>();
-		if (Files.exists(envFile)) {
-			for (String line : Files.readAllLines(envFile)) {
-				String entry = line.strip();
-				if (entry.isEmpty() || entry.startsWith("#")) {
-					continue;
-				}
-				int separator = entry.indexOf('=');
-				if (separator <= 0) {
-					throw new IllegalArgumentException("Invalid .env entry: " + entry);
-				}
-				String key = entry.substring(0, separator).strip();
-				String value = entry.substring(separator + 1).strip();
-				if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
-					value = value.substring(1, value.length() - 1);
-				} else if (value.length() >= 2 && value.startsWith("'") && value.endsWith("'")) {
-					value = value.substring(1, value.length() - 1);
-				}
-				values.put(key, value);
-			}
+		return DiscordEnvironmentSettings.load(envFile, environment).configuration();
+	}
+
+	static Configuration fromEnvironmentValues(Map<String, String> values) {
+		if (values == null) {
+			throw new IllegalArgumentException("Discord environment values are required");
 		}
-		values.putAll(environment);
 		String enabledValue = values.getOrDefault("DISCORD_ENABLED", "false");
 		if (!enabledValue.equalsIgnoreCase("true") && !enabledValue.equalsIgnoreCase("false")) {
 			throw new IllegalArgumentException("DISCORD_ENABLED must be true or false");
@@ -68,14 +51,14 @@ public record Configuration(boolean enabled, String token, String guildId,
 			return;
 		}
 		if (token == null || token.isBlank()) {
-			throw new IllegalArgumentException("Discord is enabled but the bot token is missing from admin settings");
+			throw new IllegalArgumentException("Discord is enabled but DISCORD_TOKEN is missing from .env or admin settings");
 		}
 		if (isNotSnowflake(guildId)) {
-			throw new IllegalArgumentException("Discord is enabled but the guild ID in admin settings is missing or invalid");
+			throw new IllegalArgumentException("Discord is enabled but DISCORD_GUILD_ID in .env or admin settings is missing or invalid");
 		}
 		if (adminUserIds.isEmpty() || adminUserIds.stream().anyMatch(id -> isNotSnowflake(id))) {
 			throw new IllegalArgumentException(
-					"Discord is enabled but admin settings must contain one or more numeric Discord user IDs");
+					"Discord is enabled but DISCORD_ADMIN_USER_IDS in .env or admin settings must contain one or more numeric Discord user IDs");
 		}
 		if (logChannelId != null && isNotSnowflake(logChannelId)) {
 			throw new IllegalArgumentException("Discord log channel ID must be numeric");

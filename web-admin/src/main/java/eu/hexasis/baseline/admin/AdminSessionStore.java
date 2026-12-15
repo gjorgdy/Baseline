@@ -45,7 +45,7 @@ final class AdminSessionStore {
 		}
 	}
 
-	synchronized AdminSession createSession(String subject) {
+	synchronized AdminSession createSession(String subject, boolean viewer) {
 		long now = System.currentTimeMillis();
 		sessions.entrySet().removeIf(entry -> isExpired(entry.getValue(), now));
 		if (sessions.size() >= MAX_SESSIONS) {
@@ -53,7 +53,7 @@ final class AdminSessionStore {
 		}
 		long absoluteExpiry = now + SESSION_ABSOLUTE_LIFETIME_MILLIS;
 		AdminSession session = new AdminSession(
-				newToken(), subject, newToken(), now + SESSION_IDLE_LIFETIME_MILLIS, absoluteExpiry);
+				newToken(), subject, newToken(), now + SESSION_IDLE_LIFETIME_MILLIS, absoluteExpiry, viewer);
 		sessions.put(session.sessionId(), session);
 		return session;
 	}
@@ -73,7 +73,7 @@ final class AdminSessionStore {
 		}
 		AdminSession refreshedSession = new AdminSession(session.sessionId(), session.subject(), session.csrfToken(),
 				Math.min(now + SESSION_IDLE_LIFETIME_MILLIS, session.absoluteExpiresAtMillis()),
-				session.absoluteExpiresAtMillis());
+				session.absoluteExpiresAtMillis(), session.viewer());
 		sessions.put(sessionId, refreshedSession);
 		return Optional.of(refreshedSession);
 	}

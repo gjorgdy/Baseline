@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -89,7 +90,8 @@ final class PocketIdOidcClientTest {
 					"ADMIN_OIDC_CLIENT_ID", CLIENT_ID,
 					"ADMIN_OIDC_CLIENT_SECRET", CLIENT_SECRET,
 					"ADMIN_OIDC_REDIRECT_URI", providerOrigin + "/auth/callback",
-					"ADMIN_OIDC_ALLOWED_GROUPS", ALLOWED_GROUP));
+					"ADMIN_OIDC_ALLOWED_GROUPS", ALLOWED_GROUP,
+					"ADMIN_OIDC_VIEWER_GROUP", "baseline-viewers"));
 			PocketIdOidcClient client = new PocketIdOidcClient(configuration);
 
 			URI authorizationUri = client.authorizationUri();
@@ -104,6 +106,7 @@ final class PocketIdOidcClientTest {
 
 			AdminSession session = client.completeLogin("one-time-code", expectedState);
 			assertEquals("group-member-subject", session.subject());
+			assertFalse(session.viewer());
 			assertEquals(43, session.sessionId().length());
 			assertTrue(client.findSession(session.sessionId()).isPresent());
 			assertNotNull(submittedCodeVerifier.get());
@@ -114,6 +117,15 @@ final class PocketIdOidcClientTest {
 							.digest(submittedCodeVerifier.get().getBytes(StandardCharsets.US_ASCII)));
 			assertEquals(expectedChallenge, authorizationParameters.get("code_challenge"));
 			assertThrows(SecurityException.class, () -> client.completeLogin("one-time-code", expectedState));
+
+			Map<String, String> viewerLogin = parseParameters(client.authorizationUri().getRawQuery());
+			requestedNonce.set(viewerLogin.get("nonce"));
+			returnedNonce.set(requestedNonce.get());
+			tokenSubject.set("viewer-subject");
+			tokenGroups.set(List.of("baseline-viewers"));
+			AdminSession viewerSession = client.completeLogin("one-time-code", viewerLogin.get("state"));
+			assertEquals("viewer-subject", viewerSession.subject());
+			assertTrue(viewerSession.viewer());
 
 			Map<String, String> deniedLogin = parseParameters(client.authorizationUri().getRawQuery());
 			requestedNonce.set(deniedLogin.get("nonce"));
