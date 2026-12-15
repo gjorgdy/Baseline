@@ -17,6 +17,7 @@ final class StatusManager {
 	private final Guild guild;
 	private final Category category;
 	private final Map<String, VoiceChannel> channels = new HashMap<>();
+	private final Map<String, String> registeredServerNames = new HashMap<>();
 	private final Map<String, Status> statuses = new HashMap<>();
 
 	StatusManager(AccountStore accounts, Warnings warnings, Guild guild, Category category) {
@@ -26,25 +27,45 @@ final class StatusManager {
 		this.category = category;
 	}
 
-	synchronized void start() {
+	void start() {
+		synchronize();
+	}
+
+	synchronized void synchronize() {
 		try {
 			Map<String, String> serverNames = accounts.serverDisplayNames();
 			Map<String, String> mappings = accounts.discordStatusChannels();
+			registeredServerNames.clear();
+			registeredServerNames.putAll(serverNames);
 			Set<String> trackedChannelIds = new HashSet<>();
 			for (var mapping : mappings.entrySet()) {
+				VoiceChannel channel = guild.getVoiceChannelById(mapping.getValue());
 				if (!serverNames.containsKey(mapping.getKey())) {
-					VoiceChannel orphan = guild.getVoiceChannelById(mapping.getValue());
-					if (orphan != null && category.getId().equals(orphan.getParentCategoryId())) {
-						deleteChannel(orphan);
-						trackedChannelIds.add(orphan.getId());
+					if (channel != null && category.getId().equals(channel.getParentCategoryId())) {
+						deleteChannel(channel);
+						trackedChannelIds.add(channel.getId());
 					}
 					accounts.removeDiscordStatusChannel(mapping.getKey());
+					channels.remove(mapping.getKey());
+					statuses.remove(mapping.getKey());
 					continue;
 				}
-				VoiceChannel channel = guild.getVoiceChannelById(mapping.getValue());
 				if (channel != null && category.getId().equals(channel.getParentCategoryId())) {
 					channels.put(mapping.getKey(), channel);
 					trackedChannelIds.add(channel.getId());
+				} else {
+					channels.remove(mapping.getKey());
+				}
+			}
+			for (String serverId : new HashSet<>(channels.keySet())) {
+				if (!serverNames.containsKey(serverId)) {
+					VoiceChannel channel = channels.remove(serverId);
+					if (channel != null && category.getId().equals(channel.getParentCategoryId())
+							&& !trackedChannelIds.contains(channel.getId())) {
+						deleteChannel(channel);
+						trackedChannelIds.add(channel.getId());
+					}
+					statuses.remove(serverId);
 				}
 			}
 			for (var channel : category.getVoiceChannels()) {
@@ -53,11 +74,9 @@ final class StatusManager {
 				}
 			}
 			for (var server : serverNames.entrySet()) {
-				Status status = statuses.getOrDefault(server.getKey(), Status.offline(server.getValue()));
-				if (status.state() == State.OFFLINE) {
-					status = status.withName(server.getValue());
-					statuses.put(server.getKey(), status);
-				}
+				Status status = statuses.getOrDefault(server.getKey(), Status.offline(server.getValue()))
+						.withName(server.getValue());
+				statuses.put(server.getKey(), status);
 				updateChannel(server.getKey(), status);
 			}
 		} catch (java.sql.SQLException e) {
@@ -76,23 +95,29 @@ final class StatusManager {
 
 	synchronized void update(String serverId, String serverName, long uptimeSeconds, int onlinePlayers,
 			int maxPlayers) {
-		Status status = new Status(State.ONLINE, serverName, uptimeSeconds, onlinePlayers, maxPlayers);
+		Status status = new Status(State.ONLINE, registeredServerName(serverId, serverName), uptimeSeconds,
+				onlinePlayers, maxPlayers);
 		statuses.put(serverId, status);
 		updateChannel(serverId, status);
 	}
 
 	synchronized void markOnline(String serverId, String serverName) {
-		Status status = new Status(State.CONNECTING, serverName, 0, 0, 0);
+		Status status = new Status(State.CONNECTING, registeredServerName(serverId, serverName), 0, 0, 0);
 		statuses.put(serverId, status);
 		updateChannel(serverId, status);
 	}
 
 	synchronized void markOffline(String serverId, String serverName) {
 		Status previous = statuses.get(serverId);
-		String displayName = previous == null ? serverName : previous.serverName();
+		String displayName = previous == null
+				? registeredServerName(serverId, serverName) : previous.serverName();
 		Status status = Status.offline(displayName);
 		statuses.put(serverId, status);
 		updateChannel(serverId, status);
+	}
+
+	private String registeredServerName(String serverId, String fallbackName) {
+		return registeredServerNames.getOrDefault(serverId, fallbackName);
 	}
 
 	private void updateChannel(String serverId, Status status) {

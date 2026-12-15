@@ -255,6 +255,12 @@ public interface AccountStore {
 	 */
 	Map<String, String> serverDisplayNames() throws SQLException;
 
+	/** Installs a callback invoked after a server is registered, renamed, or removed.
+	 *
+	 * @param listener callback to install, or {@code null} to clear the callback
+	 */
+	void setServerChangeListener(Runnable listener);
+
 	/** Returns configured Discord status channels keyed by Baseline server ID.
 	 *
 	 * @return an immutable map of server IDs to Discord channel IDs

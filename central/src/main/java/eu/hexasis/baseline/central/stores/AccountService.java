@@ -54,6 +54,7 @@ public final class AccountService implements AutoCloseable {
 	private Consumer<UUID> accountChangeListener = ignored -> { };
 	private final List<Consumer<UUID>> additionalAccountChangeListeners = new ArrayList<>();
 	private final List<Consumer<String>> roleAssignmentChangeListeners = new ArrayList<>();
+	private Runnable serverChangeListener = () -> { };
 
 	/**
 	 * Opens the account database, creating its parent directory and schema if necessary.
@@ -370,6 +371,11 @@ public final class AccountService implements AutoCloseable {
 		accountChangeListener = listener == null ? ignored -> { } : listener;
 	}
 
+	/** Installs a callback used by integrations to synchronize server changes. */
+	public synchronized void setServerChangeListener(Runnable listener) {
+		serverChangeListener = listener == null ? () -> { } : listener;
+	}
+
 	/**
 	 * Sets an account nickname.
 	 *
@@ -444,7 +450,9 @@ public final class AccountService implements AutoCloseable {
 	 */
 	public synchronized String registerServer(
 			String serverId, String displayName, String profilePictureUrl) throws SQLException {
-		return servers.registerServer(serverId, displayName, profilePictureUrl);
+		String token = servers.registerServer(serverId, displayName, profilePictureUrl);
+		serversChanged();
+		return token;
 	}
 
 	/**
@@ -456,6 +464,7 @@ public final class AccountService implements AutoCloseable {
 	 */
 	public synchronized void deleteServer(String serverId) throws SQLException {
 		servers.deleteServer(serverId);
+		serversChanged();
 		allAccountsChanged();
 	}
 
@@ -499,6 +508,7 @@ public final class AccountService implements AutoCloseable {
 	/** Updates the display name for an existing registered server. */
 	public synchronized void updateServerDisplayName(String serverId, String displayName) throws SQLException {
 		servers.updateServerDisplayName(serverId, displayName);
+		serversChanged();
 	}
 
 	/** Updates the optional profile picture URL for an existing registered server. */
@@ -523,6 +533,7 @@ public final class AccountService implements AutoCloseable {
 	public synchronized void registerConnectedServer(
 			String serverId, String displayName, String profilePictureUrl) throws SQLException {
 		servers.registerConnectedServer(serverId, displayName, profilePictureUrl);
+		serversChanged();
 	}
 
 	/** Creates or rotates the credential used by a registered Minecraft server. */
@@ -1428,6 +1439,10 @@ public final class AccountService implements AutoCloseable {
 	private void accountChanged(UUID userId) {
 		accountChangeListener.accept(userId);
 		additionalAccountChangeListeners.forEach(listener -> listener.accept(userId));
+	}
+
+	private void serversChanged() {
+		serverChangeListener.run();
 	}
 
 	private void roleAssignmentChanged(String serverId) {

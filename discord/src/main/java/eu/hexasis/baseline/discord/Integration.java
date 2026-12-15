@@ -64,8 +64,11 @@ public final class Integration implements AutoCloseable {
 				throw new IllegalStateException("Discord status category "
 						+ configuration.statusCategoryId() + " was not found in the configured guild");
 			}
-			statusManager = new StatusManager(accounts, warnings, guild, category);
-			statusManager.start();
+			StatusManager manager = new StatusManager(accounts, warnings, guild, category);
+			statusManager = manager;
+			accounts.setServerChangeListener(() -> eventTasks.execute(
+					"synchronize Discord server status channels", manager::synchronize));
+			manager.start();
 		}
 		Context context = new Context(configuration, accounts, globalChannel, guild, warnings, eventTasks);
 		chatListener = new ChatListener(context, inboundFrames);
@@ -259,6 +262,9 @@ public final class Integration implements AutoCloseable {
 	@Override
 	public void close() {
 		accounts.setAccountChangeListener(null);
+		if (statusManager != null) {
+			accounts.setServerChangeListener(null);
+		}
 		if (synchronizer != null) {
 			synchronizer.close();
 		}

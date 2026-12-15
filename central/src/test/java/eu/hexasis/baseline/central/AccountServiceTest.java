@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -39,6 +40,24 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 final class AccountServiceTest {
 	@TempDir
 	Path temporaryDirectory;
+
+	@Test
+	@Tag("TestID=VCS-UT-SRV-001")
+	void notifiesServerChangeListenerAfterServerRegistrationRenameMetadataUpdateAndRemoval() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("server-change-listener.sqlite"))) {
+			AtomicInteger changes = new AtomicInteger();
+			accounts.setServerChangeListener(changes::incrementAndGet);
+
+			accounts.registerServer("survival", "Survival");
+			assertEquals(1, changes.get());
+			accounts.updateServerDisplayName("survival", "Survival SMP");
+			assertEquals(2, changes.get());
+			accounts.registerConnectedServer("survival", "Survival Connected", null);
+			assertEquals(3, changes.get());
+			accounts.deleteServer("survival");
+			assertEquals(4, changes.get());
+		}
+	}
 
 	@Test
 	@Tag("TestID=VCS-UT-SES-001")

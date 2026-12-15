@@ -166,6 +166,11 @@ final class AccountServiceDiscordAdapter implements AccountStore {
 	}
 
 	@Override
+	public void setServerChangeListener(Runnable listener) {
+		accounts.setServerChangeListener(listener);
+	}
+
+	@Override
 	public Map<String, String> discordStatusChannels() throws SQLException {
 		return accounts.discordStatusChannels();
 	}
