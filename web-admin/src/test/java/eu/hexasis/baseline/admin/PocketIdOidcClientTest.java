@@ -126,6 +126,13 @@ final class PocketIdOidcClientTest {
 			AdminSession viewerSession = client.completeLogin("one-time-code", viewerLogin.get("state"));
 			assertEquals("viewer-subject", viewerSession.subject());
 			assertTrue(viewerSession.viewer());
+			assertTrue(client.findSession(viewerSession.sessionId()).orElseThrow().viewer());
+
+			Map<String, String> administratorViewerLogin = parseParameters(client.authorizationUri().getRawQuery());
+			requestedNonce.set(administratorViewerLogin.get("nonce"));
+			returnedNonce.set(requestedNonce.get());
+			tokenGroups.set(List.of("baseline-viewers", ALLOWED_GROUP));
+			assertFalse(client.completeLogin("one-time-code", administratorViewerLogin.get("state")).viewer());
 
 			Map<String, String> deniedLogin = parseParameters(client.authorizationUri().getRawQuery());
 			requestedNonce.set(deniedLogin.get("nonce"));

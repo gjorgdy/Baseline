@@ -12,6 +12,7 @@ const MUTATION_BUTTON_SELECTOR = [
 ].join(", ");
 
 const EDITABLE_CONTROL_SELECTOR = [
+  ".resource-edit-input",
   ".resource-edit-form input:not([type=hidden])",
   ".resource-edit-form select",
   ".resource-edit-form textarea",
@@ -52,11 +53,15 @@ function applyViewerMode() {
   const toggle = document.querySelector("#viewer-mode-toggle");
   if (toggle) {
     toggle.setAttribute("aria-pressed", String(viewerMode));
-    toggle.textContent = `Viewer mode: ${viewerMode ? "On" : "Off"}`;
+    const label = `Viewer mode: ${viewerMode ? "On" : "Off"}`;
+    if (toggle.textContent !== label) toggle.textContent = label;
   }
 
   const role = document.querySelector("#access-role");
-  if (role) role.textContent = viewerMode ? "Viewer" : "Administrator";
+  if (role) {
+    const label = viewerMode ? "Viewer" : "Administrator";
+    if (role.textContent !== label) role.textContent = label;
+  }
 
   document.querySelectorAll(MUTATION_BUTTON_SELECTOR).forEach(button => {
     setViewerDisabledState(button, true);
@@ -67,15 +72,27 @@ function applyViewerMode() {
 }
 
 function setViewerDisabledState(control, hideInViewerMode = false) {
-  if (control.dataset.viewerModeOriginalDisabled === undefined) {
-    control.dataset.viewerModeOriginalDisabled = String(control.disabled);
-  }
-  control.disabled = viewerMode || control.dataset.viewerModeOriginalDisabled === "true";
-
-  if (hideInViewerMode) {
-    if (control.dataset.viewerModeOriginalHidden === undefined) {
-      control.dataset.viewerModeOriginalHidden = String(control.hidden);
+  if (viewerMode) {
+    if (control.dataset.viewerModeOriginalDisabled === undefined) {
+      control.dataset.viewerModeOriginalDisabled = String(control.disabled);
     }
-    control.hidden = viewerMode || control.dataset.viewerModeOriginalHidden === "true";
+    control.disabled = true;
+
+    if (hideInViewerMode) {
+      if (control.dataset.viewerModeOriginalHidden === undefined) {
+        control.dataset.viewerModeOriginalHidden = String(control.hidden);
+      }
+      control.hidden = true;
+    }
+    return;
+  }
+
+  if (control.dataset.viewerModeOriginalDisabled !== undefined) {
+    control.disabled = control.dataset.viewerModeOriginalDisabled === "true";
+    delete control.dataset.viewerModeOriginalDisabled;
+  }
+  if (hideInViewerMode && control.dataset.viewerModeOriginalHidden !== undefined) {
+    control.hidden = control.dataset.viewerModeOriginalHidden === "true";
+    delete control.dataset.viewerModeOriginalHidden;
   }
 }
