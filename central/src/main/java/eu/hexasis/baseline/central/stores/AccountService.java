@@ -54,6 +54,7 @@ public final class AccountService implements AutoCloseable {
 	private Consumer<UUID> accountChangeListener = ignored -> { };
 	private final List<Consumer<UUID>> additionalAccountChangeListeners = new ArrayList<>();
 	private final List<Consumer<String>> roleAssignmentChangeListeners = new ArrayList<>();
+	private Consumer<String> discordAccountUnlinkListener = ignored -> { };
 	private Runnable serverChangeListener = () -> { };
 
 	/**
@@ -332,6 +333,8 @@ public final class AccountService implements AutoCloseable {
 		accountChanged(userId);
 		if (normalizedPlatform.equals("minecraft")) {
 			roleAssignmentChanged(null);
+		} else {
+			discordAccountUnlinkListener.accept(normalizedExternalId);
 		}
 	}
 
@@ -371,6 +374,11 @@ public final class AccountService implements AutoCloseable {
 		accountChangeListener = listener == null ? ignored -> { } : listener;
 	}
 
+	/** Installs a callback invoked with the Discord ID after that identity is unlinked from an account. */
+	public synchronized void setDiscordAccountUnlinkListener(Consumer<String> listener) {
+		discordAccountUnlinkListener = listener == null ? ignored -> { } : listener;
+	}
+
 	/** Installs a callback used by integrations to synchronize server changes. */
 	public synchronized void setServerChangeListener(Runnable listener) {
 		serverChangeListener = listener == null ? () -> { } : listener;
@@ -392,6 +400,7 @@ public final class AccountService implements AutoCloseable {
 			throw new IllegalArgumentException("Account does not exist: " + userId);
 		}
 		accountChanged(userId);
+		roleAssignmentChanged(null);
 	}
 
 	/**
@@ -405,6 +414,7 @@ public final class AccountService implements AutoCloseable {
 		requireUser(userId);
 		store.clearNickname(userId);
 		accountChanged(userId);
+		roleAssignmentChanged(null);
 	}
 
 	/** Stores the current Discord display name as the nickname for a linked account if it is not too similar. */
@@ -422,6 +432,7 @@ public final class AccountService implements AutoCloseable {
 		}
 		store.setNickname(account.id(), nickname);
 		accountChanged(account.id());
+		roleAssignmentChanged(null);
 		return true;
 	}
 
@@ -464,6 +475,7 @@ public final class AccountService implements AutoCloseable {
 	 */
 	public synchronized void deleteServer(String serverId) throws SQLException {
 		servers.deleteServer(serverId);
+		roleAssignmentChanged(serverId);
 		serversChanged();
 		allAccountsChanged();
 	}
@@ -662,6 +674,7 @@ public final class AccountService implements AutoCloseable {
 			return false;
 		}
 		allAccountsChanged();
+		roleAssignmentChanged(null);
 		return true;
 	}
 
@@ -683,6 +696,7 @@ public final class AccountService implements AutoCloseable {
 			return false;
 		}
 		allAccountsChanged();
+		roleAssignmentChanged(null);
 		return true;
 	}
 
@@ -1280,9 +1294,6 @@ public final class AccountService implements AutoCloseable {
 		}
 		String roleScope = whitelistServerId == null ? serverId : whitelistServerId;
 		validateServerId(roleScope);
-		if (!store.serverExists(roleScope)) {
-			throw new IllegalArgumentException("Whitelist server scope is not registered: " + roleScope);
-		}
 		return roleScope;
 	}
 

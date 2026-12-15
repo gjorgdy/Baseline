@@ -5,30 +5,66 @@ import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.channel.concrete.Category;
 import net.dv8tion.jda.api.entities.channel.concrete.VoiceChannel;
 
+import java.time.Duration;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
-final class StatusManager {
+final class StatusManager implements AutoCloseable {
+	private static final Duration DEFAULT_RECONCILIATION_INTERVAL = Duration.ofMinutes(1);
 	private final AccountStore accounts;
 	private final Warnings warnings;
 	private final Guild guild;
 	private final Category category;
+	private final Duration reconciliationInterval;
 	private final Map<String, VoiceChannel> channels = new HashMap<>();
 	private final Map<String, String> registeredServerNames = new HashMap<>();
 	private final Map<String, Status> statuses = new HashMap<>();
+	private ScheduledExecutorService reconciler;
 
 	StatusManager(AccountStore accounts, Warnings warnings, Guild guild, Category category) {
+		this(accounts, warnings, guild, category, DEFAULT_RECONCILIATION_INTERVAL);
+	}
+
+	StatusManager(AccountStore accounts, Warnings warnings, Guild guild, Category category,
+			Duration reconciliationInterval) {
 		this.accounts = accounts;
 		this.warnings = warnings;
 		this.guild = guild;
 		this.category = category;
+		if (reconciliationInterval == null || reconciliationInterval.isZero()
+				|| reconciliationInterval.isNegative() || reconciliationInterval.toMillis() == 0) {
+			throw new IllegalArgumentException("Status reconciliation interval must be at least one millisecond");
+		}
+		this.reconciliationInterval = reconciliationInterval;
 	}
 
-	void start() {
+	synchronized void start() {
 		synchronize();
+		if (reconciler != null) {
+			return;
+		}
+		reconciler = Executors.newSingleThreadScheduledExecutor(task -> {
+			Thread thread = new Thread(task, "baseline-discord-status-reconcile");
+			thread.setDaemon(true);
+			return thread;
+		});
+		long intervalMillis = reconciliationInterval.toMillis();
+		reconciler.scheduleWithFixedDelay(
+				this::synchronizeSafely, intervalMillis, intervalMillis, TimeUnit.MILLISECONDS);
+	}
+
+	private void synchronizeSafely() {
+		try {
+			synchronize();
+		} catch (RuntimeException failure) {
+			warnings.warn("Could not reconcile Discord status channels: " + failure.getMessage());
+		}
 	}
 
 	synchronized void synchronize() {
@@ -118,6 +154,14 @@ final class StatusManager {
 
 	private String registeredServerName(String serverId, String fallbackName) {
 		return registeredServerNames.getOrDefault(serverId, fallbackName);
+	}
+
+	@Override
+	public synchronized void close() {
+		if (reconciler != null) {
+			reconciler.shutdownNow();
+			reconciler = null;
+		}
 	}
 
 	private void updateChannel(String serverId, Status status) {

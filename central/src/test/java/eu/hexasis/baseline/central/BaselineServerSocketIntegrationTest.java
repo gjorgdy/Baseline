@@ -460,6 +460,57 @@ final class BaselineServerSocketIntegrationTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-WLS-018")
+	void nicknameAndRoleProfileChangesRefreshWhitelistSnapshots() throws Exception {
+		accounts.registerServer("survival", "Survival");
+		accounts.registerRole("survival", "whitelist", "Whitelist", "#336699", 1);
+		UUID accountId = accounts.create("Old Nickname");
+		accounts.link(accountId, "minecraft", PLAYER_ID.toString());
+		accounts.grantRole(accountId, "survival", "whitelist");
+		TestWebSocketClient client = connectAuthenticatedServer(
+				"survival", "Survival", accounts.createServerToken("survival"));
+		assertEquals(List.of(PLAYER_ID.toString()),
+				whitelistPlayers(client.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT)));
+
+		accounts.setNickname(accountId, "New Nickname");
+		var renamedProfile = BaselineProtocol.decodeWhitelistSnapshot(
+				BaselineProtocol.parseFrame(client.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT)))
+				.players().getFirst();
+		assertEquals("New Nickname", renamedProfile.nickname());
+
+		accounts.updateRoleDefinition("survival", "whitelist", "Member", "#ABCDEF", 5);
+		var recoloredProfile = BaselineProtocol.decodeWhitelistSnapshot(
+				BaselineProtocol.parseFrame(client.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT)))
+				.players().getFirst();
+		assertEquals("#ABCDEF", recoloredProfile.colour());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WLS-019")
+	void deletingWhitelistScopePushesEmptySnapshotAndDeniesLogin() throws Exception {
+		accounts.registerServer("survival", "Survival");
+		accounts.registerServer("creative", "Creative");
+		accounts.registerRole("survival", "whitelist", "Survival Whitelist", null);
+		UUID accountId = accounts.create("Player");
+		accounts.link(accountId, "minecraft", PLAYER_ID.toString());
+		accounts.grantRole(accountId, "survival", "whitelist");
+		TestWebSocketClient client = connectAuthenticatedServer(
+				"creative", "Creative", accounts.createServerToken("creative"), "survival", "whitelist");
+		assertEquals(List.of(PLAYER_ID.toString()),
+				whitelistPlayers(client.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT)));
+
+		accounts.deleteServer("survival");
+
+		assertEquals(List.of(), whitelistPlayers(client.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT)));
+		UUID requestId = UUID.fromString("00000000-0000-0000-0000-000000000250");
+		client.send(BaselineProtocol.encodePlayerLoginRequest(
+				new BaselinePlayerLoginRequest(requestId, PLAYER_ID, "Player")));
+		BaselinePlayerLoginResult result = BaselineProtocol.decodePlayerLoginResult(
+				BaselineProtocol.parseFrame(client.awaitFrame("PLAYER_LOGIN_RESULT", FRAME_TIMEOUT)));
+		assertFalse(result.whitelisted());
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-MEN-005")
 	void returnsBoundedCaseInsensitiveSuggestionsForOfflineDiscordLinkedAccounts() throws Exception {
 		UUID namedAccountId = accounts.create("Alex Two");

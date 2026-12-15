@@ -75,6 +75,7 @@ public final class Integration implements AutoCloseable {
 		NicknameListener nicknameListener = new NicknameListener(context);
 		webhookSender = new WebhookSender(context, jda);
 		synchronizer = new AccountSynchronizer(context);
+		accounts.setDiscordAccountUnlinkListener(synchronizer::removeMappedRolesFromUnlinkedAccount);
 		adminCommands = new AdminCommands(context, synchronizer);
 		jda.addEventListener(chatListener, nicknameListener, adminCommands, synchronizer);
 		adminCommands.register();
@@ -262,8 +263,10 @@ public final class Integration implements AutoCloseable {
 	@Override
 	public void close() {
 		accounts.setAccountChangeListener(null);
+		accounts.setDiscordAccountUnlinkListener(null);
 		if (statusManager != null) {
 			accounts.setServerChangeListener(null);
+			statusManager.close();
 		}
 		if (synchronizer != null) {
 			synchronizer.close();

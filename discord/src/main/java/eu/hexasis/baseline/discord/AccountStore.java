@@ -298,6 +298,12 @@ public interface AccountStore {
 	 */
 	void setAccountChangeListener(Consumer<UUID> listener);
 
+	/** Installs a callback invoked with the former Discord ID after that identity is unlinked.
+	 *
+	 * @param listener callback to install, or {@code null} to clear the callback
+	 */
+	void setDiscordAccountUnlinkListener(Consumer<String> listener);
+
 	record LinkResult(UUID accountId, UUID replacedAccountId) {
 	}
 

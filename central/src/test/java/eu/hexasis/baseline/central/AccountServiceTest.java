@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -56,6 +57,27 @@ final class AccountServiceTest {
 			assertEquals(3, changes.get());
 			accounts.deleteServer("survival");
 			assertEquals(4, changes.get());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-DSY-002")
+	void notifiesDiscordUnlinkListenerAndPreservesBaselineRoles() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("discord-unlink-listener.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+			accounts.registerRole("survival", "member", "Member", null);
+			UUID accountId = accounts.create("Player");
+			String discordId = "123456789012345678";
+			accounts.link(accountId, "discord", discordId);
+			accounts.grantRole(accountId, "survival", "member");
+			AtomicReference<String> unlinkedDiscordId = new AtomicReference<>();
+			accounts.setDiscordAccountUnlinkListener(unlinkedDiscordId::set);
+
+			accounts.unlink(accountId, "discord", discordId);
+
+			assertEquals(discordId, unlinkedDiscordId.get());
+			assertNull(accounts.find("discord", discordId));
+			assertTrue(accounts.find(accountId).hasRole("survival", "member"));
 		}
 	}
 

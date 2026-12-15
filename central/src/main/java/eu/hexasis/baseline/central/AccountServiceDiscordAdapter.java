@@ -195,6 +195,11 @@ final class AccountServiceDiscordAdapter implements AccountStore {
 		accounts.setAccountChangeListener(listener);
 	}
 
+	@Override
+	public void setDiscordAccountUnlinkListener(Consumer<String> listener) {
+		accounts.setDiscordAccountUnlinkListener(listener);
+	}
+
 	private static LinkedAccount adapt(Account account) {
 		if (account == null) {
 			return null;

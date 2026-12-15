@@ -9,10 +9,13 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -72,6 +75,7 @@ final class StatusManagerTest {
 		statusManager.synchronize();
 
 		assertEquals("🟢﹒New Name", channelName.get());
+		statusManager.close();
 	}
 
 	@Test
@@ -145,6 +149,66 @@ final class StatusManagerTest {
 		assertTrue(statusMappings.isEmpty());
 		assertFalse(guildChannels.containsKey(channelId));
 		assertEquals(1, deletedChannels.get());
+		statusManager.close();
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-STS-001")
+	void recreatesDeletedStatusChannelDuringScheduledReconciliation() throws Exception {
+		String oldChannelId = "123456789012345678";
+		String newChannelId = "123456789012345679";
+		String categoryId = "234567890123456789";
+		Map<String, VoiceChannel> guildChannels = new HashMap<>();
+		Map<String, String> statusMappings = new HashMap<>(Map.of("survival", oldChannelId));
+		AtomicReference<String> oldChannelName = new AtomicReference<>("🔴﹒Survival");
+		AtomicReference<String> oldChannelStatus = new AtomicReference<>("Offline");
+		VoiceChannel oldChannel = statusChannelProxy(oldChannelId, categoryId,
+				oldChannelName, oldChannelStatus, () -> guildChannels.remove(oldChannelId));
+		guildChannels.put(oldChannelId, oldChannel);
+		CountDownLatch replacementCreated = new CountDownLatch(1);
+		Category category = proxy(Category.class, (ignored, method, arguments) -> switch (method.getName()) {
+			case "getId" -> categoryId;
+			case "getVoiceChannels" -> List.copyOf(guildChannels.values());
+			default -> null;
+		});
+		Guild guild = proxy(Guild.class, (ignored, method, arguments) -> switch (method.getName()) {
+			case "getVoiceChannelById" -> guildChannels.get(arguments[0]);
+			case "createVoiceChannel" -> proxy(method.getReturnType(), (action, actionMethod, actionArguments) -> {
+				if (actionMethod.getName().equals("complete")) {
+					AtomicReference<String> channelName = new AtomicReference<>((String) arguments[0]);
+					AtomicReference<String> channelStatus = new AtomicReference<>("Offline");
+					VoiceChannel channel = statusChannelProxy(newChannelId, categoryId,
+							channelName, channelStatus, () -> guildChannels.remove(newChannelId));
+					guildChannels.put(newChannelId, channel);
+					replacementCreated.countDown();
+					return channel;
+				}
+				return action;
+			});
+			default -> null;
+		});
+		AccountStore accounts = proxy(AccountStore.class, (ignored, method, arguments) -> switch (method.getName()) {
+			case "serverDisplayNames" -> Map.of("survival", "Survival");
+			case "discordStatusChannels" -> Map.copyOf(statusMappings);
+			case "setDiscordStatusChannel" -> {
+				statusMappings.put((String) arguments[0], (String) arguments[1]);
+				yield null;
+			}
+			default -> null;
+		});
+		Configuration configuration = new Configuration(false, null, null, Set.of(), null, null);
+		StatusManager statusManager = new StatusManager(accounts, new Warnings(configuration), guild, category,
+				Duration.ofMillis(20));
+		try {
+			statusManager.start();
+			guildChannels.remove(oldChannelId);
+
+			assertTrue(replacementCreated.await(2, TimeUnit.SECONDS));
+			assertEquals(newChannelId, statusMappings.get("survival"));
+			assertTrue(guildChannels.containsKey(newChannelId));
+		} finally {
+			statusManager.close();
+		}
 	}
 
 	private static VoiceChannel statusChannelProxy(String channelId, String categoryId,

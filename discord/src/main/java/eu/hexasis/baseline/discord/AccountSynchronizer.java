@@ -6,6 +6,8 @@ import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.events.guild.member.GuildMemberRoleAddEvent;
 import net.dv8tion.jda.api.events.guild.member.GuildMemberRemoveEvent;
 import net.dv8tion.jda.api.events.guild.member.GuildMemberRoleRemoveEvent;
+import net.dv8tion.jda.api.events.role.update.RoleUpdateColorEvent;
+import net.dv8tion.jda.api.events.role.update.RoleUpdateNameEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 
 import java.sql.SQLException;
@@ -47,11 +49,11 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 		});
 		reconciler.scheduleWithFixedDelay(
 				() -> context.eventTasks().execute(
-						"reconcile Discord account roles and nicknames", this::reconcileAccounts),
+						"reconcile mapped Discord roles and linked accounts", this::reconcileDiscordState),
 				5, 5, TimeUnit.MINUTES);
 	}
 
-	private void synchronizeMappedRoleDefinitions() {
+	void synchronizeMappedRoleDefinitions() {
 		Map<String, String> mappings;
 		try {
 			mappings = context.accounts().discordRoleMappings();
@@ -60,32 +62,81 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 			return;
 		}
 		for (Map.Entry<String, String> mapping : mappings.entrySet()) {
-			BaselineRoleReference baselineRole;
-			try {
-				baselineRole = BaselineRoleReference.parse(mapping.getKey());
-			} catch (IllegalArgumentException e) {
-				context.warnings().warn("Ignoring invalid role mapping key: " + mapping.getKey());
-				continue;
+			synchronizeMappedRoleDefinition(mapping);
+		}
+	}
+
+	private void synchronizeMappedRoleDefinition(Map.Entry<String, String> mapping) {
+		BaselineRoleReference baselineRole;
+		try {
+			baselineRole = BaselineRoleReference.parse(mapping.getKey());
+		} catch (IllegalArgumentException e) {
+			context.warnings().warn("Ignoring invalid role mapping key: " + mapping.getKey());
+			return;
+		}
+		Role discordRole = context.guild().getRoleById(mapping.getValue());
+		if (discordRole == null) {
+			context.warnings().warn("Mapped Discord role " + mapping.getValue() + " no longer exists.");
+			return;
+		}
+		java.awt.Color discordColor = discordRole.getColor();
+		String color = discordColor == null ? null
+				: String.format(java.util.Locale.ROOT, "#%06X", discordColor.getRGB() & 0xFFFFFF);
+		try {
+			context.accounts().synchronizeRoleDefinition(
+					baselineRole.serverId(), baselineRole.roleId(), discordRole.getName(), color);
+		} catch (SQLException e) {
+			context.warnings().warn("Could not synchronize role "
+					+ mapping.getKey() + ": " + e.getMessage());
+		} catch (IllegalArgumentException e) {
+			context.warnings().warn("Could not synchronize role "
+					+ mapping.getKey() + ": " + e.getMessage());
+		}
+	}
+
+	private void synchronizeMappedRoleDefinition(String discordRoleId) throws SQLException {
+		for (Map.Entry<String, String> mapping : context.accounts().discordRoleMappings().entrySet()) {
+			if (discordRoleId.equals(mapping.getValue())) {
+				synchronizeMappedRoleDefinition(mapping);
 			}
-			Role discordRole = context.guild().getRoleById(mapping.getValue());
-			if (discordRole == null) {
-				context.warnings().warn("Mapped Discord role " + mapping.getValue() + " no longer exists.");
-				continue;
-			}
-			java.awt.Color discordColor = discordRole.getColor();
-			String color = discordColor == null ? null
-					: String.format(java.util.Locale.ROOT, "#%06X", discordColor.getRGB() & 0xFFFFFF);
-			try {
-				context.accounts().synchronizeRoleDefinition(
-						baselineRole.serverId(), baselineRole.roleId(), discordRole.getName(), color);
-			} catch (SQLException e) {
-				context.warnings().warn("Could not synchronize role "
-						+ mapping.getKey() + ": " + e.getMessage());
-				return;
-			} catch (IllegalArgumentException e) {
-				context.warnings().warn("Could not synchronize role "
-						+ mapping.getKey() + ": " + e.getMessage());
-			}
+		}
+	}
+
+	private void reconcileDiscordState() throws SQLException {
+		synchronizeMappedRoleDefinitions();
+		reconcileAccounts();
+	}
+
+	void removeMappedRolesFromUnlinkedAccount(String discordId) {
+		context.eventTasks().execute("remove mapped Discord roles from unlinked account " + discordId, () -> {
+			Map<String, String> mappings = context.accounts().discordRoleMappings();
+			context.guild().retrieveMemberById(discordId).queue(
+					member -> context.eventTasks().execute(
+							"remove mapped Discord roles from unlinked member " + discordId,
+							() -> removeMappedRoles(member, mappings)),
+					failure -> context.warnings().warnDiscordFailure(
+							"find unlinked Discord member " + discordId, failure));
+		});
+	}
+
+	private void removeMappedRoles(Member member, Map<String, String> mappings) {
+		Set<String> mappedRoleIds = Set.copyOf(mappings.values());
+		var rolesToRemove = member.getRoles().stream()
+				.filter(role -> mappedRoleIds.contains(role.getId()))
+				.filter(role -> {
+					if (context.guild().getSelfMember().canInteract(role)) {
+						return true;
+					}
+					context.warnings().warn("Cannot remove Discord role " + role.getName()
+							+ ": move the bot's role above it");
+					return false;
+				})
+				.toList();
+		if (!rolesToRemove.isEmpty()) {
+			context.guild().modifyMemberRoles(member, List.of(), rolesToRemove).queue(
+					ignored -> { },
+					failure -> context.warnings().warnDiscordFailure(
+							"remove mapped roles from unlinked member " + member.getId(), failure));
 		}
 	}
 
@@ -192,6 +243,24 @@ final class AccountSynchronizer extends ListenerAdapter implements AutoCloseable
 		String discordId = event.getUser().getId();
 		context.eventTasks().execute("synchronize Discord role grants for user " + discordId,
 				() -> synchronizeNewDiscordRoles(discordId, event.getRoles()));
+	}
+
+	@Override
+	public void onRoleUpdateColor(RoleUpdateColorEvent event) {
+		synchronizeUpdatedRoleDefinition(event.getGuild().getId(), event.getRole().getId());
+	}
+
+	@Override
+	public void onRoleUpdateName(RoleUpdateNameEvent event) {
+		synchronizeUpdatedRoleDefinition(event.getGuild().getId(), event.getRole().getId());
+	}
+
+	private void synchronizeUpdatedRoleDefinition(String guildId, String discordRoleId) {
+		if (!guildId.equals(context.configuration().guildId())) {
+			return;
+		}
+		context.eventTasks().execute("synchronize mapped Discord role definition " + discordRoleId,
+				() -> synchronizeMappedRoleDefinition(discordRoleId));
 	}
 
 	@Override
