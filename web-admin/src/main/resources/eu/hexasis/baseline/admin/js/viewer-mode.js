@@ -22,6 +22,7 @@ const EDITABLE_CONTROL_SELECTOR = [
 ].join(", ");
 const relayTrafficLink = document.querySelector('[data-view-target="traffic"]');
 const relayTrafficView = document.querySelector("#view-traffic");
+const actionColumnHeaders = document.querySelectorAll("th[data-actions-column]");
 
 export function initializeViewerMode() {
   const isOidc = document.documentElement.dataset.authMode === "oidc";
@@ -56,6 +57,7 @@ function applyViewerMode() {
   if (relayTrafficView) {
     relayTrafficView.hidden = viewerMode || !relayTrafficView.classList.contains("active");
   }
+  applyViewerActionColumns();
 
   const toggle = document.querySelector("#viewer-mode-toggle");
   if (toggle) {
@@ -66,7 +68,8 @@ function applyViewerMode() {
 
   const role = document.querySelector("#access-role");
   if (role) {
-    const label = viewerMode ? "Viewer" : "Administrator";
+    const label = viewerMode ? "Viewer"
+      : document.documentElement.dataset.authMode === "oidc" ? "Admin" : "Loopback";
     if (role.textContent !== label) role.textContent = label;
   }
 
@@ -75,6 +78,33 @@ function applyViewerMode() {
   });
   document.querySelectorAll(EDITABLE_CONTROL_SELECTOR).forEach(control => {
     setViewerDisabledState(control);
+  });
+}
+
+function applyViewerActionColumns() {
+  actionColumnHeaders.forEach(header => {
+    header.hidden = viewerMode;
+    const columnIndex = Array.from(header.parentElement.cells).indexOf(header);
+    const table = header.closest("table");
+    Array.from(table.tBodies).forEach(body => {
+      Array.from(body.rows).forEach(row => {
+        const spanningCell = Array.from(row.cells).find(cell => cell.hasAttribute("colspan"));
+        if (spanningCell) {
+          if (viewerMode) {
+            if (spanningCell.dataset.viewerModeOriginalColspan === undefined) {
+              spanningCell.dataset.viewerModeOriginalColspan = String(spanningCell.colSpan);
+            }
+            spanningCell.colSpan = Math.max(1, Number(spanningCell.dataset.viewerModeOriginalColspan) - 1);
+          } else if (spanningCell.dataset.viewerModeOriginalColspan !== undefined) {
+            spanningCell.colSpan = Number(spanningCell.dataset.viewerModeOriginalColspan);
+            delete spanningCell.dataset.viewerModeOriginalColspan;
+          }
+          return;
+        }
+        const actionCell = row.cells[columnIndex];
+        if (actionCell) actionCell.hidden = viewerMode;
+      });
+    });
   });
 }
 

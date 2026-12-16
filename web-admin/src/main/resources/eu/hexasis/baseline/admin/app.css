@@ -40,13 +40,9 @@ body::after {
 .connection-status::before { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: var(--accent-shadow); content: ""; }
 .connection-status[data-state="reconnecting"]::before, .connection-status[data-state="error"]::before { background: var(--danger); box-shadow: none; }
 main { max-width: 1600px; margin: 0 auto; padding: 38px clamp(20px, 5vw, 72px) 28px; }
-.intro, .card-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
-.intro { margin-bottom: 24px; }
-h1 { margin: 0; color: var(--heading-color); font-family: var(--heading-font-family, inherit); font-size: clamp(25px, 3.6vw, 36px); font-weight: 500; letter-spacing: .08em; line-height: 1.2; text-transform: uppercase; text-shadow: var(--heading-shadow); }
+.card-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
 h2 { margin: 0; font-size: 15px; font-weight: 500; letter-spacing: .1em; text-transform: uppercase; }
 .muted { color: var(--muted); }
-.local-badge { white-space: nowrap; padding: 8px 11px; color: var(--text); border: 1px solid var(--border); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
-.local-badge span { display: inline-block; width: 6px; height: 6px; margin-right: 8px; background: var(--accent); box-shadow: var(--accent-shadow); }
 .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
 .stat { min-height: 96px; padding: 15px 16px; border: 1px solid var(--border); background: var(--stat-background); box-shadow: var(--stat-shadow); }
 .stat-label { color: var(--muted); font-size: 10px; letter-spacing: .09em; text-transform: uppercase; }
@@ -120,7 +116,6 @@ summary { color: var(--summary-color); font-size: 11px; cursor: pointer; }
   main { padding-top: 27px; }
   .sidebar { grid-template-columns: 1fr; }
   .sidebar > .nav-group { grid-column: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .intro { align-items: flex-start; flex-direction: column; }
   .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .side-column, .action-grid { grid-template-columns: 1fr; }
   .card { padding: 14px; }

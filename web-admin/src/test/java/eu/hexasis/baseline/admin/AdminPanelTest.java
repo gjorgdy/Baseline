@@ -398,7 +398,7 @@ final class AdminPanelTest {
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, appBundle.statusCode());
 			assertTrue(appBundle.body().contains("legacy-admin.js"));
-			assertTrue(appBundle.body().contains("Server inventory"));
+			assertTrue(appBundle.body().contains("Servers"));
 			assertTrue(appBundle.body().contains("view-roles"));
 
 			HttpResponse<String> legacyBundle = client.send(

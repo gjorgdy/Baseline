@@ -168,8 +168,31 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
   try {
     await vi.waitFor(() => expect(eventSources).toHaveLength(1));
     expect(window.location.pathname).toBe("/overview");
+    expect(target.querySelector("h1")).toBeNull();
+    expect(target.querySelector("#access-role").textContent).toBe("Loopback");
     expect(target.querySelector("#logout-button")).toBeNull();
     expect(target.querySelector("#viewer-mode-toggle")).not.toBeNull();
+    const tabTitles = {
+      overview: "Overview",
+      statistics: "Player Stats",
+      "world-map": "World Map",
+      accounts: "Users",
+      links: "Links",
+      roles: "Roles",
+      servers: "Servers",
+      channels: "Channels",
+      discord: "Mappings",
+      operations: "Operations",
+      traffic: "Relay Traffic",
+      audit: "Audit Log",
+      settings: "Settings"
+    };
+    Object.entries(tabTitles).forEach(([viewName, title]) => {
+      const navigationLabel = target.querySelector(`[data-view-target="${viewName}"]`)
+        .textContent.replace(/\s*\d+\s*$/, "").trim();
+      expect(navigationLabel).toBe(title);
+      expect(target.querySelector(`#view-${viewName} .view-heading h2`).textContent.trim()).toBe(title);
+    });
     const navigationToggle = target.querySelector("#navigation-toggle");
     expect(navigationToggle.getAttribute("aria-expanded")).toBe("false");
     navigationToggle.click();
@@ -423,7 +446,13 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const actionCount = requests.filter(request => request.url === "/api/action").length;
     viewerToggle.click();
     expect(viewerToggle.getAttribute("aria-pressed")).toBe("true");
+    expect(target.querySelector("#access-role").textContent).toBe("Viewer");
     await vi.waitFor(() => expect(eventSources).toHaveLength(2));
+    const actionHeaders = [...target.querySelectorAll("th[data-actions-column]")];
+    expect(actionHeaders).toHaveLength(9);
+    expect(actionHeaders.every(header => header.hidden)).toBe(true);
+    expect(target.querySelector("#servers tr td:last-child").hidden).toBe(true);
+    expect(target.querySelector("#roles td[colspan]").colSpan).toBe(6);
     expect(eventSources[0].closed).toBe(true);
     expect(eventSources[1].url).toBe("/api/events?viewer=true");
     expect(target.querySelector('[data-view-target="traffic"]').hidden).toBe(true);
@@ -448,7 +477,11 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(requests.filter(request => request.url === "/api/action")).toHaveLength(actionCount);
     viewerToggle.click();
     expect(viewerToggle.getAttribute("aria-pressed")).toBe("false");
+    expect(target.querySelector("#access-role").textContent).toBe("Loopback");
     await vi.waitFor(() => expect(eventSources).toHaveLength(3));
+    expect(actionHeaders.every(header => !header.hidden)).toBe(true);
+    expect(target.querySelector("#servers tr td:last-child").hidden).toBe(false);
+    expect(target.querySelector("#roles td[colspan]").colSpan).toBe(7);
     expect(eventSources[2].url).toBe("/api/events");
     expect(target.querySelector('[data-view-target="traffic"]').hidden).toBe(false);
     expect(createButton.disabled).toBe(false);
