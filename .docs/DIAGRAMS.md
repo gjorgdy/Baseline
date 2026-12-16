@@ -4,14 +4,26 @@ Only the Gradle module structure is shown as a C4 diagram. Sequence diagrams des
 
 ## Project growth
 
-The chart counts lines in tracked `.java`, `.kt`, `.js`, `.html`, and `.css` files, including tests and blank lines. Each point is the last commit on that date; documentation, build files, assets, and uncommitted changes are excluded.
+The chart counts lines in tracked `.java`, `.kt`, `.js`, `.html`, and `.css` files, including tests and blank lines. Each point is the latest commit with that author date; dates without commits are omitted. Documentation, build files, assets, and uncommitted changes are excluded.
 
 ```mermaid
 xychart-beta
     title "Tracked source lines by date"
-    x-axis ["Nov 29", "Nov 30", "Dec 1", "Dec 2", "Dec 3", "Dec 4", "Dec 5", "Dec 6", "Dec 7", "Dec 8", "Dec 9"]
-    y-axis "Lines" 0 --> 30000
-    line [1003, 2911, 3409, 4345, 6137, 10895, 15042, 19650, 22646, 23774, 26718]
+    x-axis ["Nov 29", "Nov 30", "Dec 1", "Dec 2", "Dec 3", "Dec 4", "Dec 5", "Dec 6", "Dec 7", "Dec 8", "Dec 9", "Dec 11", "Dec 12", "Dec 13", "Dec 14", "Dec 16"]
+    y-axis "Lines" 0 --> 50000
+    line [1003, 2911, 3409, 4345, 6137, 10895, 15042, 19650, 22646, 23774, 27962, 32171, 36583, 38217, 43725, 45318]
+```
+
+## Current source lines by module
+
+Counts at `HEAD` (Dec 16) use the same tracked-source scope as the growth chart, including tests and blank lines. Minecraft loader adapters are counted as separate Gradle modules.
+
+```mermaid
+xychart-beta
+    title "Tracked source lines by Gradle module (Dec 16)"
+    x-axis ["core", "client", "minecraft:shared", "minecraft:fabric", "minecraft:neoforge", "central", "discord", "web-admin"]
+    y-axis "Lines" 0 --> 15000
+    bar [3037, 8474, 958, 3009, 3226, 13238, 5922, 7454]
 ```
 
 ## Gradle module structure
