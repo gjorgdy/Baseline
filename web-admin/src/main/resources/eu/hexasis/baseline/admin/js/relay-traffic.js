@@ -149,6 +149,15 @@ export function appendRelayTraffic(event) {
   renderEvents();
 }
 
+export function clearRelayTraffic() {
+  events = [];
+  selectedEventId = null;
+  detailMeta.textContent = "Select a message to inspect its data.";
+  detailData.textContent = "";
+  detailData.hidden = true;
+  renderEvents();
+}
+
 filterForm.addEventListener("input", renderEvents);
 filterForm.addEventListener("change", renderEvents);
 filterForm.addEventListener("reset", () => setTimeout(renderEvents, 0));

@@ -5,10 +5,12 @@ import { renderDiscordMappings } from "./discord-mappings.js";
 import { node, showToast } from "./dom.js";
 import { renderRoles } from "./roles.js";
 import { renderServers } from "./servers.js";
-import { appendRelayTraffic } from "./relay-traffic.js";
+import { appendRelayTraffic, clearRelayTraffic } from "./relay-traffic.js";
 import { updateWorldMapServerOptions } from "./world-map.js";
+import { isViewerMode } from "./viewer-mode.js";
 
 const statsElement = document.querySelector("#stats");
+let eventStream;
 
 function renderStats(stats, counts) {
   const values = [
@@ -167,34 +169,44 @@ export async function refreshOverview() {
 
 export function connectOverviewEvents() {
   const connectionStatus = document.querySelector("#connection-status");
-  const events = new EventSource("/api/events");
-  events.addEventListener("open", () => {
-    connectionStatus.textContent = "Live updates connected";
-    connectionStatus.dataset.state = "connected";
-  });
-  events.addEventListener("overview", event => {
-    try {
-      renderOverview(JSON.parse(event.data));
+  const connect = () => {
+    const url = isViewerMode() ? "/api/events?viewer=true" : "/api/events";
+    eventStream = new EventSource(url);
+    eventStream.addEventListener("open", () => {
       connectionStatus.textContent = "Live updates connected";
       connectionStatus.dataset.state = "connected";
-    } catch {
-      connectionStatus.textContent = "Update data unavailable";
+    });
+    eventStream.addEventListener("overview", event => {
+      try {
+        renderOverview(JSON.parse(event.data));
+        connectionStatus.textContent = "Live updates connected";
+        connectionStatus.dataset.state = "connected";
+      } catch {
+        connectionStatus.textContent = "Update data unavailable";
+        connectionStatus.dataset.state = "error";
+      }
+    });
+    eventStream.addEventListener("relay-traffic", event => {
+      if (isViewerMode()) return;
+      try {
+        appendRelayTraffic(JSON.parse(event.data));
+      } catch {
+        // Ignore malformed live traffic events without interrupting overview updates.
+      }
+    });
+    eventStream.addEventListener("admin-error", () => {
+      connectionStatus.textContent = "Update temporarily unavailable";
       connectionStatus.dataset.state = "error";
-    }
-  });
-  events.addEventListener("relay-traffic", event => {
-    try {
-      appendRelayTraffic(JSON.parse(event.data));
-    } catch {
-      // Ignore malformed live traffic events without interrupting overview updates.
-    }
-  });
-  events.addEventListener("admin-error", () => {
-    connectionStatus.textContent = "Update temporarily unavailable";
-    connectionStatus.dataset.state = "error";
-  });
-  events.addEventListener("error", () => {
-    connectionStatus.textContent = "Reconnecting to live updates";
-    connectionStatus.dataset.state = "reconnecting";
+    });
+    eventStream.addEventListener("error", () => {
+      connectionStatus.textContent = "Reconnecting to live updates";
+      connectionStatus.dataset.state = "reconnecting";
+    });
+  };
+  connect();
+  window.addEventListener("viewer-mode-changed", event => {
+    if (event.detail.enabled) clearRelayTraffic();
+    eventStream.close();
+    connect();
   });
 }

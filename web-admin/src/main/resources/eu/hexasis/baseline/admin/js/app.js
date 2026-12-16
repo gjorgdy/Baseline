@@ -19,6 +19,7 @@ const viewNames = new Set(Array.from(document.querySelectorAll(".view"), view =>
 
 function setView(viewName, historyMode = "push") {
   if (!viewNames.has(viewName)) return;
+  if (viewName === "traffic" && isViewerMode()) viewName = "overview";
   document.querySelectorAll(".view").forEach(view => {
     const active = view.id === `view-${viewName}`;
     view.hidden = !active;
@@ -50,7 +51,7 @@ function setNavigationExpanded(expanded) {
 function viewFromLocation() {
   const path = window.location.pathname.replace(/\/$/, "") || "/";
   const viewName = path === "/" ? "overview" : path.slice(1);
-  return viewNames.has(viewName) ? viewName : "overview";
+  return viewNames.has(viewName) && !(viewName === "traffic" && isViewerMode()) ? viewName : "overview";
 }
 
 initializeViewerMode();
@@ -70,6 +71,9 @@ document.querySelector("#navigation-toggle")?.addEventListener("click", event =>
   setNavigationExpanded(event.currentTarget.getAttribute("aria-expanded") !== "true");
 });
 window.addEventListener("popstate", () => setView(viewFromLocation(), "none"));
+window.addEventListener("viewer-mode-changed", event => {
+  if (event.detail.enabled && window.location.pathname === "/traffic") setView("overview", "replace");
+});
 const initialView = viewFromLocation();
 setView(initialView, window.location.pathname === `/${initialView}` ? "none" : "replace");
 initializeWorldMap();

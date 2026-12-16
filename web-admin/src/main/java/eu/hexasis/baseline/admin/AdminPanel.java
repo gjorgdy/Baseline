@@ -151,6 +151,10 @@ public final class AdminPanel implements AutoCloseable {
 				logout(exchange, session);
 				return;
 			}
+			if (session.viewer() && path.equals("/traffic")) {
+				redirect(exchange, "/overview");
+				return;
+			}
 			switch (path) {
 				case "/", "/overview", "/statistics", "/world-map", "/accounts", "/links", "/roles",
 						"/servers", "/channels", "/discord", "/operations", "/traffic", "/audit", "/settings" ->
@@ -406,6 +410,19 @@ public final class AdminPanel implements AutoCloseable {
 				sendJson(exchange, 405, error("Use GET to receive overview updates"));
 				return;
 			}
+			Map<String, String> parameters;
+			try {
+				parameters = queryParameters(exchange.getRequestURI(), Set.of("viewer"), "Event stream");
+			} catch (IllegalArgumentException exception) {
+				sendJson(exchange, 400, error(exception.getMessage()));
+				return;
+			}
+			String viewerParameter = parameters.get("viewer");
+			if (viewerParameter != null && !Set.of("true", "false").contains(viewerParameter)) {
+				sendJson(exchange, 400, error("Event stream viewer parameter must be true or false"));
+				return;
+			}
+			boolean includeRelayTraffic = !session.viewer() && !Boolean.parseBoolean(viewerParameter);
 			if (!eventStreamPermits.tryAcquire()) {
 				sendJson(exchange, 503, error("The maximum number of event streams is already connected"));
 				return;
@@ -416,7 +433,8 @@ public final class AdminPanel implements AutoCloseable {
 			exchange.getResponseHeaders().set("X-Accel-Buffering", "no");
 			exchange.sendResponseHeaders(200, 0);
 			try {
-				eventStreamExecutor.execute(() -> streamOverview(exchange, session.sessionId()));
+				eventStreamExecutor.execute(
+						() -> streamOverview(exchange, session.sessionId(), includeRelayTraffic));
 				streamScheduled = true;
 			} catch (RejectedExecutionException ignored) {
 				// The panel is shutting down, so the stream cannot be accepted.
@@ -429,10 +447,14 @@ public final class AdminPanel implements AutoCloseable {
 		}
 	}
 
-	private void streamOverview(HttpExchange exchange, String sessionId) {
+	private void streamOverview(HttpExchange exchange, String sessionId, boolean includeRelayTraffic) {
 		BlockingQueue<JsonObject> relayTrafficEvents = new ArrayBlockingQueue<>(MAX_PENDING_RELAY_TRAFFIC_EVENTS);
-		Consumer<JsonObject> relayTrafficListener = event -> enqueueRelayTrafficEvent(relayTrafficEvents, event);
-		service.addRelayTrafficListener(relayTrafficListener);
+		Consumer<JsonObject> relayTrafficListener = includeRelayTraffic
+				? event -> enqueueRelayTrafficEvent(relayTrafficEvents, event)
+				: null;
+		if (relayTrafficListener != null) {
+			service.addRelayTrafficListener(relayTrafficListener);
+		}
 		try (var writer = new BufferedWriter(new OutputStreamWriter(
 				exchange.getResponseBody(), StandardCharsets.UTF_8))) {
 			String lastOverview = null;
@@ -442,7 +464,8 @@ public final class AdminPanel implements AutoCloseable {
 			while (!Thread.currentThread().isInterrupted()) {
 				int drainedEvents = 0;
 				JsonObject relayTrafficEvent;
-				while (drainedEvents++ < 64 && (relayTrafficEvent = relayTrafficEvents.poll()) != null) {
+				while (includeRelayTraffic && drainedEvents++ < 64
+						&& (relayTrafficEvent = relayTrafficEvents.poll()) != null) {
 					writeSseEvent(writer, "relay-traffic", relayTrafficEvent.toString());
 					lastHeartbeat = System.nanoTime();
 				}
@@ -482,7 +505,7 @@ public final class AdminPanel implements AutoCloseable {
 						TimeUnit.NANOSECONDS.toMillis(nextOverviewPoll - System.nanoTime())));
 				try {
 					JsonObject incomingTrafficEvent = relayTrafficEvents.poll(waitMillis, TimeUnit.MILLISECONDS);
-					if (incomingTrafficEvent != null) {
+					if (includeRelayTraffic && incomingTrafficEvent != null) {
 						writeSseEvent(writer, "relay-traffic", incomingTrafficEvent.toString());
 						lastHeartbeat = System.nanoTime();
 					}
@@ -493,7 +516,9 @@ public final class AdminPanel implements AutoCloseable {
 		} catch (IOException ignored) {
 			// A closed browser connection ends its event stream.
 		} finally {
-			service.removeRelayTrafficListener(relayTrafficListener);
+			if (relayTrafficListener != null) {
+				service.removeRelayTrafficListener(relayTrafficListener);
+			}
 			exchange.close();
 			eventStreamPermits.release();
 		}

@@ -20,6 +20,8 @@ const EDITABLE_CONTROL_SELECTOR = [
   ".action-form select",
   ".action-form textarea"
 ].join(", ");
+const relayTrafficLink = document.querySelector('[data-view-target="traffic"]');
+const relayTrafficView = document.querySelector("#view-traffic");
 
 export function initializeViewerMode() {
   const isOidc = document.documentElement.dataset.authMode === "oidc";
@@ -44,11 +46,16 @@ export function isViewerMode() {
 function setViewerMode(enabled) {
   viewerMode = enabled;
   applyViewerMode();
+  window.dispatchEvent(new CustomEvent("viewer-mode-changed", { detail: { enabled } }));
 }
 
 function applyViewerMode() {
   document.body.classList.toggle("viewer-mode", viewerMode);
   document.documentElement.dataset.viewerMode = String(viewerMode);
+  if (relayTrafficLink) relayTrafficLink.hidden = viewerMode;
+  if (relayTrafficView) {
+    relayTrafficView.hidden = viewerMode || !relayTrafficView.classList.contains("active");
+  }
 
   const toggle = document.querySelector("#viewer-mode-toggle");
   if (toggle) {

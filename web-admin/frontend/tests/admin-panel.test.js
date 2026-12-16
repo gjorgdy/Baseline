@@ -145,6 +145,10 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       this.listeners.set(eventName, listeners);
     }
 
+    close() {
+      this.closed = true;
+    }
+
     emit(eventName, data) {
       for (const listener of this.listeners.get(eventName) || []) {
         listener({ data: JSON.stringify(data) });
@@ -419,6 +423,21 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const actionCount = requests.filter(request => request.url === "/api/action").length;
     viewerToggle.click();
     expect(viewerToggle.getAttribute("aria-pressed")).toBe("true");
+    await vi.waitFor(() => expect(eventSources).toHaveLength(2));
+    expect(eventSources[0].closed).toBe(true);
+    expect(eventSources[1].url).toBe("/api/events?viewer=true");
+    expect(target.querySelector('[data-view-target="traffic"]').hidden).toBe(true);
+    expect(target.querySelector("#view-traffic").hidden).toBe(true);
+    expect(target.querySelector("#relay-traffic-details").textContent).toBe("");
+    eventSources[1].emit("relay-traffic", {
+      id: 3,
+      timestamp: "2026-10-01T10:03:00Z",
+      direction: "inbound",
+      source: "Survival (survival)",
+      type: "MESSAGE",
+      data: { message: "sensitive relay content" }
+    });
+    expect(target.querySelector("#relay-traffic-list").textContent).not.toContain("sensitive relay content");
     expect(createButton.hidden).toBe(true);
     expect(createButton.disabled).toBe(true);
     expect(modifyButton.hidden).toBe(true);
@@ -429,6 +448,9 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(requests.filter(request => request.url === "/api/action")).toHaveLength(actionCount);
     viewerToggle.click();
     expect(viewerToggle.getAttribute("aria-pressed")).toBe("false");
+    await vi.waitFor(() => expect(eventSources).toHaveLength(3));
+    expect(eventSources[2].url).toBe("/api/events");
+    expect(target.querySelector('[data-view-target="traffic"]').hidden).toBe(false);
     expect(createButton.disabled).toBe(false);
     expect(editableServerName.disabled).toBe(false);
   } finally {

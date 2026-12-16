@@ -431,7 +431,9 @@ final class AdminPanelTest {
 			assertTrue(scripts.get("roles.js").contains("row.append(scopeCell, roleIdCell, nameCell, colorCell, priorityCell, parentCell, actionCell);"));
 			assertTrue(scripts.get("discord-mappings.js").contains("discord.channel.link"));
 			assertTrue(scripts.get("overview.js").contains("data.discordChannels.length + data.discordRoles.length"));
-			assertTrue(scripts.get("overview.js").contains("new EventSource(\"/api/events\")"));
+			assertTrue(scripts.get("overview.js").contains("new EventSource(url)"));
+			assertTrue(scripts.get("overview.js").contains("/api/events?viewer=true"));
+			assertTrue(scripts.get("overview.js").contains(": \"/api/events\""));
 			assertTrue(scripts.get("actions.js").contains("window.confirm(confirmation)"));
 			assertFalse(scripts.get("actions.js").contains("action-log"));
 			assertTrue(scripts.get("theme.js").contains("const themeCookieName = \"baseline-admin-theme\";"));
@@ -637,7 +639,7 @@ final class AdminPanelTest {
 			HttpClient client = HttpClient.newHttpClient();
 			URI baseUri = URI.create("http://127.0.0.1:" + panel.port());
 			for (String path : List.of("/overview", "/statistics", "/world-map", "/accounts", "/links",
-					"/roles", "/servers", "/channels", "/discord", "/operations", "/traffic", "/audit", "/settings")) {
+					"/roles", "/servers", "/channels", "/discord", "/operations", "/audit", "/settings")) {
 				HttpResponse<String> page = client.send(
 						HttpRequest.newBuilder(baseUri.resolve(path))
 								.header("Cookie", "baseline-admin-session=" + TestAdminAuthenticator.VIEWER_SESSION_ID)
@@ -646,6 +648,12 @@ final class AdminPanelTest {
 				assertTrue(page.body().contains("data-auth-mode=\"oidc\""), path);
 				assertTrue(page.body().contains("data-viewer-mode=\"true\""), path);
 			}
+			HttpResponse<String> trafficPage = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/traffic"))
+							.header("Cookie", "baseline-admin-session=" + TestAdminAuthenticator.VIEWER_SESSION_ID)
+							.GET().build(), HttpResponse.BodyHandlers.ofString());
+			assertEquals(302, trafficPage.statusCode());
+			assertEquals("/overview", trafficPage.headers().firstValue("Location").orElseThrow());
 
 			HttpResponse<String> action = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/api/action"))
@@ -658,6 +666,47 @@ final class AdminPanelTest {
 							.build(), HttpResponse.BodyHandlers.ofString());
 			assertEquals(403, action.statusCode());
 			assertEquals(0, performedActions.get());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WEB-021")
+	void doesNotSubscribeViewerSessionsToRelayTraffic() throws Exception {
+		AtomicInteger relayListenerRegistrations = new AtomicInteger();
+		try (AdminPanel panel = newPanel(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0),
+				serviceTrackingRelayListeners(relayListenerRegistrations),
+				new TestAdminAuthenticator(false, false, true))) {
+			panel.start();
+			URI eventsUri = URI.create("http://127.0.0.1:" + panel.port() + "/api/events");
+			HttpResponse<InputStream> response = HttpClient.newHttpClient().send(
+					HttpRequest.newBuilder(eventsUri)
+							.header("Cookie", "baseline-admin-session=" + TestAdminAuthenticator.VIEWER_SESSION_ID)
+							.GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+
+			assertEquals(200, response.statusCode());
+			try (InputStream eventStream = response.body()) {
+				assertEquals("{}", readNamedEventData(eventStream, "overview"));
+				assertEquals(0, relayListenerRegistrations.get());
+			}
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WEB-022")
+	void loopbackViewerEventStreamOmitsRelayTraffic() throws Exception {
+		AtomicInteger relayListenerRegistrations = new AtomicInteger();
+		try (AdminPanel panel = newPanel(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0),
+				serviceTrackingRelayListeners(relayListenerRegistrations), null)) {
+			panel.start();
+			URI eventsUri = URI.create("http://127.0.0.1:" + panel.port() + "/api/events?viewer=true");
+			HttpResponse<InputStream> response = HttpClient.newHttpClient().send(
+					HttpRequest.newBuilder(eventsUri).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+
+			assertEquals(200, response.statusCode());
+			try (InputStream eventStream = response.body()) {
+				assertEquals("{}", readNamedEventData(eventStream, "overview"));
+				assertEquals(0, relayListenerRegistrations.get());
+			}
 		}
 	}
 
@@ -1137,6 +1186,25 @@ final class AdminPanelTest {
 			@Override
 			public JsonObject overview() {
 				return new JsonObject();
+			}
+
+			@Override
+			public String perform(String action, JsonObject fields) {
+				return "";
+			}
+		};
+	}
+
+	private static AdminPanelService serviceTrackingRelayListeners(AtomicInteger relayListenerRegistrations) {
+		return new AdminPanelService() {
+			@Override
+			public JsonObject overview() {
+				return new JsonObject();
+			}
+
+			@Override
+			public void addRelayTrafficListener(Consumer<JsonObject> listener) {
+				relayListenerRegistrations.incrementAndGet();
 			}
 
 			@Override
