@@ -14,23 +14,38 @@
   });
 </script>
 
-<header class="topbar">
-  <div class="brand-mark">C</div>
-  <div class="brand-copy"><strong>Central</strong><span>Server administration</span></div>
-  <button id="navigation-toggle" class="quiet-button navigation-toggle" type="button"
-          aria-expanded="false" aria-controls="admin-navigation" aria-label="Open navigation">
-    <span aria-hidden="true">☰</span>
-  </button>
-  <div class="topbar-actions">
+<div class="topbar-stack">
+  <header class="topbar-shell">
+    <div class="topbar">
+      <div class="brand-mark">C</div>
+      <div class="brand-copy"><strong>Central</strong><span>Server administration</span></div>
+      <button id="navigation-toggle" class="quiet-button navigation-toggle" type="button"
+              aria-expanded="false" aria-controls="admin-navigation" aria-label="Open navigation">
+        <span aria-hidden="true">☰</span>
+      </button>
+    </div>
+  </header>
+  <div class="topbar-meta">
     <span id="connection-status" class="connection-status" role="status" aria-live="polite" data-state="connecting">Connecting to live updates</span>
-    <span id="access-role" class="access-role">{viewerMode ? "Viewer" : authMode === "oidc" ? "Admin" : "Loopback"}</span>
-    {#if authMode === "oidc"}
-      <button id="logout-button" class="quiet-button" type="button">Sign out</button>
-    {:else}
-      <button id="viewer-mode-toggle" class="quiet-button" type="button" aria-pressed="false">Viewer mode: Off</button>
-    {/if}
+    <div class="topbar-actions">
+      <span id="access-role" class="access-role"
+            aria-label={viewerMode ? "Viewer permission" : authMode === "oidc" ? "Administrator permission" : "Loopback permission"}
+            title={viewerMode ? "Viewer permission" : authMode === "oidc" ? "Administrator permission" : "Loopback permission"}>
+        {viewerMode ? "VWR" : authMode === "oidc" ? "ADM" : "LB"}
+      </span>
+      {#if authMode === "oidc"}
+        <button id="logout-button" class="quiet-button icon-button" type="button" aria-label="Sign out" title="Sign out">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7" /></svg>
+        </button>
+      {:else}
+        <button id="viewer-mode-toggle" class="quiet-button icon-button" type="button" aria-label="Toggle viewer mode" title="Toggle viewer mode" aria-pressed="false">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>
+        </button>
+      {/if}
+    </div>
   </div>
-</header>
+</div>
+
 <main>
   <div class="workspace">
     <nav id="admin-navigation" class="sidebar" aria-label="Administration sections">

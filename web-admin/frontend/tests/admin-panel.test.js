@@ -172,9 +172,18 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     await vi.waitFor(() => expect(eventSources).toHaveLength(1));
     expect(window.location.pathname).toBe("/overview");
     expect(target.querySelector("h1")).toBeNull();
-    expect(target.querySelector("#access-role").textContent).toBe("Loopback");
+    expect(target.querySelector("#access-role").textContent.trim()).toBe("LB");
+    expect(target.querySelector("#access-role").getAttribute("aria-label")).toBe("Loopback permission");
     expect(target.querySelector("#logout-button")).toBeNull();
     expect(target.querySelector("#viewer-mode-toggle")).not.toBeNull();
+    const headerStack = target.querySelector(".topbar-stack");
+    expect(headerStack).not.toBeNull();
+    expect(headerStack.querySelector(".topbar-shell .topbar")).not.toBeNull();
+    expect(headerStack.querySelector(".topbar-meta #connection-status")).not.toBeNull();
+    expect(target.querySelector(".topbar-meta #access-role")).not.toBeNull();
+    expect(target.querySelector(".topbar-meta #viewer-mode-toggle")).not.toBeNull();
+    expect(target.querySelector("#viewer-mode-toggle").getAttribute("aria-label")).toBe("Toggle viewer mode");
+    expect(target.querySelector("#viewer-mode-toggle svg")).not.toBeNull();
     const tabTitles = {
       overview: "Overview",
       statistics: "Player Stats",
@@ -201,9 +210,12 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(navigationToggle.getAttribute("aria-expanded")).toBe("false");
     navigationToggle.click();
     expect(navigationToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(target.querySelector(".workspace").classList.contains("navigation-open")).toBe(true);
     target.querySelector('[data-view-target="servers"]').click();
     expect(window.location.pathname).toBe("/servers");
     expect(navigationToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(target.querySelector(".workspace").classList.contains("navigation-open")).toBe(false);
+    expect([...target.querySelectorAll("table")].every(table => table.parentElement.matches(".table-scroll"))).toBe(true);
     target.querySelector('[data-view-target="accounts"]').click();
     expect(window.location.pathname).toBe("/accounts");
     window.history.back();
@@ -481,7 +493,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const actionCount = requests.filter(request => request.url === "/api/action").length;
     viewerToggle.click();
     expect(viewerToggle.getAttribute("aria-pressed")).toBe("true");
-    expect(target.querySelector("#access-role").textContent).toBe("Viewer");
+    expect(target.querySelector("#access-role").textContent).toBe("VWR");
+    expect(target.querySelector("#access-role").getAttribute("aria-label")).toBe("Viewer permission");
     await vi.waitFor(() => expect(eventSources).toHaveLength(2));
     const actionHeaders = [...target.querySelectorAll("th[data-actions-column]")];
     expect(actionHeaders).toHaveLength(9);
@@ -512,7 +525,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(requests.filter(request => request.url === "/api/action")).toHaveLength(actionCount);
     viewerToggle.click();
     expect(viewerToggle.getAttribute("aria-pressed")).toBe("false");
-    expect(target.querySelector("#access-role").textContent).toBe("Loopback");
+    expect(target.querySelector("#access-role").textContent).toBe("LB");
+    expect(target.querySelector("#access-role").getAttribute("aria-label")).toBe("Loopback permission");
     await vi.waitFor(() => expect(eventSources).toHaveLength(3));
     expect(actionHeaders.every(header => !header.hidden)).toBe(true);
     expect(target.querySelector("#servers tr td:last-child").hidden).toBe(false);

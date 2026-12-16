@@ -62,15 +62,17 @@ function applyViewerMode() {
   const toggle = document.querySelector("#viewer-mode-toggle");
   if (toggle) {
     toggle.setAttribute("aria-pressed", String(viewerMode));
-    const label = `Viewer mode: ${viewerMode ? "On" : "Off"}`;
-    if (toggle.textContent !== label) toggle.textContent = label;
   }
 
   const role = document.querySelector("#access-role");
   if (role) {
-    const label = viewerMode ? "Viewer"
-      : document.documentElement.dataset.authMode === "oidc" ? "Admin" : "Loopback";
-    if (role.textContent !== label) role.textContent = label;
+    const roleLabel = viewerMode ? { abbreviation: "VWR", name: "Viewer" }
+      : document.documentElement.dataset.authMode === "oidc"
+        ? { abbreviation: "ADM", name: "Administrator" }
+        : { abbreviation: "LB", name: "Loopback" };
+    if (role.textContent.trim() !== roleLabel.abbreviation) role.textContent = roleLabel.abbreviation;
+    role.setAttribute("aria-label", `${roleLabel.name} permission`);
+    role.setAttribute("title", `${roleLabel.name} permission`);
   }
 
   document.querySelectorAll(MUTATION_BUTTON_SELECTOR).forEach(button => {
