@@ -114,15 +114,11 @@ function populateSelectOptions(selector, values, defaultValue, placeholder = nul
 
 function renderActionChoices(data) {
   const serverIds = data.servers.map(server => server.id);
-  const connectedServers = data.servers.filter(server => server.online);
-  const connectedServerIds = connectedServers.map(server => server.id);
-  const connectedServerNames = connectedServers.map(server => server.name);
   const globalChannel = data.globalChannel || "baseline/general";
-  const generalName = globalChannel.substring(globalChannel.indexOf("/") + 1);
   populateDatalist("server-options", serverIds);
   populateDatalist("scope-options", ["*", ...serverIds]);
-  populateSelectOptions("#view-operations select[name=channel]", ["global", globalChannel,
-    ...connectedServerIds.flatMap(serverId => [serverId, `${serverId}/${generalName}`]), ...connectedServerNames], "global");
+  populateSelectOptions("#view-operations select[name=channel]", [globalChannel,
+    ...(data.channels || []).map(channel => channel.reference)], globalChannel);
   populateDatalist("channel-options", (data.channels || []).map(channel => channel.reference));
   populateDatalist("role-options", data.roles || []);
 }

@@ -55,8 +55,7 @@
       </div>
     </nav>
     <div class="workspace-content">
-      <section id="view-overview" class="view active" aria-labelledby="overview-title">
-        <div class="view-heading"><div><h2 id="overview-title">Overview</h2></div></div>
+      <section id="view-overview" class="view active" aria-label="Overview">
         <section id="stats" class="stats-grid" aria-label="Integration statistics"></section>
         <div class="overview-grid">
           <section class="card">
@@ -70,8 +69,7 @@
         </div>
       </section>
 
-      <section id="view-accounts" class="view" aria-labelledby="users-title" hidden>
-        <div class="view-heading"><div><h2 id="users-title">Users</h2></div></div>
+      <section id="view-accounts" class="view" aria-label="Users" hidden>
         <div class="resource-grid single-resource-grid">
           <section class="card">
             <div class="card-heading"><div><h2>Users</h2></div><div class="heading-actions"><input id="account-filter" type="search" data-table-search="#accounts" placeholder="Search users" aria-label="Search users"><button class="quiet-button" type="button" data-create-resource="account">Create user</button></div></div>
@@ -83,8 +81,7 @@
         </div>
       </section>
 
-      <section id="view-links" class="view" aria-labelledby="links-title" hidden>
-        <div class="view-heading"><div><h2 id="links-title">Links</h2></div></div>
+      <section id="view-links" class="view" aria-label="Links" hidden>
         <div class="resource-grid single-resource-grid">
           <section class="card">
             <div class="card-heading"><div><h2>Discord links</h2></div><div class="heading-actions"><input type="search" data-table-search="#discord-account-links" placeholder="Search Discord links" aria-label="Search Discord links"><button class="quiet-button" type="button" data-create-resource="account-link-discord">Create link</button></div></div>
@@ -110,8 +107,7 @@
         </div>
       </section>
 
-      <section id="view-servers" class="view" aria-labelledby="servers-title" hidden>
-        <div class="view-heading"><div><h2 id="servers-title">Servers</h2></div></div>
+      <section id="view-servers" class="view" aria-label="Servers" hidden>
         <div class="server-inventory-layout">
           <section class="card">
             <div class="card-heading"><div><h2>Servers</h2></div><div class="heading-actions"><input type="search" data-table-search="#servers" placeholder="Search servers" aria-label="Search servers"><button class="quiet-button" type="button" data-create-resource="server">Create server</button></div></div>
@@ -138,8 +134,7 @@
         </div>
       </section>
 
-      <section id="view-channels" class="view" aria-labelledby="channels-title" hidden>
-        <div class="view-heading"><div><h2 id="channels-title">Channels</h2></div></div>
+      <section id="view-channels" class="view" aria-label="Channels" hidden>
         <div class="resource-grid single-resource-grid">
           <section class="card">
             <div class="card-heading"><div><h2>Channels</h2></div><div class="heading-actions"><input type="search" data-table-search="#channels" placeholder="Search channels" aria-label="Search channels"><button class="quiet-button" type="button" data-create-resource="channel">Create channel</button></div></div>
@@ -148,8 +143,7 @@
         </div>
       </section>
 
-      <section id="view-roles" class="view" aria-labelledby="roles-title" hidden>
-        <div class="view-heading"><div><h2 id="roles-title">Roles</h2></div></div>
+      <section id="view-roles" class="view" aria-label="Roles" hidden>
         <div class="resource-grid single-resource-grid">
           <section class="card"><div class="card-heading"><div><h2>Defined roles</h2></div><div class="heading-actions"><input type="search" data-table-search="#roles" placeholder="Search roles" aria-label="Search roles"><button class="quiet-button" type="button" data-create-resource="role">Create role</button></div></div>
             <div class="table-scroll"><table class="scope-resource-table"><thead><tr><th>Scope</th><th>Role ID</th><th>Display name</th><th>Color</th><th>Priority</th><th>Parent role</th><th data-actions-column>Actions</th></tr></thead><tbody id="roles"><tr><td colspan="7" class="muted">Loading roles…</td></tr></tbody></table></div>
@@ -160,8 +154,7 @@
         </div>
       </section>
 
-      <section id="view-discord" class="view" aria-labelledby="discord-title" hidden>
-        <div class="view-heading"><div><h2 id="discord-title">Mappings</h2></div></div>
+      <section id="view-discord" class="view" aria-label="Mappings" hidden>
         <div class="resource-grid single-resource-grid">
           <div class="discord-mapping-list">
             <section class="card"><div class="card-heading"><div><h2>Channel mappings</h2></div><div class="heading-actions"><input type="search" data-table-search="#channel-mappings" placeholder="Search channel mappings" aria-label="Search channel mappings"><button class="quiet-button" type="button" data-create-resource="channel-mapping">Create mapping</button></div></div>
@@ -174,20 +167,18 @@
         </div>
       </section>
 
-      <section id="view-operations" class="view" aria-labelledby="operations-title" hidden>
-        <div class="view-heading"><div><h2 id="operations-title">Operations</h2></div></div>
+      <section id="view-operations" class="view" aria-label="Operations" hidden>
         <div class="management-grid">
           <section class="card"><div class="card-heading"><div><h2>Send message</h2></div></div>
-            <form class="action-form" data-action="chat.say"><label>Channel or server<select name="channel" required><option value="global">global</option></select></label><label>Message<textarea name="message" rows="4" maxlength="2000" required></textarea></label><button type="submit">Send message</button></form>
+            <form class="action-form operation-form" data-action="chat.say"><label>Channel<select name="channel" required><option value="">Loading channels…</option></select></label><label>Message<textarea name="message" rows="4" maxlength="2000" required></textarea></label><button type="submit">Send message</button></form>
           </section>
           <section class="card"><div class="card-heading"><div><h2>Broadcast event</h2></div></div>
-            <form class="action-form" data-action="event.broadcast"><label>Event type<select name="type" required><option value="join">Join</option><option value="leave">Leave</option><option value="death">Death</option><option value="advancement">Advancement</option></select></label><label>Channel or server<select name="channel" required><option value="global">global</option></select></label><label>Event details<textarea name="details" rows="4" required></textarea></label><button type="submit">Broadcast event</button></form>
+            <form class="action-form operation-form" data-action="event.broadcast"><label>Event type<select name="type" required><option value="join">Join</option><option value="leave">Leave</option><option value="death">Death</option><option value="advancement">Advancement</option></select></label><label>Channel<select name="channel" required><option value="">Loading channels…</option></select></label><label>Event details<textarea name="details" rows="4" required></textarea></label><button type="submit">Broadcast event</button></form>
           </section>
         </div>
       </section>
 
-      <section id="view-audit" class="view" aria-labelledby="audit-title" hidden>
-        <div class="view-heading"><div><h2 id="audit-title">Audit Log</h2></div></div>
+      <section id="view-audit" class="view" aria-label="Audit Log" hidden>
         <section class="card">
           <div class="card-heading">
             <div><h2>Recent actions</h2><p id="audit-status" class="muted" role="status" aria-live="polite">Loading audit history…</p></div>
@@ -200,16 +191,10 @@
         </section>
       </section>
 
-      <section id="view-traffic" class="view" aria-labelledby="traffic-title" hidden>
-        <div class="view-heading">
-          <div>
-            <h2 id="traffic-title">Relay Traffic</h2>
-            <p id="relay-traffic-status" class="muted" role="status" aria-live="polite">Waiting for relay messages…</p>
-          </div>
-        </div>
+      <section id="view-traffic" class="view" aria-label="Relay Traffic" hidden>
         <div class="relay-traffic-layout">
           <section class="card" aria-labelledby="relay-traffic-list-title">
-            <div class="card-heading"><div><h2 id="relay-traffic-list-title">Messages</h2><p class="muted">Most recent messages appear first.</p></div></div>
+            <div class="card-heading"><div><h2 id="relay-traffic-list-title">Messages</h2><p id="relay-traffic-status" class="muted" role="status" aria-live="polite">Waiting for relay messages…</p><p class="muted">Most recent messages appear first.</p></div></div>
             <form id="relay-traffic-filter" class="traffic-filter" aria-label="Filter relay traffic">
               <label>Event type<select id="relay-traffic-type-filter"><option value="">All event types</option></select></label>
               <label>Server<input id="relay-traffic-server-filter" type="search" placeholder="Name or ID"></label>
@@ -231,8 +216,7 @@
         </div>
       </section>
 
-      <section id="view-settings" class="view" aria-labelledby="settings-title" hidden>
-        <div class="view-heading"><div><h2 id="settings-title">Settings</h2></div></div>
+      <section id="view-settings" class="view" aria-label="Settings" hidden>
         <div class="settings-layout">
           <section class="card" aria-labelledby="settings-theme-title">
             <div class="card-heading"><div><h2 id="settings-theme-title">Appearance</h2></div></div>
@@ -310,8 +294,7 @@
         </div>
       </section>
 
-      <section id="view-statistics" class="view" aria-labelledby="statistics-title" hidden>
-        <div class="view-heading"><div><h2 id="statistics-title">Player Stats</h2></div></div>
+      <section id="view-statistics" class="view" aria-label="Player Stats" hidden>
         <form id="statistics-filter" class="statistics-filter">
           <label>Date range<select id="statistics-range" name="range">
             <option value="24h">Last 24 hours</option><option value="7d" selected>Last 7 days</option>
@@ -358,8 +341,7 @@
         </div>
       </section>
 
-      <section id="view-world-map" class="view" aria-labelledby="world-map-title" hidden>
-        <div class="view-heading"><div><h2 id="world-map-title">World Map</h2></div></div>
+      <section id="view-world-map" class="view" aria-label="World Map" hidden>
         <form id="world-map-filter" class="statistics-filter">
           <label>Date range<select id="world-map-range" name="range">
             <option value="24h">Last 24 hours</option><option value="7d" selected>Last 7 days</option>

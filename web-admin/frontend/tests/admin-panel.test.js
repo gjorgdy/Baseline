@@ -94,7 +94,10 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       },
       whitelistedPlayers: []
     }],
-    channels: [],
+    channels: [
+      { serverId: "survival", channelId: "chat", displayName: "Chat", reference: "survival/chat" },
+      { serverId: null, channelId: "announcements", displayName: "Announcements", reference: "*/announcements" }
+    ],
     roles: [],
     roleDetails: [],
     roleParents: [],
@@ -191,7 +194,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       const navigationLabel = target.querySelector(`[data-view-target="${viewName}"]`)
         .textContent.replace(/\s*\d+\s*$/, "").trim();
       expect(navigationLabel).toBe(title);
-      expect(target.querySelector(`#view-${viewName} .view-heading h2`).textContent.trim()).toBe(title);
+      expect(target.querySelector(`#view-${viewName}`).getAttribute("aria-label")).toBe(title);
+      expect(target.querySelector(`#view-${viewName} .view-heading`)).toBeNull();
     });
     const navigationToggle = target.querySelector("#navigation-toggle");
     expect(navigationToggle.getAttribute("aria-expanded")).toBe("false");
@@ -212,6 +216,37 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     await vi.waitFor(() => expect(target.querySelector("#stats").textContent).toContain("Online players"));
     expect(target.querySelector("#stats").textContent).toContain("4");
     expect(target.querySelector("#server-online-players").textContent).toContain("Baseline Alex");
+    target.querySelector('[data-view-target="operations"]').click();
+    const messageForm = target.querySelector('[data-action="chat.say"]');
+    const broadcastForm = target.querySelector('[data-action="event.broadcast"]');
+    for (const form of [messageForm, broadcastForm]) {
+      expect(form.classList.contains("operation-form")).toBe(true);
+      expect([...form.elements.namedItem("channel").options].map(option => option.value)).toEqual([
+        "baseline/general", "survival/chat", "*/announcements"
+      ]);
+    }
+    messageForm.elements.namedItem("channel").value = "survival/chat";
+    messageForm.elements.namedItem("message").value = "Hello from admin";
+    messageForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(messageForm.elements.namedItem("message").value).toBe(""));
+    expect(messageForm.elements.namedItem("channel").value).toBe("survival/chat");
+    expect(messageForm.elements.namedItem("message").value).toBe("");
+    const messageRequest = requests.find(request => request.url === "/api/action"
+      && JSON.parse(request.options.body).action === "chat.say");
+    expect(JSON.parse(messageRequest.options.body).fields).toEqual({
+      channel: "survival/chat", message: "Hello from admin"
+    });
+    broadcastForm.elements.namedItem("channel").value = "*/announcements";
+    broadcastForm.elements.namedItem("details").value = "A player joined";
+    broadcastForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(broadcastForm.elements.namedItem("details").value).toBe(""));
+    expect(broadcastForm.elements.namedItem("channel").value).toBe("*/announcements");
+    expect(broadcastForm.elements.namedItem("details").value).toBe("");
+    const broadcastRequest = requests.find(request => request.url === "/api/action"
+      && JSON.parse(request.options.body).action === "event.broadcast");
+    expect(JSON.parse(broadcastRequest.options.body).fields).toEqual({
+      type: "join", channel: "*/announcements", details: "A player joined"
+    });
     target.querySelector('[data-view-target="servers"]').click();
     const serverNameInput = target.querySelector('#servers input[name="displayName"]');
     serverNameInput.focus();

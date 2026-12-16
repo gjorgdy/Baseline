@@ -182,7 +182,13 @@ document.addEventListener("submit", async event => {
   submitButton.disabled = true;
   try {
     const completed = await performAction(action, fields, confirmation, form.dataset.draftKind);
-    if (completed && form.classList.contains("action-form") && action !== "central.settings.save") form.reset();
+    if (completed && form.classList.contains("action-form") && action !== "central.settings.save") {
+      const channelSelect = ["chat.say", "event.broadcast"].includes(action)
+        ? form.elements.namedItem("channel") : null;
+      const selectedChannel = channelSelect?.value;
+      form.reset();
+      if (channelSelect) channelSelect.value = selectedChannel;
+    }
     if (completed && form.closest("dialog")) form.closest("dialog").close();
   } finally {
     submitButton.disabled = false;
