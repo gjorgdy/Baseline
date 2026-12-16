@@ -397,14 +397,15 @@ final class AdminPanelTest {
 					HttpRequest.newBuilder(baseUri.resolve("/js/admin-app.js")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, appBundle.statusCode());
-			assertTrue(appBundle.body().contains("legacy-admin.js"));
+			assertFalse(appBundle.body().contains("legacy-admin.js"));
+			assertTrue(appBundle.body().contains("/api/events?viewer=true"));
 			assertTrue(appBundle.body().contains("Servers"));
 			assertTrue(appBundle.body().contains("view-roles"));
 
 			HttpResponse<String> legacyBundle = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/js/legacy-admin.js")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
-			assertEquals(200, legacyBundle.statusCode());
+			assertEquals(404, legacyBundle.statusCode());
 
 			HttpResponse<String> retiredNotificationsModule = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/js/notifications.js")).GET().build(),

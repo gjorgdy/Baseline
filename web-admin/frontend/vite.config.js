@@ -4,11 +4,6 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vite";
 
 const frontendRoot = dirname(fileURLToPath(import.meta.url));
-const legacyAdminModuleRoot = resolve(
-  frontendRoot,
-  "../src/main/resources/eu/hexasis/baseline/admin/js"
-).replaceAll("\\", "/");
-
 export default defineConfig({
   root: frontendRoot,
   base: "/",
@@ -28,14 +23,9 @@ export default defineConfig({
     },
     rollupOptions: {
       output: {
+        inlineDynamicImports: true,
         entryFileNames: "js/admin-app.js",
-        chunkFileNames: "js/[name].js",
-        assetFileNames: "assets/[name][extname]",
-        manualChunks(id) {
-          if (id.replaceAll("\\", "/").startsWith(`${legacyAdminModuleRoot}/`)) {
-            return "legacy-admin";
-          }
-        }
+        assetFileNames: "assets/[name][extname]"
       }
     }
   }
