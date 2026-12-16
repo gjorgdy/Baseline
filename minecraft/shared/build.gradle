@@ -7,6 +7,7 @@ base {
 }
 
 dependencies {
+	api project(':server-runtime')
 	api project(':client')
 	testImplementation libs.java.websocket
 	testImplementation libs.junit.jupiter

@@ -17,4 +17,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = 'baseline'
-include 'core', 'client', 'central', 'discord', 'web-admin', 'minecraft:shared', 'minecraft:fabric', 'minecraft:neoforge'
+include 'core', 'client', 'server-runtime', 'central', 'discord', 'web-admin', 'minecraft:shared', 'minecraft:fabric', 'minecraft:neoforge', 'hytale:server'

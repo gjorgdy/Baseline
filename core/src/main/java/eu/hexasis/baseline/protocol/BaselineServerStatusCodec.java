@@ -17,6 +17,7 @@ final class BaselineServerStatusCodec {
 		JsonObject data = new JsonObject();
 		data.addProperty("server_id", status.serverId());
 		data.addProperty("server_name", status.serverName());
+		data.addProperty("platform", status.platform());
 		data.addProperty("uptime_seconds", status.uptimeSeconds());
 		data.addProperty("max_players", status.maxPlayers());
 		JsonArray players = new JsonArray();
@@ -40,6 +41,7 @@ final class BaselineServerStatusCodec {
 		JsonObject data = frame.data();
 		String serverId = BaselineProtocol.requireString(data, "server_id");
 		String serverName = BaselineProtocol.requireString(data, "server_name");
+		String platform = BaselineProtocol.requireString(data, "platform");
 		long uptimeSeconds = BaselineProtocol.requireLong(data, "uptime_seconds");
 		int maxPlayers = BaselineProtocol.requireInt(data, "max_players");
 		JsonElement playersElement = data.get("players");
@@ -67,7 +69,7 @@ final class BaselineServerStatusCodec {
 					playerId, BaselineProtocol.requireString(player, "username"), ipAddress));
 		}
 		BaselineServerStatus status = new BaselineServerStatus(
-				serverId, serverName, uptimeSeconds, maxPlayers, players);
+				serverId, serverName, uptimeSeconds, maxPlayers, players, platform);
 		validate(status);
 		return status;
 	}
@@ -79,6 +81,7 @@ final class BaselineServerStatusCodec {
 		if (status.serverName() == null || status.serverName().isBlank() || status.serverName().length() > 128) {
 			throw new IllegalArgumentException("Status server name must be 1-128 characters");
 		}
+		BaselinePlatform.fromId(status.platform());
 		if (status.uptimeSeconds() < 0 || status.maxPlayers() < 0) {
 			throw new IllegalArgumentException("Status uptime, player count, or maximum player count is invalid");
 		}

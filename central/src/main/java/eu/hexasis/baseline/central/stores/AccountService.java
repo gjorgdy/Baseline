@@ -285,10 +285,10 @@ public final class AccountService implements AutoCloseable {
 	}
 
 	/**
-	 * Links a Minecraft or Discord identity to an account.
+	 * Links a supported game or Discord identity to an account.
 	 *
 	 * @param userId account UUID
-	 * @param platform {@code minecraft} or {@code discord}, case-insensitive
+	 * @param platform {@code minecraft}, {@code hytale}, or {@code discord}, case-insensitive
 	 * @param externalId platform-specific UUID or numeric account ID
 	 * @throws IllegalArgumentException if the account or identity is invalid, or the identity is already linked
 	 * @throws SQLException if the link cannot be stored
@@ -303,7 +303,7 @@ public final class AccountService implements AutoCloseable {
 		try {
 			store.link(userId, normalizedPlatform, normalizedExternalId);
 			accountChanged(userId);
-			if (normalizedPlatform.equals("minecraft")) {
+			if (isGamePlatform(normalizedPlatform)) {
 				roleAssignmentChanged(null);
 			}
 		} catch (SQLException e) {
@@ -318,7 +318,7 @@ public final class AccountService implements AutoCloseable {
 	 * Removes an identity link from an account.
 	 *
 	 * @param userId account UUID
-	 * @param platform {@code minecraft} or {@code discord}, case-insensitive
+	 * @param platform {@code minecraft}, {@code hytale}, or {@code discord}, case-insensitive
 	 * @param externalId platform-specific UUID or numeric account ID
 	 * @throws IllegalArgumentException if the account does not exist or the identity is not linked
 	 * @throws SQLException if the link cannot be removed
@@ -331,7 +331,7 @@ public final class AccountService implements AutoCloseable {
 			throw new IllegalArgumentException("That identity is not linked to this user");
 		}
 		accountChanged(userId);
-		if (normalizedPlatform.equals("minecraft")) {
+		if (isGamePlatform(normalizedPlatform)) {
 			roleAssignmentChanged(null);
 		} else {
 			discordAccountUnlinkListener.accept(normalizedExternalId);
@@ -358,9 +358,25 @@ public final class AccountService implements AutoCloseable {
 	/** Links a Discord identity and Minecraft UUID, reporting an existing Minecraft link that was replaced. */
 	public synchronized LinkResult linkDiscordToMinecraftWithResult(String discordId, UUID minecraftId)
 			throws SQLException {
+		return linkDiscordToPlatformWithResult(discordId, "minecraft", minecraftId);
+	}
+
+	/** Links a Discord identity and Hytale UUID to one account, creating it if needed. */
+	public synchronized LinkResult linkDiscordToHytaleWithResult(String discordId, UUID hytaleId)
+			throws SQLException {
+		return linkDiscordToPlatformWithResult(discordId, "hytale", hytaleId);
+	}
+
+	private LinkResult linkDiscordToPlatformWithResult(String discordId, String platform, UUID playerId)
+			throws SQLException {
 		String normalizedDiscordId = normalizeExternalId("discord", discordId);
-		requireUserId(minecraftId);
-		LinkResult result = store.linkDiscordToMinecraft(normalizedDiscordId, minecraftId.toString());
+		String normalizedPlatform = normalizePlatform(platform);
+		if (!isGamePlatform(normalizedPlatform)) {
+			throw new IllegalArgumentException("A game identity platform is required");
+		}
+		requireUserId(playerId);
+		String normalizedPlayerId = normalizeExternalId(normalizedPlatform, playerId.toString());
+		LinkResult result = store.linkDiscordToPlatform(normalizedDiscordId, normalizedPlatform, normalizedPlayerId);
 		if (result.replacedAccountId() != null) {
 			accountChanged(result.replacedAccountId());
 		}
@@ -495,6 +511,12 @@ public final class AccountService implements AutoCloseable {
 		return servers.serverDisplayNames();
 	}
 
+	/** Returns the platform bound to a registered server token, or {@code null} before its first connection. */
+	public synchronized String serverPlatform(String serverId) throws SQLException {
+		validateServerId(serverId);
+		return store.serverPlatform(serverId);
+	}
+
 	/** Returns all registered server-scoped and global channels. */
 	public synchronized List<Channel> channels() throws SQLException {
 		return channels.list();
@@ -544,7 +566,13 @@ public final class AccountService implements AutoCloseable {
 	/** Updates the display name and optional profile picture URL received from an authenticated, registered server. */
 	public synchronized void registerConnectedServer(
 			String serverId, String displayName, String profilePictureUrl) throws SQLException {
-		servers.registerConnectedServer(serverId, displayName, profilePictureUrl);
+		registerConnectedServer(serverId, displayName, profilePictureUrl, "minecraft");
+	}
+
+	/** Updates authenticated server metadata and binds its registered token to one game platform. */
+	public synchronized void registerConnectedServer(
+			String serverId, String displayName, String profilePictureUrl, String platform) throws SQLException {
+		servers.registerConnectedServer(serverId, displayName, profilePictureUrl, platform);
 		serversChanged();
 	}
 
@@ -969,6 +997,13 @@ public final class AccountService implements AutoCloseable {
 	 */
 	public synchronized List<String> updatePlayerSessions(
 			String serverId, Map<UUID, String> playerIpAddresses, long observedAtMillis) throws SQLException {
+		return updatePlayerSessions("minecraft", serverId, playerIpAddresses, observedAtMillis);
+	}
+
+	public synchronized List<String> updatePlayerSessions(
+			String platform, String serverId, Map<UUID, String> playerIpAddresses, long observedAtMillis)
+			throws SQLException {
+		String normalizedPlatform = normalizeGamePlatform(platform);
 		validateServerId(serverId);
 		if (playerIpAddresses == null || playerIpAddresses.keySet().stream().anyMatch(Objects::isNull)
 				|| playerIpAddresses.values().stream().anyMatch(
@@ -978,7 +1013,7 @@ public final class AccountService implements AutoCloseable {
 		if (observedAtMillis < 0) {
 			throw new IllegalArgumentException("Player session timestamp must not be negative");
 		}
-		return store.updatePlayerSessions(serverId, playerIpAddresses, observedAtMillis);
+		return store.updatePlayerSessions(normalizedPlatform, serverId, playerIpAddresses, observedAtMillis);
 	}
 
 	/**
@@ -1166,7 +1201,7 @@ public final class AccountService implements AutoCloseable {
 	}
 
 	/**
-	 * Resolves a Minecraft identity to its account nickname, using the supplied fallback when absent.
+	 * Resolves a game identity to its account nickname, using the supplied fallback when absent.
 	 *
 	 * @param playerId Minecraft player UUID
 	 * @param fallback name to return when there is no linked account nickname
@@ -1175,11 +1210,16 @@ public final class AccountService implements AutoCloseable {
 	 * @throws SQLException if the nickname cannot be read
 	 */
 	public synchronized String nicknameForMinecraft(UUID playerId, String fallback) throws SQLException {
+		return nicknameForPlatform("minecraft", playerId, fallback);
+	}
+
+	public synchronized String nicknameForPlatform(String platform, UUID playerId, String fallback) throws SQLException {
 		requireUserId(playerId);
 		if (fallback == null) {
 			throw new IllegalArgumentException("Fallback nickname must not be null");
 		}
-		return store.nicknameForMinecraft(playerId, fallback);
+		String normalizedPlatform = normalizeGamePlatform(platform);
+		return store.nicknameForPlatform(normalizedPlatform, playerId, fallback);
 	}
 
 	/**
@@ -1187,7 +1227,7 @@ public final class AccountService implements AutoCloseable {
 	 */
 	public synchronized BaselineUser resolveChatUser(BaselineUser suppliedUser) throws SQLException {
 		for (Map.Entry<String, String> link : suppliedUser.links().entrySet()) {
-			if (!link.getKey().equals("minecraft") && !link.getKey().equals("discord")) {
+			if (!isGamePlatform(link.getKey()) && !link.getKey().equals("discord")) {
 				continue;
 			}
 			Account account = store.find(link.getKey(), link.getValue());
@@ -1210,7 +1250,11 @@ public final class AccountService implements AutoCloseable {
 	 * @throws SQLException if nicknames cannot be read
 	 */
 	public synchronized Map<UUID, String> minecraftNicknames() throws SQLException {
-		return store.minecraftNicknames();
+		return store.platformNicknames("minecraft");
+	}
+
+	public synchronized Map<UUID, String> platformNicknames(String platform) throws SQLException {
+		return store.platformNicknames(normalizeGamePlatform(platform));
 	}
 
 	/**
@@ -1220,20 +1264,30 @@ public final class AccountService implements AutoCloseable {
 	 * @throws SQLException if role colors cannot be read
 	 */
 	public synchronized Map<UUID, String> minecraftRoleColors() throws SQLException {
-		return store.minecraftRoleColors();
+		return store.platformRoleColors("minecraft");
+	}
+
+	public synchronized Map<UUID, String> platformRoleColors(String platform) throws SQLException {
+		return store.platformRoleColors(normalizeGamePlatform(platform));
 	}
 
 	/** Returns linked Minecraft UUIDs with the global or requested server's whitelist role. */
 	public synchronized List<UUID> whitelistedMinecraftPlayers(String serverId) throws SQLException {
-		return whitelistedMinecraftPlayers(serverId, null, "whitelist");
+		return whitelistedPlayers("minecraft", serverId, null, "whitelist");
 	}
 
 	/** Returns linked Minecraft UUIDs granted the selected role for the configured scope. */
 	public synchronized List<UUID> whitelistedMinecraftPlayers(
 			String serverId, String whitelistServerId, String whitelistRoleId) throws SQLException {
+		return whitelistedPlayers("minecraft", serverId, whitelistServerId, whitelistRoleId);
+	}
+
+	public synchronized List<UUID> whitelistedPlayers(
+			String platform, String serverId, String whitelistServerId, String whitelistRoleId) throws SQLException {
+		String normalizedPlatform = normalizeGamePlatform(platform);
 		boolean globalOnly = "*".equals(whitelistServerId);
 		String roleScope = resolveWhitelistRoleScope(serverId, whitelistServerId, whitelistRoleId, globalOnly);
-		return store.whitelistedMinecraftPlayers(roleScope, whitelistRoleId, globalOnly);
+		return store.whitelistedPlayers(normalizedPlatform, roleScope, whitelistRoleId, globalOnly);
 	}
 
 	/** Returns the authorized Minecraft player profiles sent to a registered server. */
@@ -1245,9 +1299,16 @@ public final class AccountService implements AutoCloseable {
 	/** Returns authorized player profiles for the selected role and scope. */
 	public synchronized List<BaselinePlayerProfile> whitelistedMinecraftProfiles(
 			String serverId, String whitelistServerId, String whitelistRoleId) throws SQLException {
-		List<UUID> playerIds = whitelistedMinecraftPlayers(serverId, whitelistServerId, whitelistRoleId);
-		Map<UUID, String> nicknames = store.minecraftNicknames();
-		Map<UUID, String> roleColors = store.minecraftRoleColors();
+		return whitelistedPlayerProfiles("minecraft", serverId, whitelistServerId, whitelistRoleId);
+	}
+
+	public synchronized List<BaselinePlayerProfile> whitelistedPlayerProfiles(
+			String platform, String serverId, String whitelistServerId, String whitelistRoleId) throws SQLException {
+		String normalizedPlatform = normalizeGamePlatform(platform);
+		List<UUID> playerIds = whitelistedPlayers(
+				normalizedPlatform, serverId, whitelistServerId, whitelistRoleId);
+		Map<UUID, String> nicknames = store.platformNicknames(normalizedPlatform);
+		Map<UUID, String> roleColors = store.platformRoleColors(normalizedPlatform);
 		return playerIds.stream()
 				.map(playerId -> new BaselinePlayerProfile(
 						playerId, nicknames.get(playerId), roleColors.getOrDefault(playerId, "#FFFFFF")))
@@ -1269,7 +1330,8 @@ public final class AccountService implements AutoCloseable {
 		}
 		requireUserId(request.playerId());
 		validateServerId(serverId);
-		Account account = store.find("minecraft", request.playerId().toString());
+		String platform = normalizeGamePlatform(request.platform());
+		Account account = store.find(platform, request.playerId().toString());
 		String roleColor = account == null ? null : highestRoleColor(account);
 		List<BaselineRole> roles = account == null ? List.of() : account.roles().stream()
 				.map(role -> new BaselineRole(role.serverId(), role.roleId()))
@@ -1279,7 +1341,8 @@ public final class AccountService implements AutoCloseable {
 		return new BaselinePlayerLoginResult(
 				request.requestId(), request.playerId(), request.username(), account == null ? null : account.nickname(),
 				roleColor == null ? "#FFFFFF" : roleColor,
-				store.isWhitelistedMinecraftPlayer(request.playerId(), roleScope, whitelistRoleId, globalOnly), roles);
+				store.isWhitelistedPlayer(request.playerId(), platform, roleScope, whitelistRoleId, globalOnly), roles,
+				platform);
 	}
 
 	private String resolveWhitelistRoleScope(
@@ -1306,8 +1369,12 @@ public final class AccountService implements AutoCloseable {
 	 * @throws SQLException if the account cannot be read
 	 */
 	public synchronized String roleColorForMinecraft(UUID playerId) throws SQLException {
+		return roleColorForPlatform("minecraft", playerId);
+	}
+
+	public synchronized String roleColorForPlatform(String platform, UUID playerId) throws SQLException {
 		requireUserId(playerId);
-		Account account = store.find("minecraft", playerId.toString());
+		Account account = store.find(normalizeGamePlatform(platform), playerId.toString());
 		return account == null ? null : highestRoleColor(account);
 	}
 
@@ -1396,13 +1463,25 @@ public final class AccountService implements AutoCloseable {
 	/** Validates and canonicalizes a supported identity-provider name. */
 	private static String normalizePlatform(String platform) {
 		if (platform == null) {
-			throw new IllegalArgumentException("Platform must be minecraft or discord");
+			throw new IllegalArgumentException("Platform must be minecraft, hytale, or discord");
 		}
 		String normalized = platform.toLowerCase(Locale.ROOT);
-		if (!normalized.equals("minecraft") && !normalized.equals("discord")) {
-			throw new IllegalArgumentException("Platform must be minecraft or discord");
+		if (!normalized.equals("minecraft") && !normalized.equals("hytale") && !normalized.equals("discord")) {
+			throw new IllegalArgumentException("Platform must be minecraft, hytale, or discord");
 		}
 		return normalized;
+	}
+
+	private static String normalizeGamePlatform(String platform) {
+		String normalized = normalizePlatform(platform);
+		if (!isGamePlatform(normalized)) {
+			throw new IllegalArgumentException("A game identity platform is required");
+		}
+		return normalized;
+	}
+
+	private static boolean isGamePlatform(String platform) {
+		return "minecraft".equals(platform) || "hytale".equals(platform);
 	}
 
 	/** Validates and canonicalizes an external identity identifier. */
@@ -1410,15 +1489,15 @@ public final class AccountService implements AutoCloseable {
 		if (externalId == null) {
 			throw new IllegalArgumentException("External identity must not be null");
 		}
-		if (platform.equals("minecraft")) {
+		if (isGamePlatform(platform)) {
 			UUID uuid;
 			try {
 				uuid = UUID.fromString(externalId);
 			} catch (IllegalArgumentException e) {
-				throw new IllegalArgumentException("Minecraft identity must be a UUID", e);
+				throw new IllegalArgumentException(platform + " identity must be a UUID", e);
 			}
 			if (!uuid.toString().equalsIgnoreCase(externalId)) {
-				throw new IllegalArgumentException("Minecraft UUID must be canonical");
+				throw new IllegalArgumentException(platform + " UUID must be canonical");
 			}
 			return uuid.toString();
 		}

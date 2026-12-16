@@ -63,6 +63,15 @@ public interface AccountStore {
 	 */
 	LinkResult linkDiscordToMinecraft(String discordId, UUID minecraftId) throws SQLException;
 
+	/** Links a Discord identity and Hytale identity to one Baseline account.
+	 *
+	 * @param discordId Discord user ID
+	 * @param hytaleId Hytale player UUID
+	 * @return the account used for the link and any account replaced by the operation
+	 * @throws SQLException if the identities cannot be linked
+	 */
+	LinkResult linkDiscordToHytale(String discordId, UUID hytaleId) throws SQLException;
+
 	/** Removes a linked platform identity from an account.
 	 *
 	 * @param accountId Baseline account UUID

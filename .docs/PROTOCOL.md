@@ -6,33 +6,34 @@ Every frame uses this envelope:
 
 ```json
 {
-  "version": 7,
+  "version": 8,
   "type": "MESSAGE",
   "data": {}
 }
 ```
 
-- `version` is the protocol version. The current version is `7`; older protocol versions are rejected.
+- `version` is the protocol version. The current version is `8`; older protocol versions are rejected.
 - `type` is the frame type.
 - `data` is an object containing the frame data.
 
 Frame envelopes do not include an informational timestamp: supported receivers do not consume it for diagnostics or ordering, and features that need timestamps use their own observation times. Protocol data fields use lower snake case.
 
-Minecraft server authentication is required for every connection. Register each server through the central console to generate its random token; central stores only a hash and resolves the registered server identity from that token. Missing or unmatched tokens are rejected. Tokens are sent in `HELLO`, so use `wss://` across untrusted networks and keep the TLS-terminating proxy-to-central-server connection on a trusted network. This does not authenticate administrative console commands.
+Game-server authentication is required for every connection. Register each server through the central console to generate its random token; central stores only a hash and resolves the registered server identity from that token. Missing or unmatched tokens are rejected. Tokens are sent in `HELLO`, so use `wss://` across untrusted networks and keep the TLS-terminating proxy-to-central-server connection on a trusted network. This does not authenticate administrative console commands.
 
 ## Connection and registration
 
 ### `HELLO`
 
-**Direction:** Minecraft server/client → central server  
-**Data fields:** `server_name` (string), `server_token` (string), optional `profile_picture_url` (HTTP(S) image URL), `whitelist_server_id` (string or null), and `whitelist_role_id` (string); whitelist selectors are optional
+**Direction:** game server → central server<br>
+**Data fields:** `server_name` (string), `platform` (`minecraft` or `hytale`), `server_token` (string), optional `profile_picture_url` (HTTP(S) image URL), `whitelist_server_id` (string or null), and `whitelist_role_id` (string); whitelist selectors are optional
 
 ```json
 {
-  "version": 7,
+  "version": 8,
   "type": "HELLO",
   "data": {
     "server_name": "Survival",
+    "platform": "minecraft",
     "profile_picture_url": "https://example.com/survival.png",
     "server_token": "generated-server-credential",
     "whitelist_server_id": null,
@@ -41,11 +42,11 @@ Minecraft server authentication is required for every connection. Register each 
 }
 ```
 
-The server name must be 1–128 non-blank characters. `server_token` must match a token generated for a registered server; the central server uses it to determine the connection's server ID, and any client-supplied `server_id` is ignored. A registered server ID must not already be connected. A successful token check marks only that connection as authenticated. When present, `profile_picture_url` must be a valid HTTP(S) URL. The central server stores it in the registered server record for future Discord webhook use. Older clients may omit the whitelist selectors; central then uses the `whitelist` role in the authenticated server scope and global scope. `whitelist_server_id` set to `"*"` selects only the global scope; a concrete server ID selects that scope plus global roles. During registration, central creates the selected whitelist role in its primary scope if it does not exist: the authenticated server scope by default, the global scope for `"*"`, or the configured server scope. Existing role definitions are left unchanged.
+The server name must be 1–128 non-blank characters. `platform` is required and must be `minecraft` or `hytale`. `server_token` must match a token generated for a registered server; the central server uses it to determine the connection's server ID, and any client-supplied `server_id` is ignored. A server token binds to the first platform that authenticates it; subsequent connections claiming another platform are rejected. A registered server ID must not already be connected. When present, `profile_picture_url` must be a valid HTTP(S) URL. The central server stores it in the registered server record for future Discord webhook use. Older server records are bound to Minecraft during database migration. Older protocol clients are not supported; update Central and game integrations together. Older clients may omit the whitelist selectors; central then uses the `whitelist` role in the authenticated server scope and global scope. `whitelist_server_id` set to `"*"` selects only the global scope; a concrete server ID selects that scope plus global roles. During registration, central creates the selected whitelist role in its primary scope if it does not exist: the authenticated server scope by default, the global scope for `"*"`, or the configured server scope. Existing role definitions are left unchanged.
 
 ### `WELCOME`
 
-**Direction:** central server → Minecraft server/client  
+**Direction:** central server → authenticated game server<br>
 **Data fields:**
 
 ```json
@@ -56,19 +57,19 @@ The server name must be 1–128 non-blank characters. `server_token` must match 
 }
 ```
 
-The central server sends `WELCOME` after registration, followed by a chunked `SYNC` snapshot of currently online players. The client requests profile updates for online players with `USER_SUBSCRIBE`; profile data is held only while the player is online. Authenticated Minecraft servers also receive the initial `WHITELIST_SYNC` snapshot. `network_scope` is available to every connected server; `server_scope` is the authenticated `server_id` and names that server's private local scope; `general_channel_name` is the configurable channel suffix. These values determine `<network_scope>/<general_channel_name>` and `<server_id>/<general_channel_name>`. A server ID equal to the network scope is rejected.
+The central server sends `WELCOME` after registration, followed by a chunked `SYNC` snapshot of currently online players. The client requests profile updates for online players with `USER_SUBSCRIBE`; profile data is held only while the player is online. Authenticated game servers also receive the initial `WHITELIST_SYNC` snapshot. `network_scope` is available to every connected server; `server_scope` is the authenticated `server_id` and names that server's private local scope; `general_channel_name` is the configurable channel suffix. These values determine `<network_scope>/<general_channel_name>` and `<server_id>/<general_channel_name>`. A server ID equal to the network scope is rejected.
 
 ### `SYNC`
 
-**Direction:** central server → Minecraft server/client
+**Direction:** central server → authenticated game server<br>
 
 **Data fields:** `snapshot_id`, `chunk_index`, `chunk_count`, and `online_players`
 
-Each chunk carries up to 40 online-player entries (`server_id`, canonical `player_uuid`, and `username`). The chunks share a UUID `snapshot_id`, use zero-based indices, and have a `chunk_count` from 1 to 1,000. Empty lists are represented by empty arrays; an empty initial state is sent as one chunk. Clients apply the complete snapshot only after receiving every chunk. `online_players` is derived from the latest status reported by connected Minecraft servers. Later changes are delivered separately as `PLAYER_PRESENCE` deltas.
+Each chunk carries up to 40 online-player entries (`server_id`, `platform`, canonical `player_uuid`, and `username`). The chunks share a UUID `snapshot_id`, use zero-based indices, and have a `chunk_count` from 1 to 1,000. Empty lists are represented by empty arrays; an empty initial state is sent as one chunk. Clients apply the complete snapshot only after receiving every chunk. `online_players` is derived from the latest status reported by connected game servers. Later changes are delivered separately as `PLAYER_PRESENCE` deltas.
 
 ### `QUIT`
 
-**Direction:** Minecraft server/client → central server  
+**Direction:** authenticated game server → central server<br>
 **Data fields:** none (`{}`)
 
 Requests a clean disconnect. Closing the WebSocket also disconnects.
@@ -77,7 +78,7 @@ Requests a clean disconnect. Closing the WebSocket also disconnects.
 
 ### `MESSAGE`
 
-**Direction:** Minecraft server/client → central server  
+**Direction:** authenticated game server → central server<br>
 **Data fields:** `channel` (string), `user` (object), and `message` (string)
 
 `user` contains a canonical UUID `id`, nullable string `nickname`, a `links` object mapping identity-provider names to provider IDs, and optional nullable `role_color` in `#RRGGBB` format. For example:
@@ -111,31 +112,31 @@ Supported content types are `image/png`, `image/jpeg`, `image/gif`, and `image/w
 
 ### `CHAT`
 
-**Direction:** central server → connected Minecraft servers/clients in the channel audience
+**Direction:** central server → connected game servers in the channel audience
 
 **Data fields:** `source_server_id`, `source_server_name`, `channel`, `user` (object), and `message` (string) are required. `source_platform`, `source_username`, `reply_to_nickname`, `reply_to_message`, and `mention_colors` are optional.
 
-`source_server_id` and `source_server_name` identify the origin. The `user` object describes a Baseline identity independently of any specific chat platform. Central relays network-scope messages to every connected server and local messages only to the server whose ID matches the local channel. A receiving Minecraft server displays messages from other server IDs and ignores its own echoed messages.
+`source_server_id` and `source_server_name` identify the origin. The `user` object describes a Baseline identity independently of any specific chat platform. Central relays network-scope messages to every connected server and local messages only to the server whose ID matches the local channel. A receiving server displays messages from other server IDs and ignores its own echoed messages.
 
 The `message` remains plain text within this `CHAT` frame. Discord custom emoji and supported stickers use readable inline Markdown-style markers: `[:wave:](https://cdn.discordapp.com/emojis/123456789012345678.png?size=64)` and `[[sticker_cool_dog]](https://cdn.discordapp.com/stickers/123456789012345678.png?size=256)`. Emoji names are 2–32 ASCII letters, digits, or underscores; sticker names use lowercase words separated by underscores; media IDs are 17–20 digits. Clients only render marker links from the HTTPS `cdn.discordapp.com` emoji or sticker paths with supported image extensions. When Minecraft chat sends a valid marker to Discord, emoji markers become native Discord emoji mentions and sticker markers become a readable label plus the CDN image URL. A marker escaped with a backslash, inside a code span, malformed, or using unsupported media remains ordinary text. Unsupported sticker formats use a readable `[Sticker: name]` fallback.
 
-`mention_colors`, when present, maps display names (without the `@`) to the highest-priority role color of linked Baseline accounts in `#RRGGBB` format. Central computes this metadata from the account database; it does not change `message`. Minecraft clients color only complete matching tags, leaving email addresses, partial names, and unknown tags unchanged. Older payloads may omit `mention_colors`.
+`mention_colors`, when present, maps display names (without the `@`) to the highest-priority role color of linked Baseline accounts in `#RRGGBB` format. Central computes this metadata from the account database; it does not change `message`. Minecraft clients color only complete matching tags, leaving email addresses, partial names, and unknown tags unchanged. Older payloads may omit `mention_colors`; the Hytale adapter currently displays the message as plain text.
 
 Discord image and video embeds use the `[[<filename>]](<url>)` marker, with the filename displayed as the linked label and the URL used for the media preview.
 
-For replies, `reply_to_nickname` identifies the author of the referenced message and `reply_to_message` contains a bounded text preview. Minecraft servers show `(replying to <nickname>)` in dark gray before the message and display the preview when the label is hovered. Older chat payloads without these optional fields remain valid.
+For replies, `reply_to_nickname` identifies the author of the referenced message and `reply_to_message` contains a bounded text preview. Minecraft servers show `(replying to <nickname>)` in dark gray before the message and display the preview when the label is hovered. Older chat payloads without these optional fields remain valid; Hytale currently renders messages as plain text.
 
 The `:core` module defines the shared `BaselineChatMessage` record and `BaselineProtocol.encodeChat` / `decodeChat` helpers for this frame.
 
 ### `EVENT`
 
-**Direction:** Minecraft server/client → central server → connected servers in the channel audience
+**Direction:** authenticated game server → central server → connected game servers in the channel audience
 
 **Data fields:** `source_server_id`, `source_server_name`, `channel`, `color`, and `title` are required. `icon`, `image`, and `content` are optional.
 
 ```json
 {
-  "version": 7,
+  "version": 8,
   "type": "EVENT",
   "data": {
     "source_server_id": "survival",
@@ -150,21 +151,22 @@ The `:core` module defines the shared `BaselineChatMessage` record and `Baseline
 }
 ```
 
-The central server replaces the source identity with the identity registered for that connection and routes valid events only to the channel audience, including the source. A server may publish events only to its own server-ID channel or the network channel, using the same checks as chat. `color` is a decimal RGB integer from `0` to `16777215`; `title` is 1–256 non-blank characters. `icon` and `image`, when present, must be HTTP(S) URLs up to 2,048 characters. `content`, when present, is limited to 2,000 characters. `icon` and `image` map to embed author icon and image, and `content` to the embed description. The registered server's profile picture URL is stored in the central server database for future Discord webhook delivery; it is not part of this event frame. Consumers ignore their own events; this lets the Minecraft server retain its native local announcements.
+The central server replaces the source identity with the identity registered for that connection and routes valid events only to the channel audience, including the source. A server may publish events only to its own server-ID channel or the network channel, using the same checks as chat. `color` is a decimal RGB integer from `0` to `16777215`; `title` is 1–256 non-blank characters. `icon` and `image`, when present, must be HTTP(S) URLs up to 2,048 characters. `content`, when present, is limited to 2,000 characters. `icon` and `image` map to embed author icon and image, and `content` to the embed description. The registered server's profile picture URL is stored in the central server database for future Discord webhook delivery; it is not part of this event frame. Consumers ignore their own events; this lets each game server retain its native local announcements.
 
 ### `STATUS`
 
-**Direction:** authenticated Minecraft server → central server
+**Direction:** authenticated game server → central server
 
-**Data fields:** `server_id`, `server_name`, `uptime_seconds`, `max_players`, and `players` are required. Each `players` entry contains a canonical UUID string `id` and a `username` string, with optional numeric IP literal `ip_address`.
+**Data fields:** `server_id`, `server_name`, `platform`, `uptime_seconds`, `max_players`, and `players` are required. `platform` is `minecraft` or `hytale`. Each `players` entry contains a canonical UUID string `id` and a `username` string, with optional numeric IP literal `ip_address`.
 
 ```json
 {
-  "version": 7,
+  "version": 8,
   "type": "STATUS",
   "data": {
     "server_id": "survival",
     "server_name": "Survival",
+    "platform": "minecraft",
     "uptime_seconds": 3661,
     "max_players": 20,
     "players": [
@@ -178,17 +180,17 @@ The central server replaces the source identity with the identity registered for
 }
 ```
 
-`server_id` must match the ID authenticated by `HELLO`. `server_name` and each `username` must be 1–128 non-blank characters. `ip_address`, when present, must be a numeric IPv4 or IPv6 literal and is the peer address observed by the Minecraft server runtime; behind a proxy, this may be the proxy address unless the server runtime exposes the forwarded client address. `uptime_seconds` and `max_players` are non-negative integers, and `players` must be an array. The central server stores addresses for linked-player sessions and uses the player list for initial `SYNC` snapshots and subsequent `PLAYER_PRESENCE` events; it does not broadcast `STATUS` frames or player IP addresses. All field names must use lower snake case.
+`server_id` and `platform` must match the identity authenticated by `HELLO`. `server_name` and each `username` must be 1–128 non-blank characters. `ip_address`, when present, must be a numeric IPv4 or IPv6 literal and is the peer address observed by the game server runtime; behind a proxy, this may be the proxy address unless the runtime exposes the forwarded client address. `uptime_seconds` and `max_players` are non-negative integers, and `players` must be an array. The central server stores addresses for linked-player sessions and uses the player list for initial `SYNC` snapshots and subsequent `PLAYER_PRESENCE` events; it does not broadcast `STATUS` frames or player IP addresses. All field names must use lower snake case.
 
-## Private messages
+## Online player presence
 
 ### `PLAYER_PRESENCE`
 
-**Direction:** central server → connected Minecraft servers
+**Direction:** central server → connected game servers
 
-**Data fields:** `server_id`, `player_uuid`, `username`, and `online`
+**Data fields:** `server_id`, `platform`, `player_uuid`, `username`, and `online`
 
-Central sends one update for each player when a server connects, reports a changed player list, or disconnects. Minecraft servers use these transient updates for online-player suggestions; they must not persist the directory. `server_id` identifies the connected server, `player_uuid` is canonical, and `online` is a boolean. Status snapshots remain server-to-central and are not broadcast directly.
+Central sends one update for each player when a server connects, reports a changed player list, or disconnects. Game servers use these transient updates for online-player state; they must not persist the directory. `server_id` identifies the connected server, `platform` is the server's authenticated identity namespace, `player_uuid` is canonical, and `online` is a boolean. Status snapshots remain server-to-central and are not broadcast directly.
 
 ### `PRIVATE_MESSAGE`
 
@@ -196,7 +198,7 @@ Central sends one update for each player when a server connects, reports a chang
 
 **Data fields:** `sender_uuid`, `recipient_name`, and `message`
 
-Minecraft server commands `/tell <player> <message>` and `/whisper <player> <message>` send this request. Central resolves the sender UUID against the current player list reported by that authenticated server; the request does not supply a sender name. Recipient names are matched case-insensitively against online players on connected servers. A `player@server_id` target disambiguates duplicate names. Names must be non-blank, at most 128 characters, and contain no whitespace or control characters; messages must be 1–2,000 non-blank characters.
+Minecraft server commands `/tell <player> <message>` and `/whisper <player> <message>` send this request. Central resolves the sender UUID against the current player list reported by that authenticated server; the request does not supply a sender name. Recipient names are matched case-insensitively against online players on connected servers. A `player@server_id` target disambiguates duplicate names. Names must be non-blank, at most 128 characters, and contain no whitespace or control characters; messages must be 1–2,000 non-blank characters. The Hytale adapter does not implement these frames.
 
 Central returns `PRIVATE_MESSAGE_RESULT` to the sending server for invalid senders, invalid or unavailable names, ambiguous matches, or accepted routing. A recipient is never queued for later delivery.
 
@@ -220,27 +222,27 @@ Central sends this frame only to the uniquely resolved recipient server and incl
 
 ### `USER_SUBSCRIBE`
 
-**Direction:** Minecraft server/client → central server
+**Direction:** authenticated game server → central server
 
-**Data fields:** `player_uuid` (canonical UUID string)
+**Data fields:** `platform` (`minecraft` or `hytale`) and `player_uuid` (canonical UUID string)
 
-Subscribes this connection to profile updates for one online player. The central server returns the current profile with `USER_UPDATE` and sends later `USER_UPDATE` frames only when the profile changes. Requests for offline players are ignored. Duplicate subscriptions do not create duplicate update events.
+Subscribes this connection to profile updates for one online player in the specified identity namespace. The connection's authenticated platform must match `platform`; the central server returns the current profile with `USER_UPDATE` and sends later `USER_UPDATE` frames only when the profile changes. Requests for offline players are ignored. Duplicate subscriptions do not create duplicate update events.
 
 ### `USER_UNSUBSCRIBE`
 
-**Direction:** Minecraft server/client → central server
+**Direction:** authenticated game server → central server
 
-**Data fields:** `player_uuid` (canonical UUID string)
+**Data fields:** `platform` (`minecraft` or `hytale`) and `player_uuid` (canonical UUID string)
 
-Removes this connection's subscription for the player. Central also drops subscriptions and cached profile data when the player is no longer online or the subscribing connection disconnects.
+Removes this connection's subscription for the platform/UUID pair. Central also drops subscriptions and cached profile data when the player is no longer online or the subscribing connection disconnects.
 
 ### `USER_UPDATE`
 
-**Direction:** central server → subscribed Minecraft server/client
+**Direction:** central server → subscribed game server
 
-**Data fields:** `player_uuid`, `username`, `nickname`, `role_color`, and `roles`
+**Data fields:** `platform`, `player_uuid`, `username`, `nickname`, `role_color`, and `roles`
 
-`player_uuid` is canonical, `username` is the current Minecraft username, `nickname` is a string (empty when no nickname is configured), and `role_color` uses `#RRGGBB` (`#FFFFFF` is the default). `roles` contains at most 32 effective role objects with `role_id` and optional `server_id`; an omitted or `null` server scope denotes a global role. Clients use the update for online-player identity, role-color, and role caches; the nickname and role color already present in each `CHAT` user payload remain authoritative for that message.
+`platform` identifies the provider namespace, `player_uuid` is canonical, `username` is the current game username, `nickname` is a string (empty when no nickname is configured), and `role_color` uses `#RRGGBB` (`#FFFFFF` is the default). `roles` contains at most 32 effective role objects with `role_id` and optional `server_id`; an omitted or `null` server scope denotes a global role. Clients use the update for online-player identity, role-color, and role caches; the nickname and role color already present in each `CHAT` user payload remain authoritative for that message.
 
 ## Mentions
 
@@ -277,41 +279,41 @@ The game server generates a separate relay `request_id` and correlates the centr
 
 ### `WHITELIST_REQUEST`
 
-- **Direction:** authenticated Minecraft server → central server
+- **Direction:** authenticated game server → central server
 - **Data fields:** none (`{}`)
 
-Requests a complete allowlist snapshot for the server identity established by its authenticated `HELLO`. Requests from unauthenticated connections are rejected. This frame is available for an explicit refresh; Minecraft mods do not periodically poll.
+Requests a complete allowlist snapshot for the server identity established by its authenticated `HELLO`. Requests from unauthenticated connections are rejected. This frame is available for an explicit refresh; server integrations do not periodically poll.
 
 ### `WHITELIST_SYNC`
 
-- **Direction:** central server → authenticated Minecraft server
-- **Data fields:** `server_id`, `snapshot_id`, `chunk_index`, `chunk_count`, and `players`
+- **Direction:** central server → authenticated game server
+- **Data fields:** `server_id`, `platform`, `snapshot_id`, `chunk_index`, `chunk_count`, and `players`
 
-Each frame carries up to 40 player objects to stay within the maximum frame size even for escaped nickname text. Every object contains canonical Minecraft `uuid`, nullable `nickname`, and `colour` in `#RRGGBB` format. A snapshot uses one UUID `snapshot_id`, zero-based chunk indices, and a `chunk_count` from 1 to 1,000. Empty allowlists are sent as one empty chunk. The mod applies a snapshot only after receiving every chunk, and verifies that `server_id` matches its configured server ID. The list includes linked Minecraft UUIDs whose account has the effective role selected by `whitelist_role_id` in the configured scope; null `whitelist_server_id` means this server plus global roles, while `"*"` means global roles only.
+Each frame carries up to 40 player objects to stay within the maximum frame size even for escaped nickname text. `platform` must match the authenticated server platform. Every object contains canonical platform-specific `uuid`, nullable `nickname`, and `colour` in `#RRGGBB` format. A snapshot uses one UUID `snapshot_id`, zero-based chunk indices, and a `chunk_count` from 1 to 1,000. Empty allowlists are sent as one empty chunk. The integration applies a snapshot only after receiving every chunk, and verifies that `server_id` and `platform` match its configuration. The list includes linked game UUIDs whose account has the effective role selected by `whitelist_role_id` in the configured scope; null `whitelist_server_id` means this server plus global roles, while `"*"` means global roles only.
 
-Central sends an initial snapshot after authenticated registration, then refreshes it when relevant role assignments, scoped Discord-role mappings, or Minecraft identity links change. When a new snapshot removes an online player's UUID, the server mod kicks that player.
+Central sends an initial snapshot after authenticated registration, then refreshes it when relevant role assignments, scoped Discord-role mappings, or identity links for that platform change. When a new snapshot removes an online player's UUID, the server integration removes that player.
 
-The Minecraft mod writes the latest complete profile list to `config/baseline/player_cache.json` as a JSON array containing only `uuid`, `nickname`, and `colour` fields. It consults this cache only while disconnected from Baseline; while connected, each join uses the live login check below and fails closed if the check cannot be completed.
+The Minecraft mod and Hytale plugin write the latest complete profile list to their local player cache as a JSON array containing only `uuid`, `nickname`, and `colour` fields. They consult this cache only while disconnected from Baseline; while connected, each join uses the live login check below and fails closed if the check cannot be completed.
 
 ### `PLAYER_LOGIN_CHECK`
 
-- **Direction:** authenticated Minecraft server → central server
-- **Data fields:** `request_id`, `player_uuid`, and current `username`
+- **Direction:** authenticated game server → central server
+- **Data fields:** `request_id`, `platform`, `player_uuid`, and current `username`
 
-Sent for every join attempt when the relay is connected. `request_id` and `player_uuid` are canonical UUIDs. Central reads the current linked account nickname, highest-priority role colour, and effective access for the configured whitelist role and scope before responding; an unlinked player or one without that role is denied when whitelist enforcement is enabled.
+Sent for every join attempt when the relay is connected. `request_id` and `player_uuid` are canonical UUIDs. `platform` must match the authenticated server. Central reads the current linked account nickname, highest-priority role colour, and effective access for the configured whitelist role and scope before responding; an unlinked player or one without that role is denied when whitelist enforcement is enabled.
 
 ### `PLAYER_LOGIN_RESULT`
 
-- **Direction:** central server → authenticated Minecraft server
-- **Data fields:** `request_id`, `player_uuid`, `username`, nullable `nickname`, `colour`, boolean `whitelisted`, and `roles`
+- **Direction:** central server → authenticated game server
+- **Data fields:** `request_id`, `platform`, `player_uuid`, `username`, nullable `nickname`, `colour`, boolean `whitelisted`, and `roles`
 
-The result echoes the request identity and provides the current player profile and effective roles for the join. The mod updates its in-memory identity registry and, when allowed, its offline `player_cache.json` profile before permitting the player to join. The `roles` array contains at most 32 entries with a `role_id` and optional `server_id`; an omitted or `null` scope denotes a global role.
+The result echoes the request identity and provides the current platform-specific player profile and effective roles for the join. The integration updates its in-memory identity registry and, when allowed, its offline player-cache profile before permitting the player to join. The `roles` array contains at most 32 entries with a `role_id` and optional `server_id`; an omitted or `null` scope denotes a global role.
 
 ## Errors
 
 ### `ERROR`
 
-**Direction:** central server → Minecraft server/client  
+**Direction:** central server → authenticated game server<br>
 **Data fields:** `message` (string)
 
 Reports a rejected or malformed request, such as an invalid registration, a duplicate server ID, a channel the server is not allowed to publish to, or invalid message fields. The connection may remain open so the sender can continue after a request-level error; registration errors end registration.

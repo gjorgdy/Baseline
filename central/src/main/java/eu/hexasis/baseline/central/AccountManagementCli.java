@@ -92,7 +92,7 @@ public final class AccountManagementCli {
 				output.println("Merged accounts. Oldest account retained: " + survivor);
 			}
 			case "link", "unlink" -> {
-				requireLength(args, 4, args[0] + " <account_id> <minecraft|discord> <external_id>");
+				requireLength(args, 4, args[0] + " <account_id> <minecraft|hytale|discord> <external_id>");
 				UUID accountId = parseId(args[1]);
 				if (args[0].equals("link")) {
 					accounts.link(accountId, args[2], args[3]);
@@ -116,7 +116,7 @@ public final class AccountManagementCli {
 			}
 			case "server" -> {
 				if (args.length == 3 && args[1].equals("token")) {
-					output.println("Rotated server token (save this in the Minecraft server config): "
+					output.println("Rotated server token (save this in the game server config): "
 							+ accounts.createServerToken(args[2]));
 					break;
 				}
@@ -130,7 +130,7 @@ public final class AccountManagementCli {
 				String displayName = String.join(" ", Arrays.copyOfRange(args, 3, displayNameEnd));
 				String token = accounts.registerServer(args[2], displayName, profilePictureUrl);
 				output.printf("Registered server %s (%s)%n", args[2], displayName);
-				output.println("Server token (save this in the Minecraft server config): " + token);
+				output.println("Server token (save this in the game server config): " + token);
 			}
 			case "role" -> {
 				if (args.length < 2) {
@@ -248,8 +248,8 @@ public final class AccountManagementCli {
 				  list
 				  show <account_id>
 				  merge <account_id> <account_id>
-				  link <account_id> <minecraft|discord> <external_id>
-				  unlink <account_id> <minecraft|discord> <external_id>
+				  link <account_id> <minecraft|hytale|discord> <external_id>
+				  unlink <account_id> <minecraft|hytale|discord> <external_id>
 				  nickname <account_id> <nickname>
 				  clear-nickname <account_id>
 				  server register <server_id> <display_name> [profile_picture_url]

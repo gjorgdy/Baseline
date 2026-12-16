@@ -83,17 +83,31 @@ final class AdminCommandsTest {
 		List<SubcommandData> accountCommands = AdminCommands.baselineCommand().getSubcommandGroups().get(1)
 				.getSubcommands();
 
-		assertEquals(List.of("link", "link-username", "unlink", "import"),
+		assertEquals(List.of("link", "link-username", "link-hytale", "unlink", "import"),
 				accountCommands.stream().map(SubcommandData::getName).toList());
 		assertEquals(List.of("discord-user", "minecraft-username"),
 				accountCommands.get(1).getOptions().stream().map(option -> option.getName()).toList());
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-HYT-009")
+	void hytaleAccountLinkCommandRequiresDiscordUserAndUuid() {
+		SubcommandData hytaleLink = AdminCommands.baselineCommand().getSubcommandGroups().get(1)
+				.getSubcommands().get(2);
+
+		assertEquals(List.of("discord-user", "hytale-uuid"),
+				hytaleLink.getOptions().stream().map(option -> option.getName()).toList());
+		assertEquals(net.dv8tion.jda.api.interactions.commands.OptionType.USER,
+				hytaleLink.getOptions().get(0).getType());
+		assertTrue(hytaleLink.getOptions().get(0).isRequired());
+		assertTrue(hytaleLink.getOptions().get(1).isRequired());
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-DCC-013")
 	void accountImportSupportsAnOptionalRoleFilterAndMinecraftLinking() {
 		SubcommandData importCommand = AdminCommands.baselineCommand().getSubcommandGroups().get(1)
-				.getSubcommands().get(3);
+				.getSubcommands().get(4);
 
 		assertEquals(List.of("role", "link-minecraft"),
 				importCommand.getOptions().stream().map(option -> option.getName()).toList());

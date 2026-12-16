@@ -1,6 +1,5 @@
 package eu.hexasis.baseline.shared.runtime;
 
-import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
 import eu.hexasis.baseline.protocol.BaselinePlayerLoginResult;
 import eu.hexasis.baseline.protocol.BaselinePlayerProfile;
@@ -16,26 +15,19 @@ final class PlayerLoginProfileResolver {
 	static BaselinePlayerLoginResult awaitCentralResult(
 			CompletableFuture<BaselinePlayerLoginResult> loginCheck)
 			throws InterruptedException, ExecutionException {
-		return loginCheck.get();
+		return eu.hexasis.baseline.server.runtime.PlayerLoginProfileResolver.awaitCentralResult(loginCheck);
 	}
 
 	static BaselinePlayerProfile cachedProfile(Cache cache, UUID playerId, boolean whitelistEnabled) {
-		if (cache == null || playerId == null) {
-			return null;
-		}
-		return whitelistEnabled ? cache.whitelistedPlayer(playerId) : cache.player(playerId);
+		return eu.hexasis.baseline.server.runtime.PlayerLoginProfileResolver.cachedProfile(
+				cache, playerId, whitelistEnabled);
 	}
 
 	static void applyCachedProfile(BaselinePlayerProfile profile, UUID playerId, String username) {
-		Registry.setNickname(playerId, profile.nickname() == null ? "" : profile.nickname());
-		Registry.setRoleColor(playerId, profile.colour());
-		Registry.setOriginalUsername(playerId, username);
+		eu.hexasis.baseline.server.runtime.PlayerLoginProfileResolver.applyCachedProfile(profile, playerId, username);
 	}
 
 	static void applyCentralProfile(BaselinePlayerLoginResult result) {
-		Registry.setNickname(result.playerId(), result.nickname() == null ? "" : result.nickname());
-		Registry.setRoleColor(result.playerId(), result.colour());
-		Registry.setOriginalUsername(result.playerId(), result.username());
-		Registry.setRoles(result.playerId(), result.roles());
+		eu.hexasis.baseline.server.runtime.PlayerLoginProfileResolver.applyCentralProfile(result);
 	}
 }

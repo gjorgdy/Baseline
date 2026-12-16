@@ -10,6 +10,7 @@ import eu.hexasis.baseline.central.objects.PlayerSession;
 import eu.hexasis.baseline.central.objects.PlayerSessionLocation;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.protocol.BaselineOnlinePlayer;
+import eu.hexasis.baseline.protocol.BaselineUserSubscription;
 
 import java.sql.SQLException;
 import java.time.Instant;
@@ -58,17 +59,19 @@ final class PlayerStatisticsService {
 		StatisticsDateRange dateRange = StatisticsDateRange.resolve(range, startDate, endDate, now, "Statistics");
 		long rangeStart = dateRange.startMillis();
 		long rangeEnd = dateRange.endMillis();
-		Map<UUID, UUID> userIdsByMinecraft = new HashMap<>();
+		Map<BaselineUserSubscription, UUID> userIdsByGamePlayer = new HashMap<>();
 		JsonArray userOptions = new JsonArray();
 		List<Account> linkedUsers = accounts.list().stream()
-				.filter(account -> account.links().stream().anyMatch(link -> link.platform().equals("minecraft")))
+				.filter(account -> account.links().stream().anyMatch(
+						link -> link.platform().equals("minecraft") || link.platform().equals("hytale")))
 				.sorted(Comparator.comparing(PlayerStatisticsService::userLabel, String.CASE_INSENSITIVE_ORDER)
 						.thenComparing(account -> account.id().toString()))
 				.toList();
 		for (Account account : linkedUsers) {
 			for (Link link : account.links()) {
-				if (link.platform().equals("minecraft")) {
-					userIdsByMinecraft.put(UUID.fromString(link.externalId()), account.id());
+				if (link.platform().equals("minecraft") || link.platform().equals("hytale")) {
+					userIdsByGamePlayer.put(new BaselineUserSubscription(
+							link.platform(), UUID.fromString(link.externalId())), account.id());
 				}
 			}
 			JsonObject option = new JsonObject();
@@ -124,7 +127,7 @@ final class PlayerStatisticsService {
 				history, Math.max(rangeStart, rangeEnd - DAY_MILLIS), rangeEnd, rangeEnd));
 		response.addProperty("weeklyPeak", peakConcurrency(
 				history, Math.max(rangeStart, rangeEnd - WEEK_MILLIS), rangeEnd, rangeEnd));
-		response.add("live", liveCounts(serverId, userId, userIdsByMinecraft));
+		response.add("live", liveCounts(serverId, userId, userIdsByGamePlayer));
 		response.add("activity", activity(rangeSessions, rangeStart, rangeEnd, rangeEnd - rangeStart <= DAY_MILLIS));
 		response.add("serverEngagement", serverEngagement(rangeSessions, rangeStart, rangeEnd, serverId));
 		response.add("chatRelayVolume", chatRelayVolume(
@@ -191,14 +194,16 @@ final class PlayerStatisticsService {
 	}
 
 	private JsonObject liveCounts(
-			String serverFilter, UUID userFilter, Map<UUID, UUID> userIdsByMinecraft) throws SQLException {
+			String serverFilter, UUID userFilter, Map<BaselineUserSubscription, UUID> userIdsByGamePlayer)
+			throws SQLException {
 		Map<String, Set<UUID>> playersByServer = new HashMap<>();
 		Set<UUID> networkPlayers = new HashSet<>();
 		for (BaselineOnlinePlayer player : server.onlinePlayers()) {
 			if (serverFilter != null && !serverFilter.equals(player.serverId())) {
 				continue;
 			}
-			UUID accountId = userIdsByMinecraft.get(player.playerId());
+			UUID accountId = userIdsByGamePlayer.get(
+					new BaselineUserSubscription(player.platform(), player.playerId()));
 			if (userFilter != null && !userFilter.equals(accountId)) {
 				continue;
 			}

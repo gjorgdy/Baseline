@@ -1,0 +1,186 @@
+package eu.hexasis.baseline.hytale;
+
+import com.hypixel.hytale.server.core.HytaleServer;
+import com.hypixel.hytale.server.core.Message;
+import com.hypixel.hytale.server.core.universe.PlayerRef;
+import com.hypixel.hytale.server.core.universe.Universe;
+import com.hypixel.hytale.server.core.universe.world.World;
+import eu.hexasis.baseline.client.config.Config;
+import eu.hexasis.baseline.client.logging.Logger;
+import eu.hexasis.baseline.client.whitelist.Cache;
+import eu.hexasis.baseline.protocol.BaselineChatMessage;
+import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselineMentionSuggestion;
+import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
+import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
+import eu.hexasis.baseline.protocol.BaselineServerStatus;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+final class HytaleServerRuntimeHost implements eu.hexasis.baseline.server.runtime.ServerRuntimeHost<HytaleServer> {
+	private static final int DEFAULT_MAX_PLAYERS = 100;
+
+	private final BaselineHytalePlugin plugin;
+	private final ConcurrentHashMap<UUID, PlayerRef> players = new ConcurrentHashMap<>();
+	private final ConcurrentHashMap<UUID, World> playerWorlds = new ConcurrentHashMap<>();
+
+	HytaleServerRuntimeHost(BaselineHytalePlugin plugin) {
+		this.plugin = plugin;
+	}
+
+	void playerConnected(PlayerRef player, World world) {
+		players.put(player.getUuid(), player);
+		playerWorlds.put(player.getUuid(), world);
+	}
+
+	void playerDisconnected(UUID playerId) {
+		players.remove(playerId);
+		playerWorlds.remove(playerId);
+	}
+
+	@Override
+	public boolean isBaselineEnabled(HytaleServer server) {
+		return true;
+	}
+
+	@Override
+	public Config createConfig(HytaleServer server) {
+		Path configFile = plugin.getDataDirectory().resolve("config.json5");
+		try {
+			Config config = Config.loadOrCreate(
+					configFile, "hytale-server", "Hytale Server", "H", "#55FFFF", "hytale");
+			if (!config.platform().equals("hytale")) {
+				throw new IllegalStateException("Hytale server configuration platform must be hytale");
+			}
+			return config;
+		} catch (IOException e) {
+			throw new IllegalStateException("Could not load the Hytale Baseline configuration.", e);
+		}
+	}
+
+	@Override
+	public Cache createWhitelistCache(HytaleServer server, Config config) {
+		return new Cache(plugin.getDataDirectory().resolve("player_cache.json"));
+	}
+
+	@Override
+	public Logger createLogger() {
+		return new Logger() {
+			@Override
+			public void info(String message) {
+				plugin.getLogger().atInfo().log("%s", message);
+			}
+
+			@Override
+			public void warn(String message) {
+				plugin.getLogger().atWarning().log("%s", message);
+			}
+
+			@Override
+			public void warn(String message, Throwable error) {
+				plugin.getLogger().atWarning().withCause(error).log("%s", message);
+			}
+		};
+	}
+
+	@Override
+	public void execute(HytaleServer server, Runnable task) {
+		World world = playerWorlds.values().stream().findFirst().orElse(null);
+		if (world == null) {
+			task.run();
+		} else {
+			world.execute(task);
+		}
+	}
+
+	@Override
+	public void kickPlayer(HytaleServer server, UUID playerId, String reason) {
+		PlayerRef player = players.get(playerId);
+		if (player == null) {
+			return;
+		}
+		executeForPlayer(playerId, () -> player.getPacketHandler().disconnect(Message.raw(reason)));
+	}
+
+	@Override
+	public void displayMessage(HytaleServer server, Config config, BaselineChatMessage message) {
+		String text = message.user().displayName() + ": " + message.message();
+		broadcast(Message.raw(text));
+	}
+
+	@Override
+	public void refreshNickname(HytaleServer server, UUID playerId) {
+	}
+
+	@Override
+	public void displayEvent(HytaleServer server, Config config, BaselineEvent event) {
+		String title = event.title() == null ? "Baseline event" : event.title();
+		String content = event.content() == null ? "" : event.content();
+		broadcast(Message.raw(content.isBlank() ? title : title + ": " + content));
+	}
+
+	@Override
+	public void deliverPrivateMessage(HytaleServer server, BaselinePrivateMessage message) {
+	}
+
+	@Override
+	public void displayPrivateMessageResult(HytaleServer server, BaselinePrivateMessageResult result) {
+	}
+
+	@Override
+	public void deliverMentionSuggestions(
+			HytaleServer server, UUID playerId, UUID requestId, List<BaselineMentionSuggestion> suggestions) {
+	}
+
+	@Override
+	public List<BaselineServerStatus.Player> players(HytaleServer server) {
+		return players.values().stream()
+				.map(player -> new BaselineServerStatus.Player(player.getUuid(), player.getUsername()))
+				.toList();
+	}
+
+	@Override
+	public int maxPlayers(HytaleServer server) {
+		return Math.max(DEFAULT_MAX_PLAYERS, players.size());
+	}
+
+	@Override
+	public boolean supportsImageUploads(HytaleServer server) {
+		return false;
+	}
+
+	@Override
+	public void warn(String message) {
+		plugin.getLogger().atWarning().log("%s", message);
+	}
+
+	private void broadcast(Message message) {
+		players.keySet().forEach(playerId -> executeForPlayer(playerId, () -> {
+			PlayerRef player = players.get(playerId);
+			if (player != null) {
+				player.sendMessage(message);
+			}
+		}));
+	}
+
+	private void executeForPlayer(UUID playerId, Runnable task) {
+		PlayerRef player = players.get(playerId);
+		if (player == null) {
+			return;
+		}
+		World world = playerWorlds.get(playerId);
+		if (world == null) {
+			World loadedWorld = Universe.get().getWorld(player.getWorldUuid());
+			if (loadedWorld == null) {
+				task.run();
+				return;
+			}
+			world = loadedWorld;
+		}
+		world.execute(task);
+	}
+}

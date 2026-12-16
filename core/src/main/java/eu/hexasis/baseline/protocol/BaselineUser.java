@@ -20,13 +20,21 @@ public record BaselineUser(UUID id, String nickname, Map<String, String> links, 
 	}
 
 	public UUID minecraftUuid() {
-		String minecraftId = links.get("minecraft");
-		if (minecraftId == null) {
+		return linkedUuid("minecraft");
+	}
+
+	public UUID hytaleUuid() {
+		return linkedUuid("hytale");
+	}
+
+	private UUID linkedUuid(String platform) {
+		String externalId = links.get(platform);
+		if (externalId == null) {
 			return null;
 		}
 		try {
-			UUID uuid = UUID.fromString(minecraftId);
-			return uuid.toString().equalsIgnoreCase(minecraftId) ? uuid : null;
+			UUID uuid = UUID.fromString(externalId);
+			return uuid.toString().equalsIgnoreCase(externalId) ? uuid : null;
 		} catch (IllegalArgumentException e) {
 			return null;
 		}

@@ -19,6 +19,7 @@ import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import eu.hexasis.baseline.protocol.BaselineUserUpdate;
+import eu.hexasis.baseline.protocol.BaselineUserSubscription;
 import org.java_websocket.WebSocket;
 import org.java_websocket.drafts.Draft_6455;
 import org.java_websocket.handshake.ClientHandshake;
@@ -70,9 +71,9 @@ final class RelaySocketServer extends WebSocketServer {
 	private final ScheduledExecutorService registrationTimeoutExecutor;
 	private final Object userSubscriptionLock = new Object();
 	private final String websocketPath;
-	private final Map<UUID, Set<RelayClientConnection>> userSubscribers = new HashMap<>();
-	private final Map<UUID, UUID> subscribedAccountIds = new HashMap<>();
-	private final Map<UUID, BaselineUserUpdate> lastUserUpdates = new HashMap<>();
+	private final Map<BaselineUserSubscription, Set<RelayClientConnection>> userSubscribers = new HashMap<>();
+	private final Map<BaselineUserSubscription, UUID> subscribedAccountIds = new HashMap<>();
+	private final Map<BaselineUserSubscription, BaselineUserUpdate> lastUserUpdates = new HashMap<>();
 	private final ThreadPoolExecutor imageUploadExecutor = new ThreadPoolExecutor(
 			1, 1, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(2), runnable -> {
 				Thread thread = new Thread(runnable, "baseline-image-upload");
@@ -592,56 +593,57 @@ final class RelaySocketServer extends WebSocketServer {
 		return start >= values.size() ? List.of() : values.subList(start, Math.min(start + size, values.size()));
 	}
 
-	void subscribeUser(RelayClientConnection subscriber, UUID playerId) throws IOException {
-		BaselineOnlinePlayer onlinePlayer = onlinePlayer(playerId);
-		if (onlinePlayer == null || clients.get(subscriber.id) != subscriber) {
+	void subscribeUser(RelayClientConnection subscriber, BaselineUserSubscription subscription) throws IOException {
+		BaselineOnlinePlayer onlinePlayer = onlinePlayer(subscription.platform(), subscription.playerId());
+		if (onlinePlayer == null || !subscriber.platform().equals(subscription.platform())
+				|| clients.get(subscriber.id) != subscriber) {
 			return;
 		}
 		boolean added;
 		synchronized (userSubscriptionLock) {
-			added = userSubscribers.computeIfAbsent(playerId, ignored -> new HashSet<>()).add(subscriber);
+			added = userSubscribers.computeIfAbsent(subscription, ignored -> new HashSet<>()).add(subscriber);
 		}
 		if (added) {
-			logLogicMessage("Server " + subscriber.name + " subscribed to online user " + playerId);
+			logLogicMessage("Server " + subscriber.name + " subscribed to online user " + subscription.playerId());
 			sendUserUpdate(onlinePlayer, subscriber);
 		}
 	}
 
-	void unsubscribeUser(RelayClientConnection subscriber, UUID playerId) {
+	void unsubscribeUser(RelayClientConnection subscriber, BaselineUserSubscription subscription) {
 		synchronized (userSubscriptionLock) {
-			Set<RelayClientConnection> subscribers = userSubscribers.get(playerId);
+			Set<RelayClientConnection> subscribers = userSubscribers.get(subscription);
 			if (subscribers == null || !subscribers.remove(subscriber)) {
 				return;
 			}
-			logLogicMessage("Server " + subscriber.name + " unsubscribed from online user " + playerId);
+			logLogicMessage("Server " + subscriber.name + " unsubscribed from online user " + subscription.playerId());
 			if (subscribers.isEmpty()) {
-				userSubscribers.remove(playerId);
-				subscribedAccountIds.remove(playerId);
-				lastUserUpdates.remove(playerId);
+				userSubscribers.remove(subscription);
+				subscribedAccountIds.remove(subscription);
+				lastUserUpdates.remove(subscription);
 			}
 		}
 	}
 
 	private void removeUserSubscriptions(RelayClientConnection subscriber) {
 		synchronized (userSubscriptionLock) {
-			for (UUID playerId : List.copyOf(userSubscribers.keySet())) {
-				Set<RelayClientConnection> subscribers = userSubscribers.get(playerId);
+			for (BaselineUserSubscription subscription : List.copyOf(userSubscribers.keySet())) {
+				Set<RelayClientConnection> subscribers = userSubscribers.get(subscription);
 				subscribers.remove(subscriber);
 				if (subscribers.isEmpty()) {
-					userSubscribers.remove(playerId);
-					subscribedAccountIds.remove(playerId);
-					lastUserUpdates.remove(playerId);
+					userSubscribers.remove(subscription);
+					subscribedAccountIds.remove(subscription);
+					lastUserUpdates.remove(subscription);
 				}
 			}
 		}
 	}
 
 	private void refreshSubscribedUsers(UUID accountId) {
-		Set<UUID> affectedPlayerIds = new HashSet<>();
+		Set<BaselineUserSubscription> affectedPlayers = new HashSet<>();
 		synchronized (userSubscriptionLock) {
-			subscribedAccountIds.forEach((playerId, subscribedAccountId) -> {
+			subscribedAccountIds.forEach((subscription, subscribedAccountId) -> {
 				if (subscribedAccountId.equals(accountId)) {
-					affectedPlayerIds.add(playerId);
+					affectedPlayers.add(subscription);
 				}
 			});
 		}
@@ -649,31 +651,33 @@ final class RelaySocketServer extends WebSocketServer {
 			Account account = accountService.find(accountId);
 			if (account != null) {
 				account.links().stream()
-						.filter(link -> link.platform().equals("minecraft"))
-						.map(link -> UUID.fromString(link.externalId()))
+						.filter(link -> link.platform().equals("minecraft") || link.platform().equals("hytale"))
+						.map(link -> new BaselineUserSubscription(
+								link.platform(), UUID.fromString(link.externalId())))
 						.filter(this::hasSubscribers)
-						.forEach(affectedPlayerIds::add);
+						.forEach(affectedPlayers::add);
 			}
 		} catch (SQLException | IllegalArgumentException e) {
-			logLogicMessage("Could not find subscribed Minecraft identities for account " + accountId + ": "
+			logLogicMessage("Could not find subscribed game identities for account " + accountId + ": "
 					+ e.getMessage());
 			return;
 		}
-		for (UUID playerId : affectedPlayerIds) {
-			BaselineOnlinePlayer player = onlinePlayer(playerId);
+		for (BaselineUserSubscription subscription : affectedPlayers) {
+			BaselineOnlinePlayer player = onlinePlayer(subscription.platform(), subscription.playerId());
 			if (player != null) {
 				sendUserUpdate(player, null);
 			}
 		}
 	}
 
-	private boolean hasSubscribers(UUID playerId) {
+	private boolean hasSubscribers(BaselineUserSubscription subscription) {
 		synchronized (userSubscriptionLock) {
-			return userSubscribers.containsKey(playerId);
+			return userSubscribers.containsKey(subscription);
 		}
 	}
 
 	private void sendUserUpdate(BaselineOnlinePlayer player, RelayClientConnection newlySubscribed) {
+		BaselineUserSubscription subscription = new BaselineUserSubscription(player.platform(), player.playerId());
 		BaselineUserUpdate update;
 		List<RelayClientConnection> recipients = List.of();
 		boolean profileChanged = false;
@@ -681,30 +685,30 @@ final class RelaySocketServer extends WebSocketServer {
 		synchronized (accountService) {
 			UUID accountId;
 			try {
-				String nickname = accountService.nicknameForMinecraft(player.playerId(), "");
-				String roleColor = accountService.roleColorForMinecraft(player.playerId());
-				Account account = accountService.find("minecraft", player.playerId().toString());
+				String nickname = accountService.nicknameForPlatform(player.platform(), player.playerId(), "");
+				String roleColor = accountService.roleColorForPlatform(player.platform(), player.playerId());
+				Account account = accountService.find(player.platform(), player.playerId().toString());
 				accountId = account == null ? null : account.id();
 				List<BaselineRole> roles = account == null ? List.of() : account.roles().stream()
 						.map(role -> new BaselineRole(role.serverId(), role.roleId()))
 						.toList();
 				update = new BaselineUserUpdate(player.playerId(), player.username(), nickname,
-						roleColor == null ? "#FFFFFF" : roleColor, roles);
+						roleColor == null ? "#FFFFFF" : roleColor, roles, player.platform());
 			} catch (SQLException e) {
 				logLogicMessage("Could not resolve subscribed user " + player.playerId() + ": " + e.getMessage());
 				return;
 			}
 			synchronized (userSubscriptionLock) {
-				Set<RelayClientConnection> subscribers = userSubscribers.get(player.playerId());
+				Set<RelayClientConnection> subscribers = userSubscribers.get(subscription);
 				if (subscribers == null || subscribers.isEmpty()) {
 					return;
 				}
-				BaselineUserUpdate previous = lastUserUpdates.put(player.playerId(), update);
+				BaselineUserUpdate previous = lastUserUpdates.put(subscription, update);
 				profileChanged = !update.equals(previous);
 				if (accountId == null) {
-					subscribedAccountIds.remove(player.playerId());
+					subscribedAccountIds.remove(subscription);
 				} else {
-					subscribedAccountIds.put(player.playerId(), accountId);
+					subscribedAccountIds.put(subscription, accountId);
 				}
 				if (update.equals(previous)) {
 					recipients = newlySubscribed == null ? List.of() : List.of(newlySubscribed);
@@ -714,7 +718,7 @@ final class RelaySocketServer extends WebSocketServer {
 			}
 			String frame = BaselineProtocol.encodeUserUpdate(update);
 			for (RelayClientConnection recipient : recipients) {
-				if (clients.get(recipient.id) == recipient && hasSubscriber(player.playerId(), recipient)) {
+				if (clients.get(recipient.id) == recipient && hasSubscriber(subscription, recipient)) {
 					recipient.send(frame);
 					notifiedSubscribers++;
 				}
@@ -726,15 +730,17 @@ final class RelaySocketServer extends WebSocketServer {
 		}
 	}
 
-	private boolean hasSubscriber(UUID playerId, RelayClientConnection subscriber) {
+	private boolean hasSubscriber(BaselineUserSubscription subscription, RelayClientConnection subscriber) {
 		synchronized (userSubscriptionLock) {
-			Set<RelayClientConnection> subscribers = userSubscribers.get(playerId);
+			Set<RelayClientConnection> subscribers = userSubscribers.get(subscription);
 			return subscribers != null && subscribers.contains(subscriber);
 		}
 	}
 
-	private BaselineOnlinePlayer onlinePlayer(UUID playerId) {
-		return onlinePlayers().stream().filter(player -> player.playerId().equals(playerId)).findFirst().orElse(null);
+	private BaselineOnlinePlayer onlinePlayer(String platform, UUID playerId) {
+		return onlinePlayers().stream()
+				.filter(player -> player.platform().equals(platform) && player.playerId().equals(playerId))
+				.findFirst().orElse(null);
 	}
 
 	void updateOnlinePlayers(
@@ -746,7 +752,7 @@ final class RelaySocketServer extends WebSocketServer {
 				Map<UUID, String> playerIpAddresses = new HashMap<>();
 				currentStatus.players().forEach(player -> playerIpAddresses.put(player.id(), player.ipAddress()));
 				List<String> linkedPlayerIpAddresses = accountService.updatePlayerSessions(
-						currentStatus.serverId(), playerIpAddresses, System.currentTimeMillis());
+						currentStatus.platform(), currentStatus.serverId(), playerIpAddresses, System.currentTimeMillis());
 				playerIpAddressListener.accept(linkedPlayerIpAddresses);
 			} catch (SQLException exception) {
 				logLogicMessage("Could not record player sessions for " + currentStatus.serverId()
@@ -759,14 +765,14 @@ final class RelaySocketServer extends WebSocketServer {
 			BaselineServerStatus.Player currentPlayer = currentPlayers.get(previousPlayer.id());
 			if (currentPlayer == null || !currentPlayer.username().equals(previousPlayer.username())) {
 				publishPlayerPresence(new BaselineOnlinePlayer(
-						source.id, previousPlayer.id(), previousPlayer.username()), false);
+						source.id, previousPlayer.id(), previousPlayer.username(), previousStatus.platform()), false);
 			}
 		}
 		for (BaselineServerStatus.Player currentPlayer : currentPlayers.values()) {
 			BaselineServerStatus.Player previousPlayer = previousPlayers.get(currentPlayer.id());
 			if (previousPlayer == null || !previousPlayer.username().equals(currentPlayer.username())) {
 				publishPlayerPresence(new BaselineOnlinePlayer(
-						currentStatus.serverId(), currentPlayer.id(), currentPlayer.username()), true);
+						currentStatus.serverId(), currentPlayer.id(), currentPlayer.username(), currentStatus.platform()), true);
 			}
 		}
 	}
@@ -793,6 +799,7 @@ final class RelaySocketServer extends WebSocketServer {
 		}
 
 		List<BaselineOnlinePlayer> recipients = onlinePlayers().stream()
+				.filter(player -> player.platform().equals("minecraft"))
 				.filter(player -> matchesRecipient(request.recipientName(), player))
 				.toList();
 		if (recipients.isEmpty()) {
@@ -834,7 +841,8 @@ final class RelaySocketServer extends WebSocketServer {
 				continue;
 			}
 			for (BaselineServerStatus.Player player : status.players()) {
-				onlinePlayers.add(new BaselineOnlinePlayer(status.serverId(), player.id(), player.username()));
+				onlinePlayers.add(new BaselineOnlinePlayer(
+						status.serverId(), player.id(), player.username(), status.platform()));
 			}
 		}
 		return List.copyOf(onlinePlayers);
@@ -846,7 +854,8 @@ final class RelaySocketServer extends WebSocketServer {
 			return;
 		}
 		for (BaselineServerStatus.Player player : status.players()) {
-			publishPlayerPresence(new BaselineOnlinePlayer(status.serverId(), player.id(), player.username()), false);
+			publishPlayerPresence(new BaselineOnlinePlayer(
+					status.serverId(), player.id(), player.username(), status.platform()), false);
 		}
 	}
 
@@ -878,11 +887,12 @@ final class RelaySocketServer extends WebSocketServer {
 		for (RelayClientConnection client : List.copyOf(clients.values())) {
 			sendPlayerPresence(client, frame);
 		}
-		if (!online && onlinePlayer(player.playerId()) == null) {
+		BaselineUserSubscription subscription = new BaselineUserSubscription(player.platform(), player.playerId());
+		if (!online && onlinePlayer(player.platform(), player.playerId()) == null) {
 			synchronized (userSubscriptionLock) {
-				userSubscribers.remove(player.playerId());
-				subscribedAccountIds.remove(player.playerId());
-				lastUserUpdates.remove(player.playerId());
+				userSubscribers.remove(subscription);
+				subscribedAccountIds.remove(subscription);
+				lastUserUpdates.remove(subscription);
 			}
 		}
 	}

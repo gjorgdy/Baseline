@@ -36,7 +36,7 @@ final class BaselineServerStatusProtocolTest {
 
 		var data = BaselineProtocol.parseFrame(BaselineProtocol.encodeServerStatus(status)).data();
 
-		assertEquals(Set.of("server_id", "server_name", "uptime_seconds", "max_players", "players"),
+		assertEquals(Set.of("server_id", "server_name", "platform", "uptime_seconds", "max_players", "players"),
 				data.keySet());
 		assertEquals(Set.of("id", "username"), data.getAsJsonArray("players").get(0).getAsJsonObject().keySet());
 	}

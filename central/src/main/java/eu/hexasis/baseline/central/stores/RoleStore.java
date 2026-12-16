@@ -334,7 +334,8 @@ final class RoleStore {
 		}
 	}
 
-	List<UUID> whitelistedMinecraftPlayers(String serverId, String roleId, boolean globalOnly) throws SQLException {
+	List<UUID> whitelistedPlayers(
+			String platform, String serverId, String roleId, boolean globalOnly) throws SQLException {
 		List<UUID> players = new ArrayList<>();
 		try (PreparedStatement statement = connection.prepareStatement("""
 				WITH RECURSIVE effective_roles(user_id, server_id, role_id) AS (
@@ -347,13 +348,14 @@ final class RoleStore {
 				SELECT DISTINCT l.external_id
 				FROM user_links l
 				JOIN effective_roles er ON er.user_id = l.user_id
-				WHERE l.platform = 'minecraft' AND er.role_id = ?
+				WHERE l.platform = ? AND er.role_id = ?
 				AND (er.server_id IS NULL OR (? = 0 AND er.server_id = ?))
 				ORDER BY l.external_id
 				""")) {
-			statement.setString(1, roleId);
-			statement.setInt(2, globalOnly ? 1 : 0);
-			statement.setString(3, serverId);
+			statement.setString(1, platform);
+			statement.setString(2, roleId);
+			statement.setInt(3, globalOnly ? 1 : 0);
+			statement.setString(4, serverId);
 			try (ResultSet result = statement.executeQuery()) {
 				while (result.next()) {
 					players.add(UUID.fromString(result.getString(1)));
@@ -363,8 +365,8 @@ final class RoleStore {
 		return List.copyOf(players);
 	}
 
-	boolean isWhitelistedMinecraftPlayer(
-			UUID playerId, String serverId, String roleId, boolean globalOnly) throws SQLException {
+	boolean isWhitelistedPlayer(
+			UUID playerId, String platform, String serverId, String roleId, boolean globalOnly) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("""
 				WITH RECURSIVE effective_roles(user_id, server_id, role_id) AS (
 					SELECT user_id, server_id, role_id FROM user_roles
@@ -376,21 +378,22 @@ final class RoleStore {
 				SELECT 1
 				FROM user_links l
 				JOIN effective_roles er ON er.user_id = l.user_id
-				WHERE l.platform = 'minecraft' AND l.external_id = ? AND er.role_id = ?
+				WHERE l.platform = ? AND l.external_id = ? AND er.role_id = ?
 					AND (er.server_id IS NULL OR (? = 0 AND er.server_id = ?))
 				LIMIT 1
 				""")) {
-			statement.setString(1, playerId.toString());
-			statement.setString(2, roleId);
-			statement.setInt(3, globalOnly ? 1 : 0);
-			statement.setString(4, serverId);
+			statement.setString(1, platform);
+			statement.setString(2, playerId.toString());
+			statement.setString(3, roleId);
+			statement.setInt(4, globalOnly ? 1 : 0);
+			statement.setString(5, serverId);
 			try (ResultSet result = statement.executeQuery()) {
 				return result.next();
 			}
 		}
 	}
 
-	Map<UUID, String> minecraftRoleColors() throws SQLException {
+	Map<UUID, String> roleColors(String platform) throws SQLException {
 		Map<UUID, String> roleColors = new LinkedHashMap<>();
 		try (PreparedStatement statement = connection.prepareStatement("""
 				WITH RECURSIVE effective_roles(user_id, server_id, role_id) AS (
@@ -409,14 +412,16 @@ final class RoleStore {
 					LIMIT 1
 				) AS role_color
 				FROM user_links l
-				WHERE l.platform = 'minecraft'
+				WHERE l.platform = ?
 				ORDER BY l.linked_at, l.external_id
-				""");
-				ResultSet result = statement.executeQuery()) {
-			while (result.next()) {
-				String roleColor = result.getString("role_color");
-				if (roleColor != null && !roleColor.equalsIgnoreCase("#FFFFFF")) {
-					roleColors.put(UUID.fromString(result.getString("external_id")), roleColor);
+				""")) {
+			statement.setString(1, platform);
+			try (ResultSet result = statement.executeQuery()) {
+				while (result.next()) {
+					String roleColor = result.getString("role_color");
+					if (roleColor != null && !roleColor.equalsIgnoreCase("#FFFFFF")) {
+						roleColors.put(UUID.fromString(result.getString("external_id")), roleColor);
+					}
 				}
 			}
 		}

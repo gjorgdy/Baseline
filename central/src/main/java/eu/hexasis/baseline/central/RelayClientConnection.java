@@ -16,6 +16,7 @@ import eu.hexasis.baseline.protocol.BaselinePrivateMessageRequest;
 import eu.hexasis.baseline.protocol.BaselinePlayerLoginRequest;
 import eu.hexasis.baseline.protocol.BaselinePlayerLoginResult;
 import eu.hexasis.baseline.protocol.BaselinePlayerProfile;
+import eu.hexasis.baseline.protocol.BaselinePlatform;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import eu.hexasis.baseline.protocol.BaselineWhitelistSnapshot;
@@ -45,6 +46,7 @@ final class RelayClientConnection {
 	private final AccountService accountService;
 	private final Supplier<Integration> discordIntegration;
 	private boolean authenticated;
+	private String platform = BaselinePlatform.MINECRAFT.id();
 	private String whitelistServerId;
 	private String whitelistRoleId = "whitelist";
 	private boolean registrationStarted;
@@ -97,6 +99,7 @@ final class RelayClientConnection {
 
 	void register(Frame frame) throws IOException {
 		name = BaselineProtocol.requireString(frame.data(), "server_name");
+		platform = BaselinePlatform.fromId(BaselineProtocol.requireString(frame.data(), "platform")).id();
 		String profilePictureUrl = optionalString(frame.data(), "profile_picture_url");
 		String serverToken = optionalString(frame.data(), "server_token");
 		whitelistServerId = optionalString(frame.data(), "whitelist_server_id");
@@ -141,7 +144,7 @@ final class RelayClientConnection {
 			if (profilePictureUrl != null) {
 				BaselineProtocol.validateImageUrl(profilePictureUrl, "server profile picture");
 			}
-			accountService.registerConnectedServer(id, name, profilePictureUrl);
+			accountService.registerConnectedServer(id, name, profilePictureUrl, platform);
 			accountService.ensureRole(whitelistRoleScope(), whitelistRoleId, whitelistRoleDisplayName(), null);
 		} catch (IllegalArgumentException e) {
 			sendError(e.getMessage());
@@ -223,13 +226,13 @@ final class RelayClientConnection {
 
 	private void sendWhitelistSnapshot() throws IOException {
 		if (!authenticated) {
-			sendError("Whitelist sync requires an authenticated Minecraft server");
+			sendError("Whitelist sync requires an authenticated game server");
 			return;
 		}
 		List<BaselinePlayerProfile> allowedPlayers;
 		try {
-			allowedPlayers = accountService.whitelistedMinecraftProfiles(
-					id, whitelistServerId, whitelistRoleId);
+			allowedPlayers = accountService.whitelistedPlayerProfiles(
+					platform, id, whitelistServerId, whitelistRoleId);
 		} catch (SQLException | IllegalArgumentException e) {
 			throw new IOException("Could not load whitelist roles for " + id, e);
 		}
@@ -243,7 +246,7 @@ final class RelayClientConnection {
 			int fromIndex = chunkIndex * chunkSize;
 			int toIndex = Math.min(fromIndex + chunkSize, allowedPlayers.size());
 			send(BaselineProtocol.encodeWhitelistSnapshot(new BaselineWhitelistSnapshot(
-					id, snapshotId, chunkIndex, chunkCount, allowedPlayers.subList(fromIndex, toIndex))));
+					id, snapshotId, chunkIndex, chunkCount, allowedPlayers.subList(fromIndex, toIndex), platform)));
 		}
 		relay.logLogicMessage("Whitelist sync sent to " + name + " (" + allowedPlayers.size() + " players, "
 				+ chunkCount + " chunks)");
@@ -251,11 +254,15 @@ final class RelayClientConnection {
 
 	private void handlePlayerLoginCheck(Frame frame) throws IOException {
 		if (!authenticated || id == null || relay.clients.get(id) != this) {
-			sendError("Player login checks require an authenticated Minecraft server");
+			sendError("Player login checks require an authenticated game server");
 			return;
 		}
 		try {
 			BaselinePlayerLoginRequest request = BaselineProtocol.decodePlayerLoginRequest(frame);
+			if (!platform.equals(request.platform())) {
+				sendError("Player login platform does not match this connection");
+				return;
+			}
 			BaselinePlayerLoginResult result = accountService.checkPlayerLogin(
 					request, id, whitelistServerId, whitelistRoleId);
 			send(BaselineProtocol.encodePlayerLoginResult(result));
@@ -286,6 +293,10 @@ final class RelayClientConnection {
 		if (authenticated) {
 			sendWhitelistSnapshot();
 		}
+	}
+
+	String platform() {
+		return platform;
 	}
 
 	boolean usesWhitelistRoleInScope(String serverId) {
@@ -349,6 +360,10 @@ final class RelayClientConnection {
 			BaselineServerStatus status = BaselineProtocol.decodeServerStatus(frame);
 			if (!id.equals(status.serverId())) {
 				sendError("Status server ID does not match this connection");
+				return;
+			}
+			if (!platform.equals(status.platform())) {
+				sendError("Status platform does not match this connection");
 				return;
 			}
 			BaselineServerStatus previousStatus = latestStatus;
@@ -444,7 +459,7 @@ final class RelayClientConnection {
 			}
 			BaselineUser user = resolveUser(suppliedUser);
 			relay.broadcastChat(new BaselineChatMessage(
-					id, name, channel, user, message, "Minecraft",
+					id, name, channel, user, message, BaselinePlatform.fromId(platform).displayName(),
 					sourceUsername == null ? suppliedUser.displayName() : sourceUsername), true);
 		} catch (IllegalArgumentException e) {
 			sendError(e.getMessage());

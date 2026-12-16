@@ -47,7 +47,8 @@ final class BaselineUserSubscriptionProtocolTest {
 	void roundTripsUserSubscriptionsAndUpdatesAndRejectsInvalidChunkIndexes() {
 		var subscribeFrame = BaselineProtocol.parseFrame(
 				BaselineProtocol.encodeUserSubscription("USER_SUBSCRIBE", PLAYER_ID));
-		assertEquals(PLAYER_ID, BaselineProtocol.decodeUserSubscription(subscribeFrame));
+		assertEquals(new BaselineUserSubscription("minecraft", PLAYER_ID),
+				BaselineProtocol.decodeUserSubscription(subscribeFrame));
 
 		BaselineUserUpdate update = new BaselineUserUpdate(
 				PLAYER_ID, "Alex", "AlexTheGreat", "#336699",
@@ -58,6 +59,23 @@ final class BaselineUserSubscriptionProtocolTest {
 		BaselineSyncChunk invalidChunk = new BaselineSyncChunk(
 				"00000000-0000-0000-0000-000000000010", 1, 1, List.of());
 		assertThrows(IllegalArgumentException.class, () -> BaselineProtocol.encodeSyncChunk(invalidChunk));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-HYT-001")
+	void roundTripsHytalePlatformForPresenceAndProfileSubscriptions() {
+		BaselineOnlinePlayer player = new BaselineOnlinePlayer("hytale-world", PLAYER_ID, "Alex", "hytale");
+		var presence = BaselineProtocol.parseFrame(BaselineProtocol.encodePlayerPresence(player, true));
+		var subscription = BaselineProtocol.parseFrame(
+				BaselineProtocol.encodeUserSubscription("USER_SUBSCRIBE", PLAYER_ID, "hytale"));
+		BaselinePlayerLoginRequest loginRequest = new BaselinePlayerLoginRequest(
+				UUID.randomUUID(), PLAYER_ID, PLAYER_ID.toString(), "hytale");
+
+		assertEquals(player, BaselineProtocol.decodePlayerPresence(presence).player());
+		assertEquals(new BaselineUserSubscription("hytale", PLAYER_ID),
+				BaselineProtocol.decodeUserSubscription(subscription));
+		assertEquals(loginRequest, BaselineProtocol.decodePlayerLoginRequest(
+				BaselineProtocol.parseFrame(BaselineProtocol.encodePlayerLoginRequest(loginRequest))));
 	}
 
 	@Test

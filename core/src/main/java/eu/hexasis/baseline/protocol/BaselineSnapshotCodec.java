@@ -55,6 +55,7 @@ final class BaselineSnapshotCodec {
 		validateWhitelistSnapshot(snapshot);
 		JsonObject data = new JsonObject();
 		data.addProperty("server_id", snapshot.serverId());
+		data.addProperty("platform", snapshot.platform());
 		data.addProperty("snapshot_id", snapshot.snapshotId());
 		data.addProperty("chunk_index", snapshot.chunkIndex());
 		data.addProperty("chunk_count", snapshot.chunkCount());
@@ -88,7 +89,8 @@ final class BaselineSnapshotCodec {
 				BaselineProtocol.requireString(frame.data(), "server_id"),
 				BaselineProtocol.requireString(frame.data(), "snapshot_id"),
 				BaselineProtocol.requireInt(frame.data(), "chunk_index"),
-				BaselineProtocol.requireInt(frame.data(), "chunk_count"), players);
+				BaselineProtocol.requireInt(frame.data(), "chunk_count"), players,
+				BaselineProtocol.requireString(frame.data(), "platform"));
 		validateWhitelistSnapshot(snapshot);
 		return snapshot;
 	}

@@ -11,6 +11,7 @@ import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselinePlayerLoginRequest;
 import eu.hexasis.baseline.protocol.BaselinePlayerLoginResult;
+import eu.hexasis.baseline.protocol.BaselinePrivateMessageRequest;
 import eu.hexasis.baseline.protocol.BaselineWhitelistSnapshot;
 import eu.hexasis.baseline.protocol.BaselineUser;
 import org.junit.jupiter.api.AfterEach;
@@ -160,7 +161,8 @@ final class BaselineServerSocketIntegrationTest {
 			client.send(BaselineProtocol.encodeServerStatus(new BaselineServerStatus(
 					"survival", "Survival", 10, 20, List.of(new BaselineServerStatus.Player(PLAYER_ID, "Alex")))));
 			assertNotNull(client.awaitFrame("PLAYER_PRESENCE", FRAME_TIMEOUT));
-			client.send(BaselineProtocol.frame("USER_SUBSCRIBE", Map.of("player_uuid", PLAYER_ID.toString())));
+			client.send(BaselineProtocol.frame("USER_SUBSCRIBE", Map.of(
+					"player_uuid", PLAYER_ID.toString(), "platform", "minecraft")));
 			assertNotNull(client.awaitFrame("USER_UPDATE", FRAME_TIMEOUT));
 			client.send(messageFrame("survival/general", "chat-content-must-not-be-logged"));
 			assertNotNull(client.awaitFrame("CHAT", FRAME_TIMEOUT));
@@ -210,6 +212,7 @@ final class BaselineServerSocketIntegrationTest {
 		TestWebSocketClient client = connectClient();
 		client.send(BaselineProtocol.frame("HELLO", Map.of(
 				"server_name", "Token Owned",
+				"platform", "minecraft",
 				"server_token", token)));
 
 		var welcome = BaselineProtocol.parseFrame(client.awaitFrame("WELCOME", FRAME_TIMEOUT));
@@ -230,6 +233,7 @@ final class BaselineServerSocketIntegrationTest {
 		TestWebSocketClient reconnect = connectClient();
 		reconnect.send(BaselineProtocol.frame("HELLO", Map.of(
 				"server_name", updatedName,
+				"platform", "minecraft",
 				"server_token", token,
 				"profile_picture_url", updatedProfilePictureUrl)));
 
@@ -345,7 +349,8 @@ final class BaselineServerSocketIntegrationTest {
 				List.of(new BaselineServerStatus.Player(PLAYER_ID, "Alex")))));
 		assertNotNull(survivalClient.awaitFrame("PLAYER_PRESENCE", FRAME_TIMEOUT));
 		assertNotNull(creativeClient.awaitFrame("PLAYER_PRESENCE", FRAME_TIMEOUT));
-		survivalClient.send(BaselineProtocol.frame("USER_SUBSCRIBE", Map.of("player_uuid", PLAYER_ID.toString())));
+		survivalClient.send(BaselineProtocol.frame("USER_SUBSCRIBE", Map.of(
+				"player_uuid", PLAYER_ID.toString(), "platform", "minecraft")));
 
 		var initialUserUpdate = BaselineProtocol.parseFrame(survivalClient.awaitFrame("USER_UPDATE", FRAME_TIMEOUT));
 		assertEquals("Alex", initialUserUpdate.data().get("nickname").getAsString());
@@ -663,6 +668,71 @@ final class BaselineServerSocketIntegrationTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-HYT-007")
+	void authenticatedHytaleServerGetsPlatformScopedWhitelistAndLoginResults() throws Exception {
+		String serverId = "hytale-world";
+		UUID hytalePlayerId = UUID.fromString("00000000-0000-0000-0000-000000000930");
+		accounts.registerServer(serverId, "Hytale World");
+		accounts.registerRole(serverId, "whitelist", "Whitelist", null);
+		UUID accountId = accounts.create("Hytale Nickname");
+		accounts.link(accountId, "hytale", hytalePlayerId.toString());
+		accounts.grantRole(accountId, serverId, "whitelist");
+		String token = accounts.createServerToken(serverId);
+
+		TestWebSocketClient client = connectClient();
+		client.send(BaselineProtocol.frame("HELLO", Map.of(
+				"server_name", "Hytale World",
+				"platform", "hytale",
+				"server_token", token,
+				"whitelist_role_id", "whitelist")));
+		assertNotNull(client.awaitFrame("WELCOME", FRAME_TIMEOUT));
+		assertNotNull(client.awaitFrame("SYNC", FRAME_TIMEOUT));
+		client.send(BaselineProtocol.frame("WHITELIST_REQUEST", Map.of()));
+		BaselineWhitelistSnapshot snapshot = BaselineProtocol.decodeWhitelistSnapshot(
+				BaselineProtocol.parseFrame(client.awaitFrame("WHITELIST_SYNC", FRAME_TIMEOUT)));
+		assertEquals("hytale", snapshot.platform());
+		assertEquals(List.of(hytalePlayerId), snapshot.players().stream().map(profile -> profile.uuid()).toList());
+
+		UUID requestId = UUID.randomUUID();
+		client.send(BaselineProtocol.encodePlayerLoginRequest(new BaselinePlayerLoginRequest(
+				requestId, hytalePlayerId, "HytaleGuest", "hytale")));
+		var loginResult = BaselineProtocol.decodePlayerLoginResult(
+				BaselineProtocol.parseFrame(client.awaitFrame("PLAYER_LOGIN_RESULT", FRAME_TIMEOUT)));
+		assertTrue(loginResult.whitelisted());
+		assertEquals("Hytale Nickname", loginResult.nickname());
+		assertEquals("hytale", loginResult.platform());
+
+		client.send(BaselineProtocol.encodeServerStatus(new BaselineServerStatus(
+				serverId, "Hytale World", 15, 20,
+				List.of(new BaselineServerStatus.Player(hytalePlayerId, "HytaleGuest")), "hytale")));
+		assertEquals("hytale", BaselineProtocol.decodePlayerPresence(
+				BaselineProtocol.parseFrame(client.awaitFrame("PLAYER_PRESENCE", FRAME_TIMEOUT))).player().platform());
+		client.send(BaselineProtocol.frame("USER_SUBSCRIBE", Map.of(
+				"platform", "hytale", "player_uuid", hytalePlayerId.toString())));
+		var userUpdate = BaselineProtocol.decodeUserUpdate(
+				BaselineProtocol.parseFrame(client.awaitFrame("USER_UPDATE", FRAME_TIMEOUT)));
+		assertEquals("hytale", userUpdate.platform());
+		assertEquals("Hytale Nickname", userUpdate.nickname());
+		client.send(BaselineProtocol.encodePrivateMessageRequest(new BaselinePrivateMessageRequest(
+				hytalePlayerId, "HytaleGuest", "Private messages are deferred")));
+		assertEquals("unavailable", BaselineProtocol.decodePrivateMessageResult(
+				BaselineProtocol.parseFrame(client.awaitFrame("PRIVATE_MESSAGE_RESULT", FRAME_TIMEOUT))).status());
+
+		client.send(BaselineProtocol.encodePlayerLoginRequest(new BaselinePlayerLoginRequest(
+				UUID.randomUUID(), hytalePlayerId, "MinecraftGuest", "minecraft")));
+		assertTrue(BaselineProtocol.parseFrame(client.awaitFrame("ERROR", FRAME_TIMEOUT))
+				.data().get("message").getAsString().contains("platform does not match"));
+
+		TestWebSocketClient wrongPlatformClient = connectClient();
+		wrongPlatformClient.send(BaselineProtocol.frame("HELLO", Map.of(
+				"server_name", "Hytale World",
+				"platform", "minecraft",
+				"server_token", token)));
+		assertTrue(BaselineProtocol.parseFrame(wrongPlatformClient.awaitFrame("ERROR", FRAME_TIMEOUT))
+				.data().get("message").getAsString().contains("another game platform"));
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-LAT-001")
 	void recordsMessageProcessingAndRelayFanoutWithoutLosingOrReorderingMessages() throws Exception {
 		TestWebSocketClient sender = connectAuthenticatedServer(
@@ -712,8 +782,9 @@ final class BaselineServerSocketIntegrationTest {
 			throws Exception {
 		TestWebSocketClient client = connectClient();
 		Map<String, Object> registration = whitelistServerId == null
-				? Map.of("server_name", name, "server_token", token, "whitelist_role_id", whitelistRoleId)
-				: Map.of("server_name", name, "server_token", token,
+				? Map.of("server_name", name, "platform", "minecraft",
+						"server_token", token, "whitelist_role_id", whitelistRoleId)
+				: Map.of("server_name", name, "platform", "minecraft", "server_token", token,
 						"whitelist_server_id", whitelistServerId, "whitelist_role_id", whitelistRoleId);
 		client.send(BaselineProtocol.frame("HELLO", registration));
 		assertNotNull(client.awaitFrame("WELCOME", FRAME_TIMEOUT));
@@ -732,8 +803,8 @@ final class BaselineServerSocketIntegrationTest {
 
 	private static String helloFrame(String name, String token) {
 		Map<String, Object> registration = token == null
-				? Map.of("server_name", name)
-				: Map.of("server_name", name, "server_token", token);
+				? Map.of("server_name", name, "platform", "minecraft")
+				: Map.of("server_name", name, "platform", "minecraft", "server_token", token);
 		return BaselineProtocol.frame("HELLO", registration);
 	}
 

@@ -6,6 +6,7 @@ import eu.hexasis.baseline.central.objects.RoleDefinition;
 import eu.hexasis.baseline.central.objects.UserRole;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.protocol.BaselineMentionQuery;
+import eu.hexasis.baseline.protocol.BaselinePlayerLoginRequest;
 import eu.hexasis.baseline.stats.BaselineStatistics;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -557,6 +558,78 @@ final class AccountServiceTest {
 			assertTrue(accounts.updateDiscordNickname("123456789012345690", "Global Display"));
 			assertEquals("Global Display", accounts.find(accountId).nickname());
 			assertFalse(accounts.updateDiscordNickname("123456789012345691", "Unlinked"));
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-HYT-003")
+	void migratesExistingAccountLinksToSupportHytalePlatform() throws Exception {
+		Path database = temporaryDirectory.resolve("hytale-links-migration.sqlite");
+		UUID accountId;
+		UUID minecraftId = UUID.fromString("00000000-0000-0000-0000-000000000920");
+		try (AccountService accounts = new AccountService(database)) {
+			accountId = accounts.create("Existing User");
+			accounts.link(accountId, "minecraft", minecraftId.toString());
+			accounts.registerServer("legacy-server", "Legacy Server");
+		}
+		try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
+				Statement statement = connection.createStatement()) {
+			statement.execute("PRAGMA foreign_keys = OFF");
+			statement.execute("ALTER TABLE user_links RENAME TO user_links_with_hytale");
+			statement.execute("""
+					CREATE TABLE user_links (
+						platform TEXT NOT NULL CHECK (platform IN ('minecraft', 'discord')),
+						external_id TEXT NOT NULL,
+						user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+						linked_at INTEGER NOT NULL,
+						PRIMARY KEY (platform, external_id)
+					)
+					""");
+			statement.execute("""
+					INSERT INTO user_links(platform, external_id, user_id, linked_at)
+					SELECT platform, external_id, user_id, linked_at FROM user_links_with_hytale
+					""");
+			statement.execute("DROP TABLE user_links_with_hytale");
+			statement.execute("CREATE INDEX user_links_by_user ON user_links(user_id)");
+			statement.execute("ALTER TABLE servers DROP COLUMN platform");
+		}
+
+		try (AccountService accounts = new AccountService(database)) {
+			UUID hytaleId = UUID.fromString("00000000-0000-0000-0000-000000000921");
+			accounts.link(accountId, "hytale", hytaleId.toString());
+			assertThrows(IllegalArgumentException.class,
+					() -> accounts.registerConnectedServer("legacy-server", "Legacy Server", null, "hytale"));
+			accounts.registerConnectedServer("legacy-server", "Legacy Server", null, "minecraft");
+			assertEquals(accountId, accounts.find("minecraft", minecraftId.toString()).id());
+			assertEquals(accountId, accounts.find("hytale", hytaleId.toString()).id());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-HYT-002")
+	void linksHytaleIdentityAndKeepsWhitelistProfilesAndLoginChecksPlatformScoped() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("hytale-links.sqlite"))) {
+			String serverId = "hytale-world";
+			UUID playerId = UUID.fromString("00000000-0000-0000-0000-000000000910");
+			UUID accountId = accounts.create("Hytale Nickname");
+			accounts.registerServer(serverId, "Hytale World");
+			accounts.registerRole(serverId, "whitelist", "Whitelist", null);
+			accounts.link(accountId, "hytale", playerId.toString());
+			accounts.grantRole(accountId, serverId, "whitelist");
+
+			BaselinePlayerLoginRequest hytaleRequest = new BaselinePlayerLoginRequest(
+					UUID.randomUUID(), playerId, "Hytale Guest", "hytale");
+			var hytaleResult = accounts.checkPlayerLogin(hytaleRequest, serverId);
+			BaselinePlayerLoginRequest minecraftRequest = new BaselinePlayerLoginRequest(
+					UUID.randomUUID(), playerId, "MinecraftGuest");
+
+			assertEquals(accountId, accounts.find("hytale", playerId.toString()).id());
+			assertEquals(List.of(playerId),
+					accounts.whitelistedPlayers("hytale", serverId, null, "whitelist"));
+			assertTrue(hytaleResult.whitelisted());
+			assertEquals("Hytale Nickname", hytaleResult.nickname());
+			assertEquals("hytale", hytaleResult.platform());
+			assertFalse(accounts.checkPlayerLogin(minecraftRequest, serverId).whitelisted());
 		}
 	}
 

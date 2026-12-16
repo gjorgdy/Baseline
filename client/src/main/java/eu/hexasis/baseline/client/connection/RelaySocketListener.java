@@ -46,6 +46,7 @@ final class RelaySocketListener implements WebSocket.Listener {
 		}
 		JsonObject registrationData = new JsonObject();
 		registrationData.addProperty("server_name", config.serverName());
+		registrationData.addProperty("platform", config.platform());
 		registrationData.addProperty("profile_picture_url", config.profilePictureUrl());
 		registrationData.addProperty("server_token", config.serverToken());
 		registrationData.addProperty("whitelist_server_id", config.whitelistServerId());

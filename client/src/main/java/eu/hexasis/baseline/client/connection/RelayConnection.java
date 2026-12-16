@@ -18,6 +18,7 @@ import eu.hexasis.baseline.protocol.BaselineImageUploadCodec;
 import eu.hexasis.baseline.protocol.BaselineMentionQuery;
 import eu.hexasis.baseline.protocol.BaselineMentionSuggestions;
 import eu.hexasis.baseline.protocol.BaselineOnlinePlayer;
+import eu.hexasis.baseline.protocol.BaselinePlatform;
 import eu.hexasis.baseline.protocol.BaselinePlayerLoginRequest;
 import eu.hexasis.baseline.protocol.BaselinePlayerLoginResult;
 import eu.hexasis.baseline.protocol.BaselinePlayerPresence;
@@ -29,6 +30,7 @@ import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.protocol.BaselineSnapshotChunkAssembler;
 import eu.hexasis.baseline.protocol.BaselineSyncChunk;
 import eu.hexasis.baseline.protocol.BaselineUser;
+import eu.hexasis.baseline.protocol.BaselineUserSubscription;
 import eu.hexasis.baseline.protocol.BaselineUserUpdate;
 import eu.hexasis.baseline.protocol.BaselineWhitelistSnapshot;
 
@@ -95,8 +97,10 @@ public final class RelayConnection {
 	private final LinkedBlockingQueue<BaselineImageUpload> outboundImages =
 			new LinkedBlockingQueue<>(OUTBOUND_IMAGE_QUEUE_CAPACITY);
 	private final UploadAssembler inboundImageAssembler = new UploadAssembler();
-	private final Set<UUID> pendingUserSubscriptions = java.util.concurrent.ConcurrentHashMap.newKeySet();
-	private final Set<UUID> requestedUserSubscriptions = java.util.concurrent.ConcurrentHashMap.newKeySet();
+	private final Set<BaselineUserSubscription> pendingUserSubscriptions =
+			java.util.concurrent.ConcurrentHashMap.newKeySet();
+	private final Set<BaselineUserSubscription> requestedUserSubscriptions =
+			java.util.concurrent.ConcurrentHashMap.newKeySet();
 	private final BaselineSnapshotChunkAssembler<BaselineOnlinePlayer> syncSnapshotAssembler =
 			new BaselineSnapshotChunkAssembler<>(BaselineProtocol.MAX_SYNC_CHUNKS,
 					BaselineProtocol.SYNC_CHUNK_SIZE, false);
@@ -214,7 +218,7 @@ public final class RelayConnection {
 		}
 
 		String channel = global ? globalChannel() : localChatChannel();
-		BaselineUser user = minecraftUser(playerUuid, displayName);
+		BaselineUser user = gameUser(config, playerUuid, displayName);
 		synchronized (connectionLock) {
 			if (!connected) {
 				chatHandler.accept(offlineChatMessage(config, playerUuid, originalUsername, text, serverScope)
@@ -232,7 +236,8 @@ public final class RelayConnection {
 			}
 		}
 		chatHandler.accept(new BaselineChatMessage(
-				serverScope, config.serverName(), channel, user, message, "Minecraft", originalUsername)
+				serverScope, config.serverName(), channel, user, message,
+				BaselinePlatform.fromId(config.platform()).displayName(), originalUsername)
 					.withMentionColors(Map.copyOf(mentionColors)));
 		return SendResult.ACCEPTED;
 	}
@@ -285,7 +290,7 @@ public final class RelayConnection {
 
 	public Optional<BaselineImageUpload> acceptImageUploadChunk(
 			UUID playerUuid, String playerName, BaselineImageUploadChunk chunk, boolean globalChannel) {
-		BaselineUser user = minecraftUser(playerUuid,
+		BaselineUser user = gameUser(config, playerUuid,
 				Registry.displayNameFor(playerUuid, playerName));
 		String channel = globalChannel ? globalChannel() : localChatChannel();
 		return inboundImageAssembler.accept(playerUuid, user, channel, chunk);
@@ -317,7 +322,7 @@ public final class RelayConnection {
 		String frame;
 		try {
 			frame = BaselineProtocol.encodePlayerLoginRequest(
-					new BaselinePlayerLoginRequest(requestId, playerId, username));
+					new BaselinePlayerLoginRequest(requestId, playerId, username, config.platform()));
 		} catch (IllegalArgumentException e) {
 			return CompletableFuture.failedFuture(e);
 		}
@@ -391,7 +396,7 @@ public final class RelayConnection {
 		localPlayerIds = Set.copyOf(currentLocalPlayerIds);
 		pendingLocalPlayerLogins.removeAll(currentLocalPlayerIds);
 		BaselineServerStatus status = new BaselineServerStatus(
-				serverScope, config.serverName(), uptimeSeconds, maxPlayers, players);
+				serverScope, config.serverName(), uptimeSeconds, maxPlayers, players, config.platform());
 		String frame = BaselineProtocol.encodeServerStatus(status);
 		synchronized (connectionLock) {
 			latestServerStatus = status;
@@ -462,7 +467,9 @@ public final class RelayConnection {
 		Set<UUID> onlinePlayerIds = new HashSet<>();
 		onlinePlayers.clear();
 		for (BaselineOnlinePlayer player : syncedPlayers) {
-			onlinePlayers.put(player.serverId() + ":" + player.playerId(), player);
+			if (player.platform().equals(config.platform())) {
+				onlinePlayers.put(player.serverId() + ":" + player.playerId(), player);
+			}
 		}
 		requestedUserSubscriptions.clear();
 		pendingUserSubscriptions.clear();
@@ -478,7 +485,7 @@ public final class RelayConnection {
 		retainedPlayerIds.addAll(pendingLocalPlayerLogins);
 		Registry.retainOnlinePlayers(retainedPlayerIds).forEach(nicknameUpdateHandler);
 		for (UUID playerId : onlinePlayerIds) {
-			requestUserSubscription(playerId);
+			requestUserSubscription(config.platform(), playerId);
 		}
 		return true;
 	}
@@ -494,12 +501,12 @@ public final class RelayConnection {
 		String originalUsername = Registry.originalUsernameFor(playerUuid, playerName);
 		return new BaselineChatMessage(serverId, config.serverName(),
 				BaselineProtocol.offlineChannelForServer(serverId),
-				minecraftUser(playerUuid, Registry.displayNameFor(playerUuid, playerName)), message,
-				"Minecraft", originalUsername);
+				gameUser(config, playerUuid, Registry.displayNameFor(playerUuid, playerName)), message,
+				BaselinePlatform.fromId(config.platform()).displayName(), originalUsername);
 	}
 
-	private static BaselineUser minecraftUser(UUID playerUuid, String nickname) {
-		return new BaselineUser(playerUuid, nickname, Map.of("minecraft", playerUuid.toString()),
+	private static BaselineUser gameUser(Config config, UUID playerUuid, String nickname) {
+		return new BaselineUser(playerUuid, nickname, Map.of(config.platform(), playerUuid.toString()),
 				Registry.roleColorFor(playerUuid));
 	}
 
@@ -733,16 +740,19 @@ public final class RelayConnection {
 
 	private void applyPlayerPresence(BaselinePlayerPresence presence) {
 		BaselineOnlinePlayer player = presence.player();
+		if (!player.platform().equals(config.platform())) {
+			return;
+		}
 		String key = player.serverId() + ":" + player.playerId();
 		if (presence.online()) {
 			onlinePlayers.put(key, player);
-			requestUserSubscription(player.playerId());
+			requestUserSubscription(player.platform(), player.playerId());
 		} else {
 			onlinePlayers.remove(key);
-			if (isOnline(player.playerId())) {
+			if (isOnline(player.platform(), player.playerId())) {
 				return;
 			}
-			unsubscribeFromUser(player.playerId());
+			unsubscribeFromUser(player.platform(), player.playerId());
 			if (isLocallyOnlineOrJoining(player.playerId())) {
 				return;
 			}
@@ -755,7 +765,9 @@ public final class RelayConnection {
 	private void handleUserUpdate(Frame frame) {
 		try {
 			BaselineUserUpdate update = BaselineProtocol.decodeUserUpdate(frame);
-			if (!isOnline(update.playerId()) || !requestedUserSubscriptions.contains(update.playerId())) {
+			BaselineUserSubscription subscription = new BaselineUserSubscription(update.platform(), update.playerId());
+			if (!update.platform().equals(config.platform()) || !isOnline(update.platform(), update.playerId())
+					|| !requestedUserSubscriptions.contains(subscription)) {
 				return;
 			}
 			boolean changed = Registry.setNickname(
@@ -771,32 +783,35 @@ public final class RelayConnection {
 		}
 	}
 
-	private boolean isOnline(UUID playerId) {
-		return onlinePlayers.values().stream().anyMatch(player -> player.playerId().equals(playerId));
+	private boolean isOnline(String platform, UUID playerId) {
+		return onlinePlayers.values().stream().anyMatch(
+				player -> player.platform().equals(platform) && player.playerId().equals(playerId));
 	}
 
 	private boolean isLocallyOnlineOrJoining(UUID playerId) {
 		return localPlayerIds.contains(playerId) || pendingLocalPlayerLogins.contains(playerId);
 	}
 
-	private void requestUserSubscription(UUID playerId) {
-		if (requestedUserSubscriptions.add(playerId)) {
-			pendingUserSubscriptions.add(playerId);
+	private void requestUserSubscription(String platform, UUID playerId) {
+		BaselineUserSubscription subscription = new BaselineUserSubscription(platform, playerId);
+		if (requestedUserSubscriptions.add(subscription)) {
+			pendingUserSubscriptions.add(subscription);
 		}
 		synchronized (connectionLock) {
 			enqueuePendingUserSubscriptions();
 		}
 	}
 
-	private void unsubscribeFromUser(UUID playerId) {
-		pendingUserSubscriptions.remove(playerId);
-		boolean wasRequested = requestedUserSubscriptions.remove(playerId);
+	private void unsubscribeFromUser(String platform, UUID playerId) {
+		BaselineUserSubscription subscription = new BaselineUserSubscription(platform, playerId);
+		pendingUserSubscriptions.remove(subscription);
+		boolean wasRequested = requestedUserSubscriptions.remove(subscription);
 		if (!wasRequested) {
 			return;
 		}
 		synchronized (connectionLock) {
 			if (connected) {
-				outbound.offer(BaselineProtocol.encodeUserSubscription("USER_UNSUBSCRIBE", playerId));
+				outbound.offer(BaselineProtocol.encodeUserSubscription("USER_UNSUBSCRIBE", playerId, platform));
 			}
 		}
 	}
@@ -820,6 +835,9 @@ public final class RelayConnection {
 	private void handlePlayerLoginResult(Frame frame) {
 		try {
 			BaselinePlayerLoginResult result = BaselineProtocol.decodePlayerLoginResult(frame);
+			if (!config.platform().equals(result.platform())) {
+				throw new IllegalArgumentException("Player login result platform does not match this connection");
+			}
 			CompletableFuture<BaselinePlayerLoginResult> pending = pendingPlayerLoginChecks.remove(result.requestId());
 			boolean changed = Registry.setNickname(result.playerId(), result.nickname() == null ? "" : result.nickname());
 			changed |= Registry.setRoleColor(result.playerId(), result.colour());
@@ -872,12 +890,13 @@ public final class RelayConnection {
 		if (!connected) {
 			return;
 		}
-		for (UUID playerId : pendingUserSubscriptions) {
-			String request = BaselineProtocol.encodeUserSubscription("USER_SUBSCRIBE", playerId);
+		for (BaselineUserSubscription subscription : pendingUserSubscriptions) {
+			String request = BaselineProtocol.encodeUserSubscription(
+					"USER_SUBSCRIBE", subscription.playerId(), subscription.platform());
 			if (!outbound.offer(request)) {
 				return;
 			}
-			pendingUserSubscriptions.remove(playerId);
+			pendingUserSubscriptions.remove(subscription);
 		}
 	}
 
@@ -887,7 +906,8 @@ public final class RelayConnection {
 		}
 		try {
 			BaselineWhitelistSnapshot snapshot = BaselineProtocol.decodeWhitelistSnapshot(frame);
-			if (config.serverToken() == null || !serverScope.equals(snapshot.serverId())) {
+			if (config.serverToken() == null || !serverScope.equals(snapshot.serverId())
+					|| !config.platform().equals(snapshot.platform())) {
 				throw new IllegalArgumentException("Whitelist snapshot is not for this authenticated server");
 			}
 			List<BaselinePlayerProfile> completeSnapshot = whitelistSnapshotAssembler.accept(

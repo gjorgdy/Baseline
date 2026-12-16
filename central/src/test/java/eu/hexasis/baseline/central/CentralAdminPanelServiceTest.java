@@ -5,11 +5,12 @@ import com.google.gson.JsonObject;
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.IpGeolocation;
 import eu.hexasis.baseline.central.stores.AccountService;
+import eu.hexasis.baseline.protocol.BaselineServerStatus;
+import eu.hexasis.baseline.protocol.BaselineUserSubscription;
 import eu.hexasis.baseline.discord.Configuration;
 import eu.hexasis.baseline.discord.DiscordEnvironmentSettings;
 import eu.hexasis.baseline.discord.MinecraftProfileNameResolver;
 import eu.hexasis.baseline.discord.MinecraftUsernameResolver;
-import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -127,6 +128,30 @@ final class CentralAdminPanelServiceTest {
 					"DISCORD_ADMIN_USER_IDS", "234567890123456789"));
 
 			environment.applyTo(storedSettings.discordConfiguration()).validate();
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-HYT-010")
+	void includesHytaleLinkedAccountsInPlayerStatistics() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("hytale-player-statistics.sqlite"))) {
+			String serverId = "hytale-world";
+			UUID playerId = UUID.fromString("00000000-0000-0000-0000-000000000940");
+			UUID accountId = accounts.create("Hytale Player");
+			accounts.registerServer(serverId, "Hytale World");
+			accounts.link(accountId, "hytale", playerId.toString());
+			accounts.updatePlayerSessions("hytale", serverId, Map.of(playerId, "203.0.113.8"),
+					System.currentTimeMillis() - 10_000);
+
+			CentralAdminPanelService service = createService(accounts);
+			JsonObject statistics = service.playerStatistics("7d", serverId, null);
+			JsonObject userStatistics = service.playerStatistics("7d", serverId, accountId.toString());
+
+			assertEquals(1, statistics.getAsJsonArray("userOptions").size());
+			assertEquals("Hytale Player", statistics.getAsJsonArray("userOptions").get(0)
+					.getAsJsonObject().get("label").getAsString());
+			assertEquals(1, userStatistics.get("uniquePlayers").getAsLong());
+			assertEquals(1, userStatistics.get("sessionCount").getAsLong());
 		}
 	}
 
@@ -617,6 +642,39 @@ final class CentralAdminPanelServiceTest {
 			assertTrue(service.perform("server.whitelist.remove", fields).contains("Removed"));
 			assertTrue(accounts.whitelistedMinecraftPlayers("survival").isEmpty());
 			assertThrows(IllegalArgumentException.class, () -> service.perform("server.whitelist.remove", fields));
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-HYT-011")
+	void dashboardShowsHytalePlatformLiveAndWhitelistProfiles() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("hytale-admin-panel.sqlite"))) {
+			String serverId = "hytale-world";
+			UUID playerId = UUID.fromString("00000000-0000-0000-0000-000000000950");
+			UUID accountId = accounts.create("Hytale Nickname");
+			accounts.registerServer(serverId, "Hytale World");
+			accounts.registerConnectedServer(serverId, "Hytale World", null, "hytale");
+			accounts.registerRole(serverId, "whitelist", "Whitelist", null);
+			accounts.link(accountId, "hytale", playerId.toString());
+			accounts.grantRole(accountId, serverId, "whitelist");
+
+			JsonObject overview = createService(accounts).overview();
+			JsonObject serverJson = overview.getAsJsonArray("servers").asList().stream()
+					.map(server -> server.getAsJsonObject())
+					.filter(server -> server.get("id").getAsString().equals(serverId))
+					.findFirst().orElseThrow();
+			BaselineServerStatus status = new BaselineServerStatus(serverId, "Hytale World", 5, 20,
+					List.of(new BaselineServerStatus.Player(playerId, "Hytale Guest")), "hytale");
+			JsonObject liveStatus = CentralAdminPanelService.liveStatusJsonByPlatform(status,
+					Map.of(new BaselineUserSubscription("hytale", playerId), accounts.find(accountId)))
+					.getAsJsonObject();
+
+			assertEquals("hytale", serverJson.get("platform").getAsString());
+			assertEquals(playerId.toString(), serverJson.getAsJsonArray("whitelistedPlayers")
+					.get(0).getAsJsonObject().get("id").getAsString());
+			assertEquals(accountId.toString(), liveStatus.getAsJsonArray("online_users").get(0).getAsString());
+			assertEquals("Hytale Nickname", liveStatus.getAsJsonArray("online_user_details")
+					.get(0).getAsJsonObject().get("nickname").getAsString());
 		}
 	}
 

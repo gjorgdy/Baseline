@@ -52,6 +52,11 @@ final class AccountServiceDiscordAdapter implements AccountStore {
 	}
 
 	@Override
+	public LinkResult linkDiscordToHytale(String discordId, UUID hytaleId) throws SQLException {
+		return accounts.linkDiscordToHytaleWithResult(discordId, hytaleId);
+	}
+
+	@Override
 	public void unlink(UUID accountId, String platform, String externalId) throws SQLException {
 		accounts.unlink(accountId, platform, externalId);
 	}

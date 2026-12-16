@@ -182,6 +182,7 @@ final class BaselinePrivateMessageTest {
 		assertTrue(client.awaitOpen(Duration.ofSeconds(2)));
 		client.send(BaselineProtocol.frame("HELLO", Map.of(
 				"server_name", name,
+				"platform", "minecraft",
 				"server_token", token)));
 		assertNotNull(client.awaitFrame("WELCOME", FRAME_TIMEOUT));
 		assertNotNull(client.awaitFrame("SYNC", FRAME_TIMEOUT));

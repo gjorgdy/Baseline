@@ -111,6 +111,19 @@ final class ConfigTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-HYT-008")
+	void persistsHytalePlatformInPluginConfiguration() throws IOException {
+		Path configFile = tempDirectory.resolve("hytale").resolve("config.json5");
+		Config created = Config.loadOrCreate(configFile, "hytale-server", "Hytale Server", "H", "#55FFFF", "hytale");
+		Config loaded = Config.loadOrDefault(
+				configFile, "fallback-server", "Fallback Server", "F", "#123456", "minecraft");
+
+		assertEquals("hytale", created.platform());
+		assertEquals("hytale", loaded.platform());
+		assertTrue(Files.readString(configFile).contains("\"platform\": \"hytale\""));
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-CFG-004")
 	void createsNestedJson5ConfigurationWithServerFeatures() throws IOException {
 		Path configFile = tempDirectory.resolve("baseline").resolve("config.json5");

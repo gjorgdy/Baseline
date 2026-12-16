@@ -57,7 +57,7 @@ final class AccountManagementCliTest {
 			String[] outputLines = output.toString(StandardCharsets.UTF_8).split(System.lineSeparator());
 			assertEquals("Registered server survival (Survival Server)", outputLines[0]);
 			assertTrue(outputLines[1].startsWith(
-					"Server token (save this in the Minecraft server config): "));
+					"Server token (save this in the game server config): "));
 			String token = outputLines[1].substring(outputLines[1].indexOf(": ") + 2);
 			assertEquals(43, token.length());
 			assertEquals("survival", accounts.authenticateServer(token));

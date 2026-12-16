@@ -23,7 +23,7 @@ final class AccountDatabaseSchema {
 					""");
 			statement.execute("""
 					CREATE TABLE IF NOT EXISTS user_links (
-						platform TEXT NOT NULL CHECK (platform IN ('minecraft', 'discord')),
+						platform TEXT NOT NULL CHECK (platform IN ('minecraft', 'hytale', 'discord')),
 						external_id TEXT NOT NULL,
 						user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
 						linked_at INTEGER NOT NULL,
@@ -36,6 +36,7 @@ final class AccountDatabaseSchema {
 						server_id TEXT PRIMARY KEY NOT NULL,
 						display_name TEXT NOT NULL,
 						profile_picture_url TEXT,
+						platform TEXT CHECK (platform IS NULL OR platform IN ('minecraft', 'hytale')),
 						auth_token_hash TEXT,
 						created_at INTEGER NOT NULL
 					)
@@ -212,6 +213,71 @@ final class AccountDatabaseSchema {
 						setting_value TEXT NOT NULL
 					)
 					""");
+		}
+		migrateHytaleLinkPlatform(connection);
+		migrateServerPlatform(connection);
+	}
+
+	private static void migrateServerPlatform(Connection connection) throws SQLException {
+		boolean platformColumnExists = false;
+		try (Statement statement = connection.createStatement();
+				var result = statement.executeQuery("PRAGMA table_info(servers)")) {
+			while (result.next()) {
+				if ("platform".equals(result.getString("name"))) {
+					platformColumnExists = true;
+					break;
+				}
+			}
+		}
+		if (!platformColumnExists) {
+			try (Statement statement = connection.createStatement()) {
+				statement.execute("ALTER TABLE servers ADD COLUMN platform TEXT "
+						+ "CHECK (platform IS NULL OR platform IN ('minecraft', 'hytale'))");
+				statement.execute("UPDATE servers SET platform = 'minecraft' WHERE platform IS NULL");
+			}
+		}
+	}
+
+	private static void migrateHytaleLinkPlatform(Connection connection) throws SQLException {
+		String tableSql;
+		try (Statement statement = connection.createStatement();
+				var result = statement.executeQuery(
+						"SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'user_links'")) {
+			tableSql = result.next() ? result.getString("sql") : null;
+		}
+		if (tableSql == null || tableSql.contains("'hytale'")) {
+			return;
+		}
+
+		boolean originalAutoCommit = connection.getAutoCommit();
+		try (Statement statement = connection.createStatement()) {
+			statement.execute("PRAGMA foreign_keys = OFF");
+			connection.setAutoCommit(false);
+			statement.execute("ALTER TABLE user_links RENAME TO user_links_before_hytale");
+			statement.execute("""
+					CREATE TABLE user_links (
+						platform TEXT NOT NULL CHECK (platform IN ('minecraft', 'hytale', 'discord')),
+						external_id TEXT NOT NULL,
+						user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+						linked_at INTEGER NOT NULL,
+						PRIMARY KEY (platform, external_id)
+					)
+					""");
+			statement.execute("""
+					INSERT INTO user_links(platform, external_id, user_id, linked_at)
+					SELECT platform, external_id, user_id, linked_at FROM user_links_before_hytale
+					""");
+			statement.execute("DROP TABLE user_links_before_hytale");
+			statement.execute("CREATE INDEX IF NOT EXISTS user_links_by_user ON user_links(user_id)");
+			connection.commit();
+		} catch (SQLException e) {
+			connection.rollback();
+			throw e;
+		} finally {
+			connection.setAutoCommit(originalAutoCommit);
+			try (Statement statement = connection.createStatement()) {
+				statement.execute("PRAGMA foreign_keys = ON");
+			}
 		}
 	}
 }

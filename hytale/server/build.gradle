@@ -1,0 +1,68 @@
+plugins {
+	id 'java'
+}
+
+base {
+	archivesName = 'baseline-hytale-server'
+}
+
+repositories {
+	mavenCentral()
+	maven {
+		name = 'hytaleRelease'
+		url = 'https://maven.hytale.com/release'
+	}
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = 25
+}
+
+dependencies {
+	implementation project(':server-runtime')
+	compileOnly 'com.hypixel.hytale:Server:0.8.2'
+	testImplementation libs.junit.jupiter
+	testRuntimeOnly libs.junit.platform.launcher
+}
+
+tasks.withType(Test).configureEach {
+	useJUnitPlatform()
+}
+
+tasks.named('jar', Jar).configure {
+	dependsOn configurations.runtimeClasspath.buildDependencies
+	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+	from {
+		configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+	}
+	exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+}
+
+tasks.register('runHytaleServer', JavaExec) {
+	group = 'application'
+	description = 'Runs a local Hytale server with the Baseline plugin for manual development testing.'
+	dependsOn tasks.named('jar')
+	mainClass = 'com.hypixel.hytale.Main'
+	workingDir layout.buildDirectory.dir('hytale-dev')
+	def serverJar = providers.gradleProperty('hytaleServerJar')
+		.orElse(providers.environmentVariable('HYTALE_SERVER_JAR'))
+	def assetsZip = providers.gradleProperty('hytaleAssetsZip')
+		.orElse(providers.environmentVariable('HYTALE_ASSETS_ZIP'))
+	classpath = files(serverJar)
+	doFirst {
+		if (!serverJar.isPresent() || !file(serverJar.get()).isFile()) {
+			throw new GradleException('Set -PhytaleServerJar=<path> or HYTALE_SERVER_JAR to an installed HytaleServer.jar.')
+		}
+		if (!assetsZip.isPresent() || !file(assetsZip.get()).isFile()) {
+			throw new GradleException('Set -PhytaleAssetsZip=<path> or HYTALE_ASSETS_ZIP to the installed Assets.zip.')
+		}
+		workingDir.mkdirs()
+		args '--assets', file(assetsZip.get()).absolutePath
+		args '--mods', tasks.named('jar').get().archiveFile.get().asFile.parentFile.absolutePath
+	}
+}

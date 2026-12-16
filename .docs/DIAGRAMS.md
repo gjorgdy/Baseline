@@ -35,22 +35,27 @@ C4Component
     Container_Boundary(modules, "Baseline Gradle modules (logical source view)") {
         Component(core, "core", "Java library", "Shared protocol models, validation, and JSON encoding/decoding")
         Component(client, "client", "Java library", "Relay connection, chat/event policies, nickname and whitelist support, and media features")
-        Component(minecraftShared, "minecraft:shared", "Java library", "Loader-independent Minecraft server lifecycle orchestration")
+        Component(serverRuntime, "server-runtime", "Java library", "Game-neutral server lifecycle, relay, profile, and whitelist handling")
+        Component(minecraftShared, "minecraft:shared", "Java library", "Minecraft loader compatibility host for the shared server runtime")
         Component(fabric, "minecraft:fabric", "Fabric mod", "Minecraft 26.3 loader adapter")
         Component(neoforge, "minecraft:neoforge", "NeoForge mod", "Minecraft 1.21.1 loader adapter")
+        Component(hytaleServer, "hytale:server", "Hytale plugin", "Server-side Hytale 0.8.2 adapter")
         Component(central, "central", "Java application", "Runnable relay, account persistence, console, and composition root")
         Component(discord, "discord", "Java library", "Optional JDA chat, account, role, nickname, and status integration")
         Component(webAdmin, "web-admin", "Java library", "Embedded loopback web dashboard and admin service contract")
     }
 
     Rel(client, core, "Depends on")
-    Rel(minecraftShared, client, "Depends on")
+    Rel(serverRuntime, client, "Depends on")
+    Rel(serverRuntime, core, "Depends on")
+    Rel(minecraftShared, serverRuntime, "Depends on")
     Rel(fabric, core, "Packages")
     Rel(fabric, client, "Packages")
     Rel(fabric, minecraftShared, "Packages")
     Rel(neoforge, core, "Packages")
     Rel(neoforge, client, "Packages")
     Rel(neoforge, minecraftShared, "Packages")
+    Rel(hytaleServer, serverRuntime, "Packages")
     Rel(central, core, "Composes")
     Rel(central, client, "Composes")
     Rel(central, discord, "Hosts when enabled")
@@ -65,9 +70,9 @@ Fabric and NeoForge are alternative loader adapters, not dependencies of the cen
 ```mermaid
 sequenceDiagram
     actor Player as Player on server A
-    participant ServerA as Minecraft server A
+    participant ServerA as Minecraft or Hytale server A
     participant Central as Central relay
-    participant ServerB as Minecraft server B
+    participant ServerB as Minecraft or Hytale server B
     participant Discord
 
     Player->>ServerA: Send chat or trigger an event
@@ -94,57 +99,58 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant Minecraft as Minecraft server mod
+    participant GameServer as Minecraft or Hytale server adapter
     participant Central as Central relay
     participant Database as Account database (SQLite)
 
-    Minecraft->>Central: HELLO with server name and token
+    GameServer->>Central: HELLO with server name, platform, and token
     Central->>Database: Resolve token to registered server
     Database-->>Central: Registration data
     Central->>Central: Collect online players from connected server statuses
-    Central-->>Minecraft: WELCOME
+    Central-->>GameServer: WELCOME
     loop For each initial-state chunk
-        Central-->>Minecraft: SYNC (online players)
+        Central-->>GameServer: SYNC (online players by platform)
     end
     loop For each online player
-        Minecraft->>Central: USER_SUBSCRIBE
+        GameServer->>Central: USER_SUBSCRIBE (platform + UUID)
         Central->>Database: Read nickname and role color
         Database-->>Central: Current user profile
-        Central-->>Minecraft: USER_UPDATE
+        Central-->>GameServer: USER_UPDATE
     end
+    GameServer->>Central: WHITELIST_REQUEST
     Central->>Database: Read server-scoped whitelist
     Database-->>Central: Whitelist entries
     loop For each whitelist chunk
-        Central-->>Minecraft: WHITELIST_SYNC chunk
+        Central-->>GameServer: WHITELIST_SYNC chunk
     end
 
-    opt Scoped role assignment, role mapping, or Minecraft identity changes
+    opt Scoped role assignment, role mapping, or platform identity changes
         Database->>Central: Role or identity event
         Central->>Database: Re-read affected server whitelist and profiles
-        Central-->>Minecraft: WHITELIST_SYNC chunks
+        Central-->>GameServer: WHITELIST_SYNC chunks
         opt A cached online player was removed
-            Minecraft->>Minecraft: Kick player on server thread
+            GameServer->>GameServer: Remove player on platform thread
         end
     end
 
     loop For each login attempt
-        Minecraft->>Central: PLAYER_LOGIN_CHECK (UUID + current username)
+        GameServer->>Central: PLAYER_LOGIN_CHECK (platform + UUID + current username)
         Central->>Database: Read current nickname, colour, and scoped access
         Database-->>Central: Latest profile and access decision
-        Central-->>Minecraft: PLAYER_LOGIN_RESULT
+        Central-->>GameServer: PLAYER_LOGIN_RESULT
     end
 
     opt Online player profile changes
         Database->>Central: Account or role change
-        Central-->>Minecraft: USER_UPDATE to subscribers only
+        Central-->>GameServer: USER_UPDATE to matching platform subscribers
     end
     opt Player goes offline
-        Central-->>Minecraft: PLAYER_PRESENCE (offline)
-        Minecraft->>Central: USER_UNSUBSCRIBE
+        Central-->>GameServer: PLAYER_PRESENCE (offline)
+        GameServer->>Central: USER_UNSUBSCRIBE (platform + UUID)
     end
 ```
 
-The client applies the `SYNC` snapshot only after receiving all chunks, then subscribes to online players and caches only their profile updates. Central removes those subscriptions and cached profiles when a player goes offline or a server disconnects. Profile changes use `USER_UPDATE` and are sent only to subscribed connections. The mod replaces its active player-profile cache only after all whitelist chunks arrive. It consults `player_cache.json` only while the relay is disconnected; when connected, every join gets a fresh profile and access decision, and an unavailable check is denied.
+Each adapter applies the `SYNC` snapshot only after receiving all chunks, then subscribes to online players in its own platform namespace and caches only their profile updates. Central removes those subscriptions and cached profiles when a player goes offline or a server disconnects. Profile changes use `USER_UPDATE` and are sent only to matching platform subscribers. Each integration replaces its active player-profile cache only after all whitelist chunks arrive. It consults its local cache only while the relay is disconnected; when connected, every join gets a fresh profile and access decision, and an unavailable enabled-whitelist check is denied.
 
 ## Synchronization: Discord accounts and roles
 
@@ -177,4 +183,4 @@ sequenceDiagram
 - [Protocol and sync semantics](PROTOCOL.md)
 - [Project overview and module guides](../README.md)
 - [Central relay](modules/central/README.md), [client library](modules/client/README.md), and [core protocol](modules/core/README.md)
-- [Discord integration](modules/discord/README.md), [web admin](modules/web-admin/README.md), [shared Minecraft runtime](modules/minecraft/shared/README.md), [Fabric adapter](modules/minecraft/fabric/README.md), and [NeoForge adapter](modules/minecraft/neoforge/README.md)
+- [Discord integration](modules/discord/README.md), [web admin](modules/web-admin/README.md), [server runtime](../server-runtime/README.md), [shared Minecraft runtime](modules/minecraft/shared/README.md), [Fabric adapter](modules/minecraft/fabric/README.md), [NeoForge adapter](modules/minecraft/neoforge/README.md), and [Hytale server plugin](../hytale/server/README.md)

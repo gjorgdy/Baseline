@@ -2,6 +2,7 @@ package eu.hexasis.baseline.central.stores;
 
 import eu.hexasis.baseline.discord.BaselineChannelReference;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.BaselinePlatform;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -110,13 +111,16 @@ final class ServerRegistryService {
 		store.removeDiscordStatusChannel(serverId);
 	}
 
-	void registerConnectedServer(String serverId, String displayName, String profilePictureUrl) throws SQLException {
+	void registerConnectedServer(
+			String serverId, String displayName, String profilePictureUrl, String platform) throws SQLException {
 		validateServer(serverId, displayName);
+		String normalizedPlatform = BaselinePlatform.fromId(platform).id();
 		if (profilePictureUrl != null) {
 			BaselineProtocol.validateImageUrl(profilePictureUrl, "server profile picture");
 		}
-		if (!store.updateConnectedServerMetadata(serverId, displayName, profilePictureUrl)) {
-			throw new IllegalArgumentException("Server is not registered: " + serverId);
+		if (!store.updateConnectedServerMetadata(serverId, displayName, profilePictureUrl, normalizedPlatform)) {
+			throw new IllegalArgumentException(
+					"Server is not registered or already bound to another game platform: " + serverId);
 		}
 	}
 

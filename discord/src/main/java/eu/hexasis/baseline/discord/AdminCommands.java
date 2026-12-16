@@ -141,6 +141,11 @@ final class AdminCommands extends ListenerAdapter {
 						new OptionData(OptionType.USER, "discord-user", "Discord user", true),
 						new OptionData(OptionType.STRING, "minecraft-username", "Minecraft player username", true)
 								.setMinLength(3).setMaxLength(16));
+		SubcommandData linkHytale = new SubcommandData("link-hytale",
+				"Link a Discord user and Hytale UUID; creates an account if needed")
+				.addOptions(
+						new OptionData(OptionType.USER, "discord-user", "Discord user", true),
+						new OptionData(OptionType.STRING, "hytale-uuid", "Hytale player UUID", true));
 		SubcommandData unlink = new SubcommandData("unlink", "Unlink a Discord user from their account")
 				.addOption(OptionType.USER, "discord-user", "Discord user", true);
 		SubcommandData importMembers = new SubcommandData("import", "Import Discord guild members as accounts")
@@ -149,7 +154,7 @@ final class AdminCommands extends ListenerAdapter {
 						new OptionData(OptionType.BOOLEAN, "link-minecraft",
 								"Link Minecraft accounts matching Discord nicknames", false));
 		return new SubcommandGroupData("account", "Manage linked accounts")
-				.addSubcommands(link, linkUsername, unlink, importMembers);
+				.addSubcommands(link, linkUsername, linkHytale, unlink, importMembers);
 	}
 
 	private static SubcommandGroupData roleCommands() {
@@ -325,6 +330,7 @@ final class AdminCommands extends ListenerAdapter {
 					switch (command) {
 					case "link" -> linkAccount(event);
 					case "link-username" -> linkAccountByUsername(event);
+					case "link-hytale" -> linkHytaleAccount(event);
 					case "unlink" -> unlinkAccount(event);
 					case "import" -> importGuildMembers(event);
 					default -> reply(event, "Unknown account command.");
@@ -534,6 +540,30 @@ final class AdminCommands extends ListenerAdapter {
 		reply(event, accountLinkMessage(discordUser, "Minecraft account `" + minecraftId + "`", result));
 	}
 
+	private void linkHytaleAccount(SlashCommandInteractionEvent event) throws SQLException {
+		User discordUser = event.getOption("discord-user").getAsUser();
+		if (discordUser.isBot()) {
+			throw new IllegalArgumentException("A Discord bot user cannot be linked to a player account");
+		}
+		String uuidText = event.getOption("hytale-uuid").getAsString();
+		UUID hytaleId;
+		try {
+			hytaleId = UUID.fromString(uuidText);
+		} catch (IllegalArgumentException e) {
+			throw new IllegalArgumentException("Hytale UUID must be a canonical UUID", e);
+		}
+		if (!hytaleId.toString().equalsIgnoreCase(uuidText)) {
+			throw new IllegalArgumentException("Hytale UUID must be a canonical UUID");
+		}
+		AccountStore.LinkResult result = linkDiscordUserToHytale(discordUser.getId(), hytaleId);
+		System.out.printf("Discord admin %s linked Discord user %s to Hytale %s (account %s)%n",
+				event.getUser().getId(), discordUser.getId(), hytaleId, result.accountId());
+		String message = result.replacedAccountId() != null
+				? "Replaced the existing Hytale link for " + discordUser.getAsMention() + " with "
+				: "Linked " + discordUser.getAsMention() + " to ";
+		reply(event, message + "Hytale account `" + hytaleId + "` (account `" + result.accountId() + "`).");
+	}
+
 	private void linkAccountByUsername(SlashCommandInteractionEvent event) {
 		User discordUser = event.getOption("discord-user").getAsUser();
 		if (discordUser.isBot()) {
@@ -676,6 +706,19 @@ final class AdminCommands extends ListenerAdapter {
 		AccountStore.LinkResult result;
 		try {
 			result = context.accounts().linkDiscordToMinecraft(discordId, minecraftId);
+		} catch (SQLException | RuntimeException e) {
+			synchronizer.endSynchronizationBatch();
+			throw e;
+		}
+		synchronizer.synchronizeLinkedAccount(discordId);
+		return result;
+	}
+
+	private AccountStore.LinkResult linkDiscordUserToHytale(String discordId, UUID hytaleId) throws SQLException {
+		synchronizer.beginSynchronizationBatch();
+		AccountStore.LinkResult result;
+		try {
+			result = context.accounts().linkDiscordToHytale(discordId, hytaleId);
 		} catch (SQLException | RuntimeException e) {
 			synchronizer.endSynchronizationBatch();
 			throw e;

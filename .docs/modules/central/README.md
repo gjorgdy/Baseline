@@ -60,7 +60,7 @@ Run the relay traffic monitor throughput benchmark with `.\gradlew.bat :central:
 
 ## Database security and backups
 
-The SQLite database stores Discord bot and webhook tokens in plaintext because the relay needs them to connect and deliver messages; Minecraft server authentication tokens are stored as hashes. SQLite is not encrypted at rest, so access to the database, its `-wal`/`-shm` sidecars, or a backup is equivalent to access to the stored Discord credentials. Treat the service account, host, and persistent volume as trusted.
+The SQLite database stores Discord bot and webhook tokens in plaintext because the relay needs them to connect and deliver messages; game-server authentication tokens are stored as hashes. SQLite is not encrypted at rest, so access to the database, its `-wal`/`-shm` sidecars, or a backup is equivalent to access to the stored Discord credentials. Treat the service account, host, and persistent volume as trusted.
 
 On POSIX systems, newly created database directories use owner-only (`0700`) permissions, and the database and existing SQLite sidecars are restricted to owner read/write (`0600`). Existing parent directories are not changed automatically: use a dedicated directory with owner-only access for custom `--database` paths. The Docker image creates `/data` as owner-only for UID `10001`; verify host permissions when using an existing named volume or bind mount, since mounts retain their own permissions.
 

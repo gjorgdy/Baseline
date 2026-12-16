@@ -272,12 +272,13 @@ final class AccountStore implements AutoCloseable {
 		}
 	}
 
-	/** Links both identities in one transaction, creating an account when neither is linked yet. */
-	synchronized LinkResult linkDiscordToMinecraft(String discordId, String minecraftId) throws SQLException {
+	/** Links a Discord identity and game identity in one transaction, creating an account when neither is linked yet. */
+	synchronized LinkResult linkDiscordToPlatform(String discordId, String platform, String externalId)
+			throws SQLException {
 		return inTransaction(() -> {
 			UUID discordAccount = accountIdForLink("discord", discordId);
-			UUID minecraftAccount = accountIdForLink("minecraft", minecraftId);
-			UUID accountId = discordAccount != null ? discordAccount : minecraftAccount;
+			UUID platformAccount = accountIdForLink(platform, externalId);
+			UUID accountId = discordAccount != null ? discordAccount : platformAccount;
 			if (accountId == null) {
 				accountId = UUID.randomUUID();
 				insertUser(accountId, null);
@@ -285,25 +286,30 @@ final class AccountStore implements AutoCloseable {
 			if (discordAccount == null) {
 				insertLink(accountId, "discord", discordId);
 			}
-			UUID replacedAccountId = null;
-			if (minecraftAccount == null) {
-				insertLink(accountId, "minecraft", minecraftId);
-			} else if (!minecraftAccount.equals(accountId)) {
+			if (platformAccount == null) {
+				insertLink(accountId, platform, externalId);
+			} else if (!platformAccount.equals(accountId)) {
 				try (PreparedStatement statement = connection.prepareStatement("""
 						UPDATE user_links SET user_id = ?, linked_at = ?
-						WHERE platform = 'minecraft' AND external_id = ?
+						WHERE platform = ? AND external_id = ?
 						""")) {
 					statement.setString(1, accountId.toString());
 					statement.setLong(2, System.currentTimeMillis());
-					statement.setString(3, minecraftId);
+					statement.setString(3, platform);
+					statement.setString(4, externalId);
 					if (statement.executeUpdate() != 1) {
-						throw new SQLException("Minecraft link changed while linking Discord account");
+						throw new SQLException(platform + " link changed while linking Discord account");
 					}
 				}
-				replacedAccountId = minecraftAccount;
+				return new LinkResult(accountId, platformAccount);
 			}
-			return new LinkResult(accountId, replacedAccountId);
+			return new LinkResult(accountId, null);
 		});
+	}
+
+	/** Links both a Discord identity and Minecraft UUID in one transaction. */
+	synchronized LinkResult linkDiscordToMinecraft(String discordId, String minecraftId) throws SQLException {
+		return linkDiscordToPlatform(discordId, "minecraft", minecraftId);
 	}
 
 	synchronized boolean unlinkDiscordRole(String serverId, String roleId) throws SQLException {
@@ -536,12 +542,15 @@ final class AccountStore implements AutoCloseable {
 	}
 
 	synchronized boolean updateConnectedServerMetadata(
-			String serverId, String displayName, String profilePictureUrl) throws SQLException {
+			String serverId, String displayName, String profilePictureUrl, String platform) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement(
-				"UPDATE servers SET display_name = ?, profile_picture_url = ? WHERE server_id = ?")) {
+				"UPDATE servers SET display_name = ?, profile_picture_url = ?, platform = COALESCE(platform, ?) "
+						+ "WHERE server_id = ? AND (platform IS NULL OR platform = ?)")) {
 			statement.setString(1, displayName);
 			statement.setString(2, profilePictureUrl);
-			statement.setString(3, serverId);
+			statement.setString(3, platform);
+			statement.setString(4, serverId);
+			statement.setString(5, platform);
 			return statement.executeUpdate() != 0;
 		}
 	}
@@ -561,6 +570,16 @@ final class AccountStore implements AutoCloseable {
 			statement.setString(1, tokenHash);
 			try (ResultSet result = statement.executeQuery()) {
 				return result.next() ? result.getString(1) : null;
+			}
+		}
+	}
+
+	synchronized String serverPlatform(String serverId) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"SELECT platform FROM servers WHERE server_id = ?")) {
+			statement.setString(1, serverId);
+			try (ResultSet result = statement.executeQuery()) {
+				return result.next() ? result.getString("platform") : null;
 			}
 		}
 	}
@@ -612,60 +631,64 @@ final class AccountStore implements AutoCloseable {
 		return roleStore.hasRole(userId, serverId, roleSlug);
 	}
 
-	/** Returns linked Minecraft identities with a global or server-specific whitelist assignment. */
-	synchronized List<UUID> whitelistedMinecraftPlayers(String serverId) throws SQLException {
-		return whitelistedMinecraftPlayers(serverId, "whitelist", false);
+	/** Returns linked game identities with a global or server-specific whitelist assignment. */
+	synchronized List<UUID> whitelistedPlayers(String platform, String serverId) throws SQLException {
+		return whitelistedPlayers(platform, serverId, "whitelist", false);
 	}
 
-	synchronized List<UUID> whitelistedMinecraftPlayers(String serverId, String roleId, boolean globalOnly)
+	synchronized List<UUID> whitelistedPlayers(
+			String platform, String serverId, String roleId, boolean globalOnly)
 			throws SQLException {
-		return roleStore.whitelistedMinecraftPlayers(serverId, roleId, globalOnly);
+		return roleStore.whitelistedPlayers(platform, serverId, roleId, globalOnly);
 	}
 
-	/** Checks whether one linked Minecraft identity has global or server-specific whitelist access. */
-	synchronized boolean isWhitelistedMinecraftPlayer(UUID playerId, String serverId) throws SQLException {
-		return isWhitelistedMinecraftPlayer(playerId, serverId, "whitelist", false);
+	/** Checks whether one linked game identity has global or server-specific whitelist access. */
+	synchronized boolean isWhitelistedPlayer(UUID playerId, String platform, String serverId) throws SQLException {
+		return isWhitelistedPlayer(playerId, platform, serverId, "whitelist", false);
 	}
 
-	synchronized boolean isWhitelistedMinecraftPlayer(
-			UUID playerId, String serverId, String roleId, boolean globalOnly) throws SQLException {
-		return roleStore.isWhitelistedMinecraftPlayer(playerId, serverId, roleId, globalOnly);
+	synchronized boolean isWhitelistedPlayer(
+			UUID playerId, String platform, String serverId, String roleId, boolean globalOnly) throws SQLException {
+		return roleStore.isWhitelistedPlayer(playerId, platform, serverId, roleId, globalOnly);
 	}
 
-	/** Returns a linked Minecraft user's nickname or the provided fallback. */
-	synchronized String nicknameForMinecraft(UUID playerId, String fallback) throws SQLException {
+	/** Returns a linked game user's nickname or the provided fallback. */
+	synchronized String nicknameForPlatform(String platform, UUID playerId, String fallback) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("""
 				SELECT u.nickname
 				FROM user_links l JOIN users u ON u.user_id = l.user_id
-				WHERE l.platform = 'minecraft' AND l.external_id = ? AND u.nickname IS NOT NULL
+				WHERE l.platform = ? AND l.external_id = ? AND u.nickname IS NOT NULL
 				""")) {
-			statement.setString(1, playerId.toString());
+			statement.setString(1, platform);
+			statement.setString(2, playerId.toString());
 			try (ResultSet result = statement.executeQuery()) {
 				return result.next() ? result.getString(1) : fallback;
 			}
 		}
 	}
 
-	/** Loads the nicknames of all linked Minecraft identities. */
-	synchronized Map<UUID, String> minecraftNicknames() throws SQLException {
+	/** Loads the nicknames of all linked game identities for one platform. */
+	synchronized Map<UUID, String> platformNicknames(String platform) throws SQLException {
 		Map<UUID, String> nicknames = new LinkedHashMap<>();
 		try (PreparedStatement statement = connection.prepareStatement("""
 				SELECT l.external_id, u.nickname
 				FROM user_links l JOIN users u ON u.user_id = l.user_id
-				WHERE l.platform = 'minecraft' AND u.nickname IS NOT NULL
+				WHERE l.platform = ? AND u.nickname IS NOT NULL
 				ORDER BY l.linked_at, l.external_id
-				""");
-				ResultSet result = statement.executeQuery()) {
-			while (result.next()) {
-				nicknames.put(UUID.fromString(result.getString(1)), result.getString(2));
+				""")) {
+			statement.setString(1, platform);
+			try (ResultSet result = statement.executeQuery()) {
+				while (result.next()) {
+					nicknames.put(UUID.fromString(result.getString(1)), result.getString(2));
+				}
 			}
 		}
 		return Map.copyOf(nicknames);
 	}
 
-	/** Loads the highest-priority assigned role color for every linked Minecraft identity. */
-	synchronized Map<UUID, String> minecraftRoleColors() throws SQLException {
-		return roleStore.minecraftRoleColors();
+	/** Loads the highest-priority assigned role color for every linked game identity. */
+	synchronized Map<UUID, String> platformRoleColors(String platform) throws SQLException {
+		return roleStore.roleColors(platform);
 	}
 
 	/** Loads the links and role assignments associated with the current user row. */
@@ -702,21 +725,23 @@ final class AccountStore implements AutoCloseable {
 		}
 	}
 
-	/** Reconciles one server snapshot, storing sessions only for Minecraft identities linked to Baseline users. */
+	/** Reconciles one server snapshot, storing sessions only for linked identities on the server's platform. */
 	synchronized List<String> updatePlayerSessions(
-			String serverId, Map<UUID, String> playerIpAddresses, long observedAtMillis) throws SQLException {
+			String platform, String serverId, Map<UUID, String> playerIpAddresses, long observedAtMillis)
+			throws SQLException {
 		Set<String> observedIpAddresses = new HashSet<>();
 		inTransaction(() -> {
 			Set<UUID> currentUsers = new HashSet<>();
 			Map<UUID, String> currentUserIpAddresses = new HashMap<>();
 			try (PreparedStatement findLinkedUser = connection.prepareStatement(
-					"SELECT user_id FROM user_links WHERE platform = 'minecraft' AND external_id = ?")) {
+					"SELECT user_id FROM user_links WHERE platform = ? AND external_id = ?")) {
 				for (UUID minecraftPlayerId : playerIpAddresses.keySet()) {
 					String ipAddress = playerIpAddresses.get(minecraftPlayerId);
 					if (ipAddress != null && !BaselineIpAddress.isValid(ipAddress)) {
 						throw new IllegalArgumentException("Player IP addresses must be valid IPv4 or IPv6 literals");
 					}
-					findLinkedUser.setString(1, minecraftPlayerId.toString());
+					findLinkedUser.setString(1, platform);
+					findLinkedUser.setString(2, minecraftPlayerId.toString());
 					try (ResultSet result = findLinkedUser.executeQuery()) {
 						if (result.next()) {
 							UUID userId = UUID.fromString(result.getString("user_id"));

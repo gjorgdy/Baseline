@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonParseException;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.BaselinePlatform;
 
 import java.io.IOException;
 import java.net.URI;
@@ -29,7 +30,8 @@ public record Config(
 		boolean whitelistEnabled,
 		String whitelistServerId,
 		String whitelistRoleId,
-		LanguageConfig language) {
+		LanguageConfig language,
+		String platform) {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeNulls().create();
 	private static final Pattern ROLE_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
 
@@ -48,7 +50,8 @@ public record Config(
          boolean whitelistEnabled) {
 		this(endpoint, serverId, serverName, profilePictureUrl, channelLabel, channelColorHex,
 				joinEventColorHex, leaveEventColorHex, deathEventColorHex, advancementEventColorHex,
-				serverToken, whitelistEnabled, null, "whitelist", LanguageConfig.defaults());
+				serverToken, whitelistEnabled, null, "whitelist", LanguageConfig.defaults(),
+				BaselinePlatform.MINECRAFT.id());
 	}
 
 	public Config(
@@ -68,7 +71,30 @@ public record Config(
 			String whitelistRoleId) {
 		this(endpoint, serverId, serverName, profilePictureUrl, channelLabel, channelColorHex,
 				joinEventColorHex, leaveEventColorHex, deathEventColorHex, advancementEventColorHex,
-				serverToken, whitelistEnabled, whitelistServerId, whitelistRoleId, LanguageConfig.defaults());
+				serverToken, whitelistEnabled, whitelistServerId, whitelistRoleId, LanguageConfig.defaults(),
+				BaselinePlatform.MINECRAFT.id());
+	}
+
+	public Config(
+			URI endpoint,
+			String serverId,
+			String serverName,
+			String profilePictureUrl,
+			String channelLabel,
+			String channelColorHex,
+			String joinEventColorHex,
+			String leaveEventColorHex,
+			String deathEventColorHex,
+			String advancementEventColorHex,
+			String serverToken,
+			boolean whitelistEnabled,
+			String whitelistServerId,
+			String whitelistRoleId,
+			LanguageConfig language) {
+		this(endpoint, serverId, serverName, profilePictureUrl, channelLabel, channelColorHex,
+				joinEventColorHex, leaveEventColorHex, deathEventColorHex, advancementEventColorHex,
+				serverToken, whitelistEnabled, whitelistServerId, whitelistRoleId, language,
+				BaselinePlatform.MINECRAFT.id());
 	}
 
 	public Config {
@@ -108,6 +134,7 @@ public record Config(
 		if (language == null) {
 			language = LanguageConfig.defaults();
 		}
+		platform = BaselinePlatform.fromId(platform).id();
 	}
 
 	public static Config loadOrCreate(
@@ -116,8 +143,19 @@ public record Config(
 			String defaultServerName,
 			String defaultChannelLabel,
 			String defaultChannelColorHex) throws IOException {
+		return loadOrCreate(configFile, defaultServerId, defaultServerName,
+				defaultChannelLabel, defaultChannelColorHex, BaselinePlatform.MINECRAFT.id());
+	}
+
+	public static Config loadOrCreate(
+			Path configFile,
+			String defaultServerId,
+			String defaultServerName,
+			String defaultChannelLabel,
+			String defaultChannelColorHex,
+			String platform) throws IOException {
 		return load(configFile, defaultConfig(
-				defaultServerName, defaultChannelLabel, defaultChannelColorHex), defaultServerId, true);
+				defaultServerName, defaultChannelLabel, defaultChannelColorHex, platform), defaultServerId, platform, true);
 	}
 
 	public static Config loadOrDefault(
@@ -126,30 +164,43 @@ public record Config(
 			String defaultServerName,
 			String defaultChannelLabel,
 			String defaultChannelColorHex) throws IOException {
+		return loadOrDefault(configFile, defaultServerId, defaultServerName,
+				defaultChannelLabel, defaultChannelColorHex, BaselinePlatform.MINECRAFT.id());
+	}
+
+	public static Config loadOrDefault(
+			Path configFile,
+			String defaultServerId,
+			String defaultServerName,
+			String defaultChannelLabel,
+			String defaultChannelColorHex,
+			String platform) throws IOException {
 		return load(configFile, defaultConfig(
-				defaultServerName, defaultChannelLabel, defaultChannelColorHex), defaultServerId, false);
+				defaultServerName, defaultChannelLabel, defaultChannelColorHex, platform), defaultServerId, platform, false);
 	}
 
 	private static Config load(
-			Path configFile, JsonObject defaultConfiguration, String fallbackServerId, boolean createIfMissing)
+			Path configFile, JsonObject defaultConfiguration, String fallbackServerId,
+			String fallbackPlatform, boolean createIfMissing)
 			throws IOException {
 		if (Files.exists(configFile)) {
-			return parseConfig(configFile, fallbackServerId);
+			return parseConfig(configFile, fallbackServerId, fallbackPlatform);
 		}
 
 		if (createIfMissing) {
 			writeConfig(configFile, defaultConfiguration);
 		}
-		return fromJson(defaultConfiguration, fallbackServerId);
+		return fromJson(defaultConfiguration, fallbackServerId, fallbackPlatform);
 	}
 
-	private static Config parseConfig(Path configFile, String fallbackServerId) throws IOException {
+	private static Config parseConfig(Path configFile, String fallbackServerId, String fallbackPlatform)
+			throws IOException {
 		try {
 			JsonElement parsed = JsonParser.parseString(Files.readString(configFile));
 			if (!parsed.isJsonObject()) {
 				throw new IllegalArgumentException("Config must be a JSON5 object");
 			}
-			return fromJson(parsed.getAsJsonObject(), fallbackServerId);
+			return fromJson(parsed.getAsJsonObject(), fallbackServerId, fallbackPlatform);
 		} catch (JsonParseException | IllegalArgumentException e) {
 			throw new IOException("Invalid client config at " + configFile + ": " + e.getMessage(), e);
 		}
@@ -162,18 +213,21 @@ public record Config(
 		}
 		String json5 = """
 				{
+			  // Game identity provider used for account linking and whitelist checks.
+			  "platform": "%s",
 			  // Connection details for the central server.
 			  "central_server": %s,
-			  // Identity and chat presentation for this Minecraft server.
+			  // Identity and chat presentation for this game server.
 			  "this_server": %s,
-			  // Embed colors used for Minecraft server events.
+			  // Embed colors used for game server events.
 			  "events": %s,
-			  // Role-based access control for Minecraft joins.
+			  // Role-based access control for game server joins.
 			  "whitelist": %s,
-			  // Text displayed in the Minecraft server.
+			  // Text displayed in the game server.
 			  "language": %s
 			}
 				""".formatted(
+				configuration.get("platform").getAsString(),
 				indentJson(GSON.toJson(configuration.get("central_server"))),
 				indentJson(GSON.toJson(configuration.get("this_server"))),
 				indentJson(GSON.toJson(configuration.get("events"))),
@@ -186,7 +240,7 @@ public record Config(
 		return json.replace("\n", "\n  ");
 	}
 
-	private static Config fromJson(JsonObject config, String fallbackServerId) {
+	private static Config fromJson(JsonObject config, String fallbackServerId, String fallbackPlatform) {
 		JsonObject centralServer = requireObject(config, "central_server");
 		JsonObject thisServer = requireObject(config, "this_server");
 		JsonObject events = optionalObject(config, "events");
@@ -208,7 +262,8 @@ public record Config(
 				optionalString(whitelist, "server_id"),
 				optionalString(whitelist, "role_id") == null
 						? "whitelist" : requireString(whitelist, "role_id"),
-				languageConfig(language));
+				languageConfig(language),
+				optionalString(config, "platform", fallbackPlatform));
 	}
 
 	private static LanguageConfig languageConfig(JsonObject language) {
@@ -235,8 +290,10 @@ public record Config(
 						defaults.privateMessageRecipientAmbiguous()));
 	}
 
-	private static JsonObject defaultConfig(String serverName, String channelLabel, String channelColorHex) {
+	private static JsonObject defaultConfig(
+			String serverName, String channelLabel, String channelColorHex, String platform) {
 		JsonObject config = new JsonObject();
+		config.addProperty("platform", platform);
 		JsonObject centralServer = new JsonObject();
 		centralServer.addProperty("url", "ws://127.0.0.1:25579/baseline");
 		centralServer.add("access_token", null);

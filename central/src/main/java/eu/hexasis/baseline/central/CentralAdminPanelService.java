@@ -26,6 +26,7 @@ import eu.hexasis.baseline.discord.MinecraftUsernameResolver;
 import eu.hexasis.baseline.discord.MojangProfileResolver;
 import eu.hexasis.baseline.discord.WebhookDeliverySnapshot;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
+import eu.hexasis.baseline.protocol.BaselineUserSubscription;
 import eu.hexasis.baseline.stats.BaselineStatistics;
 
 import java.io.ByteArrayOutputStream;
@@ -125,13 +126,14 @@ final class CentralAdminPanelService implements AdminPanelService {
 		overview.addProperty("globalChannel", server.adminGlobalChannel());
 
 		List<Account> accountList = accounts.list();
-		Map<UUID, Account> minecraftAccounts = new HashMap<>();
+		Map<BaselineUserSubscription, Account> gameAccounts = new HashMap<>();
 		JsonArray accountJson = new JsonArray();
 		for (Account account : accountList) {
 			accountJson.add(accountJson(account));
 			for (Link link : account.links()) {
-				if (link.platform().equals("minecraft")) {
-					minecraftAccounts.put(UUID.fromString(link.externalId()), account);
+				if (link.platform().equals("minecraft") || link.platform().equals("hytale")) {
+					gameAccounts.put(new BaselineUserSubscription(
+							link.platform(), UUID.fromString(link.externalId())), account);
 				}
 			}
 		}
@@ -171,10 +173,11 @@ final class CentralAdminPanelService implements AdminPanelService {
 			serverJson.addProperty("id", entry.getKey());
 			serverJson.addProperty("name", entry.getValue());
 			serverJson.addProperty("profilePictureUrl", accounts.serverProfilePictureUrl(entry.getKey()));
+			serverJson.addProperty("platform", accounts.serverPlatform(entry.getKey()));
 			serverJson.addProperty("online", connectedServers.containsKey(entry.getKey()));
-			serverJson.add("liveStatus", liveStatusJson(
-					server.connectedServerStatus(entry.getKey()), minecraftAccounts));
-			serverJson.add("whitelistedPlayers", whitelistedPlayersJson(entry.getKey(), minecraftAccounts));
+			serverJson.add("liveStatus", liveStatusJsonByPlatform(
+					server.connectedServerStatus(entry.getKey()), gameAccounts));
+			serverJson.add("whitelistedPlayers", whitelistedPlayersJson(entry.getKey(), gameAccounts));
 			servers.add(serverJson);
 		}
 		overview.add("servers", servers);
@@ -571,15 +574,19 @@ final class CentralAdminPanelService implements AdminPanelService {
 
 	private String removeWhitelistPlayer(JsonObject fields) throws Exception {
 		String serverId = requiredField(fields, "serverId");
-		UUID minecraftId = parseCanonicalUuid(requiredField(fields, "playerUuid"), "Minecraft UUID");
-		if (!accounts.whitelistedMinecraftPlayers(serverId).contains(minecraftId)) {
+		String platform = accounts.serverPlatform(serverId);
+		if (platform == null) {
+			platform = "minecraft";
+		}
+		UUID playerId = parseCanonicalUuid(requiredField(fields, "playerUuid"), platform + " UUID");
+		if (!accounts.whitelistedPlayers(platform, serverId, null, "whitelist").contains(playerId)) {
 			throw new IllegalArgumentException("Player is no longer whitelisted on " + serverId);
 		}
-		Account account = accounts.find("minecraft", minecraftId.toString());
+		Account account = accounts.find(platform, playerId.toString());
 		if (account == null || !accounts.revokeWhitelistAccess(account.id(), serverId)) {
-			throw new IllegalArgumentException("Could not find whitelist access for player " + minecraftId);
+			throw new IllegalArgumentException("Could not find whitelist access for player " + playerId);
 		}
-		return "Removed " + minecraftId + " from the " + serverId + " whitelist";
+		return "Removed " + playerId + " from the " + serverId + " whitelist";
 	}
 
 	private String createChannel(JsonObject fields) throws SQLException {
@@ -746,12 +753,23 @@ final class CentralAdminPanelService implements AdminPanelService {
 		if (status == null) {
 			return JsonNull.INSTANCE;
 		}
+		Map<BaselineUserSubscription, Account> platformAccounts = new HashMap<>();
+		minecraftAccounts.forEach((playerId, account) -> platformAccounts.put(
+				new BaselineUserSubscription(status.platform(), playerId), account));
+		return liveStatusJsonByPlatform(status, platformAccounts);
+	}
+
+	static JsonElement liveStatusJsonByPlatform(
+			BaselineServerStatus status, Map<BaselineUserSubscription, Account> gameAccounts) {
+		if (status == null) {
+			return JsonNull.INSTANCE;
+		}
 		JsonObject statusJson = new JsonObject();
 		statusJson.addProperty("uptimeSeconds", status.uptimeSeconds());
 		Set<UUID> onlineUserIds = new LinkedHashSet<>();
 		JsonArray onlineUserDetails = new JsonArray();
 		for (BaselineServerStatus.Player player : status.players()) {
-			Account account = minecraftAccounts.get(player.id());
+			Account account = gameAccounts.get(new BaselineUserSubscription(status.platform(), player.id()));
 			if (account != null && onlineUserIds.add(account.id())) {
 				String nickname = account.nickname();
 				if (nickname == null || nickname.isBlank()) {
@@ -769,13 +787,18 @@ final class CentralAdminPanelService implements AdminPanelService {
 		return statusJson;
 	}
 
-	private JsonArray whitelistedPlayersJson(String serverId, Map<UUID, Account> minecraftAccounts)
+	private JsonArray whitelistedPlayersJson(
+			String serverId, Map<BaselineUserSubscription, Account> gameAccounts)
 			throws SQLException {
 		JsonArray players = new JsonArray();
-		for (UUID playerId : accounts.whitelistedMinecraftPlayers(serverId)) {
+		String platform = accounts.serverPlatform(serverId);
+		if (platform == null) {
+			platform = "minecraft";
+		}
+		for (UUID playerId : accounts.whitelistedPlayers(platform, serverId, null, "whitelist")) {
 			JsonObject playerJson = new JsonObject();
 			playerJson.addProperty("id", playerId.toString());
-			Account account = minecraftAccounts.get(playerId);
+			Account account = gameAccounts.get(new BaselineUserSubscription(platform, playerId));
 			String username = account == null || account.nickname() == null ? playerId.toString() : account.nickname();
 			playerJson.addProperty("username", username);
 			players.add(playerJson);

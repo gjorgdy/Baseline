@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 
 public final class BaselineProtocol {
 	private static final int MAX_ROLE_COUNT = 32;
-	public static final int VERSION = 7;
+	public static final int VERSION = 8;
 	public static final String GLOBAL_CHANNEL = "baseline/general";
 	public static final String GLOBAL_COLOR_HEX = "#55FFFF";
 	public static final String OFFLINE_COLOR_HEX = "#FF5555";
@@ -142,6 +142,7 @@ public final class BaselineProtocol {
 		data.addProperty("server_id", player.serverId());
 		data.addProperty("player_uuid", player.playerId().toString());
 		data.addProperty("username", player.username());
+		data.addProperty("platform", player.platform());
 		data.addProperty("online", online);
 		return frame("PLAYER_PRESENCE", data);
 	}
@@ -158,7 +159,8 @@ public final class BaselineProtocol {
 		BaselineOnlinePlayer player = new BaselineOnlinePlayer(
 				requireString(data, "server_id"),
 				requireCanonicalUuid(data, "player_uuid"),
-				requireString(data, "username"));
+				requireString(data, "username"),
+				requireString(data, "platform"));
 		validateOnlinePlayer(player);
 		return new BaselinePlayerPresence(player, online.getAsBoolean());
 	}
@@ -171,21 +173,27 @@ public final class BaselineProtocol {
 		return BaselineSnapshotCodec.decodeSyncChunk(frame);
 	}
 
-	public static String encodeUserSubscription(String type, UUID playerId) {
+	public static String encodeUserSubscription(String type, UUID playerId, String platform) {
 		if (type == null || (!type.equals("USER_SUBSCRIBE") && !type.equals("USER_UNSUBSCRIBE"))) {
 			throw new IllegalArgumentException("User subscription frame type is invalid");
 		}
 		if (playerId == null) {
 			throw new IllegalArgumentException("User subscription player ID must not be null");
 		}
-		return frame(type, Map.of("player_uuid", playerId.toString()));
+		BaselinePlatform.fromId(platform);
+		return frame(type, Map.of("player_uuid", playerId.toString(), "platform", platform));
 	}
 
-	public static UUID decodeUserSubscription(Frame frame) {
+	public static String encodeUserSubscription(String type, UUID playerId) {
+		return encodeUserSubscription(type, playerId, BaselinePlatform.MINECRAFT.id());
+	}
+
+	public static BaselineUserSubscription decodeUserSubscription(Frame frame) {
 		if (!frame.type().equals("USER_SUBSCRIBE") && !frame.type().equals("USER_UNSUBSCRIBE")) {
 			throw new IllegalArgumentException("Expected a user subscription frame");
 		}
-		return requireCanonicalUuid(frame.data(), "player_uuid");
+		return new BaselineUserSubscription(
+				requireString(frame.data(), "platform"), requireCanonicalUuid(frame.data(), "player_uuid"));
 	}
 
 	/** Encodes a request for the current profile and whitelist decision for one login attempt. */
@@ -194,7 +202,8 @@ public final class BaselineProtocol {
 		return frame("PLAYER_LOGIN_CHECK", Map.of(
 				"request_id", request.requestId().toString(),
 				"player_uuid", request.playerId().toString(),
-				"username", request.username()));
+				"username", request.username(),
+				"platform", request.platform()));
 	}
 
 	/** Decodes and validates a login-attempt lookup request. */
@@ -205,7 +214,8 @@ public final class BaselineProtocol {
 		BaselinePlayerLoginRequest request = new BaselinePlayerLoginRequest(
 				requireCanonicalUuid(frame.data(), "request_id"),
 				requireCanonicalUuid(frame.data(), "player_uuid"),
-				requireString(frame.data(), "username"));
+				requireString(frame.data(), "username"),
+				requireString(frame.data(), "platform"));
 		validatePlayerLoginRequest(request);
 		return request;
 	}
@@ -215,6 +225,7 @@ public final class BaselineProtocol {
 		validatePlayerLoginResult(result);
 		JsonObject data = new JsonObject();
 		data.addProperty("request_id", result.requestId().toString());
+		data.addProperty("platform", result.platform());
 		data.addProperty("username", result.username());
 		BaselinePlayerProfileCodec.encodeFields(data, "player_uuid",
 				new BaselinePlayerProfile(result.playerId(), result.nickname(), result.colour()));
@@ -240,7 +251,8 @@ public final class BaselineProtocol {
 				requireString(frame.data(), "username"),
 				profile.nickname(),
 				profile.colour(),
-				whitelistedElement.getAsBoolean(), decodeRoles(frame.data()));
+				whitelistedElement.getAsBoolean(), decodeRoles(frame.data()),
+				requireString(frame.data(), "platform"));
 		validatePlayerLoginResult(result);
 		return result;
 	}
@@ -280,6 +292,7 @@ public final class BaselineProtocol {
 		JsonObject data = new JsonObject();
 		data.addProperty("player_uuid", update.playerId().toString());
 		data.addProperty("username", update.username());
+		data.addProperty("platform", update.platform());
 		if (update.nickname() == null) {
 			data.add("nickname", null);
 		} else {
@@ -300,7 +313,8 @@ public final class BaselineProtocol {
 				requireString(data, "username"),
 				optionalString(data, "nickname"),
 				requireString(data, "role_color"),
-				decodeRoles(data));
+				decodeRoles(data),
+				requireString(data, "platform"));
 		validateUserUpdate(update);
 		return update;
 	}
@@ -311,6 +325,7 @@ public final class BaselineProtocol {
 		data.addProperty("server_id", player.serverId());
 		data.addProperty("player_uuid", player.playerId().toString());
 		data.addProperty("username", player.username());
+		data.addProperty("platform", player.platform());
 		return data;
 	}
 
@@ -318,7 +333,8 @@ public final class BaselineProtocol {
 		BaselineOnlinePlayer player = new BaselineOnlinePlayer(
 				requireString(data, "server_id"),
 				requireCanonicalUuid(data, "player_uuid"),
-				requireString(data, "username"));
+				requireString(data, "username"),
+				requireString(data, "platform"));
 		validateOnlinePlayer(player);
 		return player;
 	}
@@ -339,6 +355,7 @@ public final class BaselineProtocol {
 		if (update.roleColor() == null || !update.roleColor().matches("#[0-9a-fA-F]{6}")) {
 			throw new IllegalArgumentException("User update role color must use #RRGGBB format");
 		}
+		BaselinePlatform.fromId(update.platform());
 		validateRoles(update.roles());
 	}
 
@@ -346,14 +363,16 @@ public final class BaselineProtocol {
 		if (request == null || request.requestId() == null || request.playerId() == null) {
 			throw new IllegalArgumentException("Player login request IDs must not be null");
 		}
-		validateMinecraftUsername(request.username());
+		BaselinePlatform platform = BaselinePlatform.fromId(request.platform());
+		validatePlatformUsername(platform, request.username());
 	}
 
 	private static void validatePlayerLoginResult(BaselinePlayerLoginResult result) {
 		if (result == null || result.requestId() == null || result.playerId() == null) {
 			throw new IllegalArgumentException("Player login result IDs must not be null");
 		}
-		validateMinecraftUsername(result.username());
+		BaselinePlatform platform = BaselinePlatform.fromId(result.platform());
+		validatePlatformUsername(platform, result.username());
 		BaselinePlayerProfileCodec.validate(
 				new BaselinePlayerProfile(result.playerId(), result.nickname(), result.colour()));
 		validateRoles(result.roles());
@@ -410,6 +429,14 @@ public final class BaselineProtocol {
 		if (username == null || username.isBlank() || username.length() > 128
 				|| username.chars().anyMatch(Character::isISOControl)) {
 			throw new IllegalArgumentException("Minecraft username must be 1-128 non-blank characters");
+		}
+	}
+
+	private static void validatePlatformUsername(BaselinePlatform platform, String username) {
+		if (platform == BaselinePlatform.MINECRAFT) {
+			validateMinecraftUsername(username);
+		} else if (!isValidDisplayName(username)) {
+			throw new IllegalArgumentException("Hytale username must be 1-128 display characters");
 		}
 	}
 
@@ -543,6 +570,7 @@ public final class BaselineProtocol {
 				|| !isValidDisplayName(player.username())) {
 			throw new IllegalArgumentException("Online player identity is invalid");
 		}
+		BaselinePlatform.fromId(player.platform());
 	}
 
 	private static void validatePrivateMessageRequest(BaselinePrivateMessageRequest request) {

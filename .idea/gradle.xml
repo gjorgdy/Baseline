@@ -12,10 +12,13 @@
             <option value="$PROJECT_DIR$/client" />
             <option value="$PROJECT_DIR$/core" />
             <option value="$PROJECT_DIR$/discord" />
+            <option value="$PROJECT_DIR$/hytale" />
+            <option value="$PROJECT_DIR$/hytale/server" />
             <option value="$PROJECT_DIR$/minecraft" />
             <option value="$PROJECT_DIR$/minecraft/fabric" />
             <option value="$PROJECT_DIR$/minecraft/neoforge" />
             <option value="$PROJECT_DIR$/minecraft/shared" />
+            <option value="$PROJECT_DIR$/server-runtime" />
             <option value="$PROJECT_DIR$/web-admin" />
           </set>
         </option>
