@@ -9,17 +9,22 @@
           <set>
             <option value="$PROJECT_DIR$" />
             <option value="$PROJECT_DIR$/central" />
-            <option value="$PROJECT_DIR$/client" />
-            <option value="$PROJECT_DIR$/core" />
-            <option value="$PROJECT_DIR$/discord" />
+            <option value="$PROJECT_DIR$/central/application" />
+            <option value="$PROJECT_DIR$/central/bootstrap" />
+            <option value="$PROJECT_DIR$/central/discord" />
+            <option value="$PROJECT_DIR$/central/sqlite" />
+            <option value="$PROJECT_DIR$/central/webpanel" />
+            <option value="$PROJECT_DIR$/common" />
+            <option value="$PROJECT_DIR$/common/client" />
+            <option value="$PROJECT_DIR$/common/gameserver" />
+            <option value="$PROJECT_DIR$/common/networking" />
+            <option value="$PROJECT_DIR$/common/protocol" />
             <option value="$PROJECT_DIR$/hytale" />
             <option value="$PROJECT_DIR$/hytale/server" />
             <option value="$PROJECT_DIR$/minecraft" />
             <option value="$PROJECT_DIR$/minecraft/fabric" />
             <option value="$PROJECT_DIR$/minecraft/neoforge" />
             <option value="$PROJECT_DIR$/minecraft/shared" />
-            <option value="$PROJECT_DIR$/server-runtime" />
-            <option value="$PROJECT_DIR$/web-admin" />
           </set>
         </option>
         <option name="resolveExternalAnnotations" value="true" />

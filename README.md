@@ -46,6 +46,8 @@ From the repository root, build the project:
 
 Build the Hytale plugin with `.\gradlew.bat :hytale:server:build`. For an installed Hytale server and assets bundle, set `HYTALE_SERVER_JAR` and `HYTALE_ASSETS_ZIP` (or pass `-PhytaleServerJar=... -PhytaleAssetsZip=...`) and run `.\gradlew.bat :hytale:server:runHytaleServer`. See the [Hytale server guide](hytale/server/README.md) for plugin setup and development details.
 
+For a Java/Gradle adapter using the shared runtime, see [DEVELOPMENT.md](DEVELOPMENT.md). For a standalone integration in C++ or C#, see [DEVELOPMENT-CPP-CSHARP.md](DEVELOPMENT-CPP-CSHARP.md).
+
 ## Gradle modules
 
 The table lists the 13 implementation modules declared in `settings.gradle`. Gradle also creates the grouping projects `:common`, `:central`, `:minecraft`, and `:hytale` for these nested paths; those parents do not contain module implementations. Dependencies are direct project dependencies; external libraries and game APIs are omitted.

@@ -40,3 +40,6 @@ bin/
 .DS_Store
 /hs_err_pid32720.log
 web-admin/frontend/node_modules/
+
+### Web Dev ###
+**/node_modules/
