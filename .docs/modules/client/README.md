@@ -1,13 +1,13 @@
-# Client
+# Common Networking and Client Features
 
-`client` provides loader-independent client and relay functionality used by both Minecraft integrations. It contains connection management, chat and event presentation policies, nickname and whitelist support, image uploads, and chat image/link previews.
+The former `client` module is now split into `:common:networking` and `:common:client`. Networking owns relay connection management, configuration, profile/whitelist caches, and transport-level services; client owns chat presentation, mention completion, image/link previews, and clipboard image preparation.
 
-The module depends on `core`, uses JCodec for MP4 preview decoding, and supports WebP chat previews through ImageIO. It renders Discord emoji images, accepts clipboard image uploads, and discovers direct GIF/video media from providers such as Tenor and Giphy. It does not depend on Fabric, NeoForge, or Minecraft APIs.
+`:common:networking` depends on `:common:protocol`; `:common:client` depends on `:common:networking` and `:common:protocol`. Neither depends on Fabric, NeoForge, or Minecraft APIs. Client media features use JCodec for MP4 preview decoding, support WebP previews through ImageIO, render Discord emoji images, accept clipboard uploads, and discover direct GIF/video media from providers such as Tenor and Giphy.
 
 Run its unit tests from the repository root:
 
 ```powershell
-.\gradlew.bat :client:test
+.\gradlew.bat :common:networking:test :common:client:test
 ```
 
-Run JMH benchmarks for chat-link/media-preview preparation and PNG decoding with `.\gradlew.bat :client:jmh`. Results are written to `build/results/jmh/`; they are intended for same-machine comparisons, not as cross-machine performance guarantees.
+Run JMH benchmarks for chat-link/media-preview preparation and PNG decoding with `.\gradlew.bat :common:client:jmh`. Results are written to `build/results/jmh/`; they are intended for same-machine comparisons, not as cross-machine performance guarantees.

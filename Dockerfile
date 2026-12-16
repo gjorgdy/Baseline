@@ -9,12 +9,12 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
 
 WORKDIR /workspace
 COPY . .
-RUN sed -i 's/\r$//' gradlew && sh gradlew --no-daemon :central:installDist
+RUN sed -i 's/\r$//' gradlew && sh gradlew --no-daemon :central:bootstrap:installDist
 
 FROM eclipse-temurin:25-jre
 
 WORKDIR /app
-COPY --from=build /workspace/central/build/install/central/ /app/
+COPY --from=build /workspace/central/bootstrap/build/install/central/ /app/
 RUN mkdir -p /data && chmod 700 /data && chown 10001:10001 /data
 
 USER 10001:10001

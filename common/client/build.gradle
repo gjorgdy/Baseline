@@ -1,0 +1,29 @@
+plugins {
+	id 'java-library'
+	alias(libs.plugins.jmh)
+}
+
+base {
+	archivesName = 'baseline-client'
+}
+
+dependencies {
+	api project(':common:networking')
+	api project(':common:protocol')
+	implementation libs.jcodec
+	implementation libs.jcodec.javase
+	runtimeOnly libs.webp.imageio
+	testImplementation libs.junit.jupiter
+	testRuntimeOnly libs.junit.platform.launcher
+}
+
+tasks.withType(Test).configureEach {
+	useJUnitPlatform()
+}
+
+jmh {
+	warmupIterations = 2
+	iterations = 3
+	fork = 1
+	timeOnIteration = '1s'
+}

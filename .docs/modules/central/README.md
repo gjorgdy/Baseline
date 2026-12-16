@@ -1,8 +1,8 @@
 # Central
 
-`central` is the runnable Baseline relay service. It accepts Minecraft client connections over WebSocket, routes chat and events, manages account persistence in SQLite, and provides operator commands. It also hosts the optional Discord integration, console client, and the `web-admin` module.
+Central is the runnable Baseline relay service. It accepts authenticated game-server connections over WebSocket, routes chat and events, and provides operator commands. Its application services and ports are in `:central:application`, SQLite persistence is in `:central:sqlite`, and the optional Discord and web-panel adapters are hosted by `:central:bootstrap`.
 
-The application composes `core`, `client`, `discord`, and `web-admin`; shared account operations remain in the central account service and are used by both the console and web panel.
+The `:central:bootstrap` composition root wires `:central:application`, `:central:sqlite`, `:central:discord`, `:central:webpanel`, `:common:networking`, and `:common:protocol`. Shared account operations remain in the central application service and are used by both the console and web panel.
 
 For Minecraft image uploads, central waits for the mapped Discord webhook to accept the attachment before relaying a chat notice with its validated media-proxy URL. Failed uploads or missing proxy URLs do not produce a notice, and Baseline does not host or persist the image.
 
@@ -23,7 +23,7 @@ OIDC is optional. Leave all six required values and the optional viewer group ab
 
 When configured, the client uses authorization code flow, `client_secret_basic`, S256 PKCE, state and nonce validation, RS256 ID-token signature validation, issuer/audience/expiry validation, and checks the ID token's `groups` claim against the configured groups. Users in `ADMIN_OIDC_ALLOWED_GROUPS` have administrator access; users in the optional `ADMIN_OIDC_VIEWER_GROUP` receive read-only access, and administrator membership takes precedence if a user belongs to both. Baseline requests the `groups` scope automatically. Sessions are opaque, server-side, idle-expiring and capped at 12 hours; cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` when the configured callback uses HTTPS. Actions and logout require a per-session CSRF token and same-origin `Host`/`Origin` validation; viewer actions are rejected server-side. `/health/live` and `/health/ready` remain public; dashboard assets, APIs, and SSE require an authenticated session in one of the configured groups when OIDC is enabled. In local-only mode all panel routes are restricted to loopback instead. The audit log records the verified subject or the local-loopback identity.
 
-When running Central directly with `.\gradlew.bat :central:run`, it reads OIDC and Discord settings from the repository-root `.env` file; process environment variables override matching file values. For a native Central process using the optional Compose Pocket ID provider, set `ADMIN_OIDC_ISSUER=http://localhost:1411`, `ADMIN_OIDC_DISCOVERY_URL=http://localhost:1411/.well-known/openid-configuration`, `POCKET_ID_INTERNAL_APP_URL=http://localhost:1411`, and `ADMIN_OIDC_REDIRECT_URI=http://127.0.0.1:25580/auth/callback` in `.env`. Register that exact callback in Pocket ID, then open the panel at `http://127.0.0.1:25580`. The `pocket-id` hostname is for Central running inside Compose.
+When running Central directly with `.\gradlew.bat :central:bootstrap:run`, it reads OIDC and Discord settings from the repository-root `.env` file; process environment variables override matching file values. For a native Central process using the optional Compose Pocket ID provider, set `ADMIN_OIDC_ISSUER=http://localhost:1411`, `ADMIN_OIDC_DISCOVERY_URL=http://localhost:1411/.well-known/openid-configuration`, `POCKET_ID_INTERNAL_APP_URL=http://localhost:1411`, and `ADMIN_OIDC_REDIRECT_URI=http://127.0.0.1:25580/auth/callback` in `.env`. Register that exact callback in Pocket ID, then open the panel at `http://127.0.0.1:25580`. The `pocket-id` hostname is for Central running inside Compose.
 
 For a disposable local Compose test provider:
 
@@ -56,7 +56,7 @@ Player session history is collected from server status snapshots and stored usin
 
 The overview includes unique online-player and registered/connected server counts; the Servers tab shows linked Baseline nicknames without exposing Minecraft IP addresses. The player-statistics page reports live and peak concurrency, first-seen/returning players, period-clipped session durations, joins and active-player trends, and engagement by server. Results support preset ranges or inclusive UTC start/end dates (up to 180 days), plus optional linked-user and server filters. A user filter hides general unique-player and chat/relay aggregates and shows the selected player's current active server and session duration. Chat message counts and recipient fan-out failures are grouped by source server and platform; `<server>-image-share` is included in the corresponding server's totals. Volume metrics are stored as per-minute aggregates for up to 180 days; chat text and private-message contents are never stored in the statistics tables. First-seen means first recorded within the retained history, and active sessions are clipped to the selected period.
 
-Run the relay traffic monitor throughput benchmark with `.\gradlew.bat :central:jmh`. Results are written to `build/results/jmh/` and include 64-byte and 1,024-byte message payloads; benchmark results are machine/JVM dependent.
+Run the relay traffic monitor throughput benchmark with `.\gradlew.bat :central:bootstrap:jmh`. Results are written to `build/results/jmh/` and include 64-byte and 1,024-byte message payloads; benchmark results are machine/JVM dependent.
 
 ## Database security and backups
 
@@ -66,11 +66,11 @@ On POSIX systems, newly created database directories use owner-only (`0700`) per
 
 Protect backups with the same owner-only access controls, keep them out of source control and shared/public storage, and use an encrypted backup destination when required by the deployment. Prefer SQLite's online backup facilities while the service is running; if copying database files directly, stop the service first so the WAL state is consistent. This project does not currently provide database encryption or a secret-manager integration; use an external secret store or envelope encryption if database-file access is outside the trusted boundary.
 
-Start the service and run its unit tests from the repository root:
+Start the service and run the relevant Central tests from the repository root:
 
 ```powershell
-.\gradlew.bat :central:run
-.\gradlew.bat :central:test
+.\gradlew.bat :central:bootstrap:run
+.\gradlew.bat :central:application:test :central:sqlite:test :central:discord:test :central:webpanel:test :central:bootstrap:test
 ```
 
 ## Docker Compose

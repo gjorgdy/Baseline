@@ -1,14 +1,14 @@
-# Discord
+# Central Discord Adapter
 
-`discord` is the optional JDA-based integration library. It handles Discord chat relaying, slash commands, account/role/nickname synchronization, webhook delivery, and optional server status channels.
+`:central:discord` is the optional JDA-based integration library. It handles Discord chat relaying, slash commands, account/role/nickname synchronization, webhook delivery, and optional server status channels.
 
-The module depends on `core` and JDA. `AccountStore` defines the persistence-facing contract; the `central` module supplies its adapter, so this module does not depend on central database classes.
+The module depends on `:central:application`, `:common:protocol`, and JDA. `AccountStore` defines the persistence-facing contract in the application module; `:central:bootstrap` supplies the SQLite-backed service composition, so this module does not depend on persistence implementation classes.
 
 Central reads Discord integration settings from `DISCORD_*` variables in `.env` or the process environment. Explicit environment assignments override stored values field by field; the web panel disables those fields and explains that `.env` is authoritative, while unassigned fields remain editable in panel settings.
 
 Allowlisted guild admins can use `/stats` to view Discord-linked account, channel-link, role-link, and parent-role totals in an embed.
 
-Allowlisted guild admins can use `/baseline account link-username discord-user minecraft-username` to link a Discord user by Minecraft username. The bot resolves the username through Mojang; `/baseline account link discord-user minecraft-uuid` remains available for direct UUID linking.
+Allowlisted guild admins can use `/baseline account link-username discord-user minecraft-username` to link a Discord user by Minecraft username. The bot resolves the username through Mojang; `/baseline account link discord-user minecraft-uuid` and `/baseline account link-hytale discord-user hytale-uuid` support direct UUID linking for either game platform.
 
 Allowlisted guild admins can use `/baseline account import` to import non-bot guild members as Baseline accounts. The optional `role` argument limits the import to members with that Discord role; enabling `link-minecraft` also links a Minecraft account when the member's effective Discord nickname resolves through Mojang. Existing links to a different Discord user are left unchanged.
 
@@ -21,5 +21,5 @@ Chat, event, and image webhook deliveries are tracked in a bounded runtime histo
 Run its unit tests from the repository root:
 
 ```powershell
-.\gradlew.bat :discord:test
+.\gradlew.bat :central:discord:test
 ```

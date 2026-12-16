@@ -126,7 +126,7 @@ Discord image and video embeds use the `[[<filename>]](<url>)` marker, with the 
 
 For replies, `reply_to_nickname` identifies the author of the referenced message and `reply_to_message` contains a bounded text preview. Minecraft servers show `(replying to <nickname>)` in dark gray before the message and display the preview when the label is hovered. Older chat payloads without these optional fields remain valid; Hytale currently renders messages as plain text.
 
-The `:core` module defines the shared `BaselineChatMessage` record and `BaselineProtocol.encodeChat` / `decodeChat` helpers for this frame.
+The `:common:protocol` module defines the shared `BaselineChatMessage` record and `BaselineProtocol.encodeChat` / `decodeChat` helpers for this frame.
 
 ### `EVENT`
 

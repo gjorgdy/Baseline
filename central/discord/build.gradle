@@ -1,0 +1,16 @@
+plugins {
+	id 'java-library'
+}
+
+dependencies {
+	api project(':common:protocol')
+	api project(':central:application')
+	implementation libs.jda
+	runtimeOnly libs.slf4j.nop
+	testImplementation libs.junit.jupiter
+	testRuntimeOnly libs.junit.platform.launcher
+}
+
+tasks.withType(Test).configureEach {
+	useJUnitPlatform()
+}

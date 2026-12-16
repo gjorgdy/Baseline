@@ -7,8 +7,16 @@ import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
+/** Invokes the target screen's widget-registration method for Baseline UI components. */
 @Mixin(Screen.class)
 public interface ScreenMixin {
+	/**
+	 * Registers a renderable widget with the target screen.
+	 *
+	 * @param widget widget to add to the screen
+	 * @param <T> widget type satisfying the target screen's listener, rendering, and narration contracts
+	 * @return the same widget after the target screen has registered it
+	 */
 	@Invoker("addRenderableWidget")
 	<T extends GuiEventListener & Renderable & NarratableEntry> T baseline$addRenderableWidget(T widget);
 }

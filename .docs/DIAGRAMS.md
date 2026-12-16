@@ -14,56 +14,78 @@ xychart-beta
     line [1003, 2911, 3409, 4345, 6137, 10895, 15042, 19650, 22646, 23774, 27962, 32171, 36583, 38217, 43725, 45318]
 ```
 
-## Current source lines by module
+## Historical source lines by pre-reorganization module
 
-Counts at `HEAD` (Dec 16) use the same tracked-source scope as the growth chart, including tests and blank lines. Minecraft loader adapters are counted as separate Gradle modules.
+This snapshot records the former module layout at the Dec 16 source-count checkpoint. It predates the `:common:*` and `:central:*` extraction and is not a count of the current Gradle modules.
 
 ```mermaid
 xychart-beta
-    title "Tracked source lines by Gradle module (Dec 16)"
+    title "Tracked source lines by former Gradle module (Dec 16)"
     x-axis ["core", "client", "minecraft:shared", "minecraft:fabric", "minecraft:neoforge", "central", "discord", "web-admin"]
     y-axis "Lines" 0 --> 15000
     bar [3037, 8474, 958, 3009, 3226, 13238, 5922, 7454]
 ```
 
-## Gradle module structure
+## Current Gradle module structure
 
 ```mermaid
 C4Component
-    title Logical component view of Baseline Gradle modules
+    title Current Baseline Gradle modules
 
-    Container_Boundary(modules, "Baseline Gradle modules (logical source view)") {
-        Component(core, "core", "Java library", "Shared protocol models, validation, and JSON encoding/decoding")
-        Component(client, "client", "Java library", "Relay connection, chat/event policies, nickname and whitelist support, and media features")
-        Component(serverRuntime, "server-runtime", "Java library", "Game-neutral server lifecycle, relay, profile, and whitelist handling")
-        Component(minecraftShared, "minecraft:shared", "Java library", "Minecraft loader compatibility host for the shared server runtime")
-        Component(fabric, "minecraft:fabric", "Fabric mod", "Minecraft 26.3 loader adapter")
-        Component(neoforge, "minecraft:neoforge", "NeoForge mod", "Minecraft 1.21.1 loader adapter")
-        Component(hytaleServer, "hytale:server", "Hytale plugin", "Server-side Hytale 0.8.2 adapter")
-        Component(central, "central", "Java application", "Runnable relay, account persistence, console, and composition root")
-        Component(discord, "discord", "Java library", "Optional JDA chat, account, role, nickname, and status integration")
-        Component(webAdmin, "web-admin", "Java library", "Embedded loopback web dashboard and admin service contract")
+    Container_Boundary(common, "Common libraries") {
+        Component(protocol, ":common:protocol", "Java library", "Protocol models, JSON codecs, and validation")
+        Component(networking, ":common:networking", "Java library", "Relay transport, connection services, and caches")
+        Component(client, ":common:client", "Java library", "Client presentation and media features")
+        Component(gameServer, ":common:gameserver", "Java library", "Game-neutral server lifecycle and relay orchestration")
     }
 
-    Rel(client, core, "Depends on")
-    Rel(serverRuntime, client, "Depends on")
-    Rel(serverRuntime, core, "Depends on")
-    Rel(minecraftShared, serverRuntime, "Depends on")
-    Rel(fabric, core, "Packages")
-    Rel(fabric, client, "Packages")
+    Container_Boundary(centralModules, "Central") {
+        Component(application, ":central:application", "Java library", "Use cases, domain services, and ports")
+        Component(sqlite, ":central:sqlite", "Java library", "SQLite schema and persistence adapters")
+        Component(discord, ":central:discord", "Java library", "Optional Discord integration")
+        Component(webpanel, ":central:webpanel", "Java library", "Management API and Svelte frontend")
+        Component(bootstrap, ":central:bootstrap", "Java application", "Runnable composition root")
+    }
+
+    Container_Boundary(gameAdapters, "Game adapters") {
+        Component(minecraftShared, ":minecraft:shared", "Java library", "Common Minecraft adapter")
+        Component(fabric, ":minecraft:fabric", "Fabric mod", "Minecraft Fabric adapter")
+        Component(neoforge, ":minecraft:neoforge", "NeoForge mod", "Minecraft NeoForge adapter")
+        Component(hytaleServer, ":hytale:server", "Hytale plugin", "Hytale server adapter")
+    }
+
+    Rel(networking, protocol, "Depends on")
+    Rel(client, networking, "Depends on")
+    Rel(client, protocol, "Depends on")
+    Rel(gameServer, networking, "Depends on")
+    Rel(gameServer, protocol, "Depends on")
+    Rel(application, protocol, "Depends on")
+    Rel(sqlite, application, "Implements persistence port")
+    Rel(discord, application, "Depends on")
+    Rel(discord, protocol, "Depends on")
+    Rel(webpanel, application, "Depends on")
+    Rel(bootstrap, application, "Composes")
+    Rel(bootstrap, sqlite, "Composes")
+    Rel(bootstrap, discord, "Hosts")
+    Rel(bootstrap, webpanel, "Hosts")
+    Rel(bootstrap, networking, "Composes")
+    Rel(bootstrap, protocol, "Composes")
+    Rel(minecraftShared, gameServer, "Depends on")
+    Rel(minecraftShared, client, "Depends on")
     Rel(fabric, minecraftShared, "Packages")
-    Rel(neoforge, core, "Packages")
-    Rel(neoforge, client, "Packages")
+    Rel(fabric, protocol, "Packages")
+    Rel(fabric, networking, "Packages")
+    Rel(fabric, client, "Packages")
+    Rel(fabric, gameServer, "Packages")
     Rel(neoforge, minecraftShared, "Packages")
-    Rel(hytaleServer, serverRuntime, "Packages")
-    Rel(central, core, "Composes")
-    Rel(central, client, "Composes")
-    Rel(central, discord, "Hosts when enabled")
-    Rel(central, webAdmin, "Hosts and supplies an admin-service adapter for")
-    Rel(discord, core, "Depends on")
+    Rel(neoforge, protocol, "Packages")
+    Rel(neoforge, networking, "Packages")
+    Rel(neoforge, client, "Packages")
+    Rel(neoforge, gameServer, "Packages")
+    Rel(hytaleServer, gameServer, "Depends on")
 ```
 
-Fabric and NeoForge are alternative loader adapters, not dependencies of the central application. The two mods package the shared libraries into their mod artifacts; `discord` and `web-admin` run as embedded modules inside the central process.
+Arrows point from consumers to their dependencies. Fabric and NeoForge are alternative loader adapters, not dependencies of Central. The runnable `:central:bootstrap` module hosts the application, SQLite, Discord, and web-panel modules.
 
 ## Communication: chat and event routing
 
@@ -182,5 +204,5 @@ sequenceDiagram
 
 - [Protocol and sync semantics](PROTOCOL.md)
 - [Project overview and module guides](../README.md)
-- [Central relay](modules/central/README.md), [client library](modules/client/README.md), and [core protocol](modules/core/README.md)
-- [Discord integration](modules/discord/README.md), [web admin](modules/web-admin/README.md), [server runtime](../server-runtime/README.md), [shared Minecraft runtime](modules/minecraft/shared/README.md), [Fabric adapter](modules/minecraft/fabric/README.md), [NeoForge adapter](modules/minecraft/neoforge/README.md), and [Hytale server plugin](../hytale/server/README.md)
+- [Central relay](modules/central/README.md), [common networking/client guide](modules/client/README.md), and [protocol models](modules/core/README.md)
+- [Discord integration](modules/discord/README.md), [web panel](modules/web-admin/README.md), [shared Minecraft adapter](modules/minecraft/shared/README.md), [Fabric adapter](modules/minecraft/fabric/README.md), [NeoForge adapter](modules/minecraft/neoforge/README.md), and [Hytale server plugin](../hytale/server/README.md)

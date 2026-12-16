@@ -1,0 +1,12 @@
+plugins {
+	id 'java-library'
+}
+
+base {
+	archivesName = 'baseline-central-application'
+}
+
+dependencies {
+	api project(':common:protocol')
+	api libs.gson
+}

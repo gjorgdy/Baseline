@@ -1,0 +1,59 @@
+plugins {
+	id 'application'
+	alias(libs.plugins.jmh)
+}
+
+base {
+	archivesName = 'baseline-central-bootstrap'
+}
+
+dependencies {
+	implementation project(':central:application')
+	implementation project(':central:sqlite')
+	implementation project(':central:discord')
+	implementation project(':central:webpanel')
+	implementation project(':common:networking')
+	implementation project(':common:protocol')
+	implementation libs.gson
+	implementation libs.java.websocket
+	runtimeOnly libs.slf4j.nop
+	testImplementation project(':common:client')
+	testImplementation libs.junit.jupiter
+	testRuntimeOnly libs.junit.platform.launcher
+}
+
+application {
+	mainClass = 'eu.hexasis.baseline.central.Main'
+	applicationName = 'central'
+	applicationDefaultJvmArgs = ['--enable-native-access=ALL-UNNAMED']
+}
+
+tasks.withType(JavaExec).configureEach {
+	jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
+
+tasks.named('run', JavaExec) {
+	workingDir rootProject.projectDir
+	standardInput = System.in
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+	jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
+
+tasks.register('cli', JavaExec) {
+	group = 'application'
+	description = 'Run the Baseline WebSocket command-line client'
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = 'eu.hexasis.baseline.central.MinecraftServerClient'
+	workingDir rootProject.projectDir
+	standardInput = System.in
+}
+
+jmh {
+	warmupIterations = 2
+	iterations = 3
+	fork = 1
+	timeOnIteration = '1s'
+}

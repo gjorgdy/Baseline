@@ -1,0 +1,18 @@
+plugins {
+	id 'java-library'
+}
+
+base {
+	archivesName = 'baseline-central-sqlite'
+}
+
+dependencies {
+	api project(':central:application')
+	runtimeOnly libs.sqlite.jdbc
+	testImplementation libs.junit.jupiter
+	testRuntimeOnly libs.junit.platform.launcher
+}
+
+tasks.withType(Test).configureEach {
+	useJUnitPlatform()
+}

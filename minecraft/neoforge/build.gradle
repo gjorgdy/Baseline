@@ -13,8 +13,10 @@ sourceSets.main.java.exclude 'eu/hexasis/baseline/shared/runtime/**'
 
 dependencies {
 	runtimeOnly libs.dev.auth.neoforge
-	implementation project(':core')
-	implementation project(':client')
+	implementation project(':common:protocol')
+	implementation project(':common:networking')
+	implementation project(':common:client')
+	implementation project(':common:gameserver')
 	implementation project(':minecraft:shared')
 	compileOnly libs.mixin
 	testImplementation libs.junit.jupiter
@@ -59,16 +61,20 @@ neoForge {
 	mods {
 		baseline {
 				sourceSet sourceSets.main
-				sourceSet project(':core').sourceSets.main
-				sourceSet project(':client').sourceSets.main
+				sourceSet project(':common:protocol').sourceSets.main
+				sourceSet project(':common:networking').sourceSets.main
+				sourceSet project(':common:client').sourceSets.main
+				sourceSet project(':common:gameserver').sourceSets.main
 				sourceSet project(':minecraft:shared').sourceSets.main
 		}
 	}
 }
 
 jar {
-	from project(':core').sourceSets.main.output
-	from project(':client').sourceSets.main.output
+	from project(':common:protocol').sourceSets.main.output
+	from project(':common:networking').sourceSets.main.output
+	from project(':common:client').sourceSets.main.output
+	from project(':common:gameserver').sourceSets.main.output
 	from project(':minecraft:shared').sourceSets.main.output
 	from {
 		configurations.runtimeClasspath.findAll {

@@ -26,13 +26,13 @@ jobs:
         with:
           node-version: '22.22.2'
           cache: npm
-          cache-dependency-path: web-admin/frontend/package-lock.json
+          cache-dependency-path: central/webpanel/frontend/package-lock.json
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Run client and relay benchmarks
-        run: ./gradlew --no-daemon :client:jmh :central:jmh
+        run: ./gradlew --no-daemon :common:client:jmh :central:bootstrap:jmh
 
       - name: Upload benchmark reports
         if: always()

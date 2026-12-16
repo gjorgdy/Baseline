@@ -17,7 +17,7 @@ Targeting a small to medium-sized community, it should be able to handle a decen
 ### Requirements
 
 - JDK 25 or newer to run Gradle from the repository root; the Fabric Loom plugin requires JVM 25 even for a module-specific build. Shared and server modules target Java 21, while the Fabric adapter targets Java 25.
-- Runtime requirements depend on the target: Fabric 26.3 and Hytale 0.8.2 use Java 25, while the central service, shared runtime, and NeoForge 1.21.1 target Java 21.
+- Runtime requirements depend on the target: Fabric 26.3 and Hytale 0.8.2 use Java 25, while the central service, common libraries, shared runtime, and NeoForge 1.21.1 target Java 21.
 - Review and accept Minecraft's EULA before running a development server.
 
 ### Build
@@ -46,19 +46,64 @@ From the repository root, build the project:
 
 Build the Hytale plugin with `.\gradlew.bat :hytale:server:build`. For an installed Hytale server and assets bundle, set `HYTALE_SERVER_JAR` and `HYTALE_ASSETS_ZIP` (or pass `-PhytaleServerJar=... -PhytaleAssetsZip=...`) and run `.\gradlew.bat :hytale:server:runHytaleServer`. See the [Hytale server guide](hytale/server/README.md) for plugin setup and development details.
 
-## Module guides
+## Gradle modules
 
-- [Core](.docs/modules/core/README.md) — protocol types and shared chat utilities.
-- [Client](.docs/modules/client/README.md) — relay connection, chat dispatch, and media previews.
-- [Central](.docs/modules/central/README.md) — relay service, accounts, and console commands.
-- [Discord](.docs/modules/discord/README.md) — optional Discord bot and integrations.
-- [Web Admin](.docs/modules/web-admin/README.md) — central management panel, normally bound to loopback.
-- [Minecraft Shared](.docs/modules/minecraft/shared/README.md) — shared Minecraft runtime.
-- [Server Runtime](server-runtime/README.md) — game-neutral server lifecycle, relay, and admission runtime.
-- [Hytale Server](hytale/server/README.md) — Hytale 0.8.2 server plugin and development setup.
-- [Minecraft Fabric](.docs/modules/minecraft/fabric/README.md) — Fabric 26.3 mod.
-- [Minecraft NeoForge](.docs/modules/minecraft/neoforge/README.md) — NeoForge 1.21.1 mod.
-- [Vanilla-client compatibility](.docs/modules/minecraft/COMPATIBILITY.md) — version matrix and local join-check procedure.
+The table lists the 13 implementation modules declared in `settings.gradle`. Gradle also creates the grouping projects `:common`, `:central`, `:minecraft`, and `:hytale` for these nested paths; those parents do not contain module implementations. Dependencies are direct project dependencies; external libraries and game APIs are omitted.
+
+| Module | Responsibility | Direct project dependencies |
+| --- | --- | --- |
+| [`:common:protocol`](common/protocol/README.md) | Platform-neutral protocol models, codecs, and validation. | None |
+| [`:common:networking`](common/networking/README.md) | Relay connection, configuration, profile/whitelist caches, and transport services. | `:common:protocol` |
+| [`:common:client`](common/client/README.md) | Client chat presentation, mentions, image/link previews, and clipboard image preparation. | `:common:networking`, `:common:protocol` |
+| [`:common:gameserver`](common/gameserver/README.md) | Game-neutral server lifecycle, relay orchestration, profile, and whitelist handling. | `:common:networking`, `:common:protocol` |
+| [`:central:application`](central/application/README.md) | Central use cases, domain services, and application-owned ports. | `:common:protocol` |
+| [`:central:sqlite`](central/sqlite/README.md) | SQLite schema and persistence adapters. | `:central:application` |
+| [`:central:discord`](central/discord/README.md) | Optional Discord chat, account, role, and webhook adapter. | `:central:application`, `:common:protocol` |
+| [`:central:webpanel`](central/webpanel/README.md) | Embedded management HTTP/API and Svelte frontend. | `:central:application` |
+| [`:central:bootstrap`](central/bootstrap/README.md) | Runnable Central composition root and operator entrypoint. | `:central:application`, `:central:sqlite`, `:central:discord`, `:central:webpanel`, `:common:networking`, `:common:protocol` |
+| [`:minecraft:shared`](minecraft/shared/README.md) | Common Minecraft lifecycle and loader bridge. | `:common:gameserver`, `:common:client` |
+| [`:minecraft:fabric`](minecraft/fabric/README.md) | Fabric entrypoints, hooks, and packaged mod. | `:common:protocol`, `:common:networking`, `:common:client`, `:common:gameserver`, `:minecraft:shared` |
+| [`:minecraft:neoforge`](minecraft/neoforge/README.md) | NeoForge entrypoints, hooks, and packaged mod. | `:common:protocol`, `:common:networking`, `:common:client`, `:common:gameserver`, `:minecraft:shared` |
+| [`:hytale:server`](hytale/server/README.md) | Hytale server plugin adapter. | `:common:gameserver` |
+
+Arrows point from a consumer to the project modules it directly depends on:
+
+```mermaid
+graph LR
+  Client[common:client] --> Networking[common:networking]
+  Networking --> Protocol[common:protocol]
+  Client --> Protocol
+  GameServer[common:gameserver] --> Networking
+  GameServer --> Protocol
+  CentralApplication[central:application] --> Protocol
+  Sqlite[central:sqlite] --> CentralApplication
+  Discord[central:discord] --> CentralApplication
+  Discord --> Protocol
+  WebPanel[central:webpanel] --> CentralApplication
+  Bootstrap[central:bootstrap] --> CentralApplication
+  Bootstrap --> Sqlite
+  Bootstrap --> Discord
+  Bootstrap --> WebPanel
+  Bootstrap --> Networking
+  Bootstrap --> Protocol
+  MinecraftShared[minecraft:shared] --> GameServer
+  MinecraftShared --> Client
+  Fabric[minecraft:fabric] --> MinecraftShared
+  NeoForge[minecraft:neoforge] --> MinecraftShared
+  Fabric --> Client
+  Fabric --> GameServer
+  Fabric --> Networking
+  Fabric --> Protocol
+  NeoForge --> Client
+  NeoForge --> GameServer
+  NeoForge --> Networking
+  NeoForge --> Protocol
+  Hytale[hytale:server] --> GameServer
+```
+
+The Fabric and NeoForge adapters are alternative game integrations. Central's SQLite, Discord, and web-panel modules are assembled by `:central:bootstrap`; the game adapters do not depend on Central.
+
+See [DIAGRAMS.md](.docs/DIAGRAMS.md) for runtime sequence diagrams, [Central's operations guide](.docs/modules/central/README.md), the [Discord integration guide](.docs/modules/discord/README.md), the [web panel guide](.docs/modules/web-admin/README.md), and the [vanilla-client compatibility checklist](.docs/modules/minecraft/COMPATIBILITY.md).
 
 See [DIAGRAMS.md](.docs/DIAGRAMS.md) for architecture diagrams and the project's historical source-size timeline.
 

@@ -1,0 +1,18 @@
+plugins {
+	id 'java-library'
+}
+
+base {
+	archivesName = 'baseline-networking'
+}
+
+dependencies {
+	api project(':common:protocol')
+	testImplementation libs.java.websocket
+	testImplementation libs.junit.jupiter
+	testRuntimeOnly libs.junit.platform.launcher
+}
+
+tasks.withType(Test).configureEach {
+	useJUnitPlatform()
+}

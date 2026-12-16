@@ -26,11 +26,15 @@ dependencies {
 	implementation libs.fabric.mixin
 	annotationProcessor libs.fabric.mixin
 	localRuntime libs.dev.auth.neo
-	implementation project(':core')
-	implementation project(':client')
+	implementation project(':common:protocol')
+	implementation project(':common:networking')
+	implementation project(':common:client')
+	implementation project(':common:gameserver')
 	implementation project(':minecraft:shared')
-	include project(':core')
-	include project(':client')
+	include project(':common:protocol')
+	include project(':common:networking')
+	include project(':common:client')
+	include project(':common:gameserver')
 	include project(':minecraft:shared')
 	include libs.jcodec
 	include libs.jcodec.javase
