@@ -74,7 +74,7 @@ Gradle properties (`-PhytaleServerJar=...` and `-PhytaleAssetsZip=...`) or proce
 
 ## Modules
 
-These are the 14 implementation modules declared in `settings.gradle`. Gradle also creates the grouping projects `:common`, `:central`, `:minecraft`, and `:hytale`; those parents do not contain module implementations.
+These are the 13 implementation modules declared in `settings.gradle`. Gradle also creates the grouping projects `:common`, `:central`, `:minecraft`, and `:hytale`; those parents do not contain module implementations.
 
 | Module | Responsibility |
 | --- | --- |
@@ -87,7 +87,6 @@ These are the 14 implementation modules declared in `settings.gradle`. Gradle al
 | [`:central:discord`](central/discord/README.md) | Optional Discord chat, account, role, and webhook adapter. |
 | [`:central:webpanel`](central/webpanel/README.md) | Embedded management HTTP/API and Svelte frontend. |
 | [`:central:bootstrap`](central/bootstrap/README.md) | Runnable Central composition root and operator entrypoint. |
-| [`:central:console`](central/console/README.md) | Standalone Minecraft console client and WebSocket CLI. |
 | [`:minecraft:shared`](minecraft/shared/README.md) | Common Minecraft lifecycle and loader bridge. |
 | [`:minecraft:fabric`](minecraft/fabric/README.md) | Fabric entrypoints, hooks, and packaged mod. |
 | [`:minecraft:neoforge`](minecraft/neoforge/README.md) | NeoForge entrypoints, hooks, and packaged mod. |

@@ -44,7 +44,7 @@ This snapshot records the former module layout at the Dec 16 source-count checkp
 
 These views show module relations with dependencies already inherited through a parent module omitted. Arrows point from a module to its compile/runtime dependencies; if a child and parent inherit the same module, only the parent connection is shown. Test dependencies, external libraries, and game APIs are omitted; packaging declarations reuse the project relations shown here. The grouping projects `:common`, `:central`, `:minecraft`, and `:hytale` do not contain module implementations.
 
-The views are split by consumer to keep connection lines readable. Shared-module internal relations are shown in the first view and repeated in the console view for context.
+The views are split by consumer to keep connection lines readable. Shared-module internal relations are shown in the first view.
 
 ### Central server and shared modules
 
@@ -81,20 +81,6 @@ flowchart LR
     Bootstrap --> Networking
 ```
 
-### Central console client
-
-```mermaid
-flowchart LR
-    ConsoleClient[":central:console"]
-    GameServer[":common:gameserver"]
-    Networking[":common:networking"]
-    Protocol[":common:protocol"]
-
-    ConsoleClient --> GameServer
-    GameServer --> Networking
-    Networking --> Protocol
-```
-
 ### Minecraft client modules
 
 ```mermaid
@@ -123,7 +109,7 @@ flowchart LR
     Hytale --> GameServer
 ```
 
-Fabric and NeoForge are alternative Minecraft loader adapters and connect only to `:minecraft:shared`, whose dependencies they inherit. Hytale's `:common:client` relation is non-transitive. The runnable `:central:bootstrap` module hosts the application, SQLite, Discord, and web-panel modules. The standalone `:central:console` module contains the Minecraft console client and is separate from Bootstrap.
+Fabric and NeoForge are alternative Minecraft loader adapters and connect only to `:minecraft:shared`, whose dependencies they inherit. Hytale's `:common:client` relation is non-transitive. The runnable `:central:bootstrap` module hosts the application, SQLite, Discord, and web-panel modules.
 
 ## Communication: chat and event routing
 
