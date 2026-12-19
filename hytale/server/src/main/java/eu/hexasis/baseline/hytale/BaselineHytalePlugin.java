@@ -2,12 +2,14 @@ package eu.hexasis.baseline.hytale;
 
 import com.hypixel.hytale.server.core.HytaleServer;
 import com.hypixel.hytale.server.core.Message;
+import com.hypixel.hytale.server.core.event.events.player.AddPlayerToWorldEvent;
 import com.hypixel.hytale.server.core.event.events.player.PlayerChatEvent;
 import com.hypixel.hytale.server.core.event.events.player.PlayerConnectEvent;
 import com.hypixel.hytale.server.core.event.events.player.PlayerDisconnectEvent;
 import com.hypixel.hytale.server.core.modules.accesscontrol.AccessControlModule;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
+import com.hypixel.hytale.server.core.universe.PlayerRef;
 import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.client.config.Config;
 import eu.hexasis.baseline.server.runtime.ServerRuntime;
@@ -43,6 +45,7 @@ public final class BaselineHytalePlugin extends JavaPlugin {
 		accessControl.registerAccessProvider(this::getDisconnectReason);
 		getEventRegistry().registerAsyncGlobal(
 				PlayerConnectEvent.class, event -> event.thenApply(this::handlePlayerConnect));
+		getEventRegistry().registerGlobal(AddPlayerToWorldEvent.class, this::handlePlayerAddToWorld);
 		getEventRegistry().registerGlobal(PlayerDisconnectEvent.class, this::handlePlayerDisconnect);
 		getEventRegistry().registerAsyncGlobal(
 				PlayerChatEvent.class, event -> event.thenApply(this::handlePlayerChat));
@@ -83,11 +86,18 @@ public final class BaselineHytalePlugin extends JavaPlugin {
 		RelayConnection connection = runtime.connection();
 		Config config = runtime.config();
 		if (connection != null && config != null) {
-			connection.sendEvent(
-					color(config.joinEventColorHex()), "player_joined", "Player joined",
-					player.getUsername() + " joined the server", null);
+			HytaleEventPublisher.sendPlayerJoined(
+					connection, color(config.joinEventColorHex()), player.getUuid(), player.getUsername());
 		}
 		return event;
+	}
+
+	private void handlePlayerAddToWorld(AddPlayerToWorldEvent event) {
+		PlayerRef player = event.getHolder().getComponent(PlayerRef.getComponentType());
+		if (player != null) {
+			event.setJoinMessage(Message.raw(
+					HytaleEventPublisher.playerJoinedMessage(player.getUuid(), player.getUsername())));
+		}
 	}
 
 	private void handlePlayerDisconnect(PlayerDisconnectEvent event) {
@@ -97,9 +107,8 @@ public final class BaselineHytalePlugin extends JavaPlugin {
 		RelayConnection connection = runtime.connection();
 		Config config = runtime.config();
 		if (connection != null && config != null) {
-			connection.sendEvent(
-					color(config.leaveEventColorHex()), "player_left", "Player left",
-					player.getUsername() + " left the server", null);
+			HytaleEventPublisher.sendPlayerLeft(
+					connection, color(config.leaveEventColorHex()), player.getUsername());
 		}
 	}
 
