@@ -45,3 +45,13 @@
 - [x] Add static analysis checks for dependency vulnerabilities, formatting, and common Java mistakes. Automated checks could catch preventable quality and security issues before code review.
 - [x] Add performance benchmarks for chat rendering, image decoding, and high-volume relay message handling. Baseline measurements would reveal regressions that functional tests do not detect.
 - [x] Remove the `:central:bootstrap` -> `:common:gameserver` dependency.
+
+### Dependency injection
+
+- [ ] Use `AccountRepositoryFactory` for Central bootstrap persistence selection while retaining the SQLite runtime provider.
+- [ ] Make `BaselineServer` a pure coordinator and move object-graph construction into the composition root.
+- [ ] Replace single-slot account, server, and Discord listener setters with add/remove registration that preserves other consumers.
+- [ ] Collapse telescoping constructors into canonical constructors or builders.
+- [ ] Inject resolvers, clients, statistics services, and Discord listener factories instead of constructing them in convenience constructors.
+- [ ] Decouple `CentralAdminPanelService` from concrete `BaselineServer` and static CLI argument handling.
+- [ ] Add DI wiring tests for repository selection, multiple listeners, and admin/Discord composition, then run central and full builds.
