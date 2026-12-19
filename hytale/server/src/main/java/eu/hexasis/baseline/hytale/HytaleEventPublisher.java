@@ -44,10 +44,11 @@ final class HytaleEventPublisher {
 	}
 
 	static String playerDiedMessage(UUID playerId, String username, String deathMessage) {
+		String playerName = Registry.displayNameFor(playerId, username);
 		if (deathMessage != null && !deathMessage.isBlank()) {
-			return deathMessage;
+			return HytaleDeathMessageFormatter.format(playerName, deathMessage);
 		}
-		return Registry.displayNameFor(playerId, username) + " died";
+		return playerName + " died";
 	}
 
 	static RelayConnection.SendResult sendDimensionChanged(

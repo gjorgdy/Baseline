@@ -101,6 +101,32 @@ final class HytaleEventPublisherTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-HYT-023")
+	void translatesSecondPersonDeathMessageToNicknameAndThirdPersonGrammar() {
+		try {
+			Registry.setNickname(PLAYER_ID, "BaselineAlex");
+
+			assertEquals("BaselineAlex fell to their death!",
+					HytaleEventPublisher.playerDiedMessage(
+							PLAYER_ID, "HytaleAlex", "You fell to your death!"));
+			assertEquals("BaselineAlex was killed by Outlander Sorcerer!",
+					HytaleEventPublisher.playerDiedMessage(
+							PLAYER_ID, "HytaleAlex", "You were killed by Outlander Sorcerer!"));
+			assertEquals("BaselineAlex is unable to save themselves and BaselineAlex has no lives left.",
+					HytaleEventPublisher.playerDiedMessage(PLAYER_ID, "HytaleAlex",
+							"You're unable to save yourself and you've no lives left."));
+			assertEquals("Their weapon broke, but BaselineAlex does not survive.",
+					HytaleEventPublisher.playerDiedMessage(
+							PLAYER_ID, "HytaleAlex", "Your weapon broke, but you do not survive."));
+			assertEquals("BaselineAlex can have their sword, and BaselineAlex does not need to die.",
+					HytaleEventPublisher.playerDiedMessage(PLAYER_ID, "HytaleAlex",
+							"You can have your sword, and you do not need to die."));
+		} finally {
+			Registry.remove(PLAYER_ID);
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-HYT-018")
 	void publishesDimensionChangeWithBaselineNicknameAndUsernameFallback() {
 		RelayConnection connection = new RelayConnection(config(), TEST_LOGGER, ignored -> { });
