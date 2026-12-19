@@ -39,6 +39,11 @@ final class HytaleServerRuntimeHost implements eu.hexasis.baseline.server.runtim
 		playerWorlds.put(player.getUuid(), world);
 	}
 
+	boolean playerEnteredWorld(UUID playerId, World world) {
+		World previousWorld = playerWorlds.put(playerId, world);
+		return previousWorld != null && !previousWorld.getName().equals(world.getName());
+	}
+
 	boolean playerDisconnected(UUID playerId) {
 		boolean wasConnected = playerSessionTracker.markDisconnected(playerId);
 		players.remove(playerId);

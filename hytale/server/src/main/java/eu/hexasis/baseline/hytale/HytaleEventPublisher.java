@@ -39,4 +39,16 @@ final class HytaleEventPublisher {
 		}
 		return Registry.displayNameFor(playerId, username) + " died";
 	}
+
+	static RelayConnection.SendResult sendDimensionChanged(
+			RelayConnection connection, int color, UUID playerId, String username, String dimensionName) {
+		String playerName = Registry.displayNameFor(playerId, username);
+		return connection.sendEvent(color, "Dimension changed", null, null,
+				dimensionChangedMessage(playerId, username, dimensionName), playerName,
+				Registry.roleColorValueFor(playerId));
+	}
+
+	static String dimensionChangedMessage(UUID playerId, String username, String dimensionName) {
+		return Registry.displayNameFor(playerId, username) + " changed dimension to " + dimensionName;
+	}
 }

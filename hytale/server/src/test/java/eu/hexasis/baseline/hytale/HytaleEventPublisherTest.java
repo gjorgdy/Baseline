@@ -79,6 +79,26 @@ final class HytaleEventPublisherTest {
 		}
 	}
 
+	@Test
+	@Tag("TestID=VCS-UT-HYT-018")
+	void publishesDimensionChangeWithBaselineNicknameAndUsernameFallback() {
+		RelayConnection connection = new RelayConnection(config(), TEST_LOGGER, ignored -> { });
+		try {
+			Registry.setNickname(PLAYER_ID, "BaselineAlex");
+			assertEquals("BaselineAlex changed dimension to Forgotten Temple",
+					HytaleEventPublisher.dimensionChangedMessage(PLAYER_ID, "HytaleAlex", "Forgotten Temple"));
+			assertEquals(RelayConnection.SendResult.NOT_CONNECTED,
+					HytaleEventPublisher.sendDimensionChanged(
+							connection, 0x55FF55, PLAYER_ID, "HytaleAlex", "Forgotten Temple"));
+
+			Registry.remove(PLAYER_ID);
+			assertEquals("HytaleAlex changed dimension to Forgotten Temple",
+					HytaleEventPublisher.dimensionChangedMessage(PLAYER_ID, "HytaleAlex", "Forgotten Temple"));
+		} finally {
+			Registry.remove(PLAYER_ID);
+		}
+	}
+
 	private static Config config() {
 		return new Config(URI.create("ws://127.0.0.1:25579/baseline"),
 				"survival", "Survival", null, "Baseline", "#55FFFF", "#55FF55", "#FFAA00",
