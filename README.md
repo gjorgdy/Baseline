@@ -17,7 +17,7 @@ Targeting a small to medium-sized community, it should be able to handle a decen
 ### Requirements
 
 - JDK 25 or newer to run Gradle from the repository root; the Fabric Loom plugin requires JVM 25 even for a module-specific build. Shared and server modules target Java 21, while the Fabric adapter targets Java 25.
-- Runtime requirements depend on the target: Fabric 26.3 and Hytale 0.8.2 use Java 25, while the central service, common libraries, shared runtime, and NeoForge 1.21.1 target Java 21.
+- Runtime requirements depend on the target: Fabric 26.3 and Hytale 0.8.3 use Java 25, while the central service, common libraries, shared runtime, and NeoForge 1.21.1 target Java 21.
 - Review and accept Minecraft's EULA before running a development server.
 
 ### Build

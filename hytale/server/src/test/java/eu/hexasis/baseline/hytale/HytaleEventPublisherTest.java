@@ -110,7 +110,7 @@ final class HytaleEventPublisherTest {
 					HytaleEventPublisher.dimensionChangedMessage(PLAYER_ID, "HytaleAlex", "Forgotten Temple"));
 			assertEquals(RelayConnection.SendResult.NOT_CONNECTED,
 					HytaleEventPublisher.sendDimensionChanged(
-							connection, 0x55FF55, PLAYER_ID, "HytaleAlex", "Forgotten Temple"));
+							connection, PLAYER_ID, "HytaleAlex", "Forgotten Temple"));
 
 			Registry.remove(PLAYER_ID);
 			assertEquals("HytaleAlex changed dimension to Forgotten Temple",
@@ -118,6 +118,29 @@ final class HytaleEventPublisherTest {
 		} finally {
 			Registry.remove(PLAYER_ID);
 		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-HYT-020")
+	void usesDimensionChangeMessageForWorldTransfersAndJoinMessageForInitialEntry() {
+		try {
+			Registry.setNickname(PLAYER_ID, "BaselineAlex");
+
+			assertEquals("BaselineAlex changed dimension to Orbis",
+					HytaleEventPublisher.worldEntryMessage(true, PLAYER_ID, "HytaleAlex", "Orbis"));
+			assertEquals("BaselineAlex joined the server",
+					HytaleEventPublisher.worldEntryMessage(false, PLAYER_ID, "HytaleAlex", "Orbis"));
+			assertEquals(0xADFF2F, HytaleEventPublisher.DIMENSION_CHANGED_COLOR);
+		} finally {
+			Registry.remove(PLAYER_ID);
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-HYT-022")
+	void createsHytaleHeadshotUrlFromPlayerUuid() {
+		assertEquals("https://api.hytl.skin/headshot/" + PLAYER_ID,
+				HytaleEventPublisher.playerAvatarUrl(PLAYER_ID));
 	}
 
 	private static Config config() {

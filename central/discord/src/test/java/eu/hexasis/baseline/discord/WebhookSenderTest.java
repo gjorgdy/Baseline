@@ -25,21 +25,28 @@ final class WebhookSenderTest {
 
 	@Test
 	@Tag("TestID=VCS-UT-AVA-001")
-	void usesDiscordAvatarOnlyAsFallbackWhenPlatformHasNoNativeAvatar() {
+	void prefersNativePlatformAvatarsBeforeDiscordFallback() {
 		UUID accountId = UUID.fromString("00000000-0000-0000-0000-000000000001");
 		String playerId = "00000000-0000-0000-0000-000000000002";
 		String discordAvatarUrl = "https://cdn.discordapp.com/avatars/123/avatar.png";
+		String hytaleAvatarUrl = "https://api.hytl.skin/headshot/" + playerId;
 		BaselineUser hytaleWithDiscord = new BaselineUser(accountId, "Alex",
 				Map.of("hytale", playerId, "discord", "123"));
 		BaselineUser hytaleWithoutDiscord = new BaselineUser(accountId, "Alex", Map.of("hytale", playerId));
 		BaselineUser minecraftWithDiscord = new BaselineUser(accountId, "Alex",
 				Map.of("minecraft", playerId, "discord", "123"));
+		BaselineUser otherPlatformWithDiscord = new BaselineUser(accountId, "Alex",
+				Map.of("unknown", playerId, "discord", "123"));
 
-		assertEquals(discordAvatarUrl,
+		assertEquals(hytaleAvatarUrl,
 				WebhookSender.resolveChatAvatarUrl(hytaleWithDiscord, discordAvatarUrl));
-		assertNull(WebhookSender.resolveChatAvatarUrl(hytaleWithoutDiscord, discordAvatarUrl));
+		assertEquals(hytaleAvatarUrl,
+				WebhookSender.resolveChatAvatarUrl(hytaleWithoutDiscord, null));
 		assertEquals("https://render.crafty.gg/3d/head/" + playerId,
 				WebhookSender.resolveChatAvatarUrl(minecraftWithDiscord, discordAvatarUrl));
+		assertEquals(discordAvatarUrl,
+				WebhookSender.resolveChatAvatarUrl(otherPlatformWithDiscord, discordAvatarUrl));
+		assertNull(WebhookSender.resolveChatAvatarUrl(otherPlatformWithDiscord, null));
 	}
 
 	@Test
@@ -63,6 +70,32 @@ final class WebhookSenderTest {
 		assertPlayerLifecycleAuthor("Player left", "Alex", "Alex left the game", "Alex left the game");
 		assertPlayerLifecycleAuthor(
 				"Player joined", "Alexandra", "Alexandra joined the game", "Alexandra joined the game");
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-DIS-030")
+	void rendersDimensionChangeAsLimeAuthorWithoutTitleOrDescription() {
+		BaselineEvent event = new BaselineEvent(
+				"survival", "Survival", "global", 0xADFF2F, "Dimension changed",
+				null, null, "Alex changed dimension to Orbis", "Alex", 0x33CC77);
+
+		var embed = WebhookSender.createEventEmbed(event, "https://example.com/avatar.png");
+		assertEquals("Alex changed dimension to Orbis", embed.getAuthor().getName());
+		assertEquals(0xADFF2F, embed.getColor().getRGB() & 0xFFFFFF);
+		assertNull(embed.getTitle());
+		assertNull(embed.getDescription());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-AVA-002")
+	void usesHytaleHeadshotAsPlayerEventAuthorAvatar() {
+		String hytaleAvatarUrl = "https://api.hytl.skin/headshot/00000000-0000-0000-0000-000000000001";
+		BaselineEvent event = new BaselineEvent(
+				"hytale", "Hytale", "global", 0x55FF55, "Player died",
+				hytaleAvatarUrl, null, "Alex died", "Alex", 0x33CC77);
+
+		var embed = WebhookSender.createEventEmbed(event, "https://example.com/avatar.png");
+		assertEquals(hytaleAvatarUrl, embed.getAuthor().getIconUrl());
 	}
 
 	@Test

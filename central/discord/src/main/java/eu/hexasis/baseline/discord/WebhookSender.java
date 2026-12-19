@@ -367,6 +367,7 @@ final class WebhookSender {
 	static MessageEmbed createEventEmbed(BaselineEvent event, String defaultAvatarUrl) {
 		boolean playerLifecycleEvent = isPlayerLifecycleEvent(event.title());
 		boolean playerJoinOrLeaveEvent = isPlayerJoinOrLeaveEvent(event.title());
+		boolean dimensionChangeEvent = event.title().equals("Dimension changed");
 		boolean deathEvent = event.title().equals("Player died");
 		boolean serverLifecycleEvent = event.title().equals("server_started")
 				|| event.title().equals("server_closed");
@@ -388,6 +389,8 @@ final class WebhookSender {
 		}
 		if (playerJoinOrLeaveEvent) {
 			author = playerJoinOrLeaveAuthor(event);
+		} else if (dimensionChangeEvent) {
+			author = dimensionChangedAuthor(event);
 		}
 		EmbedBuilder embed = new EmbedBuilder()
 				.setColor(new Color(event.color()));
@@ -410,7 +413,9 @@ final class WebhookSender {
 	}
 
 	private static boolean isPlayerLifecycleEvent(String title) {
-		return isPlayerJoinOrLeaveEvent(title) || title.equals("Player died");
+		return isPlayerJoinOrLeaveEvent(title)
+				|| title.equals("Player died")
+				|| title.equals("Dimension changed");
 	}
 
 	private static boolean isPlayerJoinOrLeaveEvent(String title) {
@@ -423,6 +428,14 @@ final class WebhookSender {
 			return event.content() == null || event.content().isBlank() ? action : event.content();
 		}
 		return event.author() + " " + action;
+	}
+
+	private static String dimensionChangedAuthor(BaselineEvent event) {
+		if (event.content() != null && !event.content().isBlank()) {
+			return event.content();
+		}
+		return event.author() == null || event.author().isBlank()
+				? event.sourceServerName() : event.author();
 	}
 
 	private static String advancementEmbedTitle(String title, String playerName) {
@@ -465,7 +478,7 @@ final class WebhookSender {
 
 	private String chatAvatarUrl(BaselineUser user) {
 		String discordAvatarUrl = null;
-		if (user.minecraftUuid() == null) {
+		if (user.minecraftUuid() == null && user.hytaleUuid() == null) {
 			String discordId = user.links().get("discord");
 			if (discordId != null) {
 				Member member = context.guild().getMemberById(discordId);
@@ -486,6 +499,10 @@ final class WebhookSender {
 		var minecraftUuid = user.minecraftUuid();
 		if (minecraftUuid != null) {
 			return "https://render.crafty.gg/3d/head/" + minecraftUuid;
+		}
+		var hytaleUuid = user.hytaleUuid();
+		if (hytaleUuid != null) {
+			return "https://api.hytl.skin/headshot/" + hytaleUuid;
 		}
 		return user.links().containsKey("discord") ? discordAvatarUrl : null;
 	}

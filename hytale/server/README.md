@@ -1,6 +1,6 @@
 # Hytale Server Plugin
 
-The `hytale:server` module provides a server-side Baseline plugin for Hytale 0.8.2. It uses Hytale's asynchronous access provider for login-time whitelist checks and its server chat, player lifecycle, and world APIs for relay chat, events, status, presence, and profile synchronization.
+The `hytale:server` module provides a server-side Baseline plugin for Hytale 0.8.3. It uses Hytale's asynchronous access provider for login-time whitelist checks and its server chat, player lifecycle, and world APIs for relay chat, events, status, presence, and profile synchronization.
 
 The plugin depends directly on the game-neutral `:common:gameserver` runtime, which uses the `:common:networking` and `:common:protocol` libraries. Its packaged JAR contains Baseline's runtime dependencies but does not bundle the Hytale server API, server JAR, or assets.
 
@@ -23,7 +23,7 @@ Use JDK 25 or newer. From the repository root:
 .\gradlew.bat :hytale:server:test :common:gameserver:test :common:protocol:test :central:application:test :central:sqlite:test :central:discord:test :central:webpanel:test :central:bootstrap:test
 ```
 
-The Hytale API is pinned as a `compileOnly` dependency (`com.hypixel.hytale:Server:0.8.2`) from Hytale's release Maven repository. No server JAR or assets need to be copied into the repository to build or run unit tests.
+The Hytale API is pinned as a `compileOnly` dependency (`com.hypixel.hytale:Server:0.8.3`) from Hytale's release Maven repository. No server JAR or assets need to be copied into the repository to build or run unit tests.
 
 ## Configure a Hytale server
 
