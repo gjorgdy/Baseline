@@ -18,5 +18,5 @@ dependencyResolutionManagement {
 
 rootProject.name = 'baseline'
 include 'common:protocol', 'common:networking', 'common:client', 'common:gameserver'
-include 'central:application', 'central:sqlite', 'central:discord', 'central:webpanel', 'central:bootstrap'
+include 'central:application', 'central:sqlite', 'central:discord', 'central:webpanel', 'central:bootstrap', 'central:console'
 include 'minecraft:shared', 'minecraft:fabric', 'minecraft:neoforge', 'hytale:server'

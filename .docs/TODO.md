@@ -44,4 +44,4 @@
 - [x] Add a CI workflow that runs focused tests for every module and a full multi-loader build on pull requests. Contributors would get early, repeatable feedback when a change breaks one platform but not another.
 - [x] Add static analysis checks for dependency vulnerabilities, formatting, and common Java mistakes. Automated checks could catch preventable quality and security issues before code review.
 - [x] Add performance benchmarks for chat rendering, image decoding, and high-volume relay message handling. Baseline measurements would reveal regressions that functional tests do not detect.
-- [ ] Remove the `:central:bootstrap` -> `:common:gameserver` dependency.
+- [x] Remove the `:central:bootstrap` -> `:common:gameserver` dependency.

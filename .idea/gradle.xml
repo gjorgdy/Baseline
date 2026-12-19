@@ -11,6 +11,7 @@
             <option value="$PROJECT_DIR$/central" />
             <option value="$PROJECT_DIR$/central/application" />
             <option value="$PROJECT_DIR$/central/bootstrap" />
+            <option value="$PROJECT_DIR$/central/console" />
             <option value="$PROJECT_DIR$/central/discord" />
             <option value="$PROJECT_DIR$/central/sqlite" />
             <option value="$PROJECT_DIR$/central/webpanel" />

@@ -12,7 +12,6 @@ dependencies {
 	implementation project(':central:sqlite')
 	implementation project(':central:discord')
 	implementation project(':central:webpanel')
-	implementation project(':common:gameserver')
 	implementation project(':common:networking')
 	implementation project(':common:protocol')
 	implementation libs.gson
@@ -41,15 +40,6 @@ tasks.named('run', JavaExec) {
 tasks.named('test') {
 	useJUnitPlatform()
 	jvmArgs '--enable-native-access=ALL-UNNAMED'
-}
-
-tasks.register('cli', JavaExec) {
-	group = 'application'
-	description = 'Run the Baseline WebSocket command-line client'
-	classpath = sourceSets.main.runtimeClasspath
-	mainClass = 'eu.hexasis.baseline.central.MinecraftServerClient'
-	workingDir rootProject.projectDir
-	standardInput = System.in
 }
 
 jmh {
