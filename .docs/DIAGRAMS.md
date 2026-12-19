@@ -42,7 +42,7 @@ This snapshot records the former module layout at the Dec 16 source-count checkp
 
 ## Current Gradle module structure
 
-The diagram shows module relations with dependencies already inherited through a parent module omitted. Arrows point from a module to its dependencies; if a child and parent inherit the same module, only the parent connection is shown. Solid arrows are compile/runtime relations; the dashed arrow is test-only. External libraries and game APIs are omitted; packaging declarations reuse the project relations shown here. The grouping projects `:common`, `:central`, `:minecraft`, and `:hytale` do not contain module implementations.
+The diagram shows module relations with dependencies already inherited through a parent module omitted. Arrows point from a module to its compile/runtime dependencies; if a child and parent inherit the same module, only the parent connection is shown. External libraries and game APIs are omitted; packaging declarations reuse the project relations shown here. The grouping projects `:common`, `:central`, `:minecraft`, and `:hytale` do not contain module implementations.
 
 ```mermaid
 flowchart LR
@@ -83,7 +83,6 @@ flowchart LR
     Bootstrap --> Discord
     Bootstrap --> WebPanel
     Bootstrap --> GameServer
-    Bootstrap -.-> Client
 
     MinecraftShared --> GameServer
     MinecraftShared --> Client
