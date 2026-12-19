@@ -36,12 +36,17 @@ The configuration also supports `whitelist.server_id` for a different role scope
 
 ## Local development server
 
-Install Hytale through its official launcher and locate the matching `HytaleServer.jar` and `Assets.zip`. Supply their paths without copying either file into this repository:
+Install Hytale through its official launcher and locate the matching `HytaleServer.jar` and `Assets.zip`. Create `hytale/run/.env` with their absolute paths; do not copy either file into this repository:
+
+```dotenv
+HYTALE_SERVER_JAR=C:\path\to\HytaleServer.jar
+HYTALE_ASSETS_ZIP=C:\path\to\Assets.zip
+```
+
+Then run from the repository root:
 
 ```powershell
-$env:HYTALE_SERVER_JAR = 'C:\path\to\HytaleServer.jar'
-$env:HYTALE_ASSETS_ZIP = 'C:\path\to\Assets.zip'
 .\gradlew.bat :hytale:server:runHytaleServer
 ```
 
-Alternatively, pass `-PhytaleServerJar=... -PhytaleAssetsZip=...` to the Gradle task. The task builds the plugin JAR, launches the local server with the module's `build\libs` directory as its mods path, and uses `hytale/server/build/hytale-dev` as its working directory. Hytale account authentication and any first-run server setup are performed by the official server; complete those steps according to Hytale's instructions.
+The task builds the plugin JAR, launches the local server with the module's `build\libs` directory as its mods path, and uses `hytale/run` as its working directory. Gradle properties (`-PhytaleServerJar=... -PhytaleAssetsZip=...`) or process environment variables override values from `.env`. Hytale account authentication and any first-run server setup are performed by the official server; complete those steps according to Hytale's instructions.

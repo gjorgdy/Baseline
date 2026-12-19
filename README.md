@@ -44,7 +44,7 @@ From the repository root, build the project:
 
 ## Hytale development
 
-Build the Hytale plugin with `.\gradlew.bat :hytale:server:build`. For an installed Hytale server and assets bundle, set `HYTALE_SERVER_JAR` and `HYTALE_ASSETS_ZIP` (or pass `-PhytaleServerJar=... -PhytaleAssetsZip=...`) and run `.\gradlew.bat :hytale:server:runHytaleServer`. See the [Hytale server guide](hytale/server/README.md) for plugin setup and development details.
+Build the Hytale plugin with `.\gradlew.bat :hytale:server:build`. For local development, create `hytale/run/.env` with `HYTALE_SERVER_JAR` and `HYTALE_ASSETS_ZIP` pointing to your installed Hytale server and assets bundle, then run `.\gradlew.bat :hytale:server:runHytaleServer`. Gradle properties (`-PhytaleServerJar=... -PhytaleAssetsZip=...`) or process environment variables override `.env` values. See the [Hytale server guide](hytale/server/README.md) for plugin setup and development details.
 
 For a Java/Gradle adapter using the shared runtime, see [DEVELOPMENT.md](DEVELOPMENT.md). For a standalone integration in C++ or C#, see [DEVELOPMENT-CPP-CSHARP.md](DEVELOPMENT-CPP-CSHARP.md).
 

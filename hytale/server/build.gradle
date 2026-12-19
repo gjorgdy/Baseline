@@ -48,20 +48,48 @@ tasks.register('runHytaleServer', JavaExec) {
 	description = 'Runs a local Hytale server with the Baseline plugin for manual development testing.'
 	dependsOn tasks.named('jar')
 	mainClass = 'com.hypixel.hytale.Main'
-	workingDir layout.buildDirectory.dir('hytale-dev')
+	standardInput = System.in
+	def hytaleRunDirectory = layout.projectDirectory.dir('../server/run')
+	workingDir hytaleRunDirectory
+	def dotenvFile = hytaleRunDirectory.file('.env')
+	def dotenvValues = providers.provider {
+		def values = [:]
+		def file = dotenvFile.asFile
+		if (file.isFile()) {
+			file.eachLine('UTF-8') { line ->
+				def entry = line.trim()
+				if (entry.isEmpty() || entry.startsWith('#')) {
+					return
+				}
+				def separator = entry.indexOf('=')
+				if (separator < 1) {
+					return
+				}
+				def key = entry.substring(0, separator).trim()
+				def value = entry.substring(separator + 1).trim()
+				if (value.length() >= 2 && ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith('\'') && value.endsWith('\'')))) {
+					value = value.substring(1, value.length() - 1)
+				}
+				values[key] = value
+			}
+		}
+		values
+	}
 	def serverJar = providers.gradleProperty('hytaleServerJar')
 		.orElse(providers.environmentVariable('HYTALE_SERVER_JAR'))
+		.orElse(providers.provider { dotenvValues.get().get('HYTALE_SERVER_JAR') })
 	def assetsZip = providers.gradleProperty('hytaleAssetsZip')
 		.orElse(providers.environmentVariable('HYTALE_ASSETS_ZIP'))
+		.orElse(providers.provider { dotenvValues.get().get('HYTALE_ASSETS_ZIP') })
 	classpath = files(serverJar)
 	doFirst {
 		if (!serverJar.isPresent() || !file(serverJar.get()).isFile()) {
-			throw new GradleException('Set -PhytaleServerJar=<path> or HYTALE_SERVER_JAR to an installed HytaleServer.jar.')
+			throw new GradleException('Set -PhytaleServerJar=<path>, HYTALE_SERVER_JAR, or HYTALE_SERVER_JAR in hytale/run/.env to an installed HytaleServer.jar.')
 		}
 		if (!assetsZip.isPresent() || !file(assetsZip.get()).isFile()) {
-			throw new GradleException('Set -PhytaleAssetsZip=<path> or HYTALE_ASSETS_ZIP to the installed Assets.zip.')
+			throw new GradleException('Set -PhytaleAssetsZip=<path>, HYTALE_ASSETS_ZIP, or HYTALE_ASSETS_ZIP in hytale/run/.env to the installed Assets.zip.')
 		}
-		workingDir.mkdirs()
+		hytaleRunDirectory.asFile.mkdirs()
 		args '--assets', file(assetsZip.get()).absolutePath
 		args '--mods', tasks.named('jar').get().archiveFile.get().asFile.parentFile.absolutePath
 	}
