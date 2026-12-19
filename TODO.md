@@ -6,7 +6,7 @@
 
 ### Dependency injection
 
-- [ ] Use `AccountRepositoryFactory` for Central bootstrap persistence selection while retaining the SQLite runtime provider.
+- [x] Use `AccountRepositoryFactory` for Central bootstrap persistence selection while retaining the SQLite runtime provider.
 - [ ] Make `BaselineServer` a pure coordinator and move object-graph construction into the composition root.
 - [ ] Replace single-slot account, server, and Discord listener setters with add/remove registration that preserves other consumers.
 - [ ] Collapse telescoping constructors into canonical constructors or builders.

@@ -3,7 +3,7 @@ package eu.hexasis.baseline.central;
 import eu.hexasis.baseline.admin.AdminOidcConfiguration;
 import eu.hexasis.baseline.admin.PocketIdOidcClient;
 import eu.hexasis.baseline.central.stores.AccountService;
-import eu.hexasis.baseline.central.stores.SqliteAccountRepository;
+import eu.hexasis.baseline.central.stores.AccountRepositoryFactory;
 import eu.hexasis.baseline.discord.Configuration;
 import eu.hexasis.baseline.discord.DiscordEnvironmentSettings;
 
@@ -67,7 +67,7 @@ public final class Main {
 		DiscordEnvironmentSettings discordEnvironment = DiscordEnvironmentSettings.fromEnvironment(environment);
 
 		try (AccountService accounts = new AccountService(
-				new SqliteAccountRepository(databaseFile), channelPrefix, generalChannelName)) {
+				AccountRepositoryFactory.openDefault(databaseFile), channelPrefix, generalChannelName)) {
 			CentralSettings storedSettings = CentralSettings.loadOrInitialize(accounts);
 			Configuration effectiveDiscord = discordEnvironment.applyTo(storedSettings.discordConfiguration());
 			effectiveDiscord.validate();
