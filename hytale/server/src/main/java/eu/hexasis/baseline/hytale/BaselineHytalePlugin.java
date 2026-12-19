@@ -6,6 +6,7 @@ import com.hypixel.hytale.server.core.event.events.player.AddPlayerToWorldEvent;
 import com.hypixel.hytale.server.core.event.events.player.PlayerChatEvent;
 import com.hypixel.hytale.server.core.event.events.player.PlayerConnectEvent;
 import com.hypixel.hytale.server.core.event.events.player.PlayerDisconnectEvent;
+import com.hypixel.hytale.server.core.event.events.player.RemovedPlayerFromWorldEvent;
 import com.hypixel.hytale.server.core.modules.accesscontrol.AccessControlModule;
 import com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
@@ -17,7 +18,9 @@ import eu.hexasis.baseline.client.config.Config;
 import eu.hexasis.baseline.server.runtime.ServerRuntime;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -27,6 +30,7 @@ public final class BaselineHytalePlugin extends JavaPlugin {
 
 	private final ServerRuntime<HytaleServer> runtime = new ServerRuntime<>();
 	private final AtomicLong serverTicks = new AtomicLong();
+	private final Set<UUID> disconnectingPlayers = ConcurrentHashMap.newKeySet();
 	private HytaleServer server;
 	private HytaleServerRuntimeHost host;
 	private ScheduledFuture<?> statusTask;
@@ -52,6 +56,8 @@ public final class BaselineHytalePlugin extends JavaPlugin {
 		getEventRegistry().registerAsyncGlobal(
 				PlayerConnectEvent.class, event -> event.thenApply(this::handlePlayerConnect));
 		getEventRegistry().registerGlobal(AddPlayerToWorldEvent.class, this::handlePlayerAddToWorld);
+		getEventRegistry().registerGlobal(
+				RemovedPlayerFromWorldEvent.class, this::handlePlayerRemovedFromWorld);
 		getEventRegistry().registerGlobal(PlayerDisconnectEvent.class, this::handlePlayerDisconnect);
 		getEventRegistry().registerAsyncGlobal(
 				PlayerChatEvent.class, event -> event.thenApply(this::handlePlayerChat));
@@ -87,6 +93,7 @@ public final class BaselineHytalePlugin extends JavaPlugin {
 
 	private PlayerConnectEvent handlePlayerConnect(PlayerConnectEvent event) {
 		var player = event.getPlayerRef();
+		disconnectingPlayers.remove(player.getUuid());
 		host.playerConnected(player, event.getWorld());
 		runtime.updateConnectedPlayerUsername(server, player.getUuid(), player.getUsername());
 		runtime.publishServerStatus(server);
@@ -121,12 +128,21 @@ public final class BaselineHytalePlugin extends JavaPlugin {
 		if (!host.playerDisconnected(player.getUuid())) {
 			return;
 		}
+		disconnectingPlayers.add(player.getUuid());
 		runtime.publishServerStatus(server);
 		RelayConnection connection = runtime.connection();
 		Config config = runtime.config();
 		if (connection != null && config != null) {
 			HytaleEventPublisher.sendPlayerLeft(
-					connection, color(config.leaveEventColorHex()), player.getUsername());
+					connection, color(config.leaveEventColorHex()), player.getUuid(), player.getUsername());
+		}
+	}
+
+	private void handlePlayerRemovedFromWorld(RemovedPlayerFromWorldEvent event) {
+		PlayerRef player = event.getHolder().getComponent(PlayerRef.getComponentType());
+		if (player != null && disconnectingPlayers.remove(player.getUuid())) {
+			event.setLeaveMessage(Message.raw(
+					HytaleEventPublisher.playerLeftMessage(player.getUuid(), player.getUsername())));
 		}
 	}
 

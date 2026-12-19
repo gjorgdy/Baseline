@@ -36,7 +36,7 @@ final class HytaleEventPublisherTest {
 		assertEquals(RelayConnection.SendResult.NOT_CONNECTED,
 				HytaleEventPublisher.sendPlayerJoined(connection, 0x55FF55, PLAYER_ID, "Alex"));
 		assertEquals(RelayConnection.SendResult.NOT_CONNECTED,
-				HytaleEventPublisher.sendPlayerLeft(connection, 0xFF5555, "Alex"));
+				HytaleEventPublisher.sendPlayerLeft(connection, 0xFF5555, PLAYER_ID, "Alex"));
 	}
 
 	@Test
@@ -51,6 +51,27 @@ final class HytaleEventPublisherTest {
 			Registry.remove(PLAYER_ID);
 			assertEquals("HytaleAlex joined the server",
 					HytaleEventPublisher.playerJoinedMessage(PLAYER_ID, "HytaleAlex"));
+		} finally {
+			Registry.remove(PLAYER_ID);
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-HYT-019")
+	void usesBaselineNicknameForLeaveMessageAndFallsBackToHytaleUsername() {
+		RelayConnection connection = new RelayConnection(config(), TEST_LOGGER, ignored -> { });
+		try {
+			Registry.setNickname(PLAYER_ID, "BaselineAlex");
+
+			assertEquals("BaselineAlex left the server",
+					HytaleEventPublisher.playerLeftMessage(PLAYER_ID, "HytaleAlex"));
+			assertEquals(RelayConnection.SendResult.NOT_CONNECTED,
+					HytaleEventPublisher.sendPlayerLeft(
+							connection, 0xFF5555, PLAYER_ID, "HytaleAlex"));
+
+			Registry.remove(PLAYER_ID);
+			assertEquals("HytaleAlex left the server",
+					HytaleEventPublisher.playerLeftMessage(PLAYER_ID, "HytaleAlex"));
 		} finally {
 			Registry.remove(PLAYER_ID);
 		}

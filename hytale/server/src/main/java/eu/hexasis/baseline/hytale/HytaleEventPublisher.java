@@ -20,9 +20,13 @@ final class HytaleEventPublisher {
 	}
 
 	static RelayConnection.SendResult sendPlayerLeft(
-			RelayConnection connection, int color, String playerName) {
+			RelayConnection connection, int color, UUID playerId, String username) {
 		return connection.sendEvent(
-				color, "Player left", null, null, playerName + " left the server");
+				color, "Player left", null, null, playerLeftMessage(playerId, username));
+	}
+
+	static String playerLeftMessage(UUID playerId, String username) {
+		return Registry.displayNameFor(playerId, username) + " left the server";
 	}
 
 	static RelayConnection.SendResult sendPlayerDied(
