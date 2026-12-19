@@ -1,11 +1,14 @@
 package eu.hexasis.baseline.discord;
 
 import eu.hexasis.baseline.protocol.BaselineEvent;
+import eu.hexasis.baseline.protocol.BaselineUser;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -18,6 +21,25 @@ final class WebhookSenderTest {
 				WebhookSender.resolveEventAvatarUrl("https://example.com/vanilla.png", "https://example.com/bot.png"));
 		assertEquals("https://example.com/bot.png",
 				WebhookSender.resolveEventAvatarUrl(null, "https://example.com/bot.png"));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-AVA-001")
+	void usesDiscordAvatarOnlyAsFallbackWhenPlatformHasNoNativeAvatar() {
+		UUID accountId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+		String playerId = "00000000-0000-0000-0000-000000000002";
+		String discordAvatarUrl = "https://cdn.discordapp.com/avatars/123/avatar.png";
+		BaselineUser hytaleWithDiscord = new BaselineUser(accountId, "Alex",
+				Map.of("hytale", playerId, "discord", "123"));
+		BaselineUser hytaleWithoutDiscord = new BaselineUser(accountId, "Alex", Map.of("hytale", playerId));
+		BaselineUser minecraftWithDiscord = new BaselineUser(accountId, "Alex",
+				Map.of("minecraft", playerId, "discord", "123"));
+
+		assertEquals(discordAvatarUrl,
+				WebhookSender.resolveChatAvatarUrl(hytaleWithDiscord, discordAvatarUrl));
+		assertNull(WebhookSender.resolveChatAvatarUrl(hytaleWithoutDiscord, discordAvatarUrl));
+		assertEquals("https://render.crafty.gg/3d/head/" + playerId,
+				WebhookSender.resolveChatAvatarUrl(minecraftWithDiscord, discordAvatarUrl));
 	}
 
 	@Test

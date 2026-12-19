@@ -10,6 +10,7 @@ import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.entities.IncomingWebhookClient;
+import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.WebhookClient;
 import net.dv8tion.jda.api.exceptions.ErrorResponseException;
 import net.dv8tion.jda.api.requests.ErrorResponse;
@@ -98,13 +99,16 @@ final class WebhookSender {
 				rejectDelivery(deliveryId, attempt, "No webhook is mapped to this channel; configure or relink it.");
 				return;
 			}
-			createChatAction(webhook, message.message())
+			WebhookMessageCreateAction<Message> action = createChatAction(webhook, message.message())
 					.setUsername(message.user().displayName())
-					.setAvatarUrl(chatAvatarUrl(message.user()))
-					.setAllowedMentions(EnumSet.of(Message.MentionType.USER))
-					.queue(ignored -> completeDelivery(deliveryId, attempt),
-							failure -> handleDeliveryFailure(deliveryId, attempt, "send chat", message.channel(), failure,
-									() -> sendChatAttempt(deliveryId, message, attempt + 1)));
+					.setAllowedMentions(EnumSet.of(Message.MentionType.USER));
+			String avatarUrl = chatAvatarUrl(message.user());
+			if (avatarUrl != null) {
+				action.setAvatarUrl(avatarUrl);
+			}
+			action.queue(ignored -> completeDelivery(deliveryId, attempt),
+					failure -> handleDeliveryFailure(deliveryId, attempt, "send chat", message.channel(), failure,
+							() -> sendChatAttempt(deliveryId, message, attempt + 1)));
 		} catch (RuntimeException exception) {
 			handleDeliveryFailure(deliveryId, attempt, "send chat", message.channel(), exception,
 					() -> sendChatAttempt(deliveryId, message, attempt + 1));
@@ -166,8 +170,11 @@ final class WebhookSender {
 			}
 			var action = webhook.sendFiles(FileUpload.fromData(upload.imageBytes(), metadata.fileName()))
 					.setUsername(metadata.user().displayName())
-					.setAvatarUrl(chatAvatarUrl(metadata.user()))
 					.setAllowedMentions(EnumSet.noneOf(Message.MentionType.class));
+			String avatarUrl = chatAvatarUrl(metadata.user());
+			if (avatarUrl != null) {
+				action.setAvatarUrl(avatarUrl);
+			}
 			if (metadata.caption() != null && !metadata.caption().isBlank()) {
 				action.setContent(BaselineProtocol.normalizeEscapedNewlines(metadata.caption()));
 			}
@@ -457,10 +464,30 @@ final class WebhookSender {
 	}
 
 	private String chatAvatarUrl(BaselineUser user) {
+		String discordAvatarUrl = null;
+		if (user.minecraftUuid() == null) {
+			String discordId = user.links().get("discord");
+			if (discordId != null) {
+				Member member = context.guild().getMemberById(discordId);
+				if (member != null) {
+					discordAvatarUrl = member.getEffectiveAvatarUrl();
+				} else {
+					var discordUser = jda.getUserById(discordId);
+					if (discordUser != null) {
+						discordAvatarUrl = discordUser.getEffectiveAvatarUrl();
+					}
+				}
+			}
+		}
+		return resolveChatAvatarUrl(user, discordAvatarUrl);
+	}
+
+	static String resolveChatAvatarUrl(BaselineUser user, String discordAvatarUrl) {
 		var minecraftUuid = user.minecraftUuid();
-		return minecraftUuid == null
-				? botAvatarUrl()
-				: "https://render.crafty.gg/3d/head/" + minecraftUuid;
+		if (minecraftUuid != null) {
+			return "https://render.crafty.gg/3d/head/" + minecraftUuid;
+		}
+		return user.links().containsKey("discord") ? discordAvatarUrl : null;
 	}
 
 	private IncomingWebhookClient findWebhook(String baselineChannel) {
