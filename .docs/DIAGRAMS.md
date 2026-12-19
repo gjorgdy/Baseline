@@ -42,25 +42,72 @@ This snapshot records the former module layout at the Dec 16 source-count checkp
 
 ## Current Gradle module structure
 
-Dependencies below are direct project dependencies; external libraries and game APIs are omitted. The grouping projects `:common`, `:central`, `:minecraft`, and `:hytale` do not contain module implementations.
+The diagram shows all direct Gradle project dependency relations, including test-only and non-transitive declarations. Arrows point from a module to the modules it depends on. Solid arrows are compile/runtime relations; the dashed arrow is test-only. External libraries and game APIs are omitted; packaging declarations reuse the project relations shown here. The grouping projects `:common`, `:central`, `:minecraft`, and `:hytale` do not contain module implementations.
 
-| Module | Direct project dependencies |
-| --- | --- |
-| `:common:protocol` | None |
-| `:common:networking` | `:common:protocol` |
-| `:common:client` | `:common:networking`, `:common:protocol` |
-| `:common:gameserver` | `:common:networking`, `:common:protocol` |
-| `:central:application` | `:common:protocol` |
-| `:central:sqlite` | `:central:application` |
-| `:central:discord` | `:central:application`, `:common:protocol` |
-| `:central:webpanel` | `:central:application` |
-| `:central:bootstrap` | `:central:application`, `:central:sqlite`, `:central:discord`, `:central:webpanel`, `:common:gameserver`, `:common:networking`, `:common:protocol` |
-| `:minecraft:shared` | `:common:gameserver`, `:common:client` |
-| `:minecraft:fabric` | `:common:protocol`, `:common:networking`, `:common:client`, `:common:gameserver`, `:minecraft:shared` |
-| `:minecraft:neoforge` | `:common:protocol`, `:common:networking`, `:common:client`, `:common:gameserver`, `:minecraft:shared` |
-| `:hytale:server` | `:common:gameserver` |
+```mermaid
+flowchart LR
+    subgraph Central["Central server"]
+        direction TB
+        Bootstrap[":central:bootstrap"]
+        Application[":central:application"]
+        Sqlite[":central:sqlite"]
+        Discord[":central:discord"]
+        WebPanel[":central:webpanel"]
+    end
 
-Fabric and NeoForge are alternative loader adapters, not dependencies of Central. The runnable `:central:bootstrap` module hosts the application, SQLite, Discord, and web-panel modules.
+    subgraph Shared["Shared modules"]
+        direction TB
+        Protocol[":common:protocol"]
+        Networking[":common:networking"]
+        Client[":common:client"]
+        GameServer[":common:gameserver"]
+    end
+
+    subgraph Clients["Game clients"]
+        direction TB
+        MinecraftShared[":minecraft:shared"]
+        Fabric[":minecraft:fabric"]
+        NeoForge[":minecraft:neoforge"]
+        Hytale[":hytale:server"]
+    end
+
+    Client --> Networking
+    Client --> Protocol
+    Networking --> Protocol
+    GameServer --> Networking
+    GameServer --> Protocol
+
+    Application --> Protocol
+    Sqlite --> Application
+    Discord --> Application
+    Discord --> Protocol
+    WebPanel --> Application
+    Bootstrap --> Application
+    Bootstrap --> Sqlite
+    Bootstrap --> Discord
+    Bootstrap --> WebPanel
+    Bootstrap --> GameServer
+    Bootstrap --> Networking
+    Bootstrap --> Protocol
+    Bootstrap -.-> Client
+
+    MinecraftShared --> GameServer
+    MinecraftShared --> Client
+    Fabric --> MinecraftShared
+    Fabric --> Protocol
+    Fabric --> Networking
+    Fabric --> Client
+    Fabric --> GameServer
+    NeoForge --> MinecraftShared
+    NeoForge --> Protocol
+    NeoForge --> Networking
+    NeoForge --> Client
+    NeoForge --> GameServer
+    Hytale --> GameServer
+    Hytale --> Client
+```
+
+Central server and game clients are separate groups; shared modules are used by both. Hytale's `:common:client` relation is non-transitive. Fabric and NeoForge are alternative loader adapters, not dependencies of Central. The runnable `:central:bootstrap` module hosts the application, SQLite, Discord, and web-panel modules.
 
 ## Communication: chat and event routing
 
