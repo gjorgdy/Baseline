@@ -102,7 +102,7 @@ final class WebhookSender {
 			WebhookMessageCreateAction<Message> action = createChatAction(webhook, message.message())
 					.setUsername(message.user().displayName())
 					.setAllowedMentions(EnumSet.of(Message.MentionType.USER));
-			String avatarUrl = chatAvatarUrl(message.user());
+			String avatarUrl = chatAvatarUrl(message.user(), message.sourcePlatform());
 			if (avatarUrl != null) {
 				action.setAvatarUrl(avatarUrl);
 			}
@@ -171,7 +171,7 @@ final class WebhookSender {
 			var action = webhook.sendFiles(FileUpload.fromData(upload.imageBytes(), metadata.fileName()))
 					.setUsername(metadata.user().displayName())
 					.setAllowedMentions(EnumSet.noneOf(Message.MentionType.class));
-			String avatarUrl = chatAvatarUrl(metadata.user());
+			String avatarUrl = chatAvatarUrl(metadata.user(), "Minecraft");
 			if (avatarUrl != null) {
 				action.setAvatarUrl(avatarUrl);
 			}
@@ -476,35 +476,52 @@ final class WebhookSender {
 		}
 	}
 
-	private String chatAvatarUrl(BaselineUser user) {
+	private String chatAvatarUrl(BaselineUser user, String sourcePlatform) {
+		String platformAvatarUrl = platformAvatarUrl(user, sourcePlatform);
+		if (platformAvatarUrl != null) {
+			return platformAvatarUrl;
+		}
 		String discordAvatarUrl = null;
-		if (user.minecraftUuid() == null && user.hytaleUuid() == null) {
-			String discordId = user.links().get("discord");
-			if (discordId != null) {
-				Member member = context.guild().getMemberById(discordId);
-				if (member != null) {
-					discordAvatarUrl = member.getEffectiveAvatarUrl();
-				} else {
-					var discordUser = jda.getUserById(discordId);
-					if (discordUser != null) {
-						discordAvatarUrl = discordUser.getEffectiveAvatarUrl();
-					}
+		String discordId = user.links().get("discord");
+		if (discordId != null) {
+			Member member = context.guild().getMemberById(discordId);
+			if (member != null) {
+				discordAvatarUrl = member.getEffectiveAvatarUrl();
+			} else {
+				var discordUser = jda.getUserById(discordId);
+				if (discordUser != null) {
+					discordAvatarUrl = discordUser.getEffectiveAvatarUrl();
 				}
 			}
 		}
-		return resolveChatAvatarUrl(user, discordAvatarUrl);
+		return resolveChatAvatarUrl(user, sourcePlatform, discordAvatarUrl);
 	}
 
-	static String resolveChatAvatarUrl(BaselineUser user, String discordAvatarUrl) {
-		var minecraftUuid = user.minecraftUuid();
-		if (minecraftUuid != null) {
-			return "https://render.crafty.gg/3d/head/" + minecraftUuid;
-		}
-		var hytaleUuid = user.hytaleUuid();
-		if (hytaleUuid != null) {
-			return "https://api.hytl.skin/headshot/" + hytaleUuid;
+	static String resolveChatAvatarUrl(BaselineUser user, String sourcePlatform, String discordAvatarUrl) {
+		String platformAvatarUrl = platformAvatarUrl(user, sourcePlatform);
+		if (platformAvatarUrl != null) {
+			return platformAvatarUrl;
 		}
 		return user.links().containsKey("discord") ? discordAvatarUrl : null;
+	}
+
+	private static String platformAvatarUrl(BaselineUser user, String sourcePlatform) {
+		if (sourcePlatform == null) {
+			return null;
+		}
+		if (sourcePlatform.equalsIgnoreCase("Minecraft")) {
+			var minecraftUuid = user.minecraftUuid();
+			if (minecraftUuid != null) {
+				return "https://render.crafty.gg/3d/head/" + minecraftUuid;
+			}
+		}
+		if (sourcePlatform.equalsIgnoreCase("Hytale")) {
+			var hytaleUuid = user.hytaleUuid();
+			if (hytaleUuid != null) {
+				return "https://api.hytl.skin/headshot/" + hytaleUuid;
+			}
+		}
+		return null;
 	}
 
 	private IncomingWebhookClient findWebhook(String baselineChannel) {

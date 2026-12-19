@@ -39,14 +39,35 @@ final class WebhookSenderTest {
 				Map.of("unknown", playerId, "discord", "123"));
 
 		assertEquals(hytaleAvatarUrl,
-				WebhookSender.resolveChatAvatarUrl(hytaleWithDiscord, discordAvatarUrl));
+				WebhookSender.resolveChatAvatarUrl(hytaleWithDiscord, "Hytale", discordAvatarUrl));
 		assertEquals(hytaleAvatarUrl,
-				WebhookSender.resolveChatAvatarUrl(hytaleWithoutDiscord, null));
+				WebhookSender.resolveChatAvatarUrl(hytaleWithoutDiscord, "Hytale", null));
 		assertEquals("https://render.crafty.gg/3d/head/" + playerId,
-				WebhookSender.resolveChatAvatarUrl(minecraftWithDiscord, discordAvatarUrl));
+				WebhookSender.resolveChatAvatarUrl(minecraftWithDiscord, "Minecraft", discordAvatarUrl));
 		assertEquals(discordAvatarUrl,
-				WebhookSender.resolveChatAvatarUrl(otherPlatformWithDiscord, discordAvatarUrl));
-		assertNull(WebhookSender.resolveChatAvatarUrl(otherPlatformWithDiscord, null));
+				WebhookSender.resolveChatAvatarUrl(otherPlatformWithDiscord, "Unknown", discordAvatarUrl));
+		assertNull(WebhookSender.resolveChatAvatarUrl(otherPlatformWithDiscord, "Unknown", null));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-AVA-003")
+	void selectsNativeAvatarForTheChatSourcePlatform() {
+		UUID accountId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+		String minecraftId = "00000000-0000-0000-0000-000000000002";
+		String hytaleId = "00000000-0000-0000-0000-000000000003";
+		String discordAvatarUrl = "https://cdn.discordapp.com/avatars/123/avatar.png";
+		BaselineUser linkedUser = new BaselineUser(accountId, "Alex",
+				Map.of("minecraft", minecraftId, "hytale", hytaleId, "discord", "123"));
+
+		assertEquals("https://render.crafty.gg/3d/head/" + minecraftId,
+				WebhookSender.resolveChatAvatarUrl(linkedUser, "Minecraft", discordAvatarUrl));
+		assertEquals("https://api.hytl.skin/headshot/" + hytaleId,
+				WebhookSender.resolveChatAvatarUrl(linkedUser, "Hytale", discordAvatarUrl));
+
+		BaselineUser minecraftOnly = new BaselineUser(accountId, "Alex",
+				Map.of("minecraft", minecraftId, "discord", "123"));
+		assertEquals(discordAvatarUrl,
+				WebhookSender.resolveChatAvatarUrl(minecraftOnly, "Hytale", discordAvatarUrl));
 	}
 
 	@Test
