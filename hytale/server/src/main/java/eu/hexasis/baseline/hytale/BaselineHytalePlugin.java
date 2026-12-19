@@ -25,7 +25,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 public final class BaselineHytalePlugin extends JavaPlugin {
-	private static final long STATUS_INTERVAL_SECONDS = 10;
+	private static final long RUNTIME_TICK_INTERVAL_SECONDS = 1;
+	private static final long RUNTIME_TICKS_PER_INTERVAL = 20;
 
 	private final ServerRuntime<HytaleServer> runtime = new ServerRuntime<>();
 	private final AtomicLong serverTicks = new AtomicLong();
@@ -66,9 +67,10 @@ public final class BaselineHytalePlugin extends JavaPlugin {
 	@Override
 	protected void start() {
 		runtime.onServerStarted(server, host);
+		runtime.onServerTick(server, host, serverTicks.addAndGet(RUNTIME_TICKS_PER_INTERVAL));
 		statusTask = server.getTaskScheduler().scheduleAtFixedRate(
-				() -> runtime.onServerTick(server, host, serverTicks.addAndGet(200)),
-				STATUS_INTERVAL_SECONDS, STATUS_INTERVAL_SECONDS, TimeUnit.SECONDS);
+				() -> runtime.onServerTick(server, host, serverTicks.addAndGet(RUNTIME_TICKS_PER_INTERVAL)),
+				RUNTIME_TICK_INTERVAL_SECONDS, RUNTIME_TICK_INTERVAL_SECONDS, TimeUnit.SECONDS);
 	}
 
 	@Override
