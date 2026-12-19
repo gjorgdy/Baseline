@@ -38,6 +38,7 @@
 - [x] Show delivery status and retry history for Discord webhook actions in the admin panel. An administrator could quickly tell whether a missing message is pending, retried, or permanently rejected.
 - [x] Add relay traffic filters for event type, server, player, and time range. Investigating one player's recent activity would not require scanning unrelated traffic.
 - [x] Make webhook and bot permission problems visible with actionable diagnostics in the admin panel. Clear guidance such as a missing channel permission would reduce trial-and-error troubleshooting.
+- [ ] Make all Discord commands consistent and use `https://playerdb.co/` to allow account linking by username for both Minecraft and Hytale.
 
 ### Development and maintainability
 
