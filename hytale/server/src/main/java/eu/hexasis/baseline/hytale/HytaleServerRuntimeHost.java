@@ -20,6 +20,7 @@ import eu.hexasis.baseline.server.config.GameServerConfigDefaults;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -71,9 +72,12 @@ final class HytaleServerRuntimeHost implements eu.hexasis.baseline.server.runtim
 							LanguageConfig.defaults().whitelistLoginDenied())
 					.registerLanguageMessage("whitelist_access_revoked",
 							LanguageConfig.defaults().whitelistAccessRevoked())
-					.registerLanguageMessage("baseline_busy", LanguageConfig.defaults().baselineBusy());
+					.registerLanguageMessage("baseline_busy", LanguageConfig.defaults().baselineBusy())
+					.registerCategory("dimensions", Map.of(
+							"default", "Orbis",
+							"*forgotten-temple*", "The Forgotten Temple"));
 			GameServerConfig config = GameServerConfig.loadOrCreate(
-					configFile, "hytale-server", "Hytale Server", "H", "#55FFFF", "hytale", defaults);
+					configFile, "hytale-server", "Hytale Server", "H", "#121b25", "hytale", defaults);
 			if (!config.platformId().equals("hytale")) {
 				throw new IllegalStateException("Hytale server configuration platform must be hytale");
 			}

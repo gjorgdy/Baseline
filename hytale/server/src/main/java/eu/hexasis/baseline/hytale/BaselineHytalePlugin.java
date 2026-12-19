@@ -12,6 +12,7 @@ import com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
+import eu.hexasis.baseline.client.config.ConfigCategory;
 import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.server.config.GameServerConfig;
 import eu.hexasis.baseline.server.runtime.ServerRuntime;
@@ -111,12 +112,14 @@ public final class BaselineHytalePlugin extends JavaPlugin {
 		PlayerRef player = event.getHolder().getComponent(PlayerRef.getComponentType());
 		if (player != null) {
 			boolean changedDimension = host.playerEnteredWorld(player.getUuid(), event.getWorld());
-			String dimensionName = HytaleDimensionNameFormatter.format(event.getWorld().getName());
+			GameServerConfig config = runtime.config();
+			ConfigCategory dimensionMappings = config == null
+					? ConfigCategory.empty() : config.category("dimensions");
+			String dimensionName = HytaleDimensionNameFormatter.format(event.getWorld().getName(), dimensionMappings);
 			event.setJoinMessage(Message.raw(HytaleEventPublisher.worldEntryMessage(
 					changedDimension, player.getUuid(), player.getUsername(), dimensionName)));
 			if (changedDimension) {
 				RelayConnection connection = runtime.connection();
-				GameServerConfig config = runtime.config();
 				if (connection != null && config != null) {
 					HytaleEventPublisher.sendDimensionChanged(
 							connection, color(config.dimensionChangedEventColorHex()),
