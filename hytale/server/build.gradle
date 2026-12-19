@@ -25,8 +25,13 @@ tasks.withType(JavaCompile).configureEach {
 
 dependencies {
 	implementation project(':common:gameserver')
+	implementation(project(':common:client')) {
+		transitive = false
+	}
 	compileOnly 'com.hypixel.hytale:Server:0.8.2'
 	testImplementation libs.junit.jupiter
+	testCompileOnly 'com.hypixel.hytale:Server:0.8.2'
+	testRuntimeOnly 'com.hypixel.hytale:Server:0.8.2'
 	testRuntimeOnly libs.junit.platform.launcher
 }
 

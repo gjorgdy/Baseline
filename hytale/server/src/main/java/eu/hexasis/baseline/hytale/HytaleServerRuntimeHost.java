@@ -108,8 +108,7 @@ final class HytaleServerRuntimeHost implements eu.hexasis.baseline.server.runtim
 
 	@Override
 	public void displayMessage(HytaleServer server, Config config, BaselineChatMessage message) {
-		String text = message.user().displayName() + ": " + message.message();
-		broadcast(Message.raw(text));
+		broadcast(HytaleChatFormatter.format(config, message, plugin.connection()));
 	}
 
 	@Override

@@ -33,6 +33,10 @@ public final class BaselineHytalePlugin extends JavaPlugin {
 		super(init);
 	}
 
+	RelayConnection connection() {
+		return runtime.connection();
+	}
+
 	@Override
 	protected void setup() {
 		server = HytaleServer.get();
