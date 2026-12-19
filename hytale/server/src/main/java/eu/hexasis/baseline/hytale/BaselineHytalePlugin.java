@@ -119,7 +119,8 @@ public final class BaselineHytalePlugin extends JavaPlugin {
 				Config config = runtime.config();
 				if (connection != null && config != null) {
 					HytaleEventPublisher.sendDimensionChanged(
-							connection, player.getUuid(), player.getUsername(), dimensionName);
+							connection, color(config.dimensionChangedEventColorHex()),
+							player.getUuid(), player.getUsername(), dimensionName);
 				}
 			}
 		}

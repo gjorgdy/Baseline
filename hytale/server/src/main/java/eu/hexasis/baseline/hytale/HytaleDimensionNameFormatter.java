@@ -1,5 +1,6 @@
 package eu.hexasis.baseline.hytale;
 
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 final class HytaleDimensionNameFormatter {
@@ -14,6 +15,9 @@ final class HytaleDimensionNameFormatter {
 
 	static String format(String worldName) {
 		String displayName = worldName;
+		if (displayName.toLowerCase(Locale.ROOT).contains("forgotten-temple")) {
+			return "The Forgotten Temple";
+		}
 		if (displayName.startsWith(PORTAL_INSTANCE_PREFIX)) {
 			displayName = displayName.substring(PORTAL_INSTANCE_PREFIX.length());
 		}

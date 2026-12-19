@@ -26,6 +26,7 @@ public record Config(
 		String leaveEventColorHex,
 		String deathEventColorHex,
 		String advancementEventColorHex,
+		String dimensionChangedEventColorHex,
 		String serverToken,
 		boolean whitelistEnabled,
 		String whitelistServerId,
@@ -34,6 +35,7 @@ public record Config(
 		String platform) {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeNulls().create();
 	private static final Pattern ROLE_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
+	private static final String DEFAULT_DIMENSION_CHANGED_EVENT_COLOR_HEX = "#1780f8";
 
 	public Config(
 			URI endpoint,
@@ -97,6 +99,29 @@ public record Config(
 				BaselinePlatform.MINECRAFT.id());
 	}
 
+	public Config(
+			URI endpoint,
+			String serverId,
+			String serverName,
+			String profilePictureUrl,
+			String channelLabel,
+			String channelColorHex,
+			String joinEventColorHex,
+			String leaveEventColorHex,
+			String deathEventColorHex,
+			String advancementEventColorHex,
+			String serverToken,
+			boolean whitelistEnabled,
+			String whitelistServerId,
+			String whitelistRoleId,
+			LanguageConfig language,
+			String platform) {
+		this(endpoint, serverId, serverName, profilePictureUrl, channelLabel, channelColorHex,
+				joinEventColorHex, leaveEventColorHex, deathEventColorHex, advancementEventColorHex,
+				DEFAULT_DIMENSION_CHANGED_EVENT_COLOR_HEX, serverToken, whitelistEnabled,
+				whitelistServerId, whitelistRoleId, language, platform);
+	}
+
 	public Config {
 		if (endpoint == null || !("ws".equalsIgnoreCase(endpoint.getScheme())
 				|| "wss".equalsIgnoreCase(endpoint.getScheme())) || endpoint.getHost() == null) {
@@ -124,6 +149,7 @@ public record Config(
 		validateColor(leaveEventColorHex, "leave_event_color");
 		validateColor(deathEventColorHex, "death_event_color");
 		validateColor(advancementEventColorHex, "advancement_event_color");
+		validateColor(dimensionChangedEventColorHex, "dimension_changed_color");
 		if (whitelistServerId != null && !"*".equals(whitelistServerId)
 				&& !BaselineProtocol.isValidServerId(whitelistServerId)) {
 			throw new IllegalArgumentException("Whitelist server ID must be '*' or lowercase kebab case");
@@ -257,6 +283,7 @@ public record Config(
 				optionalColor(events, "leave_color", "#FF5555"),
 				optionalColor(events, "death_color", "#AA0000"),
 				optionalColor(events, "advancement_color", "#AA55FF"),
+				optionalColor(events, "dimension_changed_color", DEFAULT_DIMENSION_CHANGED_EVENT_COLOR_HEX),
 				optionalString(centralServer, "access_token"),
 				optionalBoolean(whitelist, "enabled", true),
 				optionalString(whitelist, "server_id"),
@@ -311,6 +338,7 @@ public record Config(
 		events.addProperty("leave_color", "#FF5555");
 		events.addProperty("death_color", "#AA0000");
 		events.addProperty("advancement_color", "#AA55FF");
+		events.addProperty("dimension_changed_color", DEFAULT_DIMENSION_CHANGED_EVENT_COLOR_HEX);
 		config.add("events", events);
 
 		JsonObject whitelist = new JsonObject();

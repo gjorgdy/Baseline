@@ -132,14 +132,14 @@ final class HytaleEventPublisherTest {
 		RelayConnection connection = new RelayConnection(config(), TEST_LOGGER, ignored -> { });
 		try {
 			Registry.setNickname(PLAYER_ID, "BaselineAlex");
-			assertEquals("BaselineAlex changed dimension to Forgotten Temple",
+			assertEquals("BaselineAlex travelled to Forgotten Temple",
 					HytaleEventPublisher.dimensionChangedMessage(PLAYER_ID, "HytaleAlex", "Forgotten Temple"));
 			assertEquals(RelayConnection.SendResult.NOT_CONNECTED,
 					HytaleEventPublisher.sendDimensionChanged(
-							connection, PLAYER_ID, "HytaleAlex", "Forgotten Temple"));
+							connection, 0x1780F8, PLAYER_ID, "HytaleAlex", "Forgotten Temple"));
 
 			Registry.remove(PLAYER_ID);
-			assertEquals("HytaleAlex changed dimension to Forgotten Temple",
+			assertEquals("HytaleAlex travelled to Forgotten Temple",
 					HytaleEventPublisher.dimensionChangedMessage(PLAYER_ID, "HytaleAlex", "Forgotten Temple"));
 		} finally {
 			Registry.remove(PLAYER_ID);
@@ -152,11 +152,10 @@ final class HytaleEventPublisherTest {
 		try {
 			Registry.setNickname(PLAYER_ID, "BaselineAlex");
 
-			assertEquals("BaselineAlex changed dimension to Orbis",
+			assertEquals("BaselineAlex travelled to Orbis",
 					HytaleEventPublisher.worldEntryMessage(true, PLAYER_ID, "HytaleAlex", "Orbis"));
 			assertEquals("BaselineAlex joined the server",
 					HytaleEventPublisher.worldEntryMessage(false, PLAYER_ID, "HytaleAlex", "Orbis"));
-			assertEquals(0xADFF2F, HytaleEventPublisher.DIMENSION_CHANGED_COLOR);
 		} finally {
 			Registry.remove(PLAYER_ID);
 		}

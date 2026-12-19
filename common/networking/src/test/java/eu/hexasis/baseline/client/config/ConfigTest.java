@@ -36,6 +36,7 @@ final class ConfigTest {
 		assertTrue(config.whitelistEnabled());
 		assertNull(config.whitelistServerId());
 		assertEquals("whitelist", config.whitelistRoleId());
+		assertEquals("#1780f8", config.dimensionChangedEventColorHex());
 		assertEquals("You are not on this server's whitelist.",
 				config.language().whitelistLoginDenied());
 		assertFalse(Files.exists(configFile));
@@ -75,7 +76,8 @@ final class ConfigTest {
 				    "join_color": "#123456",
 				    "leave_color": "#234567",
 				    "death_color": "#345678",
-				    "advancement_color": "#456789"
+				    "advancement_color": "#456789",
+				    "dimension_changed_color": "#56789A"
 				  },
 				  "whitelist": {
 				    "enabled": true,
@@ -100,6 +102,7 @@ final class ConfigTest {
 		assertEquals("#234567", config.leaveEventColorHex());
 		assertEquals("#345678", config.deathEventColorHex());
 		assertEquals("#456789", config.advancementEventColorHex());
+		assertEquals("#56789A", config.dimensionChangedEventColorHex());
 		assertEquals("server-access-token", config.serverToken());
 		assertTrue(config.whitelistEnabled());
 		assertEquals("Access denied.", config.language().whitelistLoginDenied());
@@ -142,6 +145,7 @@ final class ConfigTest {
 		assertEquals("#FF5555", events.get("leave_color").getAsString());
 		assertEquals("#AA0000", events.get("death_color").getAsString());
 		assertEquals("#AA55FF", events.get("advancement_color").getAsString());
+		assertEquals("#1780f8", events.get("dimension_changed_color").getAsString());
 		assertTrue(config.has("language"));
 		assertTrue(config.getAsJsonObject("whitelist").get("enabled").getAsBoolean());
 		assertTrue(config.getAsJsonObject("whitelist").get("server_id").isJsonNull());
@@ -211,6 +215,7 @@ final class ConfigTest {
 		assertEquals("#55FF55", config.joinEventColorHex());
 		assertEquals("#FF5555", config.leaveEventColorHex());
 		assertEquals("#AA0000", config.deathEventColorHex());
+		assertEquals("#1780f8", config.dimensionChangedEventColorHex());
 		assertEquals("You are not on this server's whitelist.",
 				config.language().whitelistLoginDenied());
 	}

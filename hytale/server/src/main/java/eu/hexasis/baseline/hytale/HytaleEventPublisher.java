@@ -6,8 +6,6 @@ import eu.hexasis.baseline.client.nickname.Registry;
 import java.util.UUID;
 
 final class HytaleEventPublisher {
-	static final int DIMENSION_CHANGED_COLOR = 0xADFF2F;
-
 	private HytaleEventPublisher() {
 	}
 
@@ -52,9 +50,9 @@ final class HytaleEventPublisher {
 	}
 
 	static RelayConnection.SendResult sendDimensionChanged(
-			RelayConnection connection, UUID playerId, String username, String dimensionName) {
+			RelayConnection connection, int color, UUID playerId, String username, String dimensionName) {
 		String playerName = Registry.displayNameFor(playerId, username);
-		return connection.sendEvent(DIMENSION_CHANGED_COLOR, "Dimension changed", playerAvatarUrl(playerId), null,
+		return connection.sendEvent(color, "Dimension changed", playerAvatarUrl(playerId), null,
 				dimensionChangedMessage(playerId, username, dimensionName), playerName,
 				Registry.roleColorValueFor(playerId));
 	}
@@ -66,6 +64,6 @@ final class HytaleEventPublisher {
 	}
 
 	static String dimensionChangedMessage(UUID playerId, String username, String dimensionName) {
-		return Registry.displayNameFor(playerId, username) + " changed dimension to " + dimensionName;
+		return Registry.displayNameFor(playerId, username) + " travelled to " + dimensionName;
 	}
 }
