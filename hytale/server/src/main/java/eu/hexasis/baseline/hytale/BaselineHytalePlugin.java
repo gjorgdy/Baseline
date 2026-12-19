@@ -106,7 +106,9 @@ public final class BaselineHytalePlugin extends JavaPlugin {
 
 	private void handlePlayerDisconnect(PlayerDisconnectEvent event) {
 		var player = event.getPlayerRef();
-		host.playerDisconnected(player.getUuid());
+		if (!host.playerDisconnected(player.getUuid())) {
+			return;
+		}
 		runtime.publishServerStatus(server);
 		RelayConnection connection = runtime.connection();
 		Config config = runtime.config();

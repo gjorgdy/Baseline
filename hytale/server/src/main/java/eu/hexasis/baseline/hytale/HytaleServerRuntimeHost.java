@@ -27,19 +27,23 @@ final class HytaleServerRuntimeHost implements eu.hexasis.baseline.server.runtim
 	private final BaselineHytalePlugin plugin;
 	private final ConcurrentHashMap<UUID, PlayerRef> players = new ConcurrentHashMap<>();
 	private final ConcurrentHashMap<UUID, World> playerWorlds = new ConcurrentHashMap<>();
+	private final HytalePlayerSessionTracker playerSessionTracker = new HytalePlayerSessionTracker();
 
 	HytaleServerRuntimeHost(BaselineHytalePlugin plugin) {
 		this.plugin = plugin;
 	}
 
 	void playerConnected(PlayerRef player, World world) {
+		playerSessionTracker.markConnected(player.getUuid());
 		players.put(player.getUuid(), player);
 		playerWorlds.put(player.getUuid(), world);
 	}
 
-	void playerDisconnected(UUID playerId) {
+	boolean playerDisconnected(UUID playerId) {
+		boolean wasConnected = playerSessionTracker.markDisconnected(playerId);
 		players.remove(playerId);
 		playerWorlds.remove(playerId);
+		return wasConnected;
 	}
 
 	@Override
