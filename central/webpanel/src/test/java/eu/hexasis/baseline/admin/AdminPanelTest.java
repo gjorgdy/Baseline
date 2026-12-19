@@ -424,7 +424,7 @@ final class AdminPanelTest {
 			assertTrue(scripts.get("accounts.js").contains("identityCell.append(node(\"span\", \"identity\", link.externalId));"));
 			assertTrue(scripts.get("servers.js").contains("server.delete"));
 			assertEquals(2, scripts.get("servers.js").split(java.util.regex.Pattern.quote(
-					"row.append(serverIdCell, nameCell, profilePictureCell, statusCell, actionCell);"), -1).length - 1);
+					"row.append(serverIdCell, nameCell, platformCell, profilePictureCell, statusCell, actionCell);"), -1).length - 1);
 			assertTrue(scripts.get("channels.js").contains("channel.create"));
 			assertTrue(scripts.get("channels.js").contains("channel.update"));
 			assertTrue(scripts.get("channels.js").contains("channel.delete"));

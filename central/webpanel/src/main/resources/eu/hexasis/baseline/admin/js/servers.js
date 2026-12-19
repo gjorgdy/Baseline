@@ -13,6 +13,7 @@ export function renderServers(servers) {
     nameCell.append(resourceEditInput(editForm.id, "displayName", server.name, "Server display name", {
       maxLength: 128, required: true
     }));
+    const platformCell = node("td", server.platform ? "" : "muted", formatPlatformName(server.platform));
     const profilePictureCell = node("td");
     profilePictureCell.append(resourceEditInput(editForm.id, "profilePictureUrl", server.profilePictureUrl,
       "Profile picture URL", { type: "url", maxLength: 2048 }));
@@ -40,14 +41,14 @@ export function renderServers(servers) {
     }
     actionGroup.append(deleteButton);
     actionCell.append(actionGroup);
-    row.append(serverIdCell, nameCell, profilePictureCell, statusCell, actionCell);
+    row.append(serverIdCell, nameCell, platformCell, profilePictureCell, statusCell, actionCell);
     if (server.id === state.selectedServerId) row.classList.add("selected-row");
     return row;
   });
   if (!servers.length && !state.resourceDrafts.has("server")) {
     const row = node("tr");
     const cell = node("td", "muted", "No servers have been registered.");
-    cell.colSpan = 5;
+    cell.colSpan = 6;
     row.append(cell);
     rows.push(row);
   }
@@ -125,10 +126,16 @@ function formatUptime(uptimeSeconds) {
   return parts.join(" ");
 }
 
+function formatPlatformName(platform) {
+  if (!platform) return "Unknown";
+  return platform.charAt(0).toUpperCase() + platform.slice(1);
+}
+
 function createServerDraftRow() {
   const row = node("tr", "draft-row");
   const nameCell = node("td");
   const serverIdCell = node("td");
+  const platformCell = node("td", "muted", "Assigned on connection");
   const statusCell = node("td", "muted", "Not connected");
   const actionCell = node("td");
   const actionGroup = node("div", "server-actions");
@@ -145,6 +152,6 @@ function createServerDraftRow() {
   profilePictureCell.append(resourceEditInput(form.id, "profilePictureUrl", "", "Profile picture URL", {
     type: "url", maxLength: 2048
   }));
-  row.append(serverIdCell, nameCell, profilePictureCell, statusCell, actionCell);
+  row.append(serverIdCell, nameCell, platformCell, profilePictureCell, statusCell, actionCell);
   return row;
 }

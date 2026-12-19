@@ -81,17 +81,35 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
   }];
   const overviewData = {
     statistics: { onlinePlayers: 4, connectedServers: 1, registeredServers: 1 },
-    accounts: [],
+    accounts: [{
+      id: "123e4567-e89b-12d3-a456-426614174000",
+      nickname: "Alex",
+      createdAt: Date.now(),
+      links: [
+        { platform: "hytale", externalId: "223e4567-e89b-12d3-a456-426614174000", username: "HytaleAlex" },
+        { platform: "custom-platform", externalId: "custom-player-id", username: null }
+      ],
+      roles: []
+    }],
     servers: [{
       id: "survival",
       name: "Survival",
       profilePictureUrl: "",
+      platform: "minecraft",
       online: true,
       liveStatus: {
         uptimeSeconds: 120,
         online_users: ["123e4567-e89b-12d3-a456-426614174000"],
         online_user_details: [{ nickname: "Baseline Alex" }]
       },
+      whitelistedPlayers: []
+    }, {
+      id: "hytale",
+      name: "Hytale",
+      profilePictureUrl: "",
+      platform: "hytale",
+      online: false,
+      liveStatus: null,
       whitelistedPlayers: []
     }],
     channels: [
@@ -133,6 +151,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     throw new Error(`Unexpected request: ${url}`);
   });
   vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("confirm", vi.fn(() => true));
 
   const eventSources = [];
   vi.stubGlobal("EventSource", class {
@@ -228,6 +247,32 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     await vi.waitFor(() => expect(target.querySelector("#stats").textContent).toContain("Online players"));
     expect(target.querySelector("#stats").textContent).toContain("4");
     expect(target.querySelector("#server-online-players").textContent).toContain("Baseline Alex");
+    const overviewServers = target.querySelectorAll("#overview-servers .list-row");
+    expect(overviewServers[0].querySelector(".status.online").textContent).toBe("Online");
+    expect(overviewServers[1].querySelector(".status.offline").textContent).toBe("Offline");
+    expect(target.querySelector("#servers").textContent).toContain("Minecraft");
+    expect(target.querySelector("#servers").textContent).toContain("Hytale");
+    target.querySelector('[data-view-target="links"]').click();
+    expect(target.querySelector("#hytale-account-links").textContent).toContain("HytaleAlex");
+    expect(target.querySelector("#hytale-account-links").textContent)
+      .toContain("223e4567-e89b-12d3-a456-426614174000");
+    expect(target.querySelector("#other-platform-account-links").textContent)
+      .toContain("custom-platform");
+    expect(target.querySelector("#other-platform-account-links").textContent)
+      .toContain("custom-player-id");
+    target.querySelector("#hytale-account-links .record-action").click();
+    await vi.waitFor(() => expect(requests.some(request => request.url === "/api/action"
+      && JSON.parse(request.options.body).action === "account.unlink"
+      && JSON.parse(request.options.body).fields.platform === "hytale")).toBe(true));
+    target.querySelector('[data-create-resource="account-link-hytale"]').click();
+    const hytaleDraft = target.querySelector('#hytale-account-links [data-draft-kind="account-link-hytale"]');
+    hytaleDraft.elements.namedItem("accountId").value = "123e4567-e89b-12d3-a456-426614174000";
+    hytaleDraft.elements.namedItem("externalId").value = "323e4567-e89b-12d3-a456-426614174000";
+    hytaleDraft.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(requests.some(request => request.url === "/api/action"
+      && JSON.parse(request.options.body).action === "account.link"
+      && JSON.parse(request.options.body).fields.platform === "hytale"
+      && JSON.parse(request.options.body).fields.externalId === "323e4567-e89b-12d3-a456-426614174000")).toBe(true));
     target.querySelector('[data-view-target="operations"]').click();
     const messageForm = target.querySelector('[data-action="chat.say"]');
     const broadcastForm = target.querySelector('[data-action="event.broadcast"]');

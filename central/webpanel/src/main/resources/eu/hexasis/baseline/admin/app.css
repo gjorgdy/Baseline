@@ -73,6 +73,8 @@ table.account-identity-table { table-layout: auto; }
 table.account-identity-table th:nth-child(1), table.account-identity-table td:nth-child(1) { width: 180px; }
 table.account-identity-table th:nth-child(2), table.account-identity-table td:nth-child(2) { width: 150px; }
 table.account-identity-table td:nth-child(-n+2) { overflow-wrap: anywhere; }
+table.other-platform-account-table th:last-child,
+table.other-platform-account-table td:last-child:not([colspan]) { width: auto; text-align: left; overflow-wrap: anywhere; }
 table.scope-resource-table { table-layout: fixed; }
 table.scope-resource-table th:nth-child(-n+2), table.scope-resource-table td:nth-child(-n+2) { width: 20%; }
 table.scope-resource-table th:last-child, table.scope-resource-table td:last-child:not([colspan]) { width: 120px; }

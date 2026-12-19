@@ -77,7 +77,8 @@ function renderList(container, rows, emptyMessage) {
   }
   container.replaceChildren(...rows.map(([name, value]) => {
     const row = node("div", "list-row");
-    row.append(node("strong", "", name), node("span", "", value));
+    const valueElement = value instanceof Node ? value : node("span", "", value);
+    row.append(node("strong", "", name), valueElement);
     return row;
   }));
 }
@@ -142,7 +143,9 @@ export function renderOverview(data) {
   renderChannels(data.channels || [], data.servers);
   renderRoles(data);
   updateWorldMapServerOptions(data.servers);
-  renderList(document.querySelector("#overview-servers"), data.servers.map(server => [server.name, server.online ? "Online" : "Offline"]), "No servers registered.");
+  renderList(document.querySelector("#overview-servers"), data.servers.map(server => [server.name,
+    node("span", server.online ? "status online" : "status offline", server.online ? "Online" : "Offline")]),
+  "No servers registered.");
   const mappings = [
     ...data.discordChannels.map(mapping => [mapping.baselineChannel, `#${mapping.discordChannelId}`]),
     ...data.discordRoles.map(mapping => [mapping.baselineRole, mapping.discordRoleId])

@@ -10,6 +10,10 @@ import {
 const accountsElement = document.querySelector("#accounts");
 const discordAccountLinksElement = document.querySelector("#discord-account-links");
 const minecraftAccountLinksElement = document.querySelector("#minecraft-account-links");
+const hytaleAccountLinksElement = document.querySelector("#hytale-account-links");
+const otherPlatformAccountLinksElement = document.querySelector("#other-platform-account-links");
+const recognizedLinkPlatforms = new Set(["discord", "minecraft", "hytale"]);
+const platformLabels = { discord: "Discord", minecraft: "Minecraft", hytale: "Hytale" };
 
 export function renderAccounts() {
   if (!state.accountRows.length) {
@@ -95,13 +99,15 @@ function createAccountDraftRow() {
 export function renderAccountLinks(data) {
   renderPlatformAccountLinks(discordAccountLinksElement, data.accounts, "discord");
   renderPlatformAccountLinks(minecraftAccountLinksElement, data.accounts, "minecraft");
+  renderPlatformAccountLinks(hytaleAccountLinksElement, data.accounts, "hytale");
+  renderOtherPlatformAccountLinks(data.accounts);
 }
 
 function renderPlatformAccountLinks(container, accounts, platform) {
   const linkedAccounts = accounts.flatMap(account => account.links
     .filter(link => link.platform === platform)
     .map(link => ({ account, link })));
-  const platformName = platform === "discord" ? "Discord" : "Minecraft";
+  const platformName = platformLabels[platform];
   const draftKind = `account-link-${platform}`;
   const rows = linkedAccounts.map(({ account, link }) => {
     const row = node("tr");
@@ -136,6 +142,7 @@ function createAccountLinkDraftRow(accounts, platform) {
   const accountCell = node("td");
   const nicknameCell = node("td", "muted", "—");
   const usernameCell = node("td", "muted", "—");
+  const platformName = platformLabels[platform];
   const form = resourceEditForm("account.link", { platform });
   const draftKind = `account-link-${platform}`;
   form.dataset.draftKind = draftKind;
@@ -167,7 +174,7 @@ function createAccountLinkDraftRow(accounts, platform) {
   const externalIdCell = node("td");
   const externalIdPattern = platform === "discord" ? "[0-9]{1,24}"
     : "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
-  const externalIdLabel = platform === "discord" ? "Discord user ID" : "Minecraft UUID";
+  const externalIdLabel = platform === "discord" ? "Discord user ID" : `${platformName} UUID`;
   const externalIdInput = resourceEditInput(form.id, "externalId", "", externalIdLabel, {
     maxLength: platform === "discord" ? 24 : 36,
     pattern: externalIdPattern
@@ -181,7 +188,7 @@ function createAccountLinkDraftRow(accounts, platform) {
   if (platform === "discord") {
     externalIdInput.required = true;
     row.append(accountCell, nicknameCell, usernameCell, externalIdCell, actionCell);
-  } else {
+  } else if (platform === "minecraft") {
     const usernameInput = resourceEditInput(form.id, "minecraftUsername", "", "Minecraft username", {
       minLength: 3, maxLength: 16, pattern: "[A-Za-z0-9_]{3,16}"
     });
@@ -192,8 +199,33 @@ function createAccountLinkDraftRow(accounts, platform) {
     externalIdInput.addEventListener("input", updateRequirements);
     updateRequirements();
     row.append(accountCell, nicknameCell, usernameCell, externalIdCell, actionCell);
+  } else {
+    externalIdInput.required = true;
+    row.append(accountCell, nicknameCell, usernameCell, externalIdCell, actionCell);
   }
   return row;
+}
+
+function renderOtherPlatformAccountLinks(accounts) {
+  const linkedAccounts = accounts.flatMap(account => account.links
+    .filter(link => !recognizedLinkPlatforms.has(link.platform))
+    .map(link => ({ account, link })));
+  const rows = linkedAccounts.map(({ account, link }) => {
+    const row = node("tr");
+    row.append(node("td", "account-id", account.id), node("td", "", link.platform));
+    const externalIdCell = node("td", "account-link-id-cell");
+    externalIdCell.append(node("span", "identity", link.externalId));
+    row.append(externalIdCell);
+    return row;
+  });
+  if (!rows.length) {
+    const row = node("tr");
+    const cell = node("td", "muted", "No unrecognized platform links configured.");
+    cell.colSpan = 3;
+    row.append(cell);
+    rows.push(row);
+  }
+  otherPlatformAccountLinksElement.replaceChildren(...rows);
 }
 
 export function updateMinecraftLinkRequirements(usernameInput, uuidInput) {

@@ -113,10 +113,17 @@
             </table></div>
           </section>
           <section class="card">
-            <div class="card-heading"><div><h2>Hytale links</h2></div><div class="heading-actions"><input type="search" data-table-search="#hytale-account-links" placeholder="Search Hytale links" aria-label="Search Hytale links"></div></div>
+            <div class="card-heading"><div><h2>Hytale links</h2></div><div class="heading-actions"><input type="search" data-table-search="#hytale-account-links" placeholder="Search Hytale links" aria-label="Search Hytale links"><button class="quiet-button" type="button" data-create-resource="account-link-hytale">Create link</button></div></div>
             <div class="table-scroll"><table class="account-identity-table">
               <thead><tr><th>Account ID</th><th>Nickname</th><th>Hytale username</th><th>Hytale UUID</th><th data-actions-column>Actions</th></tr></thead>
-              <tbody id="hytale-account-links"><tr><td colspan="5" class="muted">Hytale links will be available in a future implementation.</td></tr></tbody>
+              <tbody id="hytale-account-links"><tr><td colspan="5" class="muted">Loading Hytale links…</td></tr></tbody>
+            </table></div>
+          </section>
+          <section class="card">
+            <div class="card-heading"><div><h2>Unrecognized platform links</h2></div><div class="heading-actions"><input type="search" data-table-search="#other-platform-account-links" placeholder="Search platform links" aria-label="Search unrecognized platform links"></div></div>
+            <div class="table-scroll"><table class="account-identity-table other-platform-account-table">
+              <thead><tr><th>Account ID</th><th>Platform</th><th>External ID</th></tr></thead>
+              <tbody id="other-platform-account-links"><tr><td colspan="3" class="muted">Loading platform links…</td></tr></tbody>
             </table></div>
           </section>
         </div>
@@ -126,7 +133,7 @@
         <div class="server-inventory-layout">
           <section class="card">
             <div class="card-heading"><div><h2>Servers</h2></div><div class="heading-actions"><input type="search" data-table-search="#servers" placeholder="Search servers" aria-label="Search servers"><button class="quiet-button" type="button" data-create-resource="server">Create server</button></div></div>
-            <div class="table-scroll"><table><thead><tr><th>Server ID</th><th>Display Name</th><th>Profile picture URL</th><th>Connection</th><th data-actions-column>Actions</th></tr></thead><tbody id="servers"><tr><td colspan="5" class="muted">Loading servers…</td></tr></tbody></table></div>
+            <div class="table-scroll"><table><thead><tr><th>Server ID</th><th>Display Name</th><th>Platform</th><th>Profile picture URL</th><th>Connection</th><th data-actions-column>Actions</th></tr></thead><tbody id="servers"><tr><td colspan="6" class="muted">Loading servers…</td></tr></tbody></table></div>
           </section>
           <aside class="card server-details-panel" aria-labelledby="server-details-title">
             <div class="card-heading"><div><h2 id="server-details-title">Selected server</h2><p id="server-details-subtitle" class="muted">Select a server to view its live details.</p></div></div>
