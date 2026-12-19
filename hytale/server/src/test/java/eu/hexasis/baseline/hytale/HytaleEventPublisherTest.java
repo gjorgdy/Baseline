@@ -56,6 +56,29 @@ final class HytaleEventPublisherTest {
 		}
 	}
 
+	@Test
+	@Tag("TestID=VCS-UT-HYT-017")
+	void publishesPlayerDeathWithNativeMessageAndNicknameFallback() {
+		RelayConnection connection = new RelayConnection(config(), TEST_LOGGER, ignored -> { });
+		try {
+			Registry.setNickname(PLAYER_ID, "BaselineAlex");
+			assertEquals("BaselineAlex died",
+					HytaleEventPublisher.playerDiedMessage(PLAYER_ID, "HytaleAlex", null));
+			assertEquals("HytaleAlex was slain by a Cave Golem",
+					HytaleEventPublisher.playerDiedMessage(
+							PLAYER_ID, "HytaleAlex", "HytaleAlex was slain by a Cave Golem"));
+			assertEquals(RelayConnection.SendResult.NOT_CONNECTED,
+					HytaleEventPublisher.sendPlayerDied(
+							connection, 0xAA0000, PLAYER_ID, "HytaleAlex", null));
+
+			Registry.remove(PLAYER_ID);
+			assertEquals("HytaleAlex died",
+					HytaleEventPublisher.playerDiedMessage(PLAYER_ID, "HytaleAlex", null));
+		} finally {
+			Registry.remove(PLAYER_ID);
+		}
+	}
+
 	private static Config config() {
 		return new Config(URI.create("ws://127.0.0.1:25579/baseline"),
 				"survival", "Survival", null, "Baseline", "#55FFFF", "#55FF55", "#FFAA00",

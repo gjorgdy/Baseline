@@ -24,4 +24,19 @@ final class HytaleEventPublisher {
 		return connection.sendEvent(
 				color, "Player left", null, null, playerName + " left the server");
 	}
+
+	static RelayConnection.SendResult sendPlayerDied(
+			RelayConnection connection, int color, UUID playerId, String username, String deathMessage) {
+		String playerName = Registry.displayNameFor(playerId, username);
+		return connection.sendEvent(color, "Player died", null, null,
+				playerDiedMessage(playerId, username, deathMessage), playerName,
+				Registry.roleColorValueFor(playerId));
+	}
+
+	static String playerDiedMessage(UUID playerId, String username, String deathMessage) {
+		if (deathMessage != null && !deathMessage.isBlank()) {
+			return deathMessage;
+		}
+		return Registry.displayNameFor(playerId, username) + " died";
+	}
 }

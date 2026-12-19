@@ -7,6 +7,7 @@ import com.hypixel.hytale.server.core.event.events.player.PlayerChatEvent;
 import com.hypixel.hytale.server.core.event.events.player.PlayerConnectEvent;
 import com.hypixel.hytale.server.core.event.events.player.PlayerDisconnectEvent;
 import com.hypixel.hytale.server.core.modules.accesscontrol.AccessControlModule;
+import com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
@@ -53,6 +54,7 @@ public final class BaselineHytalePlugin extends JavaPlugin {
 		getEventRegistry().registerGlobal(PlayerDisconnectEvent.class, this::handlePlayerDisconnect);
 		getEventRegistry().registerAsyncGlobal(
 				PlayerChatEvent.class, event -> event.thenApply(this::handlePlayerChat));
+		getEntityStoreRegistry().registerSystem(new HytaleDeathEventSystem(this::handlePlayerDeath));
 	}
 
 	@Override
@@ -115,6 +117,17 @@ public final class BaselineHytalePlugin extends JavaPlugin {
 		if (connection != null && config != null) {
 			HytaleEventPublisher.sendPlayerLeft(
 					connection, color(config.leaveEventColorHex()), player.getUsername());
+		}
+	}
+
+	private void handlePlayerDeath(PlayerRef player, DeathComponent death) {
+		RelayConnection connection = runtime.connection();
+		Config config = runtime.config();
+		if (connection != null && config != null) {
+			String deathMessage = death.getDeathMessage() == null
+					? null : death.getDeathMessage().getAnsiMessage();
+			HytaleEventPublisher.sendPlayerDied(connection, color(config.deathEventColorHex()),
+					player.getUuid(), player.getUsername(), deathMessage);
 		}
 	}
 
