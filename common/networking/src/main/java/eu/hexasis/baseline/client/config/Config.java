@@ -15,6 +15,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.regex.Pattern;
 
+/**
+ * Legacy flat configuration API retained for compatibility; prefer {@link ClientConfig} or the game-server subtype.
+ *
+ * @deprecated Use category-based configuration classes instead.
+ */
+@Deprecated
 public record Config(
 		URI endpoint,
 		String serverId,

@@ -1,13 +1,12 @@
 package eu.hexasis.baseline.client.connection;
 
-import eu.hexasis.baseline.client.config.Config;
+import eu.hexasis.baseline.client.config.ClientConfigTestFixtures;
 import eu.hexasis.baseline.client.logging.Logger;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -41,9 +40,8 @@ final class RelayConnectionStatusTest {
 		try {
 			relay.start();
 			assertTrue(relay.awaitStarted());
-			Config config = new Config(URI.create("ws://127.0.0.1:" + relay.getPort() + "/baseline"),
-					"survival", "Survival", null, "Baseline", "#55FFFF", "#55FF55", "#FFAA00",
-					"#FF5555", "#AA55FF", null, false);
+			var config = ClientConfigTestFixtures.forServer("survival", "Survival",
+					"ws://127.0.0.1:" + relay.getPort() + "/baseline");
 			connection = new RelayConnection(config, TEST_LOGGER, ignored -> { });
 			BaselineServerStatus.Player player = new BaselineServerStatus.Player(PLAYER_ID, "Alex");
 

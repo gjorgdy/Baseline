@@ -2,7 +2,8 @@ package eu.hexasis.baseline.central;
 
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
-import eu.hexasis.baseline.client.config.Config;
+import eu.hexasis.baseline.server.config.GameServerConfig;
+import eu.hexasis.baseline.server.config.GameServerConfigDefaults;
 
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
@@ -23,10 +24,10 @@ public final class MinecraftServerClient {
 		if (args.length != 0) {
 			throw new IllegalArgumentException("Configure the console client in config/baseline-client.json");
 		}
-		Config config = Config.loadOrCreate(
+		GameServerConfig config = GameServerConfig.loadOrCreate(
 				Path.of("config", "baseline-client.json"),
 				"console-client", "Console Client", "C",
-				BaselineProtocol.serverColorHex("console-client"));
+				BaselineProtocol.serverColorHex("console-client"), "minecraft", new GameServerConfigDefaults());
 		UUID playerUuid = UUID.nameUUIDFromBytes(
 				(config.serverId() + ":" + config.serverName()).getBytes(StandardCharsets.UTF_8));
 		try (HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()) {
@@ -87,7 +88,7 @@ public final class MinecraftServerClient {
 	}
 
 	private static void sendMessage(
-				WebSocket socket, Config config, UUID playerUuid, String channel, String message) {
+				WebSocket socket, GameServerConfig config, UUID playerUuid, String channel, String message) {
 		if (message.isBlank()) {
 			System.out.println("Message cannot be empty.");
 			return;

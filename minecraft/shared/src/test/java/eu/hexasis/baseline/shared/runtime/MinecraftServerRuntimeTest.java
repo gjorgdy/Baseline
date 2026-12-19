@@ -1,6 +1,6 @@
 package eu.hexasis.baseline.shared.runtime;
 
-import eu.hexasis.baseline.client.config.Config;
+import com.google.gson.JsonObject;
 import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.client.logging.Logger;
 import eu.hexasis.baseline.client.nickname.Registry;
@@ -15,6 +15,7 @@ import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
+import eu.hexasis.baseline.server.config.GameServerConfig;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -231,7 +232,7 @@ final class MinecraftServerRuntimeTest {
 
 	private static final class TestHost implements MinecraftServerRuntimeHost<Object> {
 		private final Path cachePath;
-		private final Config config;
+		private final GameServerConfig config;
 		private final CountDownLatch mentionSuggestionsDelivered = new CountDownLatch(1);
 		private List<BaselineServerStatus.Player> players = List.of();
 		private UUID mentionSuggestionPlayerId;
@@ -243,9 +244,33 @@ final class MinecraftServerRuntimeTest {
 
 		private TestHost(Path cachePath, boolean whitelistEnabled, URI relayUri) {
 			this.cachePath = cachePath;
-			config = new Config(relayUri, "survival", "Survival",
-					null, "Baseline", "#55FFFF", "#55FF55", "#FFAA00", "#FF5555", "#AA55FF",
-					null, whitelistEnabled);
+			config = createConfig(relayUri, whitelistEnabled);
+		}
+
+		private static GameServerConfig createConfig(URI relayUri, boolean whitelistEnabled) {
+			JsonObject configuration = new JsonObject();
+			JsonObject platform = new JsonObject();
+			platform.addProperty("id", "minecraft");
+			configuration.add("platform", platform);
+			JsonObject centralServer = new JsonObject();
+			centralServer.addProperty("url", relayUri.toString());
+			centralServer.add("access_token", null);
+			configuration.add("central_server", centralServer);
+			JsonObject thisServer = new JsonObject();
+			thisServer.addProperty("id", "survival");
+			thisServer.addProperty("display_name", "Survival");
+			thisServer.add("profile_picture_url", null);
+			thisServer.addProperty("label", "Baseline");
+			thisServer.addProperty("color", "#55FFFF");
+			configuration.add("this_server", thisServer);
+			JsonObject whitelist = new JsonObject();
+			whitelist.addProperty("enabled", whitelistEnabled);
+			whitelist.add("server_id", null);
+			whitelist.addProperty("role_id", "whitelist");
+			configuration.add("whitelist", whitelist);
+			configuration.add("events", new JsonObject());
+			configuration.add("language", new JsonObject());
+			return GameServerConfig.fromJson(configuration);
 		}
 
 		@Override
@@ -254,12 +279,12 @@ final class MinecraftServerRuntimeTest {
 		}
 
 		@Override
-		public Config createConfig(Object server) {
+		public GameServerConfig createConfig(Object server) {
 			return config;
 		}
 
 		@Override
-		public Cache createWhitelistCache(Object server, Config config) {
+		public Cache createWhitelistCache(Object server, GameServerConfig config) {
 			return new Cache(cachePath);
 		}
 
@@ -290,7 +315,7 @@ final class MinecraftServerRuntimeTest {
 		}
 
 		@Override
-		public void displayMessage(Object server, Config config, BaselineChatMessage message) {
+		public void displayMessage(Object server, GameServerConfig config, BaselineChatMessage message) {
 		}
 
 		@Override
@@ -298,7 +323,7 @@ final class MinecraftServerRuntimeTest {
 		}
 
 		@Override
-		public void displayEvent(Object server, Config config, BaselineEvent event) {
+		public void displayEvent(Object server, GameServerConfig config, BaselineEvent event) {
 		}
 
 		@Override

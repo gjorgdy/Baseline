@@ -1,13 +1,12 @@
 package eu.hexasis.baseline.hytale;
 
-import eu.hexasis.baseline.client.config.Config;
 import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.client.logging.Logger;
 import eu.hexasis.baseline.client.nickname.Registry;
+import eu.hexasis.baseline.server.config.GameServerConfig;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.net.URI;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -168,9 +167,7 @@ final class HytaleEventPublisherTest {
 				HytaleEventPublisher.playerAvatarUrl(PLAYER_ID));
 	}
 
-	private static Config config() {
-		return new Config(URI.create("ws://127.0.0.1:25579/baseline"),
-				"survival", "Survival", null, "Baseline", "#55FFFF", "#55FF55", "#FFAA00",
-				"#FF5555", "#AA55FF", null, false);
+	private static GameServerConfig config() {
+		return HytaleTestConfig.create();
 	}
 }

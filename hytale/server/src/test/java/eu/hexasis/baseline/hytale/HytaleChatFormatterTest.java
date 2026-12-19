@@ -1,13 +1,12 @@
 package eu.hexasis.baseline.hytale;
 
 import com.hypixel.hytale.server.core.Message;
-import eu.hexasis.baseline.client.config.Config;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineUser;
+import eu.hexasis.baseline.server.config.GameServerConfig;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.net.URI;
 import java.util.Map;
 import java.util.UUID;
 
@@ -15,9 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 final class HytaleChatFormatterTest {
 	private static final UUID PLAYER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
-	private static final Config CONFIG = new Config(URI.create("ws://127.0.0.1:25579/baseline"),
-			"survival", "Survival", null, "H", "#55FFFF", "#55FF55", "#FFAA00",
-			"#FF5555", "#AA55FF", null, false);
+	private static final GameServerConfig CONFIG = HytaleTestConfig.create();
 
 	@Test
 	@Tag("TestID=VCS-UT-HYT-014")

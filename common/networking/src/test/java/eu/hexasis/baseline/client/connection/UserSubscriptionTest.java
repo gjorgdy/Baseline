@@ -1,6 +1,6 @@
 package eu.hexasis.baseline.client.connection;
 
-import eu.hexasis.baseline.client.config.Config;
+import eu.hexasis.baseline.client.config.ClientConfigTestFixtures;
 import eu.hexasis.baseline.client.logging.Logger;
 import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
@@ -21,7 +21,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -207,9 +206,8 @@ final class UserSubscriptionTest {
 		cache.replacePlayers(List.of(new BaselinePlayerProfile(PLAYER_ID, "OldNickname", "#112233")));
 		AtomicReference<Set<UUID>> revokedPlayers = new AtomicReference<>(Set.of());
 		RelayConnection connection = new RelayConnection(
-				new Config(URI.create("ws://127.0.0.1:25579/baseline"), "survival", "Survival",
-						null, "Baseline", "#55FFFF", "#55FF55", "#FFAA00", "#FF5555", "#AA55FF",
-						"server-token", true),
+				ClientConfigTestFixtures.forServer(
+						"survival", "Survival", "ws://127.0.0.1:25579/baseline", "server-token"),
 				TEST_LOGGER, ignored -> { }, ignored -> { }, ignored -> { }, cache,
 				ignored -> { }, ignored -> { }, revokedPlayers::set);
 		BaselineWhitelistSnapshot snapshot = new BaselineWhitelistSnapshot(
@@ -231,9 +229,8 @@ final class UserSubscriptionTest {
 			java.util.function.Consumer<BaselineChatMessage> chatHandler,
 			java.util.function.Consumer<UUID> nicknameUpdateHandler) {
 		return new RelayConnection(
-				new Config(URI.create("ws://127.0.0.1:25579/baseline"), "survival", "Survival",
-						null, "Baseline", "#55FFFF", "#55FF55", "#FFAA00", "#FF5555", "#AA55FF",
-						null, false),
+				ClientConfigTestFixtures.forServer(
+						"survival", "Survival", "ws://127.0.0.1:25579/baseline"),
 				TEST_LOGGER, chatHandler, nicknameUpdateHandler, ignored -> { });
 	}
 }

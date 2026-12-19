@@ -62,7 +62,7 @@ The table lists the 13 implementation modules declared in `settings.gradle`. Gra
 | [`:central:sqlite`](central/sqlite/README.md) | SQLite schema and persistence adapters. | `:central:application` |
 | [`:central:discord`](central/discord/README.md) | Optional Discord chat, account, role, and webhook adapter. | `:central:application`, `:common:protocol` |
 | [`:central:webpanel`](central/webpanel/README.md) | Embedded management HTTP/API and Svelte frontend. | `:central:application` |
-| [`:central:bootstrap`](central/bootstrap/README.md) | Runnable Central composition root and operator entrypoint. | `:central:application`, `:central:sqlite`, `:central:discord`, `:central:webpanel`, `:common:networking`, `:common:protocol` |
+| [`:central:bootstrap`](central/bootstrap/README.md) | Runnable Central composition root and operator entrypoint. | `:central:application`, `:central:sqlite`, `:central:discord`, `:central:webpanel`, `:common:gameserver`, `:common:networking`, `:common:protocol` |
 | [`:minecraft:shared`](minecraft/shared/README.md) | Common Minecraft lifecycle and loader bridge. | `:common:gameserver`, `:common:client` |
 | [`:minecraft:fabric`](minecraft/fabric/README.md) | Fabric entrypoints, hooks, and packaged mod. | `:common:protocol`, `:common:networking`, `:common:client`, `:common:gameserver`, `:minecraft:shared` |
 | [`:minecraft:neoforge`](minecraft/neoforge/README.md) | NeoForge entrypoints, hooks, and packaged mod. | `:common:protocol`, `:common:networking`, `:common:client`, `:common:gameserver`, `:minecraft:shared` |
@@ -86,6 +86,7 @@ graph LR
   Bootstrap --> Sqlite
   Bootstrap --> Discord
   Bootstrap --> WebPanel
+  Bootstrap --> GameServer
   Bootstrap --> Networking
   Bootstrap --> Protocol
   MinecraftShared[minecraft:shared] --> GameServer

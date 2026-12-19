@@ -1,8 +1,8 @@
 package eu.hexasis.baseline.server.runtime;
 
-import eu.hexasis.baseline.client.config.Config;
 import eu.hexasis.baseline.client.logging.Logger;
 import eu.hexasis.baseline.client.whitelist.Cache;
+import eu.hexasis.baseline.server.config.GameServerConfig;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineMentionSuggestion;
@@ -29,7 +29,7 @@ public interface ServerRuntimeHost<S> {
 	 * @param server platform server instance whose configuration is needed
 	 * @return configuration to use for this server
 	 */
-	Config createConfig(S server);
+	GameServerConfig createConfig(S server);
 
 	/**
 	 * Creates the local whitelist snapshot cache associated with a server instance.
@@ -38,7 +38,7 @@ public interface ServerRuntimeHost<S> {
 	 * @param config configuration containing the cache location and related settings
 	 * @return initialized whitelist cache
 	 */
-	Cache createWhitelistCache(S server, Config config);
+	Cache createWhitelistCache(S server, GameServerConfig config);
 
 	/**
 	 * Creates a logger adapter backed by the platform's logging facility.
@@ -71,7 +71,7 @@ public interface ServerRuntimeHost<S> {
 	 * @param config server configuration controlling presentation
 	 * @param message relayed Baseline chat message
 	 */
-	void displayMessage(S server, Config config, BaselineChatMessage message);
+	void displayMessage(S server, GameServerConfig config, BaselineChatMessage message);
 
 	/**
 	 * Refreshes player-facing names and items after a relayed nickname update.
@@ -88,7 +88,7 @@ public interface ServerRuntimeHost<S> {
 	 * @param config server configuration controlling presentation
 	 * @param event relayed Baseline event
 	 */
-	void displayEvent(S server, Config config, BaselineEvent event);
+	void displayEvent(S server, GameServerConfig config, BaselineEvent event);
 
 	/**
 	 * Delivers a private message only if its recipient is online when the server processes it.

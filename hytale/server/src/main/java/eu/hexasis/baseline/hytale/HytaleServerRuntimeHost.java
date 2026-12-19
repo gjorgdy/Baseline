@@ -5,7 +5,7 @@ import com.hypixel.hytale.server.core.Message;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
-import eu.hexasis.baseline.client.config.Config;
+import eu.hexasis.baseline.client.config.LanguageConfig;
 import eu.hexasis.baseline.client.logging.Logger;
 import eu.hexasis.baseline.client.whitelist.Cache;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
@@ -14,6 +14,8 @@ import eu.hexasis.baseline.protocol.BaselineMentionSuggestion;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
+import eu.hexasis.baseline.server.config.GameServerConfig;
+import eu.hexasis.baseline.server.config.GameServerConfigDefaults;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -57,12 +59,22 @@ final class HytaleServerRuntimeHost implements eu.hexasis.baseline.server.runtim
 	}
 
 	@Override
-	public Config createConfig(HytaleServer server) {
+	public GameServerConfig createConfig(HytaleServer server) {
 		Path configFile = plugin.getDataDirectory().resolve("config.json5");
 		try {
-			Config config = Config.loadOrCreate(
-					configFile, "hytale-server", "Hytale Server", "H", "#55FFFF", "hytale");
-			if (!config.platform().equals("hytale")) {
+			GameServerConfigDefaults defaults = new GameServerConfigDefaults()
+					.registerEvent("join_color", "#55FF55")
+					.registerEvent("leave_color", "#FF5555")
+					.registerEvent("death_color", "#AA0000")
+					.registerEvent("dimension_changed_color", "#1780f8")
+					.registerLanguageMessage("whitelist_login_denied",
+							LanguageConfig.defaults().whitelistLoginDenied())
+					.registerLanguageMessage("whitelist_access_revoked",
+							LanguageConfig.defaults().whitelistAccessRevoked())
+					.registerLanguageMessage("baseline_busy", LanguageConfig.defaults().baselineBusy());
+			GameServerConfig config = GameServerConfig.loadOrCreate(
+					configFile, "hytale-server", "Hytale Server", "H", "#55FFFF", "hytale", defaults);
+			if (!config.platformId().equals("hytale")) {
 				throw new IllegalStateException("Hytale server configuration platform must be hytale");
 			}
 			return config;
@@ -72,7 +84,7 @@ final class HytaleServerRuntimeHost implements eu.hexasis.baseline.server.runtim
 	}
 
 	@Override
-	public Cache createWhitelistCache(HytaleServer server, Config config) {
+	public Cache createWhitelistCache(HytaleServer server, GameServerConfig config) {
 		return new Cache(plugin.getDataDirectory().resolve("player_cache.json"));
 	}
 
@@ -116,7 +128,7 @@ final class HytaleServerRuntimeHost implements eu.hexasis.baseline.server.runtim
 	}
 
 	@Override
-	public void displayMessage(HytaleServer server, Config config, BaselineChatMessage message) {
+	public void displayMessage(HytaleServer server, GameServerConfig config, BaselineChatMessage message) {
 		broadcast(HytaleChatFormatter.format(config, message, plugin.connection()));
 	}
 
@@ -125,7 +137,7 @@ final class HytaleServerRuntimeHost implements eu.hexasis.baseline.server.runtim
 	}
 
 	@Override
-	public void displayEvent(HytaleServer server, Config config, BaselineEvent event) {
+	public void displayEvent(HytaleServer server, GameServerConfig config, BaselineEvent event) {
 		String title = event.title() == null ? "Baseline event" : event.title();
 		String content = event.content() == null ? "" : event.content();
 		broadcast(Message.raw(content.isBlank() ? title : title + ": " + content));

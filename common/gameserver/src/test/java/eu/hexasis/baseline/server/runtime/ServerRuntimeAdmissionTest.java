@@ -1,7 +1,5 @@
 package eu.hexasis.baseline.server.runtime;
 
-import eu.hexasis.baseline.client.config.Config;
-import eu.hexasis.baseline.client.config.LanguageConfig;
 import eu.hexasis.baseline.client.logging.Logger;
 import eu.hexasis.baseline.client.whitelist.Cache;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
@@ -11,11 +9,12 @@ import eu.hexasis.baseline.protocol.BaselinePlayerProfile;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
+import eu.hexasis.baseline.server.config.GameServerConfig;
+import eu.hexasis.baseline.server.config.GameServerConfigFixtures;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
@@ -76,13 +75,12 @@ final class ServerRuntimeAdmissionTest {
 	}
 
 	private static final class FakeHost implements ServerRuntimeHost<Object> {
-		private final Config config;
+		private final GameServerConfig config;
 		private final Cache cache;
 
 		private FakeHost(Path cachePath, boolean whitelistEnabled) {
-			config = new Config(URI.create("ws://127.0.0.1:8080/baseline"), "hytale-server", "Hytale Server",
-					null, "H", "#55FFFF", "#55FF55", "#FF5555", "#FF5555", "#AAAAAA",
-					null, whitelistEnabled, null, "whitelist", LanguageConfig.defaults(), "hytale");
+			config = GameServerConfigFixtures.forServer(
+					"hytale", "hytale-server", "Hytale Server", "ws://127.0.0.1:8080/baseline", whitelistEnabled);
 			cache = new Cache(cachePath);
 		}
 
@@ -92,12 +90,12 @@ final class ServerRuntimeAdmissionTest {
 		}
 
 		@Override
-		public Config createConfig(Object server) {
+		public GameServerConfig createConfig(Object server) {
 			return config;
 		}
 
 		@Override
-		public Cache createWhitelistCache(Object server, Config config) {
+		public Cache createWhitelistCache(Object server, GameServerConfig config) {
 			return cache;
 		}
 
@@ -128,7 +126,7 @@ final class ServerRuntimeAdmissionTest {
 		}
 
 		@Override
-		public void displayMessage(Object server, Config config, BaselineChatMessage message) {
+		public void displayMessage(Object server, GameServerConfig config, BaselineChatMessage message) {
 		}
 
 		@Override
@@ -136,7 +134,7 @@ final class ServerRuntimeAdmissionTest {
 		}
 
 		@Override
-		public void displayEvent(Object server, Config config, BaselineEvent event) {
+		public void displayEvent(Object server, GameServerConfig config, BaselineEvent event) {
 		}
 
 		@Override

@@ -1,22 +1,21 @@
 package eu.hexasis.baseline.client.connection;
 
-import eu.hexasis.baseline.client.config.Config;
+import eu.hexasis.baseline.client.config.ClientConfig;
+import eu.hexasis.baseline.client.config.ClientConfigTestFixtures;
 import eu.hexasis.baseline.client.image.UploadChunker;
 import eu.hexasis.baseline.client.logging.Logger;
 import eu.hexasis.baseline.protocol.BaselineImageUpload;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.net.URI;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 final class ImageUploadTest {
 	private static final UUID PLAYER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
-	private static final Config CONFIG = new Config(
-			URI.create("ws://127.0.0.1:25579/baseline"), "survival", "Survival", null,
-			"S", "#123456", "#55FF55", "#FFAA00", "#FF5555", "#AA55FF", null, false);
+	private static final ClientConfig CONFIG = ClientConfigTestFixtures.forServer(
+			"survival", "Survival", "ws://127.0.0.1:25579/baseline");
 	private static final Logger LOGGER = new Logger() {
 		@Override
 		public void info(String message) {

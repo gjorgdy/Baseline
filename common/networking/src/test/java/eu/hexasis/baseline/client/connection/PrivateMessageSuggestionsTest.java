@@ -1,13 +1,12 @@
 package eu.hexasis.baseline.client.connection;
 
-import eu.hexasis.baseline.client.config.Config;
+import eu.hexasis.baseline.client.config.ClientConfigTestFixtures;
 import eu.hexasis.baseline.client.logging.Logger;
 import eu.hexasis.baseline.protocol.BaselineOnlinePlayer;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
@@ -34,9 +33,8 @@ final class PrivateMessageSuggestionsTest {
 	@Tag("TestID=VCS-UT-PM-005")
 	void suggestsOnlinePlayersAcrossServersAndRemovesPlayersWhenTheyGoOffline() {
 		RelayConnection connection = new RelayConnection(
-				new Config(URI.create("ws://127.0.0.1:25579/baseline"), "survival", "Survival",
-						null, "Baseline", "#55FFFF", "#55FF55", "#FFAA00", "#FF5555", "#AA55FF",
-						null, false),
+				ClientConfigTestFixtures.forServer(
+						"survival", "Survival", "ws://127.0.0.1:25579/baseline"),
 				TEST_LOGGER, ignored -> { }, ignored -> { }, ignored -> { }, null);
 
 		connection.handleServerFrame(BaselineProtocol.parseFrame(BaselineProtocol.encodePlayerPresence(

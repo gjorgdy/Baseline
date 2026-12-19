@@ -9,7 +9,6 @@ import eu.hexasis.baseline.client.chat.ChannelPolicy;
 import eu.hexasis.baseline.client.chat.ChatTooltipText;
 import eu.hexasis.baseline.client.chat.MarkdownParser;
 import eu.hexasis.baseline.client.chat.PrivateMessageNameColor;
-import eu.hexasis.baseline.client.config.Config;
 import eu.hexasis.baseline.client.config.LanguageConfig;
 import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.client.connection.MentionSuggestionsReceiver;
@@ -17,8 +16,10 @@ import eu.hexasis.baseline.client.image.UploadReceiver;
 import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
 import eu.hexasis.baseline.shared.chat.MessageUtils;
+import eu.hexasis.baseline.shared.config.MinecraftGameServerConfigDefaults;
 import eu.hexasis.baseline.shared.runtime.MinecraftServerRuntime;
 import eu.hexasis.baseline.shared.runtime.MinecraftServerRuntimeHost;
+import eu.hexasis.baseline.server.config.GameServerConfig;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
@@ -210,7 +211,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		}
 		event.setCanceled(true);
 		if (runtime.connection() == null) {
-			Config currentConfig = runtime.config() == null
+			GameServerConfig currentConfig = runtime.config() == null
 					? createConfig(event.getPlayer().level().getServer()) : runtime.config();
 			if (!RelayConnection.normalizeMessage(event.getRawText()).isBlank()) {
 				displayMessage(event.getPlayer().level().getServer(), currentConfig,
@@ -234,13 +235,13 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 	}
 
 	@Override
-	public Cache createWhitelistCache(MinecraftServer server, Config config) {
+	public Cache createWhitelistCache(MinecraftServer server, GameServerConfig config) {
 		var configDirectory = FMLPaths.CONFIGDIR.get();
 		return new Cache(configDirectory.resolve("baseline").resolve("player_cache.json"));
 	}
 
 	@Override
-	public Config createConfig(MinecraftServer server) {
+	public GameServerConfig createConfig(MinecraftServer server) {
 		var configDirectory = FMLPaths.CONFIGDIR.get();
 		var baselineConfigDirectory = configDirectory.resolve("baseline");
 		var configFile = baselineConfigDirectory.resolve("config.json5");
@@ -250,26 +251,26 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		String channelColor = BaselineProtocol.serverColorHex(serverId);
 		try {
 			if (server.isSingleplayer()) {
-				return Config.loadOrDefault(
-						configFile, serverId, serverName, channelLabel, channelColor);
+				return GameServerConfig.loadOrDefault(configFile, serverId, serverName,
+						channelLabel, channelColor, "minecraft", MinecraftGameServerConfigDefaults.create());
 			}
-			return Config.loadOrCreate(
-						configFile, serverId, serverName, channelLabel, channelColor);
+			return GameServerConfig.loadOrCreate(configFile, serverId, serverName,
+						channelLabel, channelColor, "minecraft", MinecraftGameServerConfigDefaults.create());
 		} catch (IOException e) {
 			throw new IllegalStateException("Could not load server config.", e);
 		}
 	}
 
-	private static LanguageConfig language(Config config) {
+	private static LanguageConfig language(GameServerConfig config) {
 		return config == null ? LanguageConfig.defaults() : config.language();
 	}
 
-	private static Component sendWarning(Config config, String reason) {
+	private static Component sendWarning(GameServerConfig config, String reason) {
 		return Component.literal(language(config).messageSendFailed(reason))
 				.withStyle(ChatFormatting.RED);
 	}
 
-	private static Component sendImageWarning(Config config, String reason) {
+	private static Component sendImageWarning(GameServerConfig config, String reason) {
 		return Component.literal(language(config).imageShareFailed(reason)).withStyle(ChatFormatting.RED);
 	}
 
@@ -326,7 +327,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 
 	public static Component whitelistDenial(String playerName, UUID playerId) {
 		MinecraftServerRuntime<MinecraftServer> currentRuntime = activeRuntime;
-		Config config = currentRuntime == null ? null : currentRuntime.config();
+		GameServerConfig config = currentRuntime == null ? null : currentRuntime.config();
 		RelayConnection connection = currentRuntime == null ? null : currentRuntime.connection();
 		String serverId = connection != null ? connection.serverScope()
 				: config == null ? "unknown" : config.serverId();
@@ -385,25 +386,25 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 
 	public static int joinEventColorValue() {
 		MinecraftServerRuntime<MinecraftServer> currentRuntime = activeRuntime;
-		Config config = currentRuntime == null ? null : currentRuntime.config();
+		GameServerConfig config = currentRuntime == null ? null : currentRuntime.config();
 		return config == null ? 0x55FF55 : Integer.parseInt(config.joinEventColorHex().substring(1), 16);
 	}
 
 	public static int leaveEventColorValue() {
 		MinecraftServerRuntime<MinecraftServer> currentRuntime = activeRuntime;
-		Config config = currentRuntime == null ? null : currentRuntime.config();
+		GameServerConfig config = currentRuntime == null ? null : currentRuntime.config();
 		return config == null ? 0xFF5555 : Integer.parseInt(config.leaveEventColorHex().substring(1), 16);
 	}
 
 	public static int deathEventColorValue() {
 		MinecraftServerRuntime<MinecraftServer> currentRuntime = activeRuntime;
-		Config config = currentRuntime == null ? null : currentRuntime.config();
+		GameServerConfig config = currentRuntime == null ? null : currentRuntime.config();
 		return config == null ? 0xAA0000 : Integer.parseInt(config.deathEventColorHex().substring(1), 16);
 	}
 
 	public static int advancementEventColorValue() {
 		MinecraftServerRuntime<MinecraftServer> currentRuntime = activeRuntime;
-		Config config = currentRuntime == null ? null : currentRuntime.config();
+		GameServerConfig config = currentRuntime == null ? null : currentRuntime.config();
 		return config == null ? 0xAA55FF : Integer.parseInt(config.advancementEventColorHex().substring(1), 16);
 	}
 
@@ -447,7 +448,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		String playerName = Registry.displayNameFor(player.getUUID(), player.getGameProfile().getName());
 		int roleColor = Registry.roleColorValueFor(player.getUUID());
 		String content = playerName + " joined the game";
-		Config currentConfig = runtime.config();
+		GameServerConfig currentConfig = runtime.config();
 		if (currentConfig == null) {
 			return;
 		}
@@ -488,7 +489,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 
 	@Override
 	public void displayMessage(
-			MinecraftServer server, Config config, BaselineChatMessage message) {
+			MinecraftServer server, GameServerConfig config, BaselineChatMessage message) {
 		UUID playerId = message.user().minecraftUuid();
 		if (BaselineProtocol.isOfflineChannel(message.channel())
 				&& playerId != null && runtime.markOfflineWarning(playerId)) {
@@ -501,7 +502,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 	}
 
 	private void replayRecentMessages(
-			net.minecraft.server.level.ServerPlayer player, Config config) {
+			net.minecraft.server.level.ServerPlayer player, GameServerConfig config) {
 		if (config == null) {
 			return;
 		}
@@ -514,7 +515,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		}
 	}
 
-	private Component formatMessage(Config config, BaselineChatMessage message) {
+	private Component formatMessage(GameServerConfig config, BaselineChatMessage message) {
 		RelayConnection connection = runtime.connection();
 		String displayName = message.user().displayName();
 		int roleColor = message.user().roleColor() == null
@@ -599,7 +600,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 	}
 
 	@Override
-	public void displayEvent(MinecraftServer server, Config config, BaselineEvent event) {
+	public void displayEvent(MinecraftServer server, GameServerConfig config, BaselineEvent event) {
 		server.getPlayerList().broadcastSystemMessage(formatEvent(config, event), false);
 	}
 
@@ -736,7 +737,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 								}))));
 	}
 
-	private Component formatEvent(Config config, BaselineEvent event) {
+	private Component formatEvent(GameServerConfig config, BaselineEvent event) {
 		RelayConnection connection = runtime.connection();
 		if (event.title().equals("server_started")) {
 			return MessageUtils.prependPipe(

@@ -13,7 +13,7 @@ import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import eu.hexasis.baseline.client.connection.RelayConnection;
-import eu.hexasis.baseline.client.config.Config;
+import eu.hexasis.baseline.server.config.GameServerConfig;
 import eu.hexasis.baseline.server.runtime.ServerRuntime;
 
 import java.util.Optional;
@@ -99,7 +99,7 @@ public final class BaselineHytalePlugin extends JavaPlugin {
 		runtime.updateConnectedPlayerUsername(server, player.getUuid(), player.getUsername());
 		runtime.publishServerStatus(server);
 		RelayConnection connection = runtime.connection();
-		Config config = runtime.config();
+		GameServerConfig config = runtime.config();
 		if (connection != null && config != null) {
 			HytaleEventPublisher.sendPlayerJoined(
 					connection, color(config.joinEventColorHex()), player.getUuid(), player.getUsername());
@@ -116,7 +116,7 @@ public final class BaselineHytalePlugin extends JavaPlugin {
 					changedDimension, player.getUuid(), player.getUsername(), dimensionName)));
 			if (changedDimension) {
 				RelayConnection connection = runtime.connection();
-				Config config = runtime.config();
+				GameServerConfig config = runtime.config();
 				if (connection != null && config != null) {
 					HytaleEventPublisher.sendDimensionChanged(
 							connection, color(config.dimensionChangedEventColorHex()),
@@ -134,7 +134,7 @@ public final class BaselineHytalePlugin extends JavaPlugin {
 		disconnectingPlayers.add(player.getUuid());
 		runtime.publishServerStatus(server);
 		RelayConnection connection = runtime.connection();
-		Config config = runtime.config();
+		GameServerConfig config = runtime.config();
 		if (connection != null && config != null) {
 			HytaleEventPublisher.sendPlayerLeft(
 					connection, color(config.leaveEventColorHex()), player.getUuid(), player.getUsername());
@@ -151,7 +151,7 @@ public final class BaselineHytalePlugin extends JavaPlugin {
 
 	private void handlePlayerDeath(PlayerRef player, DeathComponent death) {
 		RelayConnection connection = runtime.connection();
-		Config config = runtime.config();
+		GameServerConfig config = runtime.config();
 		if (connection != null && config != null) {
 			String deathMessage = death.getDeathMessage() == null
 					? null : death.getDeathMessage().getAnsiMessage();
@@ -161,7 +161,7 @@ public final class BaselineHytalePlugin extends JavaPlugin {
 	}
 
 	private PlayerChatEvent handlePlayerChat(PlayerChatEvent event) {
-		Config config = runtime.config();
+		GameServerConfig config = runtime.config();
 		if (config == null) {
 			return event;
 		}
@@ -182,7 +182,7 @@ public final class BaselineHytalePlugin extends JavaPlugin {
 	}
 
 	private String disconnectMessage() {
-		Config config = runtime.config();
+		GameServerConfig config = runtime.config();
 		return config == null ? "Unable to verify Baseline server access."
 				: config.language().whitelistLoginDenied();
 	}

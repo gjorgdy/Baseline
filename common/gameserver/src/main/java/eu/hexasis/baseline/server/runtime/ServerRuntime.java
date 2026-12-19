@@ -2,11 +2,11 @@ package eu.hexasis.baseline.server.runtime;
 
 import eu.hexasis.baseline.client.chat.EventDisplayPolicy;
 import eu.hexasis.baseline.client.chat.MessageHistory;
-import eu.hexasis.baseline.client.config.Config;
 import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.client.image.UploadReceiver;
 import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
+import eu.hexasis.baseline.server.config.GameServerConfig;
 
 import java.util.Optional;
 import java.util.Set;
@@ -27,7 +27,7 @@ public class ServerRuntime<S> {
 	private ServerRuntimeHost<S> host;
 	private volatile RelayConnection connection;
 	private UploadReceiver imageUploadReceiver;
-	private volatile Config config;
+	private volatile GameServerConfig config;
 	private volatile Cache whitelistCache;
 	private volatile Set<UUID> connectedWhitelistPlayers = Set.of();
 	private volatile boolean connectedWhitelistLoaded;
@@ -171,7 +171,7 @@ public class ServerRuntime<S> {
 	}
 
 	/** Returns the active configuration, or {@code null} before preparation or after shutdown. */
-	public Config config() {
+	public GameServerConfig config() {
 		return config;
 	}
 
@@ -192,11 +192,11 @@ public class ServerRuntime<S> {
 
 	/** Checks current access and obtains the player's profile before allowing a login. */
 	public boolean isPlayerAllowedToJoin(String username, UUID playerId) {
-		Config currentConfig = config;
+		GameServerConfig currentConfig = config;
 		if (currentConfig == null) {
 			return true;
 		}
-		boolean whitelistEnabled = currentConfig.whitelistEnabled();
+		boolean whitelistEnabled = currentConfig.whitelist().booleanValue("enabled", true);
 		RelayConnection currentConnection = connection;
 		if (currentConnection != null) {
 			currentConnection.beginLocalPlayerLogin(playerId);
@@ -248,7 +248,7 @@ public class ServerRuntime<S> {
 			return CompletableFuture.failedFuture(
 					new IllegalArgumentException("Login username and player UUID must be provided"));
 		}
-		Config currentConfig = config;
+		GameServerConfig currentConfig = config;
 		if (currentConfig == null) {
 			return CompletableFuture.completedFuture(true);
 		}
@@ -262,13 +262,13 @@ public class ServerRuntime<S> {
 					.orTimeout(LOGIN_CHECK_TIMEOUT_SECONDS, TimeUnit.SECONDS)
 					.handle((result, failure) -> {
 						if (failure == null) {
-							if (currentConfig.whitelistEnabled() && !result.whitelisted()) {
+							if (currentConfig.whitelist().booleanValue("enabled", true) && !result.whitelisted()) {
 								return false;
 							}
 							PlayerLoginProfileResolver.applyCentralProfile(result);
 							return true;
 						}
-						if (currentConfig.whitelistEnabled() && currentConnection.isConnected()) {
+						if (currentConfig.whitelist().booleanValue("enabled", true) && currentConnection.isConnected()) {
 							return false;
 						}
 						return applyCachedLoginProfile(currentConfig, playerId, username);
@@ -323,7 +323,7 @@ public class ServerRuntime<S> {
 	}
 
 	private RelayConnection createConnection(S server) {
-		Config currentConfig = config;
+		GameServerConfig currentConfig = config;
 		return new RelayConnection(currentConfig, host.createLogger(),
 				message -> host.execute(server, () -> {
 					messageHistory.add(message);
@@ -349,19 +349,19 @@ public class ServerRuntime<S> {
 				this::updateConnectedWhitelist);
 	}
 
-	private boolean applyCachedLoginProfile(Config currentConfig, UUID playerId, String username) {
+	private boolean applyCachedLoginProfile(GameServerConfig currentConfig, UUID playerId, String username) {
 		var cachedProfile = PlayerLoginProfileResolver.cachedProfile(
-				whitelistCache, playerId, currentConfig.whitelistEnabled());
+				whitelistCache, playerId, currentConfig.whitelist().booleanValue("enabled", true));
 		if (cachedProfile == null) {
-			return !currentConfig.whitelistEnabled();
+			return !currentConfig.whitelist().booleanValue("enabled", true);
 		}
 		PlayerLoginProfileResolver.applyCachedProfile(cachedProfile, playerId, username);
 		return true;
 	}
 
 	private boolean isPlayerAllowedByCurrentState(UUID playerId) {
-		Config currentConfig = config;
-		if (currentConfig == null || !currentConfig.whitelistEnabled()) {
+		GameServerConfig currentConfig = config;
+		if (currentConfig == null || !currentConfig.whitelist().booleanValue("enabled", true)) {
 			return true;
 		}
 		RelayConnection currentConnection = connection;

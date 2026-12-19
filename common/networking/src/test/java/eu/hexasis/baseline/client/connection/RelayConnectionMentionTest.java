@@ -1,11 +1,11 @@
 package eu.hexasis.baseline.client.connection;
 
-import eu.hexasis.baseline.client.config.Config;
+import eu.hexasis.baseline.client.config.ClientConfig;
+import eu.hexasis.baseline.client.config.ClientConfigTestFixtures;
 import eu.hexasis.baseline.client.logging.Logger;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.net.URI;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
@@ -44,9 +44,7 @@ final class RelayConnectionMentionTest {
 				() -> connection.requestMentionSuggestions("x".repeat(129)).get(1, TimeUnit.SECONDS));
 	}
 
-	private static Config config() {
-		return new Config(URI.create("ws://127.0.0.1:25579/baseline"),
-				"survival", "Survival", null, "Baseline", "#55FFFF", "#55FF55", "#FFAA00",
-				"#FF5555", "#AA55FF", null, false);
+	private static ClientConfig config() {
+		return ClientConfigTestFixtures.forServer("survival", "Survival", "ws://127.0.0.1:25579/baseline");
 	}
 }

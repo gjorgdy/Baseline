@@ -2,10 +2,10 @@ package eu.hexasis.baseline.hytale;
 
 import com.hypixel.hytale.server.core.Message;
 import eu.hexasis.baseline.client.chat.MarkdownParser;
-import eu.hexasis.baseline.client.config.Config;
 import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.server.config.GameServerConfig;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,7 +19,7 @@ final class HytaleChatFormatter {
 	private HytaleChatFormatter() {
 	}
 
-	static Message format(Config config, BaselineChatMessage message, RelayConnection connection) {
+	static Message format(GameServerConfig config, BaselineChatMessage message, RelayConnection connection) {
 		String networkScope = connection == null ? "baseline" : connection.networkScope();
 		String generalChannelName = connection == null ? "general" : connection.generalChannelName();
 		String localChannel = connection == null

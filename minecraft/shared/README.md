@@ -1,6 +1,6 @@
 # Minecraft Shared Adapter
 
-Gradle module `:minecraft:shared` contains loader-neutral Minecraft integration code that bridges Minecraft callbacks and player operations to the shared game-server runtime and client features. Loader-specific events and packaging remain in the Fabric and NeoForge modules.
+Gradle module `:minecraft:shared` contains loader-neutral Minecraft integration code that bridges Minecraft callbacks and player operations to the shared game-server runtime and client features. It registers Minecraft's event colors and language messages with `GameServerConfigDefaults`; loader-specific events and packaging remain in the Fabric and NeoForge modules.
 
 **Direct project dependencies:** `:common:gameserver` and `:common:client`.
 

@@ -12,6 +12,7 @@ dependencies {
 	implementation project(':central:sqlite')
 	implementation project(':central:discord')
 	implementation project(':central:webpanel')
+	implementation project(':common:gameserver')
 	implementation project(':common:networking')
 	implementation project(':common:protocol')
 	implementation libs.gson

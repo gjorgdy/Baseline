@@ -2,7 +2,7 @@ package eu.hexasis.baseline.client.connection;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import eu.hexasis.baseline.client.config.Config;
+import eu.hexasis.baseline.client.config.ClientConfig;
 import eu.hexasis.baseline.client.image.UploadAssembler;
 import eu.hexasis.baseline.client.logging.Logger;
 import eu.hexasis.baseline.client.nickname.Registry;
@@ -73,7 +73,7 @@ public final class RelayConnection {
 		QUEUE_FULL
 	}
 
-	private final Config config;
+	private final ClientConfig config;
 	private final Logger logger;
 	private final Consumer<BaselineChatMessage> chatHandler;
 	private final Consumer<BaselineEvent> eventHandler;
@@ -117,14 +117,14 @@ public final class RelayConnection {
 	private boolean awaitingInitialSync;
 
 	public RelayConnection(
-			Config config,
+			ClientConfig config,
 			Logger logger,
 			Consumer<BaselineChatMessage> chatHandler) {
 		this(config, logger, chatHandler, ignored -> { }, ignored -> { });
 	}
 
 	public RelayConnection(
-			Config config,
+			ClientConfig config,
 			Logger logger,
 			Consumer<BaselineChatMessage> chatHandler,
 			Consumer<UUID> nicknameUpdateHandler) {
@@ -132,7 +132,7 @@ public final class RelayConnection {
 	}
 
 	public RelayConnection(
-			Config config,
+			ClientConfig config,
 			Logger logger,
 			Consumer<BaselineChatMessage> chatHandler,
 			Consumer<UUID> nicknameUpdateHandler,
@@ -141,7 +141,7 @@ public final class RelayConnection {
 	}
 
 	public RelayConnection(
-			Config config,
+			ClientConfig config,
 			Logger logger,
 			Consumer<BaselineChatMessage> chatHandler,
 			Consumer<UUID> nicknameUpdateHandler,
@@ -152,7 +152,7 @@ public final class RelayConnection {
 	}
 
 	public RelayConnection(
-			Config config,
+			ClientConfig config,
 			Logger logger,
 			Consumer<BaselineChatMessage> chatHandler,
 			Consumer<UUID> nicknameUpdateHandler,
@@ -165,7 +165,7 @@ public final class RelayConnection {
 	}
 
 	public RelayConnection(
-			Config config,
+			ClientConfig config,
 			Logger logger,
 			Consumer<BaselineChatMessage> chatHandler,
 			Consumer<UUID> nicknameUpdateHandler,
@@ -179,7 +179,7 @@ public final class RelayConnection {
 	}
 
 	public RelayConnection(
-			Config config,
+			ClientConfig config,
 			Logger logger,
 			Consumer<BaselineChatMessage> chatHandler,
 			Consumer<UUID> nicknameUpdateHandler,
@@ -199,7 +199,7 @@ public final class RelayConnection {
 		this.privateMessageResultHandler = privateMessageResultHandler;
 		this.whitelistUpdatedHandler = whitelistUpdatedHandler;
 		this.whitelistSnapshotHandler = whitelistSnapshotHandler;
-		this.serverScope = config.serverId();
+		this.serverScope = serverId(config);
 	}
 
 	public void start() {
@@ -236,8 +236,8 @@ public final class RelayConnection {
 			}
 		}
 		chatHandler.accept(new BaselineChatMessage(
-				serverScope, config.serverName(), channel, user, message,
-				BaselinePlatform.fromId(config.platform()).displayName(), originalUsername)
+				serverScope, serverName(config), channel, user, message,
+				BaselinePlatform.fromId(config.platformId()).displayName(), originalUsername)
 					.withMentionColors(Map.copyOf(mentionColors)));
 		return SendResult.ACCEPTED;
 	}
@@ -322,7 +322,7 @@ public final class RelayConnection {
 		String frame;
 		try {
 			frame = BaselineProtocol.encodePlayerLoginRequest(
-					new BaselinePlayerLoginRequest(requestId, playerId, username, config.platform()));
+					new BaselinePlayerLoginRequest(requestId, playerId, username, config.platformId()));
 		} catch (IllegalArgumentException e) {
 			return CompletableFuture.failedFuture(e);
 		}
@@ -372,7 +372,7 @@ public final class RelayConnection {
 	public SendResult sendEvent(
 			int color, String title, String icon, String image, String content, String author, Integer authorColor) {
 		BaselineEvent event = new BaselineEvent(
-				serverScope, config.serverName(),
+				serverScope, serverName(config),
 				localChatChannel(),
 				color, title, icon, image, content, author, authorColor);
 		BaselineProtocol.validateEvent(event);
@@ -396,7 +396,7 @@ public final class RelayConnection {
 		localPlayerIds = Set.copyOf(currentLocalPlayerIds);
 		pendingLocalPlayerLogins.removeAll(currentLocalPlayerIds);
 		BaselineServerStatus status = new BaselineServerStatus(
-				serverScope, config.serverName(), uptimeSeconds, maxPlayers, players, config.platform());
+				serverScope, serverName(config), uptimeSeconds, maxPlayers, players, config.platformId());
 		String frame = BaselineProtocol.encodeServerStatus(status);
 		synchronized (connectionLock) {
 			latestServerStatus = status;
@@ -467,7 +467,7 @@ public final class RelayConnection {
 		Set<UUID> onlinePlayerIds = new HashSet<>();
 		onlinePlayers.clear();
 		for (BaselineOnlinePlayer player : syncedPlayers) {
-			if (player.platform().equals(config.platform())) {
+			if (player.platform().equals(config.platformId())) {
 				onlinePlayers.put(player.serverId() + ":" + player.playerId(), player);
 			}
 		}
@@ -485,29 +485,37 @@ public final class RelayConnection {
 		retainedPlayerIds.addAll(pendingLocalPlayerLogins);
 		Registry.retainOnlinePlayers(retainedPlayerIds).forEach(nicknameUpdateHandler);
 		for (UUID playerId : onlinePlayerIds) {
-			requestUserSubscription(config.platform(), playerId);
+			requestUserSubscription(config.platformId(), playerId);
 		}
 		return true;
 	}
 
 	public static BaselineChatMessage offlineChatMessage(
-			Config config, UUID playerUuid, String playerName, String text) {
-		return offlineChatMessage(config, playerUuid, playerName, text, config.serverId());
+			ClientConfig config, UUID playerUuid, String playerName, String text) {
+		return offlineChatMessage(config, playerUuid, playerName, text, serverId(config));
 	}
 
 	private static BaselineChatMessage offlineChatMessage(
-			Config config, UUID playerUuid, String playerName, String text, String serverId) {
+			ClientConfig config, UUID playerUuid, String playerName, String text, String serverId) {
 		String message = normalizeMessage(text);
 		String originalUsername = Registry.originalUsernameFor(playerUuid, playerName);
-		return new BaselineChatMessage(serverId, config.serverName(),
+		return new BaselineChatMessage(serverId, serverName(config),
 				BaselineProtocol.offlineChannelForServer(serverId),
 				gameUser(config, playerUuid, Registry.displayNameFor(playerUuid, playerName)), message,
-				BaselinePlatform.fromId(config.platform()).displayName(), originalUsername);
+				BaselinePlatform.fromId(config.platformId()).displayName(), originalUsername);
 	}
 
-	private static BaselineUser gameUser(Config config, UUID playerUuid, String nickname) {
-		return new BaselineUser(playerUuid, nickname, Map.of(config.platform(), playerUuid.toString()),
+	private static BaselineUser gameUser(ClientConfig config, UUID playerUuid, String nickname) {
+		return new BaselineUser(playerUuid, nickname, Map.of(config.platformId(), playerUuid.toString()),
 				Registry.roleColorFor(playerUuid));
+	}
+
+	private static String serverId(ClientConfig config) {
+		return config.category("this_server").requireString("id");
+	}
+
+	private static String serverName(ClientConfig config) {
+		return config.category("this_server").requireString("display_name");
 	}
 
 	public static String normalizeMessage(String text) {
@@ -740,7 +748,7 @@ public final class RelayConnection {
 
 	private void applyPlayerPresence(BaselinePlayerPresence presence) {
 		BaselineOnlinePlayer player = presence.player();
-		if (!player.platform().equals(config.platform())) {
+		if (!player.platform().equals(config.platformId())) {
 			return;
 		}
 		String key = player.serverId() + ":" + player.playerId();
@@ -766,7 +774,7 @@ public final class RelayConnection {
 		try {
 			BaselineUserUpdate update = BaselineProtocol.decodeUserUpdate(frame);
 			BaselineUserSubscription subscription = new BaselineUserSubscription(update.platform(), update.playerId());
-			if (!update.platform().equals(config.platform()) || !isOnline(update.platform(), update.playerId())
+			if (!update.platform().equals(config.platformId()) || !isOnline(update.platform(), update.playerId())
 					|| !requestedUserSubscriptions.contains(subscription)) {
 				return;
 			}
@@ -835,7 +843,7 @@ public final class RelayConnection {
 	private void handlePlayerLoginResult(Frame frame) {
 		try {
 			BaselinePlayerLoginResult result = BaselineProtocol.decodePlayerLoginResult(frame);
-			if (!config.platform().equals(result.platform())) {
+			if (!config.platformId().equals(result.platform())) {
 				throw new IllegalArgumentException("Player login result platform does not match this connection");
 			}
 			CompletableFuture<BaselinePlayerLoginResult> pending = pendingPlayerLoginChecks.remove(result.requestId());
@@ -907,7 +915,7 @@ public final class RelayConnection {
 		try {
 			BaselineWhitelistSnapshot snapshot = BaselineProtocol.decodeWhitelistSnapshot(frame);
 			if (config.serverToken() == null || !serverScope.equals(snapshot.serverId())
-					|| !config.platform().equals(snapshot.platform())) {
+					|| !config.platformId().equals(snapshot.platform())) {
 				throw new IllegalArgumentException("Whitelist snapshot is not for this authenticated server");
 			}
 			List<BaselinePlayerProfile> completeSnapshot = whitelistSnapshotAssembler.accept(

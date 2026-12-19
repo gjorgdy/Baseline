@@ -1,7 +1,8 @@
 package eu.hexasis.baseline.client.connection;
 
 import com.google.gson.JsonObject;
-import eu.hexasis.baseline.client.config.Config;
+import eu.hexasis.baseline.client.config.ClientConfig;
+import eu.hexasis.baseline.client.config.ConfigCategory;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
 
@@ -15,7 +16,7 @@ final class RelaySocketListener implements WebSocket.Listener {
 	private static final Pattern CHANNEL_NAME_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
 
 	private final RelayConnection connection;
-	private final Config config;
+	private final ClientConfig config;
 	private final CompletableFuture<Void> registration = new CompletableFuture<>();
 	private final CompletableFuture<Void> closed = new CompletableFuture<>();
 	private final StringBuilder text = new StringBuilder();
@@ -23,7 +24,7 @@ final class RelaySocketListener implements WebSocket.Listener {
 	private volatile WebSocket socket;
 	private volatile boolean cancelled;
 
-	RelaySocketListener(RelayConnection connection, Config config) {
+	RelaySocketListener(RelayConnection connection, ClientConfig config) {
 		this.connection = connection;
 		this.config = config;
 	}
@@ -45,12 +46,14 @@ final class RelaySocketListener implements WebSocket.Listener {
 			return;
 		}
 		JsonObject registrationData = new JsonObject();
-		registrationData.addProperty("server_name", config.serverName());
-		registrationData.addProperty("platform", config.platform());
-		registrationData.addProperty("profile_picture_url", config.profilePictureUrl());
+		ConfigCategory thisServer = config.category("this_server");
+		ConfigCategory whitelist = config.category("whitelist");
+		registrationData.addProperty("server_name", thisServer.requireString("display_name"));
+		registrationData.addProperty("platform", config.platformId());
+		registrationData.addProperty("profile_picture_url", thisServer.string("profile_picture_url"));
 		registrationData.addProperty("server_token", config.serverToken());
-		registrationData.addProperty("whitelist_server_id", config.whitelistServerId());
-		registrationData.addProperty("whitelist_role_id", config.whitelistRoleId());
+		registrationData.addProperty("whitelist_server_id", whitelist.string("server_id"));
+		registrationData.addProperty("whitelist_role_id", whitelist.string("role_id", "whitelist"));
 		String hello = BaselineProtocol.frame("HELLO", registrationData);
 		webSocket.sendText(hello, true).whenComplete((ignored, error) -> {
 			if (error != null) {
