@@ -601,6 +601,10 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains(".overview-list-scroll { gap: 0; max-height: 180px; padding-right: 4px; overflow-y: auto; overscroll-behavior: contain; }"));
 			assertTrue(styles.body().contains(".overview-player-list { max-height: 108px; }"));
 			assertTrue(styles.body().contains(".overview-server-list { max-height: 168px; }"));
+			assertTrue(styles.body().contains(".overview-player-list .list-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }"));
+			assertTrue(styles.body().contains(".overview-player-name, .overview-server-name { display: inline-flex; align-items: center; justify-self: start; gap: 5px; min-width: 0; }"));
+			assertTrue(styles.body().contains(".overview-server-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-width: 0; }"));
+			assertTrue(styles.body().contains(".overview-server-heading > .status { justify-self: end; }"));
 			assertTrue(styles.body().contains(".overview-player-activity { display: grid; max-height: 132px; overflow-y: auto; overscroll-behavior: contain; }"));
 			assertTrue(styles.body().contains(".overview-audit-list { display: grid; max-height: 132px; overflow-y: auto; overscroll-behavior: contain; }"));
 			assertTrue(styles.body().contains(".link-user-filter-control { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; width: min(100%, 360px); margin: 0; }"));

@@ -19,6 +19,7 @@ const dateRangeFilter = initializeDateRangeFilter({
   endDateField: document.querySelector("#statistics-end-date-field")
 });
 let latestRequest = 0;
+let requestedPlayerId = "";
 
 function formatNumber(value) {
   return new Intl.NumberFormat().format(value || 0);
@@ -274,6 +275,17 @@ async function refreshStatistics() {
     const hasUserFilter = Boolean(statisticsUser.value);
     updateServerOptions(statistics.serverOptions);
     updateUserOptions(statistics.userOptions);
+    if (requestedPlayerId) {
+      const selectedPlayer = [...statisticsUser.options]
+        .find(option => option.value === requestedPlayerId);
+      const playerId = requestedPlayerId;
+      requestedPlayerId = "";
+      if (selectedPlayer) {
+        statisticsUser.value = playerId;
+        refreshStatistics();
+        return;
+      }
+    }
     renderSummary(statistics, hasUserFilter);
     renderActivity(statistics.activity);
     renderServerEngagement(statistics.serverEngagement, hasUserFilter);
@@ -288,6 +300,22 @@ async function refreshStatistics() {
     if (requestId !== latestRequest) return;
     statisticsStatus.textContent = error.message;
   }
+}
+
+export function openPlayerStatistics(playerId = "") {
+  requestedPlayerId = playerId;
+  if (playerId) {
+    const playerOption = [...statisticsUser.options].find(option => option.value === playerId);
+    if (playerOption) {
+      requestedPlayerId = "";
+      statisticsUser.value = playerId;
+    } else {
+      statisticsUser.value = "";
+    }
+  } else {
+    statisticsUser.value = "";
+  }
+  refreshStatistics();
 }
 
 statisticsForm?.addEventListener("submit", event => {

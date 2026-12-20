@@ -114,29 +114,35 @@ final class CentralAdminPanelService implements AdminPanelService {
 		}
 		overview.add("statistics", statisticsJson);
 		overview.addProperty("globalChannel", server.adminGlobalChannel());
-		JsonArray onlinePlayerJson = new JsonArray();
-		for (BaselineOnlinePlayer player : uniqueOnlinePlayers.values()) {
-			JsonObject playerJson = new JsonObject();
-			playerJson.addProperty("name", player.username() == null || player.username().isBlank()
-					? player.playerId().toString() : player.username());
-			playerJson.addProperty("platform", player.platform());
-			playerJson.addProperty("serverId", player.serverId());
-			playerJson.addProperty("serverName", registeredServers.getOrDefault(player.serverId(), player.serverId()));
-			onlinePlayerJson.add(playerJson);
-		}
-		overview.add("onlinePlayers", onlinePlayerJson);
-
 		List<Account> accountList = accounts.list();
 		Map<BaselineUserSubscription, Account> gameAccounts = new HashMap<>();
-		JsonArray accountJson = new JsonArray();
 		for (Account account : accountList) {
-			accountJson.add(accountJson(account));
 			for (Link link : account.links()) {
 				if (link.platform().equals("minecraft") || link.platform().equals("hytale")) {
 					gameAccounts.put(new BaselineUserSubscription(
 							link.platform(), UUID.fromString(link.externalId())), account);
 				}
 			}
+		}
+		JsonArray onlinePlayerJson = new JsonArray();
+		for (BaselineOnlinePlayer player : uniqueOnlinePlayers.values()) {
+			JsonObject playerJson = new JsonObject();
+			playerJson.addProperty("name", player.username() == null || player.username().isBlank()
+					? player.playerId().toString() : player.username());
+			playerJson.addProperty("platform", player.platform());
+			Account account = gameAccounts.get(new BaselineUserSubscription(player.platform(), player.playerId()));
+			if (account != null) {
+				playerJson.addProperty("userId", account.id().toString());
+			}
+			playerJson.addProperty("serverId", player.serverId());
+			playerJson.addProperty("serverName", registeredServers.getOrDefault(player.serverId(), player.serverId()));
+			onlinePlayerJson.add(playerJson);
+		}
+		overview.add("onlinePlayers", onlinePlayerJson);
+
+		JsonArray accountJson = new JsonArray();
+		for (Account account : accountList) {
+			accountJson.add(accountJson(account));
 		}
 		overview.add("accounts", accountJson);
 		JsonArray roles = new JsonArray();

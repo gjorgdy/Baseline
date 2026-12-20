@@ -738,6 +738,24 @@ final class CentralAdminPanelServiceTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-OVW-005")
+	void onlinePlayerOverviewIncludesBaselineAccountIdForLinkedIdentity() throws Exception {
+		UUID playerId = UUID.fromString("123e4567-e89b-12d3-a456-426614174001");
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("overview-online-player.sqlite"))) {
+			UUID accountId = accounts.create("Alex");
+			accounts.registerServer("survival", "Survival");
+			accounts.link(accountId, "minecraft", playerId.toString());
+			CentralServerOperations server = centralServerOperations(Map.of("survival", "Survival"), Map.of(),
+					Map.of(), List.of(new BaselineOnlinePlayer("survival", playerId, "Alex")));
+
+			JsonObject onlinePlayer = createService(accounts, server).overview()
+					.getAsJsonArray("onlinePlayers").get(0).getAsJsonObject();
+
+			assertEquals(accountId.toString(), onlinePlayer.get("userId").getAsString());
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-HYT-011")
 	void dashboardShowsHytalePlatformLiveAndWhitelistProfiles() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("hytale-admin-panel.sqlite"))) {
@@ -942,6 +960,12 @@ final class CentralAdminPanelServiceTest {
 	private static CentralServerOperations centralServerOperations(
 			Map<String, String> connectedServers, Map<String, BaselineServerStatus> serverStatuses,
 			Map<String, Long> heartbeatAtMillis) {
+		return centralServerOperations(connectedServers, serverStatuses, heartbeatAtMillis, List.of());
+	}
+
+	private static CentralServerOperations centralServerOperations(
+			Map<String, String> connectedServers, Map<String, BaselineServerStatus> serverStatuses,
+			Map<String, Long> heartbeatAtMillis, List<BaselineOnlinePlayer> onlinePlayers) {
 		return new CentralServerOperations() {
 			@Override
 			public Map<String, String> connectedServerNames() {
@@ -950,7 +974,7 @@ final class CentralAdminPanelServiceTest {
 
 			@Override
 			public List<BaselineOnlinePlayer> onlinePlayers() {
-				return List.of();
+				return onlinePlayers;
 			}
 
 			@Override

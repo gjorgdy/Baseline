@@ -32,6 +32,9 @@ tasks.register('buildFrontend', Exec) {
 	inputs.files(fileTree(frontendDirectory) {
 		exclude 'node_modules/**'
 	})
+	inputs.files(fileTree('src/main/resources/eu/hexasis/baseline/admin/js') {
+		include '**/*.js'
+	})
 	outputs.dir(generatedFrontendResources)
 }
 

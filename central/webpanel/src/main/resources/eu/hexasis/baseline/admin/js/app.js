@@ -5,7 +5,7 @@ import { openAssociationDialog, openMergeDialog, performAction } from "./actions
 import "./audit_log.js";
 import { showToast } from "./dom.js";
 import { connectOverviewEvents } from "./overview.js";
-import "./player_stats.js";
+import { openPlayerStatistics } from "./player_stats.js";
 import { cancelResourceDraft, addResourceDraft } from "./resource-drafts.js";
 import { renderServers } from "./servers.js";
 import { initializeTableSearch } from "./table-search.js";
@@ -119,9 +119,18 @@ document.querySelectorAll("[data-view-target]").forEach(link => link.addEventLis
   event.preventDefault();
   setView(link.dataset.viewTarget);
 }));
-document.querySelectorAll("[data-open-view]").forEach(button => button.addEventListener("click", () => {
+document.addEventListener("click", event => {
+  const button = event.target.closest("[data-open-view]");
+  if (!button) return;
+  if (button.dataset.openView === "servers" && button.dataset.serverId && state.overviewData) {
+    state.selectedServerId = button.dataset.serverId;
+    renderServers(state.overviewData.servers);
+  }
   setView(button.dataset.openView);
-}));
+  if (button.dataset.openView === "statistics") {
+    openPlayerStatistics(button.dataset.playerUserId);
+  }
+});
 document.querySelector("#navigation-toggle")?.addEventListener("click", event => {
   setNavigationExpanded(event.currentTarget.getAttribute("aria-expanded") !== "true");
 });

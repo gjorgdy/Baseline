@@ -78,10 +78,35 @@ function renderList(container, rows, emptyMessage) {
   }
   container.replaceChildren(...rows.map(([name, value]) => {
     const row = node("div", "list-row");
+    const nameElement = name instanceof Node ? name : node("strong", "", name);
     const valueElement = value instanceof Node ? value : node("span", "", value);
-    row.append(node("strong", "", name), valueElement);
+    row.append(nameElement, valueElement);
     return row;
   }));
+}
+
+function createOverviewGotoButton(viewName, label, dataName, dataValue) {
+  const button = node("button", "overview-goto-button");
+  button.type = "button";
+  button.dataset.openView = viewName;
+  if (dataValue) button.dataset[dataName] = dataValue;
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("width", "16");
+  icon.setAttribute("height", "16");
+  icon.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M14 4h6v6M20 4 11 13M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6");
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-width", "2.25");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
+  icon.append(path);
+  button.append(icon);
+  return button;
 }
 
 function renderServerCapacity(servers) {
@@ -98,7 +123,10 @@ function renderServerCapacity(servers) {
     const status = server.health === "healthy" || (server.health == null && server.online)
       ? ["online", "Healthy"] : server.health === "waiting"
         ? ["", "Awaiting status"] : ["offline", "Offline"];
-    heading.append(node("strong", "", server.name), node("span", `status ${status[0]}`.trim(), status[1]));
+    const name = node("div", "overview-server-name");
+    name.append(node("strong", "", server.name),
+      createOverviewGotoButton("servers", `Go to Servers page for ${server.name}`, "serverId", server.id));
+    heading.append(name, node("span", `status ${status[0]}`.trim(), status[1]));
     row.append(heading);
 
     const capacity = node("div", "overview-server-capacity");
@@ -285,8 +313,13 @@ export function renderOverview(data) {
   renderRoles(data);
   updateWorldMapServerOptions(data.servers);
   renderServerCapacity(data.servers);
-  renderList(document.querySelector("#overview-players"), (data.onlinePlayers || []).map(player => [player.name,
-    `${formatPlatformName(player.platform)} · ${player.serverName}`]), "No players are online.");
+  renderList(document.querySelector("#overview-players"), (data.onlinePlayers || []).map(player => {
+    const name = node("span", "overview-player-name");
+    name.append(node("strong", "", player.name),
+      createOverviewGotoButton("statistics", `Go to Player Stats page for ${player.name}`,
+        "playerUserId", player.userId));
+    return [name, `${formatPlatformName(player.platform)} · ${player.serverName}`];
+  }), "No players are online.");
   renderRecentPlayerActivity(data.recentPlayerActivity || []);
   renderActivityTrend(data.activityTrend || []);
   renderDiscordStatus(data.discordStatus);

@@ -157,7 +157,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     discordRoles: [],
     globalChannel: "baseline/general",
     onlinePlayers: [
-      { name: "Alex", platform: "minecraft", serverId: "survival", serverName: "Survival" },
+      { name: "Alex", platform: "minecraft", serverId: "survival", serverName: "Survival",
+        userId: "123e4567-e89b-12d3-a456-426614174000" },
       { name: "Sam", platform: "hytale", serverId: "hytale", serverName: "Hytale" },
       { name: "Jordan", platform: "minecraft", serverId: "survival", serverName: "Survival" },
       { name: "Casey", platform: "minecraft", serverId: "survival", serverName: "Survival" }
@@ -355,6 +356,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector("#overview-players").classList.contains("overview-player-list")).toBe(true);
     expect(target.querySelector("#overview-servers").classList.contains("overview-server-list")).toBe(true);
     expect(target.querySelector("#overview-players").textContent).toContain("Alex");
+    expect(target.querySelectorAll("#overview-players .overview-goto-button")).toHaveLength(4);
     expect(target.querySelector("#overview-player-activity").textContent).toContain("Alex");
     expect(target.querySelector("#overview-player-activity").textContent).toContain("joined");
     expect(target.querySelector("#overview-player-activity").textContent).toContain("left");
@@ -408,6 +410,35 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector("#overview-discord-panel").hidden).toBe(false);
     expect(target.querySelector("#servers").textContent).toContain("Minecraft");
     expect(target.querySelector("#servers").textContent).toContain("Hytale");
+    const playerGoto = target.querySelector("#overview-players .overview-goto-button");
+    expect(playerGoto.getAttribute("aria-label")).toBe("Go to Player Stats page for Alex");
+    playerGoto.click();
+    expect(window.location.pathname).toBe("/statistics");
+    await vi.waitFor(() => expect(requests.some(request => request.url.includes(
+      "userId=123e4567-e89b-12d3-a456-426614174000"))).toBe(true));
+    expect(target.querySelector("#statistics-user").value).toBe("123e4567-e89b-12d3-a456-426614174000");
+    target.querySelector('[data-view-target="overview"]').click();
+    const playerName = target.querySelector("#overview-players .overview-player-name");
+    expect(playerName).not.toBeNull();
+    expect(playerName.children[0].textContent).toBe("Alex");
+    expect(playerName.children[1]).toBe(playerGoto);
+    expect(playerGoto.classList.contains("quiet-button")).toBe(false);
+    expect(playerGoto.classList.contains("small-button")).toBe(false);
+    const serverName = target.querySelector('#overview-servers [data-server-id="survival"]')
+      .closest(".overview-server-row").querySelector(".overview-server-name");
+    const serverGoto = target.querySelector('#overview-servers [data-open-view="servers"][data-server-id="survival"]');
+    expect(serverName.children[0].textContent).toBe("Survival");
+    expect(serverName.children[1]).toBe(serverGoto);
+    expect(serverGoto.querySelector("svg")).not.toBeNull();
+    expect(serverGoto.classList.contains("quiet-button")).toBe(false);
+    expect(serverGoto.classList.contains("small-button")).toBe(false);
+    expect(target.querySelectorAll("#overview-servers .overview-goto-button")).toHaveLength(2);
+    serverGoto.click();
+    expect(window.location.pathname).toBe("/servers");
+    expect(target.querySelector(".server-details-panel").hidden).toBe(false);
+    expect(target.querySelector("#server-details-title").textContent).toBe("Survival");
+    target.querySelector("[data-close-server-details]").click();
+    expect(target.querySelector(".server-details-panel").hidden).toBe(true);
     target.querySelector('[data-view-target="links"]').click();
     expect(target.querySelector("#hytale-account-links").textContent).toContain("HytaleAlex");
     expect(target.querySelector("#hytale-account-links").textContent)
