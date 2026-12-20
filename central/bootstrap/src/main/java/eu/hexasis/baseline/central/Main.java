@@ -1,18 +1,32 @@
 package eu.hexasis.baseline.central;
 
+import eu.hexasis.baseline.admin.AdminAuthenticator;
 import eu.hexasis.baseline.admin.AdminOidcConfiguration;
+import eu.hexasis.baseline.admin.AdminPanel;
 import eu.hexasis.baseline.admin.PocketIdOidcClient;
-import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.central.stores.AccountRepositoryFactory;
+import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.discord.Configuration;
 import eu.hexasis.baseline.discord.DiscordEnvironmentSettings;
+import eu.hexasis.baseline.discord.DiscordListenerFactory;
+import eu.hexasis.baseline.discord.EventTaskExecutor;
+import eu.hexasis.baseline.discord.GameProfileResolver;
+import eu.hexasis.baseline.discord.Integration;
+import eu.hexasis.baseline.discord.PlayerDbProfileResolver;
+import eu.hexasis.baseline.discord.Warnings;
 
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 public final class Main {
 	private Main() {
@@ -65,20 +79,65 @@ public final class Main {
 			adminHost = "127.0.0.1";
 		}
 		DiscordEnvironmentSettings discordEnvironment = DiscordEnvironmentSettings.fromEnvironment(environment);
+		GameProfileResolver profileResolver = new PlayerDbProfileResolver(
+				HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build(),
+				URI.create("https://playerdb.co/api/player/"), "Baseline central");
 
 		try (AccountService accounts = new AccountService(
 				AccountRepositoryFactory.openDefault(databaseFile), channelPrefix, generalChannelName)) {
 			CentralSettings storedSettings = CentralSettings.loadOrInitialize(accounts);
 			Configuration effectiveDiscord = discordEnvironment.applyTo(storedSettings.discordConfiguration());
 			effectiveDiscord.validate();
-			CentralSettings settings = new CentralSettings(effectiveDiscord, storedSettings.websocketPath());
-			new BaselineServer(host, port, adminHost, adminPort,
-					new ChatScopeConfiguration(channelPrefix, generalChannelName), accounts, settings,
-					oidcConfiguration.map(PocketIdOidcClient::new).orElse(null), adminEnabled,
-					discordEnvironment).run();
+			ChatScopeConfiguration chatScopes = new ChatScopeConfiguration(channelPrefix, generalChannelName);
+			AdminAuthenticator authenticator = oidcConfiguration.map(PocketIdOidcClient::new).orElse(null);
+			Warnings discordWarnings = new Warnings(effectiveDiscord);
+			String relayHost = host;
+			int relayPort = port;
+			String adminListenHost = adminHost;
+			int adminListenPort = adminPort;
+			try (EventTaskExecutor discordEventTasks = new EventTaskExecutor(discordWarnings)) {
+				IpGeolocationClient geolocationClient = new IpGeolocationClient(HttpClient.newBuilder()
+						.connectTimeout(Duration.ofSeconds(3))
+						.followRedirects(HttpClient.Redirect.NEVER)
+						.build());
+				DiscordListenerFactory listenerFactory = DiscordListenerFactory.standard();
+				CentralRuntimeServices runtimeServices = new CentralRuntimeServices(
+						server -> new CentralConsole(accounts, chatScopes, server::broadcastConsoleFrame,
+								server::connectedServerNames, server::hasChatAudience),
+						accountService -> new PlayerGeolocationService(accountService, geolocationClient),
+						(server, playerIpAddressListener) -> new RelaySocketServer(
+								new InetSocketAddress(relayHost, relayPort), storedSettings.websocketPath(), chatScopes, accounts,
+								server::discordIntegration, playerIpAddressListener),
+						(server, relay) -> new Integration(effectiveDiscord,
+								new AccountServiceDiscordAdapter(accounts), server.adminGlobalChannel(),
+								relay::broadcastDiscordMessage, profileResolver, listenerFactory,
+								discordWarnings, discordEventTasks),
+						server -> new AdminPanel(new InetSocketAddress(adminListenHost, adminListenPort),
+								createAdminPanelService(accounts, server, profileResolver, discordEnvironment), authenticator));
+				new BaselineServer(host, port, adminHost, adminPort,
+						chatScopes, accounts, storedSettings.websocketPath(), effectiveDiscord,
+						adminEnabled, authenticator != null, runtimeServices).run();
+			}
 		} catch (SQLException e) {
 			throw new IllegalStateException("Could not open account database.", e);
 		}
+	}
+
+	private static CentralAdminPanelService createAdminPanelService(AccountService accounts, BaselineServer server,
+			GameProfileResolver profileResolver, DiscordEnvironmentSettings discordEnvironmentSettings) {
+		ExternalUsernameCache discordUsernameCache = new ExternalUsernameCache(discordUserId -> {
+			Integration integration = server.discordIntegration();
+			return integration == null
+					? CompletableFuture.completedFuture(Optional.empty())
+					: integration.resolveDiscordUsername(discordUserId);
+		});
+		ExternalUsernameCache minecraftUsernameCache = new ExternalUsernameCache(
+				profileId -> profileResolver.resolveUsername("minecraft", UUID.fromString(profileId)));
+		ExternalUsernameCache hytaleUsernameCache = new ExternalUsernameCache(
+				profileId -> profileResolver.resolveUsername("hytale", UUID.fromString(profileId)));
+		return new CentralAdminPanelService(accounts, server, new PlayerStatisticsService(accounts, server),
+				server::discordIntegration, discordEnvironmentSettings, profileResolver,
+				discordUsernameCache, minecraftUsernameCache, hytaleUsernameCache);
 	}
 
 	private static String requireValue(String[] args, int index, String option) {

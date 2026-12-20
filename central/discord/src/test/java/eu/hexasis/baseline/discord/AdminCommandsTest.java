@@ -83,10 +83,12 @@ final class AdminCommandsTest {
 		List<SubcommandData> accountCommands = AdminCommands.baselineCommand().getSubcommandGroups().get(1)
 				.getSubcommands();
 
-		assertEquals(List.of("link", "link-username", "link-hytale", "unlink", "import"),
+		assertEquals(List.of("link", "link-username", "link-hytale", "link-hytale-username", "unlink", "import"),
 				accountCommands.stream().map(SubcommandData::getName).toList());
 		assertEquals(List.of("discord-user", "minecraft-username"),
 				accountCommands.get(1).getOptions().stream().map(option -> option.getName()).toList());
+		assertEquals(List.of("discord-user", "hytale-username"),
+				accountCommands.get(3).getOptions().stream().map(option -> option.getName()).toList());
 	}
 
 	@Test
@@ -107,7 +109,7 @@ final class AdminCommandsTest {
 	@Tag("TestID=VCS-UT-DCC-013")
 	void accountImportSupportsAnOptionalRoleFilterAndMinecraftLinking() {
 		SubcommandData importCommand = AdminCommands.baselineCommand().getSubcommandGroups().get(1)
-				.getSubcommands().get(4);
+				.getSubcommands().get(5);
 
 		assertEquals(List.of("role", "link-minecraft"),
 				importCommand.getOptions().stream().map(option -> option.getName()).toList());

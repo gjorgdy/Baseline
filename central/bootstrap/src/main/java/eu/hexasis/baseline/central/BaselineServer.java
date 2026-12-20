@@ -1,11 +1,9 @@
 package eu.hexasis.baseline.central;
 
 import com.google.gson.JsonObject;
-import eu.hexasis.baseline.admin.AdminAuthenticator;
 import eu.hexasis.baseline.admin.AdminPanel;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.discord.Configuration;
-import eu.hexasis.baseline.discord.DiscordEnvironmentSettings;
 import eu.hexasis.baseline.discord.Integration;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
@@ -15,7 +13,6 @@ import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 
 import java.io.IOException;
-import java.net.InetSocketAddress;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +20,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
-final class BaselineServer {
+final class BaselineServer implements CentralServerOperations {
 	private final String host;
 	private final int port;
 	private final String adminHost;
@@ -32,9 +29,9 @@ final class BaselineServer {
 	private final ChatScopeConfiguration chatScopes;
 	private final AccountService accountService;
 	private final Configuration discordConfiguration;
-	private final AdminAuthenticator adminAuthenticator;
 	private final boolean adminPanelEnabled;
-	private final DiscordEnvironmentSettings discordEnvironmentSettings;
+	private final boolean adminAuthenticationEnabled;
+	private final CentralRuntimeServices runtimeServices;
 	private final CentralConsole console;
 	private volatile RelaySocketServer relay;
 	private volatile Integration discordModule;
@@ -44,47 +41,24 @@ final class BaselineServer {
 	BaselineServer(
 			String host, int port, String adminHost, int adminPort,
 			ChatScopeConfiguration chatScopes, AccountService accountService,
-			Configuration discordConfiguration) {
-		this(host, port, adminHost, adminPort, chatScopes, accountService,
-				new CentralSettings(discordConfiguration, WebSocketPath.DEFAULT_PATH), null);
-	}
-
-	BaselineServer(
-			String host, int port, String adminHost, int adminPort,
-			ChatScopeConfiguration chatScopes, AccountService accountService,
-			CentralSettings settings) {
-		this(host, port, adminHost, adminPort, chatScopes, accountService, settings, null);
-	}
-
-	BaselineServer(
-			String host, int port, String adminHost, int adminPort,
-			ChatScopeConfiguration chatScopes, AccountService accountService,
-			CentralSettings settings, AdminAuthenticator adminAuthenticator) {
-		this(host, port, adminHost, adminPort, chatScopes, accountService, settings, adminAuthenticator, true,
-				DiscordEnvironmentSettings.empty());
-	}
-
-	BaselineServer(
-			String host, int port, String adminHost, int adminPort,
-			ChatScopeConfiguration chatScopes, AccountService accountService,
-			CentralSettings settings, AdminAuthenticator adminAuthenticator, boolean adminPanelEnabled,
-			DiscordEnvironmentSettings discordEnvironmentSettings) {
+			String websocketPath, Configuration discordConfiguration, boolean adminPanelEnabled,
+			boolean adminAuthenticationEnabled,
+			CentralRuntimeServices runtimeServices) {
 		this.host = host;
 		this.port = port;
 		this.adminHost = adminHost;
 		this.adminPort = adminPort;
-		this.websocketPath = settings.websocketPath();
+		this.websocketPath = websocketPath;
 		this.chatScopes = chatScopes;
 		this.accountService = accountService;
-		this.discordConfiguration = settings.discordConfiguration();
-		this.adminAuthenticator = adminAuthenticator;
+		this.discordConfiguration = discordConfiguration;
 		this.adminPanelEnabled = adminPanelEnabled;
-		this.discordEnvironmentSettings = discordEnvironmentSettings;
-		console = new CentralConsole(accountService, chatScopes, this::broadcastConsoleFrame,
-				this::connectedServerNames, channel -> relay != null && relay.hasChatAudience(channel));
+		this.adminAuthenticationEnabled = adminAuthenticationEnabled;
+		this.runtimeServices = java.util.Objects.requireNonNull(runtimeServices);
+		console = runtimeServices.consoleFactory().apply(this);
 	}
 
-	private void broadcastConsoleFrame(String frame) {
+	void broadcastConsoleFrame(String frame) {
 		if (relay == null) {
 			throw new IllegalStateException("The central relay is not running");
 		}
@@ -95,16 +69,9 @@ final class BaselineServer {
 		new ChatScopeConfiguration(prefix, generalName);
 	}
 
-	private String serverChannel(String serverId) {
-		return chatScopes.serverChannel(serverId);
-	}
-
-	private String globalChannel() {
+	@Override
+	public String adminGlobalChannel() {
 		return chatScopes.globalChannel();
-	}
-
-	String adminGlobalChannel() {
-		return globalChannel();
 	}
 
 	static boolean isAllowedImageUploadChannel(
@@ -144,9 +111,9 @@ final class BaselineServer {
 	}
 
 	void run() throws IOException, InterruptedException {
-		try (PlayerGeolocationService geolocationService = new PlayerGeolocationService(accountService)) {
-			relay = new RelaySocketServer(new InetSocketAddress(host, port), websocketPath,
-					chatScopes, accountService, () -> discordModule, geolocationService::geolocate);
+		try (PlayerGeolocationService geolocationService =
+				runtimeServices.geolocationServiceFactory().apply(accountService)) {
+			relay = runtimeServices.relayFactory().apply(this, geolocationService::geolocate);
 			relay.start();
 			if (!relay.awaitStarted()) {
 				relay.stop(1000);
@@ -155,21 +122,17 @@ final class BaselineServer {
 			try {
 				System.out.printf("WebSocket server listening on %s:%d%s%n", host, port, websocketPath);
 				if (discordConfiguration.enabled()) {
-					discordModule = new Integration(
-							discordConfiguration, new AccountServiceDiscordAdapter(accountService),
-							globalChannel(), relay::broadcastDiscordMessage);
+					discordModule = runtimeServices.discordIntegrationFactory().apply(this, relay);
 					discordModule.start();
 					relay.publishConnectedStatuses();
 				} else {
 					System.out.println("Discord integration is disabled (enable it in DISCORD_ENABLED or admin settings).");
 				}
 				if (adminPanelEnabled) {
-					adminPanel = new AdminPanel(new InetSocketAddress(adminHost, adminPort),
-							new CentralAdminPanelService(accountService, this, () -> discordModule,
-									discordEnvironmentSettings), adminAuthenticator);
+					adminPanel = runtimeServices.adminPanelFactory().create(this);
 					adminPanel.start();
 					System.out.printf("Admin panel listening on http://%s:%d%n", adminHost, adminPanel.port());
-					if (adminAuthenticator == null) {
+					if (!adminAuthenticationEnabled) {
 						System.out.println("OIDC is not configured; the admin panel is unauthenticated and restricted to loopback.");
 					}
 				} else {
@@ -205,7 +168,16 @@ final class BaselineServer {
 		}
 	}
 
-	boolean isReady() {
+	Integration discordIntegration() {
+		return discordModule;
+	}
+
+	boolean hasChatAudience(String channel) {
+		return relay != null && relay.hasChatAudience(channel);
+	}
+
+	@Override
+	public boolean isReady() {
 		return ready;
 	}
 
@@ -226,41 +198,48 @@ final class BaselineServer {
 		return CentralConsole.consoleText(text);
 	}
 
-	String executeAdminSay(String channelName, String message) {
+	@Override
+	public String executeAdminSay(String channelName, String message) {
 		if (relay == null) {
 			throw new IllegalStateException("The central relay is not running");
 		}
 		return console.executeAdminSay(channelName, message);
 	}
 
-	String executeAdminEvent(String type, String channelOrServer, String details) {
+	@Override
+	public String executeAdminEvent(String type, String channelOrServer, String details) {
 		if (relay == null) {
 			throw new IllegalStateException("The central relay is not running");
 		}
 		return console.executeAdminEvent(type, channelOrServer, details);
 	}
 
-	Map<String, String> connectedServerNames() {
+	@Override
+	public Map<String, String> connectedServerNames() {
 		return relay == null ? Map.of() : relay.connectedServerNames();
 	}
 
-	void addRelayTrafficListener(Consumer<JsonObject> listener) {
+	@Override
+	public void addRelayTrafficListener(Consumer<JsonObject> listener) {
 		if (relay != null) {
 			relay.addTrafficListener(listener);
 		}
 	}
 
-	void removeRelayTrafficListener(Consumer<JsonObject> listener) {
+	@Override
+	public void removeRelayTrafficListener(Consumer<JsonObject> listener) {
 		if (relay != null) {
 			relay.removeTrafficListener(listener);
 		}
 	}
 
-	List<BaselineOnlinePlayer> onlinePlayers() {
+	@Override
+	public List<BaselineOnlinePlayer> onlinePlayers() {
 		return relay == null ? List.of() : relay.onlinePlayers();
 	}
 
-	BaselineServerStatus connectedServerStatus(String serverId) {
+	@Override
+	public BaselineServerStatus connectedServerStatus(String serverId) {
 		return relay == null ? null : relay.connectedServerStatus(serverId);
 	}
 

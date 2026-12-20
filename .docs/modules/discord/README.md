@@ -8,9 +8,9 @@ Central reads Discord integration settings from `DISCORD_*` variables in `.env` 
 
 Allowlisted guild admins can use `/stats` to view Discord-linked account, channel-link, role-link, and parent-role totals in an embed.
 
-Allowlisted guild admins can use `/baseline account link-username discord-user minecraft-username` to link a Discord user by Minecraft username. The bot resolves the username through Mojang; `/baseline account link discord-user minecraft-uuid` and `/baseline account link-hytale discord-user hytale-uuid` support direct UUID linking for either game platform.
+Allowlisted guild admins can use `/baseline account link-username discord-user minecraft-username` and `/baseline account link-hytale-username discord-user hytale-username` to link a Discord user by Minecraft or Hytale username. Both username commands resolve profiles through PlayerDB; `/baseline account link` and `/baseline account link-hytale` provide the corresponding UUID-based commands.
 
-Allowlisted guild admins can use `/baseline account import` to import non-bot guild members as Baseline accounts. The optional `role` argument limits the import to members with that Discord role; enabling `link-minecraft` also links a Minecraft account when the member's effective Discord nickname resolves through Mojang. Existing links to a different Discord user are left unchanged.
+Allowlisted guild admins can use `/baseline account import` to import non-bot guild members as Baseline accounts. The optional `role` argument limits the import to members with that Discord role; enabling `link-minecraft` also links a Minecraft account when the member's effective Discord nickname resolves through PlayerDB. Existing links to a different Discord user are left unchanged.
 
 Channel mappings use `*/<channel-id>` for global channels and `<server-id>/<channel-id>` for server-scoped channels. The `/baseline channel link` and `/server channel link` commands accept an optional `display-name`; the configured central channel reference (for example, `baseline/general`) remains accepted as an alias for `*/general`.
 

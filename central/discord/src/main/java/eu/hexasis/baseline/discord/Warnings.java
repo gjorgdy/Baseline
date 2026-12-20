@@ -11,7 +11,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.regex.Pattern;
 
-final class Warnings {
+public final class Warnings {
 	private static final int MAX_DIAGNOSTICS = 100;
 	private static final Pattern CREDENTIAL_PATTERN = Pattern.compile(
 			"(?i)(token|secret|password)(\\s*[:=]\\s*)[^\\s,;]+|https?://discord(?:app)?\\.com/api/webhooks/\\d+/[^\\s]+");
@@ -19,15 +19,15 @@ final class Warnings {
 	private final ArrayDeque<DiscordDiagnostic> diagnostics = new ArrayDeque<>();
 	private Guild guild;
 
-	Warnings(Configuration configuration) {
+	public Warnings(Configuration configuration) {
 		this.configuration = configuration;
 	}
 
-	void setGuild(Guild guild) {
+	public void setGuild(Guild guild) {
 		this.guild = guild;
 	}
 
-	void warn(String message) {
+	public void warn(String message) {
 		String redactedMessage = redact(message);
 		System.err.println("Discord warning: " + redactedMessage);
 		synchronized (diagnostics) {
@@ -36,13 +36,13 @@ final class Warnings {
 		}
 	}
 
-	List<DiscordDiagnostic> recentDiagnostics() {
+	public List<DiscordDiagnostic> recentDiagnostics() {
 		synchronized (diagnostics) {
 			return List.copyOf(diagnostics);
 		}
 	}
 
-	void checkChannel(TextChannel channel) {
+	public void checkChannel(TextChannel channel) {
 		var self = guild.getSelfMember();
 		if (!self.hasPermission(channel, Permission.VIEW_CHANNEL)) {
 			warn("Bot lacks View Channel in #" + channel.getName()
@@ -54,7 +54,7 @@ final class Warnings {
 		}
 	}
 
-	void checkLogChannel(TextChannel channel) {
+	public void checkLogChannel(TextChannel channel) {
 		var self = guild.getSelfMember();
 		if (!self.hasPermission(channel, Permission.VIEW_CHANNEL)) {
 			warn("Bot lacks View Channel in the configured Discord log channel.");
@@ -64,7 +64,7 @@ final class Warnings {
 		}
 	}
 
-	void checkRole(Role role) {
+	public void checkRole(Role role) {
 		if (!guild.getSelfMember().hasPermission(Permission.MANAGE_ROLES)) {
 			warn("Bot lacks Manage Roles for Discord role " + role.getName() + ".");
 		} else if (!guild.getSelfMember().canInteract(role)) {
@@ -73,7 +73,7 @@ final class Warnings {
 		}
 	}
 
-	void warnDiscordFailure(String operation, Throwable failure) {
+	public void warnDiscordFailure(String operation, Throwable failure) {
 		String failureType = failure instanceof ErrorResponseException responseException
 				? responseException.getErrorResponse().name() : failure.getClass().getSimpleName();
 		String message = "Discord could not " + operation + " (" + failureType

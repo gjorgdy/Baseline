@@ -264,11 +264,17 @@ public interface AccountStore {
 	 */
 	Map<String, String> serverDisplayNames() throws SQLException;
 
-	/** Installs a callback invoked after a server is registered, renamed, or removed.
+	/** Registers a callback invoked after a server is registered, renamed, or removed.
 	 *
-	 * @param listener callback to install, or {@code null} to clear the callback
+	 * @param listener callback to append to the server-change notifications
 	 */
-	void setServerChangeListener(Runnable listener);
+	void addServerChangeListener(Runnable listener);
+
+	/** Removes a callback previously registered for server changes.
+	 *
+	 * @param listener callback to remove
+	 */
+	void removeServerChangeListener(Runnable listener);
 
 	/** Returns configured Discord status channels keyed by Baseline server ID.
 	 *
@@ -301,17 +307,29 @@ public interface AccountStore {
 	 */
 	boolean updateDiscordNickname(String discordId, String nickname) throws SQLException;
 
-	/** Installs a callback invoked with the UUID of an account that changes.
+	/** Registers a callback invoked with the UUID of an account that changes.
 	 *
-	 * @param listener callback to install, or {@code null} to clear the callback
+	 * @param listener callback to append to the account-change notifications
 	 */
-	void setAccountChangeListener(Consumer<UUID> listener);
+	void addAccountChangeListener(Consumer<UUID> listener);
 
-	/** Installs a callback invoked with the former Discord ID after that identity is unlinked.
+	/** Removes a callback previously registered for account changes.
 	 *
-	 * @param listener callback to install, or {@code null} to clear the callback
+	 * @param listener callback to remove
 	 */
-	void setDiscordAccountUnlinkListener(Consumer<String> listener);
+	void removeAccountChangeListener(Consumer<UUID> listener);
+
+	/** Registers a callback invoked with the former Discord ID after that identity is unlinked.
+	 *
+	 * @param listener callback to append to the Discord-unlink notifications
+	 */
+	void addDiscordAccountUnlinkListener(Consumer<String> listener);
+
+	/** Removes a callback previously registered for Discord identity unlink events.
+	 *
+	 * @param listener callback to remove
+	 */
+	void removeDiscordAccountUnlinkListener(Consumer<String> listener);
 
 	/**
 	 * Describes the account selected by a linking operation and any account it replaced.

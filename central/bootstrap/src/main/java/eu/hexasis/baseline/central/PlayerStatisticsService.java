@@ -38,9 +38,9 @@ final class PlayerStatisticsService {
 	private static final DateTimeFormatter DAY_LABEL = DateTimeFormatter.ofPattern("MMM d", Locale.ROOT)
 			.withZone(ZoneOffset.UTC);
 	private final AccountService accounts;
-	private final BaselineServer server;
+	private final CentralServerOperations server;
 
-	PlayerStatisticsService(AccountService accounts, BaselineServer server) {
+	PlayerStatisticsService(AccountService accounts, CentralServerOperations server) {
 		this.accounts = accounts;
 		this.server = server;
 	}

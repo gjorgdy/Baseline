@@ -13,6 +13,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.Optional;
 
 /** Performs bounded HTTPS geolocation requests to the configured public provider. */
@@ -22,11 +23,8 @@ final class IpGeolocationClient implements IpGeolocationLookup {
 	private static final int MAX_RESPONSE_BYTES = 16 * 1024;
 	private final HttpClient httpClient;
 
-	IpGeolocationClient() {
-		httpClient = HttpClient.newBuilder()
-				.connectTimeout(Duration.ofSeconds(3))
-				.followRedirects(HttpClient.Redirect.NEVER)
-				.build();
+	IpGeolocationClient(HttpClient httpClient) {
+		this.httpClient = Objects.requireNonNull(httpClient, "HTTP client is required");
 	}
 
 	@Override

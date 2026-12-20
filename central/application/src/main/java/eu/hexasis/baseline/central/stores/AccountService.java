@@ -51,11 +51,10 @@ public final class AccountService implements AutoCloseable {
 	private final ServerRegistryService servers;
 	private final ChannelRegistryService channels;
 	private final String globalChannelReference;
-	private Consumer<UUID> accountChangeListener = ignored -> { };
-	private final List<Consumer<UUID>> additionalAccountChangeListeners = new ArrayList<>();
+	private final List<Consumer<UUID>> accountChangeListeners = new ArrayList<>();
 	private final List<Consumer<String>> roleAssignmentChangeListeners = new ArrayList<>();
-	private Consumer<String> discordAccountUnlinkListener = ignored -> { };
-	private Runnable serverChangeListener = () -> { };
+	private final List<Consumer<String>> discordAccountUnlinkListeners = new ArrayList<>();
+	private final List<Runnable> serverChangeListeners = new ArrayList<>();
 
 	/** Creates account services using the default network and general-channel identifiers. */
 	public AccountService(Path databasePath) throws SQLException {
@@ -240,9 +239,20 @@ public final class AccountService implements AutoCloseable {
 		return List.copyOf(users);
 	}
 
-	/** Registers an additional callback for account identity or nickname changes. */
+	/** Registers a callback for account identity or nickname changes.
+	 *
+	 * @param listener callback to append to the account-change notifications
+	 */
 	public synchronized void addAccountChangeListener(Consumer<UUID> listener) {
-		additionalAccountChangeListeners.add(Objects.requireNonNull(listener));
+		accountChangeListeners.add(Objects.requireNonNull(listener));
+	}
+
+	/** Removes a callback previously registered for account identity or nickname changes.
+	 *
+	 * @param listener callback to remove
+	 */
+	public synchronized void removeAccountChangeListener(Consumer<UUID> listener) {
+		accountChangeListeners.remove(listener);
 	}
 
 	/**
@@ -253,6 +263,11 @@ public final class AccountService implements AutoCloseable {
 	 */
 	public synchronized void addRoleAssignmentChangeListener(Consumer<String> listener) {
 		roleAssignmentChangeListeners.add(Objects.requireNonNull(listener));
+	}
+
+	/** Removes a callback previously registered for role-assignment changes. */
+	public synchronized void removeRoleAssignmentChangeListener(Consumer<String> listener) {
+		roleAssignmentChangeListeners.remove(listener);
 	}
 
 	/**
@@ -339,7 +354,8 @@ public final class AccountService implements AutoCloseable {
 		if (isGamePlatform(normalizedPlatform)) {
 			roleAssignmentChanged(null);
 		} else {
-			discordAccountUnlinkListener.accept(normalizedExternalId);
+			List.copyOf(discordAccountUnlinkListeners)
+					.forEach(listener -> listener.accept(normalizedExternalId));
 		}
 	}
 
@@ -390,19 +406,27 @@ public final class AccountService implements AutoCloseable {
 		return result;
 	}
 
-	/** Installs a callback used by integrations to synchronize account changes. */
-	public synchronized void setAccountChangeListener(Consumer<UUID> listener) {
-		accountChangeListener = listener == null ? ignored -> { } : listener;
+	/** Registers a callback invoked with a Discord ID after that identity is unlinked from an account.
+	 *
+	 * @param listener callback to append to the Discord-unlink notifications
+	 */
+	public synchronized void addDiscordAccountUnlinkListener(Consumer<String> listener) {
+		discordAccountUnlinkListeners.add(Objects.requireNonNull(listener));
 	}
 
-	/** Installs a callback invoked with the Discord ID after that identity is unlinked from an account. */
-	public synchronized void setDiscordAccountUnlinkListener(Consumer<String> listener) {
-		discordAccountUnlinkListener = listener == null ? ignored -> { } : listener;
+	/** Removes a callback previously registered for Discord identity unlink events. */
+	public synchronized void removeDiscordAccountUnlinkListener(Consumer<String> listener) {
+		discordAccountUnlinkListeners.remove(listener);
 	}
 
-	/** Installs a callback used by integrations to synchronize server changes. */
-	public synchronized void setServerChangeListener(Runnable listener) {
-		serverChangeListener = listener == null ? () -> { } : listener;
+	/** Registers a callback invoked after a server is registered, renamed, or removed. */
+	public synchronized void addServerChangeListener(Runnable listener) {
+		serverChangeListeners.add(Objects.requireNonNull(listener));
+	}
+
+	/** Removes a callback previously registered for server changes. */
+	public synchronized void removeServerChangeListener(Runnable listener) {
+		serverChangeListeners.remove(listener);
 	}
 
 	/**
@@ -1532,16 +1556,15 @@ public final class AccountService implements AutoCloseable {
 	}
 
 	private void accountChanged(UUID userId) {
-		accountChangeListener.accept(userId);
-		additionalAccountChangeListeners.forEach(listener -> listener.accept(userId));
+		List.copyOf(accountChangeListeners).forEach(listener -> listener.accept(userId));
 	}
 
 	private void serversChanged() {
-		serverChangeListener.run();
+		List.copyOf(serverChangeListeners).forEach(Runnable::run);
 	}
 
 	private void roleAssignmentChanged(String serverId) {
-		roleAssignmentChangeListeners.forEach(listener -> listener.accept(serverId));
+		List.copyOf(roleAssignmentChangeListeners).forEach(listener -> listener.accept(serverId));
 	}
 
 	private void allAccountsChanged() throws SQLException {

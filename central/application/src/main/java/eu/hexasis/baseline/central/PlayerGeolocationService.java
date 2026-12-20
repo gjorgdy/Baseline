@@ -48,10 +48,6 @@ final class PlayerGeolocationService implements AutoCloseable {
 	private int lookupsToday;
 	private long lastLookupStartedAtMillis;
 
-	PlayerGeolocationService(AccountService accounts) {
-		this(accounts, new IpGeolocationClient());
-	}
-
 	PlayerGeolocationService(AccountService accounts, IpGeolocationLookup lookup) {
 		if (accounts == null || lookup == null) {
 			throw new IllegalArgumentException("Geolocation dependencies must not be null");

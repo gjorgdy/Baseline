@@ -14,7 +14,9 @@ import net.dv8tion.jda.api.utils.MemberCachePolicy;
 
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
@@ -24,23 +26,29 @@ public final class Integration implements AutoCloseable {
 	private final AccountStore accounts;
 	private final String globalChannel;
 	private final Consumer<String> inboundFrames;
+	private final GameProfileResolver profileResolver;
+	private final DiscordListenerFactory listenerFactory;
 	private final Warnings warnings;
 	private final EventTaskExecutor eventTasks;
 	private volatile JDA jda;
-	private AccountSynchronizer synchronizer;
-	private volatile AdminCommands adminCommands;
-	private ChatListener chatListener;
+	private volatile DiscordListenerComponents listeners;
+	private Consumer<UUID> accountChangeListener;
+	private Consumer<String> discordAccountUnlinkListener;
+	private Runnable serverChangeListener;
 	private WebhookSender webhookSender;
 	private StatusManager statusManager;
 
 	public Integration(Configuration configuration, AccountStore accounts,
-			String globalChannel, Consumer<String> inboundFrames) {
-		this.configuration = configuration;
-		this.accounts = accounts;
+			String globalChannel, Consumer<String> inboundFrames, GameProfileResolver profileResolver,
+			DiscordListenerFactory listenerFactory, Warnings warnings, EventTaskExecutor eventTasks) {
+		this.configuration = Objects.requireNonNull(configuration);
+		this.accounts = Objects.requireNonNull(accounts);
 		this.globalChannel = globalChannel;
-		this.inboundFrames = inboundFrames;
-		this.warnings = new Warnings(configuration);
-		this.eventTasks = new EventTaskExecutor(warnings);
+		this.inboundFrames = Objects.requireNonNull(inboundFrames);
+		this.profileResolver = Objects.requireNonNull(profileResolver);
+		this.listenerFactory = Objects.requireNonNull(listenerFactory);
+		this.warnings = Objects.requireNonNull(warnings);
+		this.eventTasks = Objects.requireNonNull(eventTasks);
 	}
 
 	public void start() throws InterruptedException {
@@ -66,30 +74,39 @@ public final class Integration implements AutoCloseable {
 			}
 			StatusManager manager = new StatusManager(accounts, warnings, guild, category);
 			statusManager = manager;
-			accounts.setServerChangeListener(() -> eventTasks.execute(
-					"synchronize Discord server status channels", manager::synchronize));
+			serverChangeListener = () -> eventTasks.execute(
+					"synchronize Discord server status channels", manager::synchronize);
+			accounts.addServerChangeListener(serverChangeListener);
 			manager.start();
 		}
-		Context context = new Context(configuration, accounts, globalChannel, guild, warnings, eventTasks);
-		chatListener = new ChatListener(context, inboundFrames);
-		NicknameListener nicknameListener = new NicknameListener(context);
+		Context context = createContext(guild);
+		listeners = listenerFactory.create(context, inboundFrames, profileResolver, jda);
 		webhookSender = new WebhookSender(context, jda);
-		synchronizer = new AccountSynchronizer(context);
-		accounts.setDiscordAccountUnlinkListener(synchronizer::removeMappedRolesFromUnlinkedAccount);
-		adminCommands = new AdminCommands(context, synchronizer);
-		jda.addEventListener(chatListener, nicknameListener, adminCommands, synchronizer);
-		adminCommands.register();
-		nicknameListener.synchronizeGuildMembers(nicknamesSynchronized -> {
+		discordAccountUnlinkListener = listeners::removeMappedRolesFromUnlinkedAccount;
+		accounts.addDiscordAccountUnlinkListener(discordAccountUnlinkListener);
+		jda.addEventListener(listeners.eventListeners().toArray());
+		listeners.registerAdminCommands();
+		listeners.synchronizeGuildMembers(nicknamesSynchronized -> {
 			if (!nicknamesSynchronized) {
 				warnings.warn("Discord account synchronization was not started because the initial guild nickname "
 						+ "scan was incomplete; restart the integration after resolving the reported errors.");
 				return;
 			}
-			accounts.setAccountChangeListener(synchronizer::synchronize);
-			synchronizer.start();
+			accountChangeListener = listeners::synchronize;
+			accounts.addAccountChangeListener(accountChangeListener);
+			listeners.startAccountSynchronization();
 			System.out.printf("Discord integration connected to guild %s (%s)%n", guild.getName(), guild.getId());
 			printStatistics();
 		});
+	}
+
+	DiscordListenerComponents createListenerComponents(Guild guild, JDA activeJda) {
+		Context context = createContext(guild);
+		return listenerFactory.create(context, inboundFrames, profileResolver, activeJda);
+	}
+
+	private Context createContext(Guild guild) {
+		return new Context(configuration, accounts, globalChannel, guild, warnings, eventTasks);
 	}
 
 	private void printStatistics() {
@@ -176,11 +193,11 @@ public final class Integration implements AutoCloseable {
 	 */
 	public CompletableFuture<Boolean> linkDiscordChannel(
 			String baselineChannel, String discordChannelId, String displayName) throws SQLException {
-		AdminCommands commands = adminCommands;
-		if (commands == null) {
+		DiscordListenerComponents activeListeners = listeners;
+		if (activeListeners == null) {
 			return CompletableFuture.failedFuture(new IllegalStateException("Discord admin commands are not ready"));
 		}
-		return commands.linkChannelFromAdminPanel(baselineChannel, discordChannelId, displayName);
+		return activeListeners.linkDiscordChannel(baselineChannel, discordChannelId, displayName);
 	}
 
 	/**
@@ -193,11 +210,11 @@ public final class Integration implements AutoCloseable {
 	 */
 	public CompletableFuture<AccountStore.LinkResult> linkDiscordAccount(String discordUserId,
 			java.util.UUID minecraftId) {
-		AdminCommands commands = adminCommands;
-		if (commands == null) {
+		DiscordListenerComponents activeListeners = listeners;
+		if (activeListeners == null) {
 			return CompletableFuture.failedFuture(new IllegalStateException("Discord admin commands are not ready"));
 		}
-		return commands.linkAccountFromAdminPanel(discordUserId, minecraftId);
+		return activeListeners.linkDiscordAccount(discordUserId, minecraftId);
 	}
 
 	/**
@@ -236,9 +253,9 @@ public final class Integration implements AutoCloseable {
 				: String.format(java.util.Locale.ROOT, "#%06X", discordColor.getRGB() & 0xFFFFFF);
 		accounts.ensureRole(serverId, roleId, discordRole.getName(), color);
 		boolean replaced = accounts.linkDiscordRole(serverId, roleId, discordRoleId);
-		AccountSynchronizer activeSynchronizer = synchronizer;
-		if (activeSynchronizer != null) {
-			activeSynchronizer.synchronizeMappedRole(discordRoleId);
+		DiscordListenerComponents activeListeners = listeners;
+		if (activeListeners != null) {
+			activeListeners.synchronizeMappedRole(discordRoleId);
 		}
 		warnings.checkRole(discordRole);
 		return replaced;
@@ -248,9 +265,9 @@ public final class Integration implements AutoCloseable {
 		if (statusManager != null) {
 			statusManager.markOnline(serverId, serverName);
 		}
-		AdminCommands commands = adminCommands;
-		if (commands != null) {
-			commands.register();
+		DiscordListenerComponents activeListeners = listeners;
+		if (activeListeners != null) {
+			activeListeners.registerAdminCommands();
 		}
 	}
 
@@ -262,14 +279,20 @@ public final class Integration implements AutoCloseable {
 
 	@Override
 	public void close() {
-		accounts.setAccountChangeListener(null);
-		accounts.setDiscordAccountUnlinkListener(null);
+		if (accountChangeListener != null) {
+			accounts.removeAccountChangeListener(accountChangeListener);
+		}
+		if (discordAccountUnlinkListener != null) {
+			accounts.removeDiscordAccountUnlinkListener(discordAccountUnlinkListener);
+		}
+		if (serverChangeListener != null) {
+			accounts.removeServerChangeListener(serverChangeListener);
+		}
 		if (statusManager != null) {
-			accounts.setServerChangeListener(null);
 			statusManager.close();
 		}
-		if (synchronizer != null) {
-			synchronizer.close();
+		if (listeners != null) {
+			listeners.close();
 		}
 		if (webhookSender != null) {
 			webhookSender.close();

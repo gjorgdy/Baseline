@@ -171,8 +171,13 @@ final class AccountServiceDiscordAdapter implements AccountStore {
 	}
 
 	@Override
-	public void setServerChangeListener(Runnable listener) {
-		accounts.setServerChangeListener(listener);
+	public void addServerChangeListener(Runnable listener) {
+		accounts.addServerChangeListener(listener);
+	}
+
+	@Override
+	public void removeServerChangeListener(Runnable listener) {
+		accounts.removeServerChangeListener(listener);
 	}
 
 	@Override
@@ -196,13 +201,23 @@ final class AccountServiceDiscordAdapter implements AccountStore {
 	}
 
 	@Override
-	public void setAccountChangeListener(Consumer<UUID> listener) {
-		accounts.setAccountChangeListener(listener);
+	public void addAccountChangeListener(Consumer<UUID> listener) {
+		accounts.addAccountChangeListener(listener);
 	}
 
 	@Override
-	public void setDiscordAccountUnlinkListener(Consumer<String> listener) {
-		accounts.setDiscordAccountUnlinkListener(listener);
+	public void removeAccountChangeListener(Consumer<UUID> listener) {
+		accounts.removeAccountChangeListener(listener);
+	}
+
+	@Override
+	public void addDiscordAccountUnlinkListener(Consumer<String> listener) {
+		accounts.addDiscordAccountUnlinkListener(listener);
+	}
+
+	@Override
+	public void removeDiscordAccountUnlinkListener(Consumer<String> listener) {
+		accounts.removeDiscordAccountUnlinkListener(listener);
 	}
 
 	private static LinkedAccount adapt(Account account) {

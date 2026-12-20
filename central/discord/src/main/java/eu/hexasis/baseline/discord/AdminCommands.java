@@ -36,18 +36,14 @@ import java.util.function.Function;
 final class AdminCommands extends ListenerAdapter {
 	private final Context context;
 	private final AccountSynchronizer synchronizer;
-	private final MinecraftUsernameResolver minecraftUsernameResolver;
+	private final GameProfileResolver profileResolver;
 	private boolean commandsRegistered;
 
-	AdminCommands(Context context, AccountSynchronizer synchronizer) {
-		this(context, synchronizer, new MojangProfileResolver());
-	}
-
 	AdminCommands(Context context, AccountSynchronizer synchronizer,
-			MinecraftUsernameResolver minecraftUsernameResolver) {
+			GameProfileResolver profileResolver) {
 		this.context = context;
 		this.synchronizer = synchronizer;
-		this.minecraftUsernameResolver = minecraftUsernameResolver;
+		this.profileResolver = profileResolver;
 	}
 
 	synchronized void register() {
@@ -146,6 +142,12 @@ final class AdminCommands extends ListenerAdapter {
 				.addOptions(
 						new OptionData(OptionType.USER, "discord-user", "Discord user", true),
 						new OptionData(OptionType.STRING, "hytale-uuid", "Hytale player UUID", true));
+		SubcommandData linkHytaleUsername = new SubcommandData("link-hytale-username",
+				"Link a Discord user and Hytale username; creates an account if needed")
+				.addOptions(
+						new OptionData(OptionType.USER, "discord-user", "Discord user", true),
+						new OptionData(OptionType.STRING, "hytale-username", "Hytale player username", true)
+								.setMinLength(1).setMaxLength(64));
 		SubcommandData unlink = new SubcommandData("unlink", "Unlink a Discord user from their account")
 				.addOption(OptionType.USER, "discord-user", "Discord user", true);
 		SubcommandData importMembers = new SubcommandData("import", "Import Discord guild members as accounts")
@@ -154,7 +156,7 @@ final class AdminCommands extends ListenerAdapter {
 						new OptionData(OptionType.BOOLEAN, "link-minecraft",
 								"Link Minecraft accounts matching Discord nicknames", false));
 		return new SubcommandGroupData("account", "Manage linked accounts")
-				.addSubcommands(link, linkUsername, linkHytale, unlink, importMembers);
+				.addSubcommands(link, linkUsername, linkHytale, linkHytaleUsername, unlink, importMembers);
 	}
 
 	private static SubcommandGroupData roleCommands() {
@@ -329,8 +331,9 @@ final class AdminCommands extends ListenerAdapter {
 			} else if (event.getName().equals("baseline") && "account".equals(group)) {
 					switch (command) {
 					case "link" -> linkAccount(event);
-					case "link-username" -> linkAccountByUsername(event);
+					case "link-username" -> linkAccountByUsername(event, "minecraft", "minecraft-username");
 					case "link-hytale" -> linkHytaleAccount(event);
+					case "link-hytale-username" -> linkAccountByUsername(event, "hytale", "hytale-username");
 					case "unlink" -> unlinkAccount(event);
 					case "import" -> importGuildMembers(event);
 					default -> reply(event, "Unknown account command.");
@@ -456,7 +459,7 @@ final class AdminCommands extends ListenerAdapter {
 						"A Discord bot user cannot be linked to a player account"));
 			}
 			try {
-				return linkDiscordUser(user.getId(), minecraftId);
+				return linkDiscordUser(user.getId(), "minecraft", minecraftId);
 			} catch (SQLException exception) {
 				throw new java.util.concurrent.CompletionException(exception);
 			}
@@ -534,10 +537,11 @@ final class AdminCommands extends ListenerAdapter {
 		if (!minecraftId.toString().equalsIgnoreCase(uuidText)) {
 			throw new IllegalArgumentException("Minecraft UUID must be a canonical UUID");
 		}
-		AccountStore.LinkResult result = linkDiscordUser(discordUser.getId(), minecraftId);
+		AccountStore.LinkResult result = linkDiscordUser(discordUser.getId(), "minecraft", minecraftId);
 		System.out.printf("Discord admin %s linked Discord user %s to Minecraft %s (account %s)%n",
 				event.getUser().getId(), discordUser.getId(), minecraftId, result.accountId());
-		reply(event, accountLinkMessage(discordUser, "Minecraft account `" + minecraftId + "`", result));
+		reply(event, accountLinkMessage(
+				discordUser, "Minecraft", "Minecraft account `" + minecraftId + "`", result));
 	}
 
 	private void linkHytaleAccount(SlashCommandInteractionEvent event) throws SQLException {
@@ -555,47 +559,46 @@ final class AdminCommands extends ListenerAdapter {
 		if (!hytaleId.toString().equalsIgnoreCase(uuidText)) {
 			throw new IllegalArgumentException("Hytale UUID must be a canonical UUID");
 		}
-		AccountStore.LinkResult result = linkDiscordUserToHytale(discordUser.getId(), hytaleId);
+		AccountStore.LinkResult result = linkDiscordUser(discordUser.getId(), "hytale", hytaleId);
 		System.out.printf("Discord admin %s linked Discord user %s to Hytale %s (account %s)%n",
 				event.getUser().getId(), discordUser.getId(), hytaleId, result.accountId());
-		String message = result.replacedAccountId() != null
-				? "Replaced the existing Hytale link for " + discordUser.getAsMention() + " with "
-				: "Linked " + discordUser.getAsMention() + " to ";
-		reply(event, message + "Hytale account `" + hytaleId + "` (account `" + result.accountId() + "`).");
+		reply(event, accountLinkMessage(
+				discordUser, "Hytale", "Hytale account `" + hytaleId + "`", result));
 	}
 
-	private void linkAccountByUsername(SlashCommandInteractionEvent event) {
+	private void linkAccountByUsername(SlashCommandInteractionEvent event, String platform, String usernameOption) {
 		User discordUser = event.getOption("discord-user").getAsUser();
 		if (discordUser.isBot()) {
 			throw new IllegalArgumentException("A Discord bot user cannot be linked to a player account");
 		}
-		String minecraftUsername = event.getOption("minecraft-username").getAsString();
+		String username = event.getOption(usernameOption).getAsString();
+		String displayPlatform = platform.equals("minecraft") ? "Minecraft" : "Hytale";
 		var hook = event.getHook();
-		var profileLookup = minecraftUsernameResolver.resolve(minecraftUsername);
-		profileLookup.whenComplete((minecraftId, failure) -> {
+		var profileLookup = profileResolver.resolve(platform, username);
+		profileLookup.whenComplete((playerId, failure) -> {
 			if (failure != null) {
 				Throwable cause = rootCause(failure);
 				String detail = cause.getMessage() == null || cause.getMessage().isBlank()
-						? "Minecraft profile lookup failed" : cause.getMessage();
-				context.warnings().warn("Could not resolve Minecraft username " + minecraftUsername + ": " + detail);
-				hook.editOriginal("Could not resolve Minecraft username `" + minecraftUsername + "`: "
+						? displayPlatform + " profile lookup failed" : cause.getMessage();
+				context.warnings().warn("Could not resolve " + displayPlatform + " username " + username + ": " + detail);
+				hook.editOriginal("Could not resolve " + displayPlatform + " username `" + username + "`: "
 						+ detail).queue();
 				return;
 			}
-			if (minecraftId.isEmpty()) {
-				hook.editOriginal("Minecraft username `" + minecraftUsername + "` was not found.").queue();
+			if (playerId.isEmpty()) {
+				hook.editOriginal(displayPlatform + " username `" + username + "` was not found.").queue();
 				return;
 			}
-			UUID resolvedMinecraftId = minecraftId.get();
+			UUID resolvedPlayerId = playerId.get();
 			context.eventTasks().execute("link Discord user " + discordUser.getId()
-					+ " to Minecraft username " + minecraftUsername, () -> {
-				AccountStore.LinkResult result = linkDiscordUser(discordUser.getId(), resolvedMinecraftId);
-				System.out.printf("Discord admin %s linked Discord user %s to Minecraft username %s (%s; account %s)%n",
-						event.getUser().getId(), discordUser.getId(), minecraftUsername,
-						resolvedMinecraftId, result.accountId());
-				String minecraftIdentity = "Minecraft username `" + minecraftUsername
-						+ "` (UUID `" + resolvedMinecraftId + "`)";
-				hook.editOriginal(accountLinkMessage(discordUser, minecraftIdentity, result)).queue();
+					+ " to " + displayPlatform + " username " + username, () -> {
+				AccountStore.LinkResult result = linkDiscordUser(discordUser.getId(), platform, resolvedPlayerId);
+				System.out.printf("Discord admin %s linked Discord user %s to %s username %s (%s; account %s)%n",
+						event.getUser().getId(), discordUser.getId(), displayPlatform, username,
+						resolvedPlayerId, result.accountId());
+				String playerIdentity = displayPlatform + " username `" + username
+						+ "` (UUID `" + resolvedPlayerId + "`)";
+				hook.editOriginal(accountLinkMessage(discordUser, displayPlatform, playerIdentity, result)).queue();
 			}, taskFailure -> hook.editOriginal("Command failed: " + taskFailure.getMessage()).queue(
 					ignored -> { }, responseFailure -> context.warnings().warnDiscordFailure(
 							"report Discord account-link failure", responseFailure)));
@@ -637,7 +640,7 @@ final class AdminCommands extends ListenerAdapter {
 						AccountStore.LinkedAccount minecraftAccount = context.accounts().find(
 								"minecraft", minecraftId.toString());
 						if (canAutomaticallyLinkMinecraft(discordId, discordAccount, minecraftAccount)) {
-							linkDiscordUser(discordId, minecraftId);
+							linkDiscordUser(discordId, "minecraft", minecraftId);
 							linkedMinecraftCount++;
 						} else {
 							conflictingMinecraftCount++;
@@ -668,7 +671,7 @@ final class AdminCommands extends ListenerAdapter {
 
 	private UUID resolveMinecraftNickname(String discordId, String nickname) {
 		try {
-			return minecraftUsernameResolver.resolve(nickname).join().orElse(null);
+			return profileResolver.resolve("minecraft", nickname).join().orElse(null);
 		} catch (IllegalArgumentException invalidUsername) {
 			return null;
 		} catch (CompletionException failure) {
@@ -701,24 +704,16 @@ final class AdminCommands extends ListenerAdapter {
 				failure -> context.warnings().warnDiscordFailure("reply to guild member import", failure));
 	}
 
-	private AccountStore.LinkResult linkDiscordUser(String discordId, UUID minecraftId) throws SQLException {
+	private AccountStore.LinkResult linkDiscordUser(String discordId, String platform, UUID playerId)
+			throws SQLException {
 		synchronizer.beginSynchronizationBatch();
 		AccountStore.LinkResult result;
 		try {
-			result = context.accounts().linkDiscordToMinecraft(discordId, minecraftId);
-		} catch (SQLException | RuntimeException e) {
-			synchronizer.endSynchronizationBatch();
-			throw e;
-		}
-		synchronizer.synchronizeLinkedAccount(discordId);
-		return result;
-	}
-
-	private AccountStore.LinkResult linkDiscordUserToHytale(String discordId, UUID hytaleId) throws SQLException {
-		synchronizer.beginSynchronizationBatch();
-		AccountStore.LinkResult result;
-		try {
-			result = context.accounts().linkDiscordToHytale(discordId, hytaleId);
+			result = switch (platform) {
+				case "minecraft" -> context.accounts().linkDiscordToMinecraft(discordId, playerId);
+				case "hytale" -> context.accounts().linkDiscordToHytale(discordId, playerId);
+				default -> throw new IllegalArgumentException("Platform must be minecraft or hytale");
+			};
 		} catch (SQLException | RuntimeException e) {
 			synchronizer.endSynchronizationBatch();
 			throw e;
@@ -728,11 +723,11 @@ final class AdminCommands extends ListenerAdapter {
 	}
 
 	private static String accountLinkMessage(
-			User discordUser, String minecraftIdentity, AccountStore.LinkResult result) {
+			User discordUser, String platform, String gameIdentity, AccountStore.LinkResult result) {
 		String message = result.replacedAccountId() != null
-				? "Replaced the existing Minecraft link for " + discordUser.getAsMention() + " with "
+				? "Replaced the existing " + platform + " link for " + discordUser.getAsMention() + " with "
 				: "Linked " + discordUser.getAsMention() + " to ";
-		return message + minecraftIdentity + " (account `" + result.accountId() + "`).";
+		return message + gameIdentity + " (account `" + result.accountId() + "`).";
 	}
 
 	private static Throwable rootCause(Throwable failure) {

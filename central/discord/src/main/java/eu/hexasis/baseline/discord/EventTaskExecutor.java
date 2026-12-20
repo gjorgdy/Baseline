@@ -8,13 +8,13 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
-final class EventTaskExecutor implements AutoCloseable {
+public final class EventTaskExecutor implements AutoCloseable {
 	private static final int MAX_ATTEMPTS = 3;
 	private static final int QUEUE_CAPACITY = 256;
 	private final Warnings warnings;
 	private final ThreadPoolExecutor executor;
 
-	EventTaskExecutor(Warnings warnings) {
+	public EventTaskExecutor(Warnings warnings) {
 		this.warnings = warnings;
 		executor = new ThreadPoolExecutor(
 				2, 2, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(QUEUE_CAPACITY), task -> {
@@ -24,11 +24,11 @@ final class EventTaskExecutor implements AutoCloseable {
 				}, new ThreadPoolExecutor.AbortPolicy());
 	}
 
-	void execute(String operation, Task task) {
+	public void execute(String operation, Task task) {
 		execute(operation, task, ignored -> { });
 	}
 
-	void execute(String operation, Task task, Consumer<Throwable> failureHandler) {
+	public void execute(String operation, Task task, Consumer<Throwable> failureHandler) {
 		Objects.requireNonNull(operation);
 		Objects.requireNonNull(task);
 		Objects.requireNonNull(failureHandler);
@@ -94,7 +94,7 @@ final class EventTaskExecutor implements AutoCloseable {
 
 	/** A checked-exception-capable operation submitted to the Discord event executor. */
 	@FunctionalInterface
-	interface Task {
+	public interface Task {
 		/**
 		 * Runs one asynchronous Discord integration operation.
 		 *

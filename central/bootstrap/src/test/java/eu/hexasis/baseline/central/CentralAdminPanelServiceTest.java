@@ -7,8 +7,10 @@ import eu.hexasis.baseline.central.objects.IpGeolocation;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.protocol.BaselineUserSubscription;
+import eu.hexasis.baseline.protocol.BaselineOnlinePlayer;
 import eu.hexasis.baseline.discord.Configuration;
 import eu.hexasis.baseline.discord.DiscordEnvironmentSettings;
+import eu.hexasis.baseline.discord.GameProfileResolver;
 import eu.hexasis.baseline.discord.MinecraftProfileNameResolver;
 import eu.hexasis.baseline.discord.MinecraftUsernameResolver;
 import org.junit.jupiter.api.Tag;
@@ -25,6 +27,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -351,6 +354,36 @@ final class CentralAdminPanelServiceTest {
 			missingUsernameFields.addProperty("minecraftUsername", "UnknownName");
 			assertThrows(IllegalArgumentException.class,
 					() -> service.perform("account.linkUsername", missingUsernameFields));
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-DI-003")
+	void adminOverviewUsesTheInjectedResolverForHytaleProfileNames() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("admin-hytale-names.sqlite"))) {
+			UUID accountId = accounts.create("Hytale player");
+			UUID hytaleId = UUID.fromString("123e4567-e89b-12d3-a456-426614174000");
+			accounts.link(accountId, "hytale", hytaleId.toString());
+			GameProfileResolver resolver = new GameProfileResolver() {
+				@Override
+				public CompletableFuture<Optional<UUID>> resolve(String platform, String username) {
+					return CompletableFuture.completedFuture(Optional.empty());
+				}
+
+				@Override
+				public CompletableFuture<Optional<String>> resolveUsername(String platform, UUID playerId) {
+					return CompletableFuture.completedFuture(
+							platform.equals("hytale") && playerId.equals(hytaleId)
+									? Optional.of("HytalePlayer") : Optional.empty());
+				}
+			};
+			CentralAdminPanelService service = createService(accounts, DiscordEnvironmentSettings.empty(), resolver,
+					userId -> CompletableFuture.completedFuture(Optional.empty()));
+
+			service.overview();
+			JsonObject account = service.overview().getAsJsonArray("accounts").get(0).getAsJsonObject();
+
+			assertEquals("HytalePlayer", linkFor(account, "hytale").get("username").getAsString());
 		}
 	}
 
@@ -755,34 +788,112 @@ final class CentralAdminPanelServiceTest {
 	}
 
 	private CentralAdminPanelService createService(AccountService accounts) {
-		BaselineServer server = new BaselineServer("127.0.0.1", 25579, "127.0.0.1", 25580,
-				new ChatScopeConfiguration("baseline", "general"), accounts,
-				new Configuration(false, null, null, Set.of(), null, null));
-		return new CentralAdminPanelService(accounts, server, () -> null);
+		return createService(accounts, DiscordEnvironmentSettings.empty(),
+				username -> CompletableFuture.completedFuture(Optional.empty()),
+				profileId -> CompletableFuture.completedFuture(Optional.empty()),
+				userId -> CompletableFuture.completedFuture(Optional.empty()));
 	}
 
 	private CentralAdminPanelService createService(AccountService accounts,
 			DiscordEnvironmentSettings discordEnvironmentSettings) {
-		BaselineServer server = new BaselineServer("127.0.0.1", 25579, "127.0.0.1", 25580,
-				new ChatScopeConfiguration("baseline", "general"), accounts,
-				new Configuration(false, null, null, Set.of(), null, null));
-		return new CentralAdminPanelService(accounts, server, () -> null, discordEnvironmentSettings);
+		return createService(accounts, discordEnvironmentSettings,
+				username -> CompletableFuture.completedFuture(Optional.empty()),
+				profileId -> CompletableFuture.completedFuture(Optional.empty()),
+				userId -> CompletableFuture.completedFuture(Optional.empty()));
 	}
 
 	private CentralAdminPanelService createService(AccountService accounts, MinecraftUsernameResolver resolver) {
-		BaselineServer server = new BaselineServer("127.0.0.1", 25579, "127.0.0.1", 25580,
-				new ChatScopeConfiguration("baseline", "general"), accounts,
-				new Configuration(false, null, null, Set.of(), null, null));
-		return new CentralAdminPanelService(accounts, server, () -> null, resolver);
+		return createService(accounts, DiscordEnvironmentSettings.empty(), resolver,
+				profileId -> CompletableFuture.completedFuture(Optional.empty()),
+				userId -> CompletableFuture.completedFuture(Optional.empty()));
 	}
 
 	private CentralAdminPanelService createService(AccountService accounts, MinecraftUsernameResolver resolver,
 			MinecraftProfileNameResolver profileNameResolver,
 			Function<String, CompletableFuture<Optional<String>>> discordUsernameResolver) {
-		BaselineServer server = new BaselineServer("127.0.0.1", 25579, "127.0.0.1", 25580,
-				new ChatScopeConfiguration("baseline", "general"), accounts,
-				new Configuration(false, null, null, Set.of(), null, null));
-		return new CentralAdminPanelService(accounts, server, () -> null, resolver,
-				profileNameResolver, discordUsernameResolver);
+		return createService(accounts, DiscordEnvironmentSettings.empty(), resolver, profileNameResolver,
+				discordUsernameResolver);
+	}
+
+	private CentralAdminPanelService createService(AccountService accounts,
+			DiscordEnvironmentSettings discordEnvironmentSettings, MinecraftUsernameResolver usernameResolver,
+			MinecraftProfileNameResolver profileNameResolver,
+			Function<String, CompletableFuture<Optional<String>>> discordUsernameResolver) {
+		GameProfileResolver profileResolver = new GameProfileResolver() {
+			@Override
+			public CompletableFuture<Optional<UUID>> resolve(String platform, String username) {
+				return platform.equals("minecraft")
+						? usernameResolver.resolve(username) : CompletableFuture.completedFuture(Optional.empty());
+			}
+
+			@Override
+			public CompletableFuture<Optional<String>> resolveUsername(String platform, UUID playerId) {
+				return platform.equals("minecraft")
+						? profileNameResolver.resolveUsername(playerId)
+						: CompletableFuture.completedFuture(Optional.empty());
+			}
+		};
+		return createService(accounts, discordEnvironmentSettings, profileResolver, discordUsernameResolver);
+	}
+
+	private CentralAdminPanelService createService(AccountService accounts,
+			DiscordEnvironmentSettings discordEnvironmentSettings, GameProfileResolver profileResolver,
+			Function<String, CompletableFuture<Optional<String>>> discordUsernameResolver) {
+		CentralServerOperations server = centralServerOperations();
+		ExternalUsernameCache discordUsernameCache = new ExternalUsernameCache(discordUsernameResolver);
+		ExternalUsernameCache minecraftUsernameCache = new ExternalUsernameCache(
+				profileId -> profileResolver.resolveUsername("minecraft", UUID.fromString(profileId)));
+		ExternalUsernameCache hytaleUsernameCache = new ExternalUsernameCache(
+				profileId -> profileResolver.resolveUsername("hytale", UUID.fromString(profileId)));
+		return new CentralAdminPanelService(accounts, server,
+				new PlayerStatisticsService(accounts, server), () -> null, discordEnvironmentSettings,
+				profileResolver, discordUsernameCache, minecraftUsernameCache, hytaleUsernameCache);
+	}
+
+	private static CentralServerOperations centralServerOperations() {
+		return new CentralServerOperations() {
+			@Override
+			public Map<String, String> connectedServerNames() {
+				return Map.of();
+			}
+
+			@Override
+			public List<BaselineOnlinePlayer> onlinePlayers() {
+				return List.of();
+			}
+
+			@Override
+			public BaselineServerStatus connectedServerStatus(String serverId) {
+				return null;
+			}
+
+			@Override
+			public String adminGlobalChannel() {
+				return "baseline/general";
+			}
+
+			@Override
+			public boolean isReady() {
+				return false;
+			}
+
+			@Override
+			public String executeAdminSay(String channelName, String message) {
+				throw new IllegalStateException("The central relay is not running");
+			}
+
+			@Override
+			public String executeAdminEvent(String type, String channelOrServer, String details) {
+				throw new IllegalStateException("The central relay is not running");
+			}
+
+			@Override
+			public void addRelayTrafficListener(Consumer<JsonObject> listener) {
+			}
+
+			@Override
+			public void removeRelayTrafficListener(Consumer<JsonObject> listener) {
+			}
+		};
 	}
 }

@@ -30,6 +30,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -48,16 +49,22 @@ final class AccountServiceTest {
 	void notifiesServerChangeListenerAfterServerRegistrationRenameMetadataUpdateAndRemoval() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("server-change-listener.sqlite"))) {
 			AtomicInteger changes = new AtomicInteger();
-			accounts.setServerChangeListener(changes::incrementAndGet);
+			AtomicInteger secondChanges = new AtomicInteger();
+			accounts.addServerChangeListener(changes::incrementAndGet);
+			accounts.addServerChangeListener(secondChanges::incrementAndGet);
 
 			accounts.registerServer("survival", "Survival");
 			assertEquals(1, changes.get());
+			assertEquals(1, secondChanges.get());
 			accounts.updateServerDisplayName("survival", "Survival SMP");
 			assertEquals(2, changes.get());
+			assertEquals(2, secondChanges.get());
 			accounts.registerConnectedServer("survival", "Survival Connected", null);
 			assertEquals(3, changes.get());
+			assertEquals(3, secondChanges.get());
 			accounts.deleteServer("survival");
 			assertEquals(4, changes.get());
+			assertEquals(4, secondChanges.get());
 		}
 	}
 
@@ -72,13 +79,97 @@ final class AccountServiceTest {
 			accounts.link(accountId, "discord", discordId);
 			accounts.grantRole(accountId, "survival", "member");
 			AtomicReference<String> unlinkedDiscordId = new AtomicReference<>();
-			accounts.setDiscordAccountUnlinkListener(unlinkedDiscordId::set);
+			AtomicReference<String> secondUnlinkedDiscordId = new AtomicReference<>();
+			accounts.addDiscordAccountUnlinkListener(unlinkedDiscordId::set);
+			accounts.addDiscordAccountUnlinkListener(secondUnlinkedDiscordId::set);
 
 			accounts.unlink(accountId, "discord", discordId);
 
 			assertEquals(discordId, unlinkedDiscordId.get());
+			assertEquals(discordId, secondUnlinkedDiscordId.get());
 			assertNull(accounts.find("discord", discordId));
 			assertTrue(accounts.find(accountId).hasRole("survival", "member"));
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-LST-001")
+	void notifiesEveryRegisteredAccountAndRoleAssignmentListener() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("multiple-account-listeners.sqlite"))) {
+			UUID accountId = accounts.create("Before");
+			List<UUID> firstAccountChanges = new java.util.ArrayList<>();
+			List<UUID> secondAccountChanges = new java.util.ArrayList<>();
+			AtomicInteger firstRoleChanges = new AtomicInteger();
+			AtomicInteger secondRoleChanges = new AtomicInteger();
+			accounts.addAccountChangeListener(firstAccountChanges::add);
+			accounts.addAccountChangeListener(secondAccountChanges::add);
+			accounts.addRoleAssignmentChangeListener(ignored -> firstRoleChanges.incrementAndGet());
+			accounts.addRoleAssignmentChangeListener(ignored -> secondRoleChanges.incrementAndGet());
+
+			accounts.setNickname(accountId, "After");
+			accounts.registerServer("survival", "Survival");
+			accounts.registerRole("survival", "member", "Member", null);
+			accounts.grantRole(accountId, "survival", "member");
+			accounts.revokeRole(accountId, "survival", "member");
+
+			assertEquals(List.of(accountId, accountId, accountId), firstAccountChanges);
+			assertEquals(firstAccountChanges, secondAccountChanges);
+			assertEquals(3, firstRoleChanges.get());
+			assertEquals(3, secondRoleChanges.get());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-DI-002")
+	void removesOnlyTheRequestedAccountServerRoleAndDiscordUnlinkListeners() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("listener-removal.sqlite"))) {
+			UUID accountId = accounts.create("Listener");
+			AtomicInteger removedAccountChanges = new AtomicInteger();
+			AtomicInteger retainedAccountChanges = new AtomicInteger();
+			AtomicInteger removedRoleChanges = new AtomicInteger();
+			AtomicInteger retainedRoleChanges = new AtomicInteger();
+			AtomicInteger removedServerChanges = new AtomicInteger();
+			AtomicInteger retainedServerChanges = new AtomicInteger();
+			AtomicInteger removedUnlinkChanges = new AtomicInteger();
+			AtomicInteger retainedUnlinkChanges = new AtomicInteger();
+			Consumer<UUID> removedAccountListener = ignored -> removedAccountChanges.incrementAndGet();
+			Consumer<UUID> retainedAccountListener = ignored -> retainedAccountChanges.incrementAndGet();
+			Consumer<String> removedRoleListener = ignored -> removedRoleChanges.incrementAndGet();
+			Consumer<String> retainedRoleListener = ignored -> retainedRoleChanges.incrementAndGet();
+			Consumer<String> removedUnlinkListener = ignored -> removedUnlinkChanges.incrementAndGet();
+			Consumer<String> retainedUnlinkListener = ignored -> retainedUnlinkChanges.incrementAndGet();
+			Runnable removedServerListener = removedServerChanges::incrementAndGet;
+			Runnable retainedServerListener = retainedServerChanges::incrementAndGet;
+			accounts.addAccountChangeListener(removedAccountListener);
+			accounts.addAccountChangeListener(retainedAccountListener);
+			accounts.addRoleAssignmentChangeListener(removedRoleListener);
+			accounts.addRoleAssignmentChangeListener(retainedRoleListener);
+			accounts.addServerChangeListener(removedServerListener);
+			accounts.addServerChangeListener(retainedServerListener);
+			accounts.addDiscordAccountUnlinkListener(removedUnlinkListener);
+			accounts.addDiscordAccountUnlinkListener(retainedUnlinkListener);
+			accounts.removeAccountChangeListener(removedAccountListener);
+			accounts.removeRoleAssignmentChangeListener(removedRoleListener);
+			accounts.removeServerChangeListener(removedServerListener);
+			accounts.removeDiscordAccountUnlinkListener(removedUnlinkListener);
+
+			accounts.setNickname(accountId, "Updated");
+			accounts.registerServer("survival", "Survival");
+			accounts.updateServerDisplayName("survival", "Survival SMP");
+			accounts.registerRole("survival", "member", "Member", null);
+			accounts.grantRole(accountId, "survival", "member");
+			accounts.revokeRole(accountId, "survival", "member");
+			accounts.link(accountId, "discord", "123456789012345678");
+			accounts.unlink(accountId, "discord", "123456789012345678");
+
+			assertEquals(0, removedAccountChanges.get());
+			assertEquals(5, retainedAccountChanges.get());
+			assertEquals(0, removedRoleChanges.get());
+			assertEquals(3, retainedRoleChanges.get());
+			assertEquals(0, removedServerChanges.get());
+			assertEquals(2, retainedServerChanges.get());
+			assertEquals(0, removedUnlinkChanges.get());
+			assertEquals(1, retainedUnlinkChanges.get());
 		}
 	}
 

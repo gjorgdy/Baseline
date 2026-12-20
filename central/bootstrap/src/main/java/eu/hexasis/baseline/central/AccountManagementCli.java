@@ -4,7 +4,6 @@ import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.Link;
 import eu.hexasis.baseline.central.objects.UserRole;
 import eu.hexasis.baseline.central.stores.AccountService;
-import eu.hexasis.baseline.stats.BaselineStatistics;
 
 import java.io.PrintStream;
 import java.nio.file.Path;
@@ -47,7 +46,7 @@ public final class AccountManagementCli {
 		switch (args[0]) {
 			case "stats" -> {
 				requireLength(args, 1, "stats");
-				output.println(statisticsSummary(accounts.statistics()));
+				output.println(BaselineStatisticsFormatter.summary(accounts.statistics()));
 			}
 			case "create" -> {
 				String nickname = args.length == 1 ? null : String.join(" ", Arrays.copyOfRange(args, 1, args.length));
@@ -181,14 +180,6 @@ public final class AccountManagementCli {
 		}
 	}
 
-	static String statisticsSummary(BaselineStatistics statistics) {
-		return String.join(System.lineSeparator(),
-				"Integration statistics",
-				"  Linked accounts: " + statistics.linkedAccounts(),
-				"  Linked channels: " + statistics.linkedChannels(),
-				"  Linked roles: " + statistics.linkedRoles(),
-				"  Parent roles: " + statistics.parentRoles());
-	}
 
 	private static Account requireAccount(AccountService accounts, UUID id) throws SQLException {
 		Account account = accounts.find(id);

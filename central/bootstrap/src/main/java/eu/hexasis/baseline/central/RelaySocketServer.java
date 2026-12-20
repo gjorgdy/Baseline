@@ -61,6 +61,8 @@ final class RelaySocketServer extends WebSocketServer {
 
 	private final ChatScopeConfiguration chatScopes;
 	private final AccountService accountService;
+	private final Consumer<String> roleAssignmentChangeListener = this::refreshWhitelistsForRoleScope;
+	private final Consumer<UUID> accountChangeListener = this::refreshSubscribedUsers;
 	private final Supplier<Integration> discordModule;
 	private final Consumer<List<String>> playerIpAddressListener;
 	private final Consumer<String> logicMessageLogger;
@@ -157,8 +159,8 @@ final class RelaySocketServer extends WebSocketServer {
 		registrationTimeoutExecutor.scheduleAtFixedRate(this::reportRelayPerformance,
 				1, 1, TimeUnit.MINUTES);
 		if (accountService != null) {
-			accountService.addRoleAssignmentChangeListener(this::refreshWhitelistsForRoleScope);
-			accountService.addAccountChangeListener(this::refreshSubscribedUsers);
+			accountService.addRoleAssignmentChangeListener(roleAssignmentChangeListener);
+			accountService.addAccountChangeListener(accountChangeListener);
 		}
 	}
 
@@ -378,6 +380,7 @@ final class RelaySocketServer extends WebSocketServer {
 		try {
 			super.stop(timeout);
 		} finally {
+			removeAccountListeners();
 			registrationTimeoutExecutor.shutdownNow();
 			shutdownImageUploads();
 		}
@@ -423,12 +426,20 @@ final class RelaySocketServer extends WebSocketServer {
 			} catch (InterruptedException exception) {
 				if (shutdownInterruption == null) shutdownInterruption = exception;
 			} finally {
+				removeAccountListeners();
 				registrationTimeoutExecutor.shutdownNow();
 				imageUploadExecutor.shutdownNow();
 			}
 		}
 		if (shutdownInterruption != null) {
 			throw shutdownInterruption;
+		}
+	}
+
+	private void removeAccountListeners() {
+		if (accountService != null) {
+			accountService.removeRoleAssignmentChangeListener(roleAssignmentChangeListener);
+			accountService.removeAccountChangeListener(accountChangeListener);
 		}
 	}
 
