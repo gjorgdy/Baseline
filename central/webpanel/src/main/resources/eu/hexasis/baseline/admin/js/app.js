@@ -1,16 +1,17 @@
 import { state } from "./state.js";
-import { renderAccounts, updateMinecraftLinkRequirements } from "./accounts.js";
+import { updateMinecraftLinkRequirements } from "./links.js";
+import { renderAccounts } from "./users.js";
 import { openAssociationDialog, openMergeDialog, performAction } from "./actions.js";
-import "./audit.js";
+import "./audit_log.js";
 import { showToast } from "./dom.js";
 import { connectOverviewEvents } from "./overview.js";
-import "./statistics.js";
+import "./player_stats.js";
 import { cancelResourceDraft, addResourceDraft } from "./resource-drafts.js";
 import { renderServers } from "./servers.js";
 import { initializeTableSearch } from "./table-search.js";
 import { initializeTheme } from "./theme.js";
 import { initializeSettings } from "./settings.js";
-import { initializeWorldMap } from "./world-map.js";
+import { initializeWorldMap } from "./world_map.js";
 import { initializeViewerMode, isViewerMode } from "./viewer-mode.js";
 
 const accountsElement = document.querySelector("#accounts");

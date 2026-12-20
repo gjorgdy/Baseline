@@ -96,9 +96,9 @@ td { padding: 11px 8px; border-bottom: 1px solid var(--table-rule); vertical-ali
 tbody tr:last-child td { border-bottom: 0; }
 .account-id { color: var(--account-id-color); font-family: inherit; font-size: 10px; }
 .account-links-cell { white-space: nowrap; }
-.account-link-count { display: inline-block; min-width: 1.5em; margin-right: 5px; text-align: right; }
-.account-links-button { width: 25px; height: 25px; padding: 0; line-height: 1; }
-.account-links-button svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.account-link-count { display: inline-flex; align-items: center; min-width: 1.5em; margin-right: 5px; text-align: right; vertical-align: middle; }
+.account-links-button { display: inline-flex; align-items: center; justify-content: center; width: 25px; height: 25px; padding: 0; color: inherit; border: 0; background: transparent; box-shadow: none; line-height: 1; vertical-align: middle; }
+.account-links-button:hover { color: var(--accent); border: 0; background: transparent; box-shadow: none; }
 .account-navigation-link { color: inherit; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 2px; }
 .account-navigation-link:hover { color: var(--accent); text-decoration: underline; }
 .identity, .role-chip { display: inline-block; margin: 2px 3px 2px 0; padding: 3px 5px; border: 1px solid var(--chip-border); background: var(--chip-background); color: var(--chip-color); font-size: 9px; white-space: nowrap; }

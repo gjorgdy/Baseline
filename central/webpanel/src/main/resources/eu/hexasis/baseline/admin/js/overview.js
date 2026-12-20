@@ -1,13 +1,14 @@
 import { state } from "./state.js";
-import { renderAccountLinks, renderAccounts } from "./accounts.js";
+import { renderAccountLinks } from "./links.js";
+import { renderAccounts } from "./users.js";
 import { renderChannels } from "./channels.js";
-import { renderDiscordMappings } from "./discord-mappings.js";
+import { renderDiscordMappings } from "./mappings.js";
 import { node, showToast } from "./dom.js";
 import { renderRoles } from "./roles.js";
 import { renderServers } from "./servers.js";
-import { appendRelayTraffic, clearRelayTraffic } from "./relay-traffic.js";
+import { appendRelayTraffic, clearRelayTraffic } from "./relay_traffic.js";
 import { reloadForNewServerStartup } from "./server-startup.js";
-import { updateWorldMapServerOptions } from "./world-map.js";
+import { updateWorldMapServerOptions } from "./world_map.js";
 import { isViewerMode } from "./viewer-mode.js";
 
 const statsElement = document.querySelector("#stats");

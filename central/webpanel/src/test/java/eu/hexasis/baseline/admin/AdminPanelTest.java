@@ -432,14 +432,14 @@ final class AdminPanelTest {
 
 			Map<String, String> scripts = fetchJavaScriptModules(client, baseUri);
 			assertTrue(scripts.get("app.js").contains("connectOverviewEvents()"));
-			assertTrue(scripts.get("accounts.js").contains("account.delete"));
-			assertTrue(scripts.get("accounts.js").contains("createdAt.toLocaleDateString()"));
-			assertTrue(scripts.get("accounts.js").contains("createdTime.title = createdAt.toLocaleString();"));
-			assertTrue(scripts.get("accounts.js").contains("mergeButton.dataset.mergeAccountId = account.id;"));
-			assertEquals(2, scripts.get("accounts.js").split(
+			assertTrue(scripts.get("users.js").contains("account.delete"));
+			assertTrue(scripts.get("users.js").contains("createdAt.toLocaleDateString()"));
+			assertTrue(scripts.get("users.js").contains("createdTime.title = createdAt.toLocaleString();"));
+			assertTrue(scripts.get("users.js").contains("mergeButton.dataset.mergeAccountId = account.id;"));
+			assertEquals(2, scripts.get("users.js").split(
 					java.util.regex.Pattern.quote("row.append(idCell, nicknameCell, linksCell, rolesCell, createdCell, actionCell);"), -1).length - 1);
-			assertTrue(scripts.get("accounts.js").contains("function updateMinecraftLinkRequirements(usernameInput, uuidInput)"));
-			assertTrue(scripts.get("accounts.js").contains("identityCell.append(node(\"span\", \"identity\", link.externalId));"));
+			assertTrue(scripts.get("links.js").contains("function updateMinecraftLinkRequirements(usernameInput, uuidInput)"));
+			assertTrue(scripts.get("links.js").contains("identityCell.append(node(\"span\", \"identity\", link.externalId));"));
 			assertTrue(scripts.get("servers.js").contains("server.delete"));
 			assertEquals(2, scripts.get("servers.js").split(java.util.regex.Pattern.quote(
 					"row.append(serverIdCell, nameCell, platformCell, profilePictureCell, statusCell, actionCell);"), -1).length - 1);
@@ -448,7 +448,7 @@ final class AdminPanelTest {
 			assertTrue(scripts.get("channels.js").contains("channel.delete"));
 			assertTrue(scripts.get("roles.js").contains("renderRoleHierarchy(roles, data.roleParents || [])"));
 			assertTrue(scripts.get("roles.js").contains("row.append(scopeCell, roleIdCell, nameCell, colorCell, priorityCell, parentCell, actionCell);"));
-			assertTrue(scripts.get("discord-mappings.js").contains("discord.channel.link"));
+			assertTrue(scripts.get("mappings.js").contains("discord.channel.link"));
 			assertTrue(scripts.get("overview.js").contains("data.discordChannels.length + data.discordRoles.length"));
 			assertTrue(scripts.get("overview.js").contains("new EventSource(url)"));
 			assertTrue(scripts.get("overview.js").contains("/api/events?viewer=true"));
@@ -460,15 +460,15 @@ final class AdminPanelTest {
 			assertTrue(scripts.get("theme.js").contains("const themeCookieName = \"baseline-admin-theme\";"));
 			assertTrue(scripts.get("theme.js").contains("/themes/${selectedTheme}.css"));
 			assertTrue(scripts.get("theme.js").contains("Max-Age=31536000; Path=/; SameSite=Lax"));
-			assertTrue(scripts.get("statistics.js").contains("initializeDateRangeFilter"));
+			assertTrue(scripts.get("player_stats.js").contains("initializeDateRangeFilter"));
 			assertTrue(scripts.get("date-range-filter.js").contains("Start date must not be after end date."));
-			assertTrue(scripts.get("world-map.js").contains("https://tile.openstreetmap.org/1"));
+			assertTrue(scripts.get("world_map.js").contains("https://tile.openstreetmap.org/1"));
 			assertTrue(scripts.get("table-search.js").contains("Array.from(row.cells, getCellSearchText)"));
 			assertTrue(scripts.get("table-search.js").contains("cell.querySelectorAll(\"input, select, textarea, button, time\")"));
 			assertTrue(scripts.get("table-search.js").contains("new MutationObserver(updateFilter)"));
 			assertTrue(scripts.get("table-search.js").contains("row.classList.contains(\"draft-row\")"));
-			assertTrue(scripts.get("accounts.js").contains("link.username || \"—\""));
-			assertFalse(scripts.get("accounts.js").contains("Not stored"));
+			assertTrue(scripts.get("links.js").contains("link.username || \"—\""));
+			assertFalse(scripts.get("links.js").contains("Not stored"));
 			assertTrue(scripts.get("table-search.js").contains("const table = target?.closest(\"table\");"));
 			assertTrue(scripts.get("table-search.js").contains("const body = target?.tagName === \"TBODY\" ? target : table?.tBodies[0];"));
 
@@ -1141,9 +1141,9 @@ final class AdminPanelTest {
 
 	private static Map<String, String> fetchJavaScriptModules(HttpClient client, URI baseUri) throws Exception {
 		Map<String, String> scripts = new LinkedHashMap<>();
-		for (String moduleName : List.of("app.js", "audit.js", "statistics.js", "date-range-filter.js", "state.js", "dom.js", "theme.js", "table-search.js",
-				"accounts.js", "servers.js", "channels.js", "roles.js", "discord-mappings.js", "overview.js", "actions.js",
-				"relay-traffic.js", "world-map.js", "resource-drafts.js", "viewer-mode.js", "server-startup.js")) {
+		for (String moduleName : List.of("app.js", "audit_log.js", "player_stats.js", "date-range-filter.js", "state.js", "dom.js", "theme.js", "table-search.js",
+				"users.js", "links.js", "servers.js", "channels.js", "roles.js", "mappings.js", "overview.js", "actions.js",
+				"relay_traffic.js", "world_map.js", "resource-drafts.js", "viewer-mode.js", "server-startup.js")) {
 			HttpResponse<String> script = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/js/" + moduleName)).GET().build(),
 					HttpResponse.BodyHandlers.ofString());

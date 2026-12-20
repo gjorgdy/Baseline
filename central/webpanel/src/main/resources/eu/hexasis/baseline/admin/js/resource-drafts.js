@@ -1,7 +1,8 @@
 import { state } from "./state.js";
-import { renderAccountLinks, renderAccounts } from "./accounts.js";
+import { renderAccountLinks } from "./links.js";
+import { renderAccounts } from "./users.js";
 import { renderChannels } from "./channels.js";
-import { renderDiscordMappings } from "./discord-mappings.js";
+import { renderDiscordMappings } from "./mappings.js";
 import { showToast } from "./dom.js";
 import { renderRoles } from "./roles.js";
 import { renderServers } from "./servers.js";

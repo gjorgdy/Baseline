@@ -306,7 +306,12 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const alexUserRow = target.querySelector(`#accounts tr[data-account-id="${alexAccountId}"]`);
     expect(samUserRow.cells[2].querySelector(".account-link-count").textContent).toBe("4");
     expect(alexUserRow.cells[2].querySelector(".account-link-count").textContent).toBe("2");
-    expect(samUserRow.cells[2].querySelector("[data-account-view='links']").querySelector("svg")).not.toBeNull();
+    const linksIcon = samUserRow.cells[2].querySelector("[data-account-view='links'] svg");
+    expect(linksIcon.getAttribute("width")).toBe("16");
+    expect(linksIcon.getAttribute("height")).toBe("16");
+    const linksIconPath = linksIcon.querySelector("path");
+    expect(linksIconPath.getAttribute("stroke")).toBe("var(--accent)");
+    expect(linksIconPath.getAttribute("stroke-width")).toBe("2.25");
     expect(samUserRow.cells[3].textContent).toContain("global/moderator");
     target.querySelector(`#discord-account-links tr[data-account-id="${samAccountId}"] td:first-child a`).click();
     expect(window.location.pathname).toBe("/accounts");
