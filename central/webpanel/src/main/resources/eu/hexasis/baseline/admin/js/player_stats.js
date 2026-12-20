@@ -4,6 +4,8 @@ import { initializeDateRangeFilter } from "./date-range-filter.js";
 const statisticsView = document.querySelector("#view-statistics");
 const statisticsForm = document.querySelector("#statistics-filter");
 const statisticsRange = document.querySelector("#statistics-range");
+const statisticsStartDate = document.querySelector("#statistics-start-date");
+const statisticsEndDate = document.querySelector("#statistics-end-date");
 const statisticsServer = document.querySelector("#statistics-server");
 const statisticsUser = document.querySelector("#statistics-user");
 const statisticsStatus = document.querySelector("#statistics-status");
@@ -11,8 +13,8 @@ const statisticsSummary = document.querySelector("#statistics-summary");
 const activityList = document.querySelector("#statistics-activity");
 const dateRangeFilter = initializeDateRangeFilter({
   range: statisticsRange,
-  startDate: document.querySelector("#statistics-start-date"),
-  endDate: document.querySelector("#statistics-end-date"),
+  startDate: statisticsStartDate,
+  endDate: statisticsEndDate,
   startDateField: document.querySelector("#statistics-start-date-field"),
   endDateField: document.querySelector("#statistics-end-date-field")
 });
@@ -290,6 +292,21 @@ async function refreshStatistics() {
 
 statisticsForm?.addEventListener("submit", event => {
   event.preventDefault();
+  refreshStatistics();
+});
+statisticsRange?.addEventListener("change", refreshStatistics);
+statisticsServer?.addEventListener("change", refreshStatistics);
+statisticsUser?.addEventListener("change", refreshStatistics);
+statisticsStartDate?.addEventListener("change", () => {
+  if (statisticsRange.value === "custom") refreshStatistics();
+});
+statisticsEndDate?.addEventListener("change", () => {
+  if (statisticsRange.value === "custom") refreshStatistics();
+});
+statisticsForm?.querySelector("[data-clear-filters]")?.addEventListener("click", () => {
+  dateRangeFilter.reset();
+  statisticsServer.value = "";
+  statisticsUser.value = "";
   refreshStatistics();
 });
 document.querySelector("#refresh-statistics")?.addEventListener("click", refreshStatistics);

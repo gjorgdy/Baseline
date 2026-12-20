@@ -208,6 +208,21 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
   try {
     expect(target.querySelector(".server-details-panel").hidden).toBe(true);
     await vi.waitFor(() => expect(eventSources).toHaveLength(1));
+    const clearableControls = target.querySelectorAll('input[type="search"], [data-filter-clear]');
+    expect(clearableControls.length).toBeGreaterThan(0);
+    clearableControls.forEach(control => {
+      expect(control.parentElement.matches(".filter-control-with-clear")).toBe(true);
+      expect(control.parentElement.querySelector(".filter-clear-button").getAttribute("aria-label"))
+        .toMatch(/^Clear /);
+    });
+    ["accounts", "roles", "servers", "channels", "discord"].forEach(viewName => {
+      const actions = [...target.querySelectorAll(`#view-${viewName} .resource-heading-actions`)];
+      expect(actions.length).toBeGreaterThan(0);
+      actions.forEach(action => {
+        expect(action.querySelector(".filter-control-with-clear .filter-clear-button")).not.toBeNull();
+        expect(action.querySelector(":scope > button[data-create-resource]")).not.toBeNull();
+      });
+    });
     expect(window.location.pathname).toBe("/overview");
     expect(target.querySelector("h1")).toBeNull();
     expect(target.querySelector("#access-role").textContent.trim()).toBe("LB");
@@ -287,6 +302,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     for (const panel of linkPanels) {
       const summary = panel.querySelector("summary");
       expect(summary.querySelector(".heading-actions input[data-table-search]")).not.toBeNull();
+      expect(summary.querySelector(".filter-control-with-clear > input[data-table-search]")).not.toBeNull();
+      expect(summary.querySelector(".filter-clear-button")).not.toBeNull();
       expect(summary.querySelector(".heading-actions button[data-create-resource]")).not.toBeNull();
       expect(panel.querySelector(".link-panel-content .heading-actions")).toBeNull();
     }
@@ -307,6 +324,13 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect([...userFilter.options].map(option => option.value)).toEqual([
       "", "123e4567-e89b-12d3-a456-426614174000", "423e4567-e89b-12d3-a456-426614174000"
     ]);
+    expect(userFilter.parentElement.classList.contains("filter-control-with-clear")).toBe(true);
+    const clearUserFilter = userFilter.parentElement.querySelector(".filter-clear-button");
+    const samAccountId = "423e4567-e89b-12d3-a456-426614174000";
+    const alexAccountId = "123e4567-e89b-12d3-a456-426614174000";
+    const linkRowCounts = Object.fromEntries(Object.keys(linkTableHeaders).map(tableId => [
+      tableId, target.querySelectorAll(`#${tableId} tr[data-account-id]`).length
+    ]));
     userFilter.value = "423e4567-e89b-12d3-a456-426614174000";
     userFilter.dispatchEvent(new Event("change", { bubbles: true }));
     for (const tableId of ["discord-account-links", "minecraft-account-links", "hytale-account-links",
@@ -316,10 +340,21 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       expect(visibleAccountRows).toHaveLength(1);
       expect(visibleAccountRows[0].dataset.accountId).toBe("423e4567-e89b-12d3-a456-426614174000");
     }
-    userFilter.value = "";
-    userFilter.dispatchEvent(new Event("change", { bubbles: true }));
-    const samAccountId = "423e4567-e89b-12d3-a456-426614174000";
-    const alexAccountId = "123e4567-e89b-12d3-a456-426614174000";
+    clearUserFilter.click();
+    expect(userFilter.value).toBe("");
+    for (const tableId of ["discord-account-links", "minecraft-account-links", "hytale-account-links",
+      "other-platform-account-links"]) {
+      expect([...target.querySelectorAll(`#${tableId} tr[data-account-id]:not([hidden])`)])
+        .toHaveLength(linkRowCounts[tableId]);
+    }
+    const discordSearch = target.querySelector('[data-table-search="#discord-account-links"]');
+    discordSearch.value = "missing user";
+    discordSearch.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(target.querySelector(`#discord-account-links tr[data-account-id="${samAccountId}"]`).hidden).toBe(true);
+    discordSearch.parentElement.querySelector(".filter-clear-button").click();
+    expect(discordSearch.value).toBe("");
+    expect([...target.querySelectorAll("#discord-account-links tr[data-account-id]:not([hidden])")])
+      .toHaveLength(linkRowCounts["discord-account-links"]);
     const samDiscordRow = target.querySelector(`#discord-account-links tr[data-account-id="${samAccountId}"]`);
     const samUserCell = samDiscordRow.cells[0];
     const samNickname = samUserCell.querySelector(".link-account-nickname");
@@ -359,10 +394,21 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const visibleUserRows = () => [...target.querySelectorAll("#accounts tr[data-account-id]")]
       .filter(row => !row.hidden);
     expect(visibleUserRows().map(row => row.dataset.accountId)).toEqual([samAccountId]);
+    target.querySelector("#account-filter").parentElement.querySelector(".filter-clear-button").click();
+    expect(window.location.search).toBe("");
+    expect(visibleUserRows().map(row => row.dataset.accountId)).toEqual([alexAccountId, samAccountId]);
     target.querySelector(`#accounts tr[data-account-id="${samAccountId}"] [data-account-view="links"]`).click();
     expect(window.location.pathname).toBe("/links");
     expect(window.location.search).toBe(`?user=${samAccountId}`);
     expect(userFilter.value).toBe(samAccountId);
+    clearUserFilter.click();
+    expect(window.location.search).toBe("");
+    expect(userFilter.value).toBe("");
+    for (const tableId of Object.keys(linkTableHeaders)) {
+      const visibleAccountRows = [...target.querySelectorAll(`#${tableId} tr`)]
+        .filter(row => row.dataset.accountId && !row.hidden);
+      expect(visibleAccountRows).toHaveLength(linkRowCounts[tableId]);
+    }
     target.querySelector(`#hytale-account-links tr[data-account-id="${alexAccountId}"] [data-account-view='accounts']`).click();
     expect(window.location.pathname).toBe("/accounts");
     expect(window.location.search).toBe(`?user=${alexAccountId}&search=Alex`);
@@ -588,9 +634,15 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     target.querySelector("#relay-traffic-end-filter").value = asLocalDateTime(eventTimestamp + 60_000);
     target.querySelector("#relay-traffic-end-filter").dispatchEvent(new Event("change", { bubbles: true }));
     expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(1);
-    target.querySelector("#relay-traffic-player-filter").value = "missing-player";
-    target.querySelector("#relay-traffic-player-filter").dispatchEvent(new Event("input", { bubbles: true }));
+    const relayPlayerFilter = target.querySelector("#relay-traffic-player-filter");
+    relayPlayerFilter.value = "missing-player";
+    relayPlayerFilter.dispatchEvent(new Event("input", { bubbles: true }));
     expect(target.querySelector("#relay-traffic-list").textContent).toContain("No relay messages match");
+    relayPlayerFilter.parentElement.querySelector(".filter-clear-button").click();
+    expect(relayPlayerFilter.value).toBe("");
+    expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(1);
+    expect(target.querySelector("#relay-traffic-type-filter").value).toBe("MESSAGE");
+    expect(target.querySelector("#relay-traffic-server-filter").value).toBe("survival");
     target.querySelector("#relay-traffic-filter").reset();
     await vi.waitFor(() => expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(1));
     target.querySelector("#relay-traffic-list button").click();
@@ -604,7 +656,10 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
 
     target.querySelector('[data-view-target="world-map"]').click();
     const worldMapView = target.querySelector("#view-world-map");
+    const worldMapFilter = target.querySelector("#world-map-filter");
     expect(worldMapView.hidden).toBe(false);
+    expect(worldMapFilter.querySelectorAll("[data-clear-filters]")).toHaveLength(1);
+    expect(worldMapFilter.querySelector('button[type="submit"]')).toBeNull();
     await vi.waitFor(() => expect(target.querySelector("#world-map-locations").textContent).toContain("San Jose"));
     expect(target.querySelectorAll("#world-map-markers circle")).toHaveLength(1);
     expect(target.querySelectorAll("#world-map-svg image")).toHaveLength(4);
@@ -613,12 +668,26 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector("#world-map-locations").textContent).toContain("3 sessions");
     const geographyRequest = requests.find(request => request.url.startsWith("/api/geography?"));
     expect(geographyRequest.url).toContain("range=7d");
-    target.querySelector("#world-map-range").value = "custom";
+    const worldMapRange = target.querySelector("#world-map-range");
+    worldMapRange.value = "custom";
+    worldMapRange.dispatchEvent(new Event("change", { bubbles: true }));
     target.querySelector("#world-map-start-date").value = "2026-11-01";
     target.querySelector("#world-map-end-date").value = "2026-11-07";
-    target.querySelector("#world-map-filter").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    target.querySelector("#world-map-end-date").dispatchEvent(new Event("change", { bubbles: true }));
     await vi.waitFor(() => expect(requests.some(request => request.url.startsWith("/api/geography?")
       && request.url.includes("startDate=2026-11-01") && request.url.includes("endDate=2026-11-07"))).toBe(true));
+    const worldMapServer = target.querySelector("#world-map-server");
+    worldMapServer.value = "survival";
+    worldMapServer.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => expect(requests.some(request => request.url.startsWith("/api/geography?")
+      && request.url.includes("serverId=survival") && request.url.includes("startDate=2026-11-01")
+      && request.url.includes("endDate=2026-11-07"))).toBe(true));
+    worldMapFilter.querySelector("[data-clear-filters]").click();
+    await vi.waitFor(() => expect(requests.some(request => request.url === "/api/geography?range=7d")).toBe(true));
+    expect(worldMapRange.value).toBe("7d");
+    expect(target.querySelector("#world-map-start-date").value).toBe("");
+    expect(target.querySelector("#world-map-end-date").value).toBe("");
+    expect(worldMapServer.value).toBe("");
     const mapAccessibility = await axe.run(worldMapView, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
       rules: { "color-contrast": { enabled: false } }
@@ -660,7 +729,10 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
 
     target.querySelector('[data-view-target="statistics"]').click();
     const statisticsView = target.querySelector("#view-statistics");
+    const statisticsFilter = target.querySelector("#statistics-filter");
     expect(statisticsView.hidden).toBe(false);
+    expect(statisticsFilter.querySelectorAll("[data-clear-filters]")).toHaveLength(1);
+    expect(statisticsFilter.querySelector('button[type="submit"]')).toBeNull();
     await vi.waitFor(() => expect(target.querySelector("#statistics-summary").textContent)
       .toContain("Players online"));
     expect(target.querySelector("#statistics-summary").textContent).toContain("Unique players");
@@ -675,10 +747,11 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     statisticsRange.dispatchEvent(new Event("change", { bubbles: true }));
     target.querySelector("#statistics-start-date").value = "2026-11-01";
     target.querySelector("#statistics-end-date").value = "2026-11-07";
+    target.querySelector("#statistics-end-date").dispatchEvent(new Event("change", { bubbles: true }));
     statisticsServer.value = "survival";
+    statisticsServer.dispatchEvent(new Event("change", { bubbles: true }));
     statisticsUser.value = "123e4567-e89b-12d3-a456-426614174000";
-    target.querySelector("#statistics-filter").dispatchEvent(
-      new Event("submit", { bubbles: true, cancelable: true }));
+    statisticsUser.dispatchEvent(new Event("change", { bubbles: true }));
     await vi.waitFor(() => expect(requests.filter(request => request.url.startsWith("/api/statistics?")).length)
       .toBeGreaterThanOrEqual(2));
     const statisticsRequest = requests.filter(request => request.url.startsWith("/api/statistics?")).at(-1);
@@ -695,6 +768,13 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector("#statistics-chat-volume-card").hidden).toBe(true);
     expect([...target.querySelectorAll("#statistics-summary .stat")]
       .find(card => card.textContent.includes("Unique players")).hidden).toBe(true);
+    statisticsFilter.querySelector("[data-clear-filters]").click();
+    await vi.waitFor(() => expect(requests.some(request => request.url === "/api/statistics?range=7d")).toBe(true));
+    expect(statisticsRange.value).toBe("7d");
+    expect(target.querySelector("#statistics-start-date").value).toBe("");
+    expect(target.querySelector("#statistics-end-date").value).toBe("");
+    expect(statisticsServer.value).toBe("");
+    expect(statisticsUser.value).toBe("");
 
     const statisticsAccessibility = await axe.run(statisticsView, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },

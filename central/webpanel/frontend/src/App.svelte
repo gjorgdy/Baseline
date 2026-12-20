@@ -87,7 +87,7 @@
       <section id="view-accounts" class="view" aria-label="Users" hidden>
         <div class="resource-grid single-resource-grid">
           <section class="card">
-            <div class="card-heading"><div><h2>Users</h2></div><div class="heading-actions"><input id="account-filter" type="search" data-table-search="#accounts" placeholder="Search users" aria-label="Search users"><button class="quiet-button" type="button" data-create-resource="account">Create user</button></div></div>
+            <div class="card-heading"><div><h2>Users</h2></div><div class="heading-actions resource-heading-actions"><input id="account-filter" type="search" data-table-search="#accounts" data-clear-query-params="user search" placeholder="Search users" aria-label="Search users"><button class="quiet-button" type="button" data-create-resource="account">Create user</button></div></div>
             <div class="table-scroll"><table class="account-identity-table">
               <thead><tr><th>Account ID</th><th>Nickname</th><th>Links</th><th>Roles</th><th>Created</th><th data-actions-column>Actions</th></tr></thead>
               <tbody id="accounts"><tr><td colspan="6" class="muted">Loading users…</td></tr></tbody>
@@ -98,9 +98,10 @@
 
       <section id="view-links" class="view" aria-label="Links" hidden>
         <div class="resource-grid single-resource-grid">
-          <label class="link-user-filter-control" for="link-user-filter">Filter links by user
-            <select id="link-user-filter"><option value="">All users</option></select>
-          </label>
+          <div class="link-user-filter-control">
+            <label for="link-user-filter">Filter links by user</label>
+            <select id="link-user-filter" data-filter-clear data-clear-query-params="user"><option value="">All users</option></select>
+          </div>
           <details class="card link-panel" open>
             <summary class="card-heading link-panel-summary"><h2>Discord links</h2><span class="heading-actions"><input type="search" data-table-search="#discord-account-links" placeholder="Search Discord links" aria-label="Search Discord links"><button class="quiet-button" type="button" data-create-resource="account-link-discord">Create link</button></span></summary>
             <div class="link-panel-content">
@@ -143,7 +144,7 @@
       <section id="view-servers" class="view" aria-label="Servers" hidden>
         <div class="server-inventory-layout">
           <section class="card">
-            <div class="card-heading"><div><h2>Servers</h2></div><div class="heading-actions"><input type="search" data-table-search="#servers" placeholder="Search servers" aria-label="Search servers"><button class="quiet-button" type="button" data-create-resource="server">Create server</button></div></div>
+            <div class="card-heading"><div><h2>Servers</h2></div><div class="heading-actions resource-heading-actions"><input type="search" data-table-search="#servers" placeholder="Search servers" aria-label="Search servers"><button class="quiet-button" type="button" data-create-resource="server">Create server</button></div></div>
             <div class="table-scroll"><table><thead><tr><th>Server ID</th><th>Display Name</th><th>Platform</th><th>Profile picture URL</th><th>Connection</th><th data-actions-column>Actions</th></tr></thead><tbody id="servers"><tr><td colspan="6" class="muted">Loading servers…</td></tr></tbody></table></div>
           </section>
           <aside class="card server-details-panel" aria-labelledby="server-details-title" hidden>
@@ -170,7 +171,7 @@
       <section id="view-channels" class="view" aria-label="Channels" hidden>
         <div class="resource-grid single-resource-grid">
           <section class="card">
-            <div class="card-heading"><div><h2>Channels</h2></div><div class="heading-actions"><input type="search" data-table-search="#channels" placeholder="Search channels" aria-label="Search channels"><button class="quiet-button" type="button" data-create-resource="channel">Create channel</button></div></div>
+            <div class="card-heading"><div><h2>Channels</h2></div><div class="heading-actions resource-heading-actions"><input type="search" data-table-search="#channels" placeholder="Search channels" aria-label="Search channels"><button class="quiet-button" type="button" data-create-resource="channel">Create channel</button></div></div>
             <div class="table-scroll"><table class="scope-resource-table"><thead><tr><th>Scope</th><th>Channel ID</th><th>Display name</th><th data-actions-column>Actions</th></tr></thead><tbody id="channels"><tr><td colspan="4" class="muted">Loading channels…</td></tr></tbody></table></div>
           </section>
         </div>
@@ -178,7 +179,7 @@
 
       <section id="view-roles" class="view" aria-label="Roles" hidden>
         <div class="resource-grid single-resource-grid">
-          <section class="card"><div class="card-heading"><div><h2>Defined roles</h2></div><div class="heading-actions"><input type="search" data-table-search="#roles" placeholder="Search roles" aria-label="Search roles"><button class="quiet-button" type="button" data-create-resource="role">Create role</button></div></div>
+          <section class="card"><div class="card-heading"><div><h2>Defined roles</h2></div><div class="heading-actions resource-heading-actions"><input type="search" data-table-search="#roles" placeholder="Search roles" aria-label="Search roles"><button class="quiet-button" type="button" data-create-resource="role">Create role</button></div></div>
             <div class="table-scroll"><table class="scope-resource-table"><thead><tr><th>Scope</th><th>Role ID</th><th>Display name</th><th>Color</th><th>Priority</th><th>Parent role</th><th data-actions-column>Actions</th></tr></thead><tbody id="roles"><tr><td colspan="7" class="muted">Loading roles…</td></tr></tbody></table></div>
           </section>
           <section class="card role-hierarchy-card"><div class="card-heading"><div><h2>Role tree</h2></div></div>
@@ -190,10 +191,10 @@
       <section id="view-discord" class="view" aria-label="Mappings" hidden>
         <div class="resource-grid single-resource-grid">
           <div class="discord-mapping-list">
-            <section class="card"><div class="card-heading"><div><h2>Channel mappings</h2></div><div class="heading-actions"><input type="search" data-table-search="#channel-mappings" placeholder="Search channel mappings" aria-label="Search channel mappings"><button class="quiet-button" type="button" data-create-resource="channel-mapping">Create mapping</button></div></div>
+            <section class="card"><div class="card-heading"><div><h2>Channel mappings</h2></div><div class="heading-actions resource-heading-actions"><input type="search" data-table-search="#channel-mappings" placeholder="Search channel mappings" aria-label="Search channel mappings"><button class="quiet-button" type="button" data-create-resource="channel-mapping">Create mapping</button></div></div>
               <div class="table-scroll"><table class="discord-mapping-table"><thead><tr><th>Channel</th><th>Discord channel ID</th><th data-actions-column>Actions</th></tr></thead><tbody id="channel-mappings"><tr><td colspan="3" class="muted">Loading mappings…</td></tr></tbody></table></div>
             </section>
-            <section class="card"><div class="card-heading"><div><h2>Role mappings</h2></div><div class="heading-actions"><input type="search" data-table-search="#discord-role-mappings" placeholder="Search role mappings" aria-label="Search role mappings"><button class="quiet-button" type="button" data-create-resource="role-mapping">Create mapping</button></div></div>
+            <section class="card"><div class="card-heading"><div><h2>Role mappings</h2></div><div class="heading-actions resource-heading-actions"><input type="search" data-table-search="#discord-role-mappings" placeholder="Search role mappings" aria-label="Search role mappings"><button class="quiet-button" type="button" data-create-resource="role-mapping">Create mapping</button></div></div>
               <div class="table-scroll"><table class="discord-mapping-table"><thead><tr><th>Role</th><th>Discord role ID</th><th data-actions-column>Actions</th></tr></thead><tbody id="discord-role-mappings"><tr><td colspan="3" class="muted">Loading mappings…</td></tr></tbody></table></div>
             </section>
           </div>
@@ -229,11 +230,11 @@
           <section class="card" aria-labelledby="relay-traffic-list-title">
             <div class="card-heading"><div><h2 id="relay-traffic-list-title">Messages</h2><p id="relay-traffic-status" class="muted" role="status" aria-live="polite">Waiting for relay messages…</p><p class="muted">Most recent messages appear first.</p></div></div>
             <form id="relay-traffic-filter" class="traffic-filter" aria-label="Filter relay traffic">
-              <label>Event type<select id="relay-traffic-type-filter"><option value="">All event types</option></select></label>
-              <label>Server<input id="relay-traffic-server-filter" type="search" placeholder="Name or ID"></label>
-              <label>Player<input id="relay-traffic-player-filter" type="search" placeholder="Name or ID"></label>
-              <label>From<input id="relay-traffic-start-filter" type="datetime-local"></label>
-              <label>To<input id="relay-traffic-end-filter" type="datetime-local"></label>
+              <div class="filter-field"><label for="relay-traffic-type-filter">Event type</label><select id="relay-traffic-type-filter" data-filter-clear><option value="">All event types</option></select></div>
+              <div class="filter-field"><label for="relay-traffic-server-filter">Server</label><input id="relay-traffic-server-filter" type="search" placeholder="Name or ID"></div>
+              <div class="filter-field"><label for="relay-traffic-player-filter">Player</label><input id="relay-traffic-player-filter" type="search" placeholder="Name or ID"></div>
+              <div class="filter-field"><label for="relay-traffic-start-filter">From</label><input id="relay-traffic-start-filter" type="datetime-local" data-filter-clear></div>
+              <div class="filter-field"><label for="relay-traffic-end-filter">To</label><input id="relay-traffic-end-filter" type="datetime-local" data-filter-clear></div>
               <button class="quiet-button" type="reset">Clear filters</button>
             </form>
             <div class="traffic-list-header" aria-hidden="true"><span>Timestamp</span><span>Type</span><span>Direction</span><span>Source</span></div>
@@ -329,19 +330,21 @@
 
       <section id="view-statistics" class="view" aria-label="Player Stats" hidden>
         <form id="statistics-filter" class="statistics-filter">
-          <label>Date range<select id="statistics-range" name="range">
+          <div class="filter-field"><label for="statistics-range">Date range</label><select id="statistics-range" name="range" data-clear-value="7d">
             <option value="24h">Last 24 hours</option><option value="7d" selected>Last 7 days</option>
             <option value="30d">Last 30 days</option><option value="90d">Last 90 days</option><option value="custom">Custom dates</option>
-          </select></label>
-          <label id="statistics-start-date-field" hidden>Start date (UTC)
+          </select></div>
+          <div id="statistics-start-date-field" class="filter-field" hidden>
+            <label for="statistics-start-date">Start date (UTC)</label>
             <input id="statistics-start-date" name="startDate" type="date">
-          </label>
-          <label id="statistics-end-date-field" hidden>End date (UTC)
+          </div>
+          <div id="statistics-end-date-field" class="filter-field" hidden>
+            <label for="statistics-end-date">End date (UTC)</label>
             <input id="statistics-end-date" name="endDate" type="date">
-          </label>
-          <label>Server<select id="statistics-server" name="serverId"><option value="">All servers</option></select></label>
-          <label>Player<select id="statistics-user" name="userId"><option value="">All players</option></select></label>
-          <button type="submit">Apply filters</button>
+          </div>
+          <div class="filter-field"><label for="statistics-server">Server</label><select id="statistics-server" name="serverId"><option value="">All servers</option></select></div>
+          <div class="filter-field"><label for="statistics-user">Player</label><select id="statistics-user" name="userId"><option value="">All players</option></select></div>
+          <button type="button" class="quiet-button" data-clear-filters>Clear filters</button>
           <button id="refresh-statistics" class="quiet-button" type="button">Refresh</button>
         </form>
         <p id="statistics-status" class="muted" role="status" aria-live="polite">Loading player statistics…</p>
@@ -376,18 +379,20 @@
 
       <section id="view-world-map" class="view" aria-label="World Map" hidden>
         <form id="world-map-filter" class="statistics-filter">
-          <label>Date range<select id="world-map-range" name="range">
+          <div class="filter-field"><label for="world-map-range">Date range</label><select id="world-map-range" name="range" data-clear-value="7d">
             <option value="24h">Last 24 hours</option><option value="7d" selected>Last 7 days</option>
             <option value="30d">Last 30 days</option><option value="90d">Last 90 days</option><option value="custom">Custom dates</option>
-          </select></label>
-          <label id="world-map-start-date-field" hidden>Start date (UTC)
+          </select></div>
+          <div id="world-map-start-date-field" class="filter-field" hidden>
+            <label for="world-map-start-date">Start date (UTC)</label>
             <input id="world-map-start-date" name="startDate" type="date">
-          </label>
-          <label id="world-map-end-date-field" hidden>End date (UTC)
+          </div>
+          <div id="world-map-end-date-field" class="filter-field" hidden>
+            <label for="world-map-end-date">End date (UTC)</label>
             <input id="world-map-end-date" name="endDate" type="date">
-          </label>
-          <label>Server<select id="world-map-server" name="serverId"><option value="">All servers</option></select></label>
-          <button type="submit">Apply filters</button>
+          </div>
+          <div class="filter-field"><label for="world-map-server">Server</label><select id="world-map-server" name="serverId"><option value="">All servers</option></select></div>
+          <button type="button" class="quiet-button" data-clear-filters>Clear filters</button>
         </form>
         <p class="muted world-map-privacy-note">Approximate city-level IP geolocation is provided by ipwho.is. Only public IPs are looked up; map coordinates are rounded and raw addresses are never shown. The map loads four world tiles from OpenStreetMap when opened; this reveals your browser IP and map-tile requests to that service, but not player coordinates.</p>
         <p id="world-map-status" class="muted" role="status" aria-live="polite">Select World Map to load session locations.</p>

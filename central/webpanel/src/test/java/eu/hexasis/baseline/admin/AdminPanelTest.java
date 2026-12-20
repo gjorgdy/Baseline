@@ -501,7 +501,12 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains(".settings-theme-selector { display: grid; gap: 7px; max-width: 320px; }"));
 			assertTrue(styles.body().contains(".settings-theme-selector select { width: 100%; min-width: 0; }"));
 			assertTrue(styles.body().contains(".heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }"));
-			assertTrue(styles.body().contains(".heading-actions input[data-table-search] { width: 180px; height: var(--link-panel-control-size); max-width: 100%; flex: 0 1 180px; padding: 6px 9px; }"));
+			assertTrue(styles.body().contains(".resource-heading-actions { flex-wrap: nowrap; }"));
+			assertTrue(styles.body().contains(".link-panel-summary .heading-actions { justify-content: flex-end; flex-wrap: nowrap; }"));
+			assertTrue(styles.body().contains(".heading-actions .filter-control-with-clear input[data-table-search] { width: 100%; height: var(--link-panel-control-size); max-width: 100%; padding: 6px 9px; }"));
+			assertTrue(styles.body().contains(".filter-control-with-clear { display: grid; grid-template-columns: minmax(0, 1fr) 32px; align-items: stretch; gap: 4px; width: 100%; min-width: 0; }"));
+			assertTrue(styles.body().contains(".filter-control-with-clear > :first-child { width: 100%; min-width: 0; }"));
+			assertTrue(styles.body().contains(".filter-clear-button { display: inline-flex; align-items: center; justify-content: center; width: 32px; min-height: 32px; padding: 0; font-size: 15px; letter-spacing: 0; line-height: 1; }"));
 			assertTrue(styles.body().contains(".heading-actions button[data-create-resource] { flex: 0 0 auto; height: var(--link-panel-control-size); white-space: nowrap; }"));
 			assertTrue(styles.body().contains(".account-link-id-cell { vertical-align: middle; }"));
 			assertTrue(styles.body().contains("td { padding: 11px 8px; border-bottom: 1px solid var(--table-rule); vertical-align: middle; }"));

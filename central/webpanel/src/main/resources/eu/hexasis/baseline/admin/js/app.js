@@ -9,6 +9,7 @@ import "./player_stats.js";
 import { cancelResourceDraft, addResourceDraft } from "./resource-drafts.js";
 import { renderServers } from "./servers.js";
 import { initializeTableSearch } from "./table-search.js";
+import { initializeFilterClearButtons } from "./filter-clear.js";
 import { initializeTheme } from "./theme.js";
 import { initializeSettings } from "./settings.js";
 import { initializeWorldMap } from "./world_map.js";
@@ -109,6 +110,7 @@ initializeViewerMode();
 initializeTheme();
 initializeSettings();
 initializeTableSearch();
+initializeFilterClearButtons();
 connectOverviewEvents();
 document.querySelectorAll("[data-view-target]").forEach(link => link.addEventListener("click", event => {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -143,6 +145,9 @@ serversElement.addEventListener("click", event => {
   if (!button) return;
   state.selectedServerId = state.selectedServerId === button.dataset.serverId ? null : button.dataset.serverId;
   renderServers(state.overviewData.servers);
+});
+document.addEventListener("filter-clear", event => {
+  if (event.target.id === "account-filter") delete accountsElement.dataset.accountFilterId;
 });
 document.addEventListener("click", event => {
   const closeServerDetails = event.target.closest("[data-close-server-details]");

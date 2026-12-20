@@ -108,15 +108,18 @@ export function initializeWorldMap() {
   const svg = document.querySelector("#world-map-svg");
   const form = document.querySelector("#world-map-filter");
   const range = document.querySelector("#world-map-range");
+  const startDate = document.querySelector("#world-map-start-date");
+  const endDate = document.querySelector("#world-map-end-date");
   const dateRangeFilter = initializeDateRangeFilter({
     range,
-    startDate: document.querySelector("#world-map-start-date"),
-    endDate: document.querySelector("#world-map-end-date"),
+    startDate,
+    endDate,
     startDateField: document.querySelector("#world-map-start-date-field"),
     endDateField: document.querySelector("#world-map-end-date-field")
   });
   const server = document.querySelector("#world-map-server");
   const status = document.querySelector("#world-map-status");
+  const clearFiltersButton = form.querySelector("[data-clear-filters]");
 
   let requestNumber = 0;
   let backgroundLoaded = false;
@@ -149,12 +152,17 @@ export function initializeWorldMap() {
     loadLocations();
   });
   range.addEventListener("change", loadLocations);
-  document.querySelector("#world-map-start-date").addEventListener("change", () => {
+  startDate.addEventListener("change", () => {
     if (range.value === "custom") loadLocations();
   });
-  document.querySelector("#world-map-end-date").addEventListener("change", () => {
+  endDate.addEventListener("change", () => {
     if (range.value === "custom") loadLocations();
   });
   server.addEventListener("change", loadLocations);
+  clearFiltersButton.addEventListener("click", () => {
+    dateRangeFilter.reset();
+    server.value = "";
+    loadLocations();
+  });
   document.querySelector('[data-view-target="world-map"]').addEventListener("click", loadLocations);
 }

@@ -23,6 +23,12 @@ export function initializeDateRangeFilter({ range, startDate, endDate, startDate
   updateFields();
 
   return {
+    reset() {
+      range.value = range.dataset.clearValue || "7d";
+      startDate.value = "";
+      endDate.value = "";
+      updateFields();
+    },
     appendTo(parameters) {
       if (range.value !== "custom") return null;
       if (!startDate.value || !endDate.value) return "Choose both a start and end date.";
