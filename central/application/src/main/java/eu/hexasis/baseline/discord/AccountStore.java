@@ -264,6 +264,14 @@ public interface AccountStore {
 	 */
 	Map<String, String> serverDisplayNames() throws SQLException;
 
+	/**
+	 * Returns the distinct game platforms bound to registered servers.
+	 *
+	 * @return sorted platform identifiers for connected registered servers
+	 * @throws SQLException if the registered platforms cannot be read
+	 */
+	List<String> registeredServerPlatforms() throws SQLException;
+
 	/** Registers a callback invoked after a server is registered, renamed, or removed.
 	 *
 	 * @param listener callback to append to the server-change notifications

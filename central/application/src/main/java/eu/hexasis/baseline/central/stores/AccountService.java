@@ -305,12 +305,14 @@ public final class AccountService implements AutoCloseable {
 	}
 
 	/**
-	 * Links a supported game or Discord identity to an account.
+	 * Links a supported game or Discord identity to an account, replacing any different identity already linked to that
+	 * account on the same platform.
 	 *
 	 * @param userId account UUID
 	 * @param platform {@code minecraft}, {@code hytale}, or {@code discord}, case-insensitive
 	 * @param externalId platform-specific UUID or numeric account ID
-	 * @throws IllegalArgumentException if the account or identity is invalid, or the identity is already linked
+	 * @throws IllegalArgumentException if the account or identity is invalid, or the identity is already linked to any
+	 *         account
 	 * @throws SQLException if the link cannot be stored
 	 */
 	public synchronized void link(UUID userId, String platform, String externalId) throws SQLException {
@@ -538,6 +540,11 @@ public final class AccountService implements AutoCloseable {
 	/** Returns all registered server IDs and display names. */
 	public synchronized Map<String, String> serverDisplayNames() throws SQLException {
 		return servers.serverDisplayNames();
+	}
+
+	/** Returns the distinct game platforms bound to registered servers. */
+	public synchronized List<String> registeredServerPlatforms() throws SQLException {
+		return servers.registeredServerPlatforms();
 	}
 
 	/** Returns the platform bound to a registered server token, or {@code null} before its first connection. */

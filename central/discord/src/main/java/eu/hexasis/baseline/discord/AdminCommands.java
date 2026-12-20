@@ -1,5 +1,6 @@
 package eu.hexasis.baseline.discord;
 
+import eu.hexasis.baseline.protocol.BaselinePlatform;
 import eu.hexasis.baseline.stats.BaselineStatistics;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.entities.Member;
@@ -24,6 +25,7 @@ import java.awt.Color;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -127,36 +129,41 @@ final class AdminCommands extends ListenerAdapter {
 
 	private static SubcommandGroupData accountCommands() {
 		SubcommandData link = new SubcommandData("link",
-				"Link a Discord user and Minecraft UUID; creates an account if needed")
+				"Link a Discord user and game username; creates an account if needed")
 				.addOptions(
 						new OptionData(OptionType.USER, "discord-user", "Discord user", true),
-						new OptionData(OptionType.STRING, "minecraft-uuid", "Minecraft player UUID", true));
-		SubcommandData linkUsername = new SubcommandData("link-username",
-				"Link a Discord user and Minecraft username; creates an account if needed")
-				.addOptions(
-						new OptionData(OptionType.USER, "discord-user", "Discord user", true),
-						new OptionData(OptionType.STRING, "minecraft-username", "Minecraft player username", true)
-								.setMinLength(3).setMaxLength(16));
-		SubcommandData linkHytale = new SubcommandData("link-hytale",
-				"Link a Discord user and Hytale UUID; creates an account if needed")
-				.addOptions(
-						new OptionData(OptionType.USER, "discord-user", "Discord user", true),
-						new OptionData(OptionType.STRING, "hytale-uuid", "Hytale player UUID", true));
-		SubcommandData linkHytaleUsername = new SubcommandData("link-hytale-username",
-				"Link a Discord user and Hytale username; creates an account if needed")
-				.addOptions(
-						new OptionData(OptionType.USER, "discord-user", "Discord user", true),
-						new OptionData(OptionType.STRING, "hytale-username", "Hytale player username", true)
+						platformOption(),
+						new OptionData(OptionType.STRING, "platform-username", "Game player username", true)
 								.setMinLength(1).setMaxLength(64));
-		SubcommandData unlink = new SubcommandData("unlink", "Unlink a Discord user from their account")
-				.addOption(OptionType.USER, "discord-user", "Discord user", true);
+		SubcommandData linkId = new SubcommandData("link-id",
+				"Link a Discord user and game player UUID; creates an account if needed")
+				.addOptions(
+						new OptionData(OptionType.USER, "discord-user", "Discord user", true),
+						platformOption(),
+						new OptionData(OptionType.STRING, "platform-id", "Game player UUID", true)
+								.setMinLength(36).setMaxLength(36));
+		SubcommandData unlink = new SubcommandData("unlink", "Unlink a game identity by username or UUID")
+				.addOptions(
+						platformOption(),
+						new OptionData(OptionType.STRING, "platform-name", "Game player username", false)
+								.setMinLength(1).setMaxLength(64),
+						new OptionData(OptionType.STRING, "platform-uuid", "Game player UUID", false)
+								.setMinLength(36).setMaxLength(36));
+		SubcommandData unlinkFor = new SubcommandData("unlink-for", "Unlink a game identity from a Discord user's account")
+				.addOptions(
+						new OptionData(OptionType.USER, "discord-user", "Discord user", true),
+						platformOption());
 		SubcommandData importMembers = new SubcommandData("import", "Import Discord guild members as accounts")
 				.addOptions(
 						new OptionData(OptionType.ROLE, "role", "Only import members with this Discord role", false),
 						new OptionData(OptionType.BOOLEAN, "link-minecraft",
 								"Link Minecraft accounts matching Discord nicknames", false));
 		return new SubcommandGroupData("account", "Manage linked accounts")
-				.addSubcommands(link, linkUsername, linkHytale, linkHytaleUsername, unlink, importMembers);
+				.addSubcommands(link, linkId, unlink, unlinkFor, importMembers);
+	}
+
+	private static OptionData platformOption() {
+		return new OptionData(OptionType.STRING, "platform", "Game platform", true).setAutoComplete(true);
 	}
 
 	private static SubcommandGroupData roleCommands() {
@@ -198,6 +205,35 @@ final class AdminCommands extends ListenerAdapter {
 				.filter(serverId -> serverSelectionValue(serverId).equals(selection))
 				.findFirst()
 				.orElseThrow(() -> new IllegalArgumentException("Select a registered server from autocomplete."));
+	}
+
+	static List<Command.Choice> availablePlatformChoices(List<String> registeredPlatforms, String currentInput) {
+		String query = currentInput == null ? "" : currentInput.toLowerCase(Locale.ROOT);
+		return registeredPlatforms.stream()
+				.map(BaselinePlatform::fromId)
+				.distinct()
+				.sorted(Comparator.comparing(BaselinePlatform::id))
+				.filter(platform -> platform.id().contains(query)
+						|| platform.displayName().toLowerCase(Locale.ROOT).contains(query))
+				.limit(25)
+				.map(platform -> new Command.Choice(platform.displayName(), platform.id()))
+				.toList();
+	}
+
+	static String registeredPlatform(List<String> registeredPlatforms, String selection) {
+		BaselinePlatform selected;
+		try {
+			selected = BaselinePlatform.fromId(selection);
+		} catch (IllegalArgumentException failure) {
+			throw new IllegalArgumentException("Select a platform associated with a registered server.", failure);
+		}
+		boolean available = registeredPlatforms.stream()
+				.map(BaselinePlatform::fromId)
+				.anyMatch(platform -> platform == selected);
+		if (!available) {
+			throw new IllegalArgumentException("Select a platform associated with a registered server.");
+		}
+		return selected.id();
 	}
 
 	private static String serverSelectionValue(String serverId) {
@@ -271,6 +307,8 @@ final class AdminCommands extends ListenerAdapter {
 			String currentInput = event.getFocusedOption().getValue();
 			List<Command.Choice> suggestions = switch (event.getFocusedOption().getName()) {
 				case "server-id" -> availableServerChoices(context.accounts().serverDisplayNames(), currentInput);
+				case "platform" -> availablePlatformChoices(
+						context.accounts().registeredServerPlatforms(), currentInput);
 				case "baseline-channel" -> stringChoices(matchingSuggestions(availableBaselineChannels(
 						context.accounts().baselineChannels()), currentInput));
 				case "baseline-role", "child-role", "parent-role" -> stringChoices(matchingSuggestions(
@@ -330,11 +368,10 @@ final class AdminCommands extends ListenerAdapter {
 				handleChannelCommand(event, serverId, command);
 			} else if (event.getName().equals("baseline") && "account".equals(group)) {
 					switch (command) {
-					case "link" -> linkAccount(event);
-					case "link-username" -> linkAccountByUsername(event, "minecraft", "minecraft-username");
-					case "link-hytale" -> linkHytaleAccount(event);
-					case "link-hytale-username" -> linkAccountByUsername(event, "hytale", "hytale-username");
-					case "unlink" -> unlinkAccount(event);
+					case "link" -> linkAccountByUsername(event);
+					case "link-id" -> linkAccountById(event);
+					case "unlink" -> unlinkPlatformAccount(event);
+					case "unlink-for" -> unlinkPlatformForDiscordUser(event);
 					case "import" -> importGuildMembers(event);
 					default -> reply(event, "Unknown account command.");
 				}
@@ -522,57 +559,29 @@ final class AdminCommands extends ListenerAdapter {
 		reply(event, reply);
 	}
 
-	private void linkAccount(SlashCommandInteractionEvent event) throws SQLException {
+	private void linkAccountById(SlashCommandInteractionEvent event) throws SQLException {
 		User discordUser = event.getOption("discord-user").getAsUser();
 		if (discordUser.isBot()) {
 			throw new IllegalArgumentException("A Discord bot user cannot be linked to a player account");
 		}
-		String uuidText = event.getOption("minecraft-uuid").getAsString();
-		UUID minecraftId;
-		try {
-			minecraftId = UUID.fromString(uuidText);
-		} catch (IllegalArgumentException e) {
-			throw new IllegalArgumentException("Minecraft UUID must be a canonical UUID", e);
-		}
-		if (!minecraftId.toString().equalsIgnoreCase(uuidText)) {
-			throw new IllegalArgumentException("Minecraft UUID must be a canonical UUID");
-		}
-		AccountStore.LinkResult result = linkDiscordUser(discordUser.getId(), "minecraft", minecraftId);
-		System.out.printf("Discord admin %s linked Discord user %s to Minecraft %s (account %s)%n",
-				event.getUser().getId(), discordUser.getId(), minecraftId, result.accountId());
-		reply(event, accountLinkMessage(
-				discordUser, "Minecraft", "Minecraft account `" + minecraftId + "`", result));
+		String platform = selectedPlatform(event);
+		UUID playerId = parseCanonicalUuid(event.getOption("platform-id").getAsString(), "Platform ID");
+		String displayPlatform = BaselinePlatform.fromId(platform).displayName();
+		AccountStore.LinkResult result = linkDiscordUser(discordUser.getId(), platform, playerId);
+		System.out.printf("Discord admin %s linked Discord user %s to %s %s (account %s)%n",
+				event.getUser().getId(), discordUser.getId(), displayPlatform, playerId, result.accountId());
+		reply(event, accountLinkMessage(discordUser, displayPlatform,
+				displayPlatform + " account `" + playerId + "`", result));
 	}
 
-	private void linkHytaleAccount(SlashCommandInteractionEvent event) throws SQLException {
+	private void linkAccountByUsername(SlashCommandInteractionEvent event) throws SQLException {
 		User discordUser = event.getOption("discord-user").getAsUser();
 		if (discordUser.isBot()) {
 			throw new IllegalArgumentException("A Discord bot user cannot be linked to a player account");
 		}
-		String uuidText = event.getOption("hytale-uuid").getAsString();
-		UUID hytaleId;
-		try {
-			hytaleId = UUID.fromString(uuidText);
-		} catch (IllegalArgumentException e) {
-			throw new IllegalArgumentException("Hytale UUID must be a canonical UUID", e);
-		}
-		if (!hytaleId.toString().equalsIgnoreCase(uuidText)) {
-			throw new IllegalArgumentException("Hytale UUID must be a canonical UUID");
-		}
-		AccountStore.LinkResult result = linkDiscordUser(discordUser.getId(), "hytale", hytaleId);
-		System.out.printf("Discord admin %s linked Discord user %s to Hytale %s (account %s)%n",
-				event.getUser().getId(), discordUser.getId(), hytaleId, result.accountId());
-		reply(event, accountLinkMessage(
-				discordUser, "Hytale", "Hytale account `" + hytaleId + "`", result));
-	}
-
-	private void linkAccountByUsername(SlashCommandInteractionEvent event, String platform, String usernameOption) {
-		User discordUser = event.getOption("discord-user").getAsUser();
-		if (discordUser.isBot()) {
-			throw new IllegalArgumentException("A Discord bot user cannot be linked to a player account");
-		}
-		String username = event.getOption(usernameOption).getAsString();
-		String displayPlatform = platform.equals("minecraft") ? "Minecraft" : "Hytale";
+		String platform = selectedPlatform(event);
+		String username = event.getOption("platform-username").getAsString();
+		String displayPlatform = BaselinePlatform.fromId(platform).displayName();
 		var hook = event.getHook();
 		var profileLookup = profileResolver.resolve(platform, username);
 		profileLookup.whenComplete((playerId, failure) -> {
@@ -603,6 +612,105 @@ final class AdminCommands extends ListenerAdapter {
 					ignored -> { }, responseFailure -> context.warnings().warnDiscordFailure(
 							"report Discord account-link failure", responseFailure)));
 		});
+	}
+
+	private String selectedPlatform(SlashCommandInteractionEvent event) throws SQLException {
+		return registeredPlatform(context.accounts().registeredServerPlatforms(),
+				event.getOption("platform").getAsString());
+	}
+
+	private void unlinkPlatformAccount(SlashCommandInteractionEvent event) throws SQLException {
+		String platform = selectedPlatform(event);
+		var usernameOption = event.getOption("platform-name");
+		var uuidOption = event.getOption("platform-uuid");
+		String username = usernameOption == null ? null : usernameOption.getAsString();
+		UUID suppliedPlayerId = uuidOption == null ? null
+				: parseCanonicalUuid(uuidOption.getAsString(), "Platform UUID");
+		if (username == null && suppliedPlayerId == null) {
+			throw new IllegalArgumentException("Provide a platform name or UUID to unlink.");
+		}
+		if (username == null) {
+			unlinkPlatformIdentity(event, platform, suppliedPlayerId, null);
+			return;
+		}
+
+		String displayPlatform = BaselinePlatform.fromId(platform).displayName();
+		profileResolver.resolve(platform, username).whenComplete((resolvedPlayerId, failure) -> {
+			if (failure != null) {
+				Throwable cause = rootCause(failure);
+				String detail = cause.getMessage() == null || cause.getMessage().isBlank()
+						? displayPlatform + " profile lookup failed" : cause.getMessage();
+				context.warnings().warn("Could not resolve " + displayPlatform + " username " + username + ": " + detail);
+				event.getHook().editOriginal("Could not resolve " + displayPlatform + " username `" + username + "`: "
+						+ detail).queue();
+				return;
+			}
+			if (resolvedPlayerId.isEmpty()) {
+				event.getHook().editOriginal(displayPlatform + " username `" + username + "` was not found.").queue();
+				return;
+			}
+			UUID playerId = resolvedPlayerId.get();
+			context.eventTasks().execute("unlink " + displayPlatform + " username " + username, () -> {
+				if (suppliedPlayerId != null && !suppliedPlayerId.equals(playerId)) {
+					throw new IllegalArgumentException("The platform name and UUID identify different players.");
+				}
+				unlinkPlatformIdentity(event, platform, playerId, username);
+			}, taskFailure -> event.getHook().editOriginal(
+					"Command failed: " + taskFailure.getMessage()).queue());
+		});
+	}
+
+	private void unlinkPlatformForDiscordUser(SlashCommandInteractionEvent event) throws SQLException {
+		User discordUser = event.getOption("discord-user").getAsUser();
+		String platform = selectedPlatform(event);
+		AccountStore.LinkedAccount account = context.accounts().find("discord", discordUser.getId());
+		if (account == null) {
+			reply(event, "That Discord user is not linked to an account.");
+			return;
+		}
+		AccountStore.Identity identity = account.identities().stream()
+				.filter(candidate -> candidate.platform().equals(platform))
+				.findFirst()
+				.orElse(null);
+		if (identity == null) {
+			reply(event, discordUser.getAsMention() + " has no linked "
+					+ BaselinePlatform.fromId(platform).displayName() + " identity.");
+			return;
+		}
+		context.accounts().unlink(account.id(), platform, identity.externalId());
+		reply(event, "Unlinked " + BaselinePlatform.fromId(platform).displayName() + " account `"
+				+ identity.externalId() + "` from " + discordUser.getAsMention()
+				+ "; the Discord account and other platform links were preserved.");
+	}
+
+	private void unlinkPlatformIdentity(
+			SlashCommandInteractionEvent event, String platform, UUID playerId, String username) throws SQLException {
+		AccountStore.LinkedAccount account = context.accounts().find(platform, playerId.toString());
+		if (account == null) {
+			String suppliedIdentity = username == null ? "UUID `" + playerId + "`"
+					: "username `" + username + "` (UUID `" + playerId + "`)";
+			reply(event, "No linked " + BaselinePlatform.fromId(platform).displayName()
+					+ " identity was found for " + suppliedIdentity + ".");
+			return;
+		}
+		context.accounts().unlink(account.id(), platform, playerId.toString());
+		String suppliedIdentity = username == null ? "UUID `" + playerId + "`"
+				: "username `" + username + "` (UUID `" + playerId + "`)";
+		reply(event, "Unlinked " + BaselinePlatform.fromId(platform).displayName()
+				+ " " + suppliedIdentity + "; other account links and roles were preserved.");
+	}
+
+	private static UUID parseCanonicalUuid(String value, String fieldName) {
+		UUID playerId;
+		try {
+			playerId = UUID.fromString(value);
+		} catch (IllegalArgumentException failure) {
+			throw new IllegalArgumentException(fieldName + " must be a canonical UUID", failure);
+		}
+		if (!playerId.toString().equalsIgnoreCase(value)) {
+			throw new IllegalArgumentException(fieldName + " must be a canonical UUID");
+		}
+		return playerId;
 	}
 
 	private void importGuildMembers(SlashCommandInteractionEvent event) {
@@ -758,18 +866,6 @@ final class AdminCommands extends ListenerAdapter {
 			reply(event, "No Discord role link exists for `"
 					+ BaselineRoleReference.format(role.serverId(), role.roleId()) + "`.");
 		}
-	}
-
-	private void unlinkAccount(SlashCommandInteractionEvent event) throws SQLException {
-		String discordId = event.getOption("discord-user").getAsUser().getId();
-		AccountStore.LinkedAccount account = context.accounts().find("discord", discordId);
-		if (account == null) {
-			reply(event, "That Discord user is not linked to an account.");
-			return;
-		}
-		context.accounts().unlink(account.id(), "discord", discordId);
-		reply(event, "Unlinked " + event.getOption("discord-user").getAsUser().getAsMention()
-				+ "; other account links and roles were preserved.");
 	}
 
 	private void linkParentRole(SlashCommandInteractionEvent event) throws SQLException {

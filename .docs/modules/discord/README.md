@@ -8,7 +8,7 @@ Central reads Discord integration settings from `DISCORD_*` variables in `.env` 
 
 Allowlisted guild admins can use `/stats` to view Discord-linked account, channel-link, role-link, and parent-role totals in an embed.
 
-Allowlisted guild admins can use `/baseline account link-username discord-user minecraft-username` and `/baseline account link-hytale-username discord-user hytale-username` to link a Discord user by Minecraft or Hytale username. Both username commands resolve profiles through PlayerDB; `/baseline account link` and `/baseline account link-hytale` provide the corresponding UUID-based commands.
+Allowlisted guild admins can use `/baseline account link discord-user platform platform-username` to link by Minecraft or Hytale username, or `/baseline account link-id discord-user platform platform-id` to link by UUID. The platform option suggests platforms currently bound to registered servers; username resolution uses PlayerDB. `/baseline account unlink platform platform-name platform-uuid` removes a platform identity by username, UUID, or both, and `/baseline account unlink-for discord-user platform` removes that platform identity from the selected Discord user's account without deleting other links.
 
 Allowlisted guild admins can use `/baseline account import` to import non-bot guild members as Baseline accounts. The optional `role` argument limits the import to members with that Discord role; enabling `link-minecraft` also links a Minecraft account when the member's effective Discord nickname resolves through PlayerDB. Existing links to a different Discord user are left unchanged.
 

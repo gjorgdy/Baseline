@@ -349,6 +349,20 @@ final class CentralAdminPanelServiceTest {
 			assertEquals(Set.of("discord:123456789012345678", "minecraft:" + minecraftId),
 					accounts.find(accountId).links().stream()
 							.map(link -> link.platform() + ":" + link.externalId()).collect(Collectors.toSet()));
+			String replacementMinecraftId = "123e4567-e89b-12d3-a456-426614174001";
+			JsonObject replacementFields = new JsonObject();
+			replacementFields.addProperty("accountId", accountId.toString());
+			replacementFields.addProperty("platform", "minecraft");
+			replacementFields.addProperty("externalId", replacementMinecraftId);
+			assertThrows(IllegalArgumentException.class,
+					() -> service.perform("account.link", replacementFields));
+			assertEquals(accountId, accounts.find("minecraft", minecraftId.toString()).id());
+
+			replacementFields.addProperty("confirmReplacement", true);
+			service.perform("account.link", replacementFields);
+			assertNull(accounts.find("minecraft", minecraftId.toString()));
+			assertEquals(accountId, accounts.find("minecraft", replacementMinecraftId).id());
+
 			JsonObject missingUsernameFields = new JsonObject();
 			missingUsernameFields.addProperty("accountId", accountId.toString());
 			missingUsernameFields.addProperty("minecraftUsername", "UnknownName");

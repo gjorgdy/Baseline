@@ -171,6 +171,11 @@ final class AccountServiceDiscordAdapter implements AccountStore {
 	}
 
 	@Override
+	public List<String> registeredServerPlatforms() throws SQLException {
+		return accounts.registeredServerPlatforms();
+	}
+
+	@Override
 	public void addServerChangeListener(Runnable listener) {
 		accounts.addServerChangeListener(listener);
 	}

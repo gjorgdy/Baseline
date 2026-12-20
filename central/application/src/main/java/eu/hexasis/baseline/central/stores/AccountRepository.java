@@ -76,6 +76,7 @@ public interface AccountRepository extends AutoCloseable {
 
 	/**
 	 * Merges the identities and role assignments of two accounts into one surviving account.
+	 * When both accounts have an identity on the same platform, the surviving account's identity is retained.
 	 *
 	 * @param firstAccountId UUID of the first account to merge
 	 * @param secondAccountId UUID of the second account to merge
@@ -95,12 +96,13 @@ public interface AccountRepository extends AutoCloseable {
 	boolean linkExists(String platform, String externalId) throws SQLException;
 
 	/**
-	 * Links an external platform identity to an account.
+	 * Links an external platform identity to an account, replacing the account's existing identity on that platform.
 	 *
 	 * @param accountId Baseline account UUID
 	 * @param platform identity provider identifier
 	 * @param externalId provider-specific identity identifier
-	 * @throws SQLException if the account or identity link cannot be persisted
+	 * @throws SQLException if the account or identity link cannot be persisted, including when the identity belongs to
+	 *         another account
 	 */
 	void link(UUID accountId, String platform, String externalId) throws SQLException;
 
@@ -632,6 +634,14 @@ public interface AccountRepository extends AutoCloseable {
 	 * @throws SQLException if the server names cannot be read
 	 */
 	Map<String, String> serverDisplayNames() throws SQLException;
+
+	/**
+	 * Lists distinct game platforms bound to registered servers.
+	 *
+	 * @return sorted platform identifiers for connected registered servers
+	 * @throws SQLException if the registered platforms cannot be read
+	 */
+	List<String> registeredServerPlatforms() throws SQLException;
 
 	/**
 	 * Updates the display name of a registered server.

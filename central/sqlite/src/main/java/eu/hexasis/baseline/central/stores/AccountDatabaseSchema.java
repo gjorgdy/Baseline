@@ -215,7 +215,35 @@ final class AccountDatabaseSchema {
 					""");
 		}
 		migrateHytaleLinkPlatform(connection);
+		migrateSinglePlatformLinks(connection);
 		migrateServerPlatform(connection);
+	}
+
+	private static void migrateSinglePlatformLinks(Connection connection) throws SQLException {
+		boolean originalAutoCommit = connection.getAutoCommit();
+		connection.setAutoCommit(false);
+		try (Statement statement = connection.createStatement()) {
+			statement.execute("""
+					DELETE FROM user_links
+					WHERE rowid <> (
+						SELECT candidate.rowid FROM user_links candidate
+						WHERE candidate.user_id = user_links.user_id
+						AND candidate.platform = user_links.platform
+						ORDER BY candidate.linked_at DESC, candidate.rowid DESC
+						LIMIT 1
+					)
+					""");
+			statement.execute("""
+					CREATE UNIQUE INDEX IF NOT EXISTS user_links_by_user_platform
+					ON user_links(user_id, platform)
+					""");
+			connection.commit();
+		} catch (SQLException failure) {
+			connection.rollback();
+			throw failure;
+		} finally {
+			connection.setAutoCommit(originalAutoCommit);
+		}
 	}
 
 	private static void migrateServerPlatform(Connection connection) throws SQLException {

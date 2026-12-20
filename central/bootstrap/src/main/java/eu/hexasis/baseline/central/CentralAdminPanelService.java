@@ -50,7 +50,7 @@ import java.util.function.Supplier;
 final class CentralAdminPanelService implements AdminPanelService {
 	private static final List<String> AUDIT_TARGET_FIELDS = List.of(
 			"accountId", "otherAccountId", "serverId", "channel", "scope", "roleId", "platform", "externalId",
-			"discordChannelId", "discordRoleId", "childRole", "parentRole", "childRoleReference",
+			"confirmReplacement", "discordChannelId", "discordRoleId", "childRole", "parentRole", "childRoleReference",
 			"parentRoleReference");
 	private final AccountService accounts;
 	private final CentralServerOperations server;
@@ -525,8 +525,31 @@ final class CentralAdminPanelService implements AdminPanelService {
 	private String linkAccount(JsonObject fields) throws SQLException {
 		UUID accountId = parseCanonicalUuid(requiredField(fields, "accountId"), "Account ID");
 		String platform = requiredField(fields, "platform");
-		accounts.link(accountId, platform, requiredField(fields, "externalId"));
+		String externalId = requiredField(fields, "externalId");
+		requireLinkReplacementConfirmation(accountId, platform, externalId, fields);
+		accounts.link(accountId, platform, externalId);
 		return "Linked " + platform + " identity to " + accountId;
+	}
+
+	private void requireLinkReplacementConfirmation(
+			UUID accountId, String platform, String externalId, JsonObject fields) throws SQLException {
+		Account account = accounts.find(accountId);
+		if (account == null) {
+			return;
+		}
+		Link existingLink = account.links().stream()
+				.filter(link -> link.platform().equalsIgnoreCase(platform))
+				.findFirst()
+				.orElse(null);
+		if (existingLink == null || existingLink.externalId().equalsIgnoreCase(externalId)) {
+			return;
+		}
+		var confirmation = fields.get("confirmReplacement");
+		if (confirmation != null && !confirmation.isJsonNull() && confirmation.getAsBoolean()) {
+			return;
+		}
+		throw new IllegalArgumentException(
+				"The account already has a " + platform + " identity; confirm replacing it in the admin panel.");
 	}
 
 	private String unlinkAccount(JsonObject fields) throws SQLException {
@@ -592,6 +615,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 		UUID accountId = parseCanonicalUuid(requiredField(fields, "accountId"), "Account ID");
 		String username = requiredField(fields, "minecraftUsername");
 		UUID minecraftId = resolveMinecraftUsername(username);
+		requireLinkReplacementConfirmation(accountId, "minecraft", minecraftId.toString(), fields);
 		accounts.link(accountId, "minecraft", minecraftId.toString());
 		return "Linked Minecraft username " + username + " (" + minecraftId + ") to account " + accountId;
 	}

@@ -11,6 +11,7 @@ import java.security.SecureRandom;
 import java.sql.SQLException;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 
 final class ServerRegistryService {
@@ -72,6 +73,10 @@ final class ServerRegistryService {
 
 	Map<String, String> serverDisplayNames() throws SQLException {
 		return store.serverDisplayNames();
+	}
+
+	List<String> registeredServerPlatforms() throws SQLException {
+		return store.registeredServerPlatforms();
 	}
 
 	void updateServerDisplayName(String serverId, String displayName) throws SQLException {

@@ -151,7 +151,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     throw new Error(`Unexpected request: ${url}`);
   });
   vi.stubGlobal("fetch", fetchMock);
-  vi.stubGlobal("confirm", vi.fn(() => true));
+  const confirmationMock = vi.fn(() => true);
+  vi.stubGlobal("confirm", confirmationMock);
 
   const eventSources = [];
   vi.stubGlobal("EventSource", class {
@@ -268,11 +269,23 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const hytaleDraft = target.querySelector('#hytale-account-links [data-draft-kind="account-link-hytale"]');
     hytaleDraft.elements.namedItem("accountId").value = "123e4567-e89b-12d3-a456-426614174000";
     hytaleDraft.elements.namedItem("externalId").value = "323e4567-e89b-12d3-a456-426614174000";
+    const confirmationsBeforeReplacement = confirmationMock.mock.calls.length;
+    confirmationMock.mockReturnValueOnce(false);
+    hytaleDraft.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(confirmationMock).toHaveBeenCalledTimes(confirmationsBeforeReplacement + 1));
+    expect(confirmationMock).toHaveBeenLastCalledWith(expect.stringContaining("Hytale"));
+    expect(requests.filter(request => request.url === "/api/action"
+      && JSON.parse(request.options.body).action === "account.link")).toHaveLength(0);
+
     hytaleDraft.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(requests.some(request => request.url === "/api/action"
       && JSON.parse(request.options.body).action === "account.link"
       && JSON.parse(request.options.body).fields.platform === "hytale"
       && JSON.parse(request.options.body).fields.externalId === "323e4567-e89b-12d3-a456-426614174000")).toBe(true));
+    expect(confirmationMock).toHaveBeenCalledTimes(confirmationsBeforeReplacement + 2);
+    const linkRequest = requests.find(request => request.url === "/api/action"
+      && JSON.parse(request.options.body).action === "account.link");
+    expect(JSON.parse(linkRequest.options.body).fields.confirmReplacement).toBe(true);
     target.querySelector('[data-view-target="operations"]').click();
     const messageForm = target.querySelector('[data-action="chat.say"]');
     const broadcastForm = target.querySelector('[data-action="event.broadcast"]');

@@ -79,37 +79,54 @@ final class AdminCommandsTest {
 
 	@Test
 	@Tag("TestID=VCS-UT-DCC-011")
-	void accountCommandsSupportUuidAndUsernameLinking() {
+	void accountCommandsExposeGenericLinkAndUnlinkOptions() {
 		List<SubcommandData> accountCommands = AdminCommands.baselineCommand().getSubcommandGroups().get(1)
 				.getSubcommands();
 
-		assertEquals(List.of("link", "link-username", "link-hytale", "link-hytale-username", "unlink", "import"),
+		assertEquals(List.of("link", "link-id", "unlink", "unlink-for", "import"),
 				accountCommands.stream().map(SubcommandData::getName).toList());
-		assertEquals(List.of("discord-user", "minecraft-username"),
+		assertEquals(List.of("discord-user", "platform", "platform-username"),
+				accountCommands.get(0).getOptions().stream().map(option -> option.getName()).toList());
+		assertEquals(List.of("discord-user", "platform", "platform-id"),
 				accountCommands.get(1).getOptions().stream().map(option -> option.getName()).toList());
-		assertEquals(List.of("discord-user", "hytale-username"),
+		assertEquals(List.of("platform", "platform-name", "platform-uuid"),
+				accountCommands.get(2).getOptions().stream().map(option -> option.getName()).toList());
+		assertEquals(List.of("discord-user", "platform"),
 				accountCommands.get(3).getOptions().stream().map(option -> option.getName()).toList());
+		assertTrue(accountCommands.stream().flatMap(command -> command.getOptions().stream())
+				.filter(option -> option.getName().equals("platform")).allMatch(option -> option.isAutoComplete()));
 	}
 
 	@Test
-	@Tag("TestID=VCS-UT-HYT-009")
-	void hytaleAccountLinkCommandRequiresDiscordUserAndUuid() {
-		SubcommandData hytaleLink = AdminCommands.baselineCommand().getSubcommandGroups().get(1)
+	@Tag("TestID=VCS-UT-DCC-015")
+	void platformUnlinkAcceptsAnOptionalPlayerNameOrUuid() {
+		SubcommandData unlink = AdminCommands.baselineCommand().getSubcommandGroups().get(1)
 				.getSubcommands().get(2);
 
-		assertEquals(List.of("discord-user", "hytale-uuid"),
-				hytaleLink.getOptions().stream().map(option -> option.getName()).toList());
-		assertEquals(net.dv8tion.jda.api.interactions.commands.OptionType.USER,
-				hytaleLink.getOptions().get(0).getType());
-		assertTrue(hytaleLink.getOptions().get(0).isRequired());
-		assertTrue(hytaleLink.getOptions().get(1).isRequired());
+		assertFalse(unlink.getOptions().get(1).isRequired());
+		assertFalse(unlink.getOptions().get(2).isRequired());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-DCC-016")
+	void platformAutocompleteUsesDistinctRegisteredPlatformsAndRejectsUnregisteredSelections() {
+		List<Command.Choice> matching = AdminCommands.availablePlatformChoices(
+				List.of("minecraft", "hytale", "minecraft"), "HY");
+		List<Command.Choice> all = AdminCommands.availablePlatformChoices(
+				List.of("minecraft", "hytale", "minecraft"), "");
+
+		assertEquals(List.of("Hytale"), matching.stream().map(Command.Choice::getName).toList());
+		assertEquals(List.of("hytale", "minecraft"), all.stream().map(Command.Choice::getAsString).toList());
+		assertEquals("hytale", AdminCommands.registeredPlatform(List.of("minecraft", "hytale"), "HYTALE"));
+		assertThrows(IllegalArgumentException.class,
+				() -> AdminCommands.registeredPlatform(List.of("minecraft"), "hytale"));
 	}
 
 	@Test
 	@Tag("TestID=VCS-UT-DCC-013")
 	void accountImportSupportsAnOptionalRoleFilterAndMinecraftLinking() {
 		SubcommandData importCommand = AdminCommands.baselineCommand().getSubcommandGroups().get(1)
-				.getSubcommands().get(5);
+				.getSubcommands().get(4);
 
 		assertEquals(List.of("role", "link-minecraft"),
 				importCommand.getOptions().stream().map(option -> option.getName()).toList());

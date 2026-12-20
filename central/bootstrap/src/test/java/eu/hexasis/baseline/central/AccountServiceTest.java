@@ -404,6 +404,62 @@ final class AccountServiceTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-ACC-004")
+	void linkingNewIdentityReplacesTheExistingIdentityOnThatPlatform() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("replace-platform-link.sqlite"))) {
+			UUID accountId = accounts.create("Player");
+			String previousMinecraftId = "00000000-0000-0000-0000-000000000004";
+			String replacementMinecraftId = "00000000-0000-0000-0000-000000000005";
+			accounts.link(accountId, "discord", "123456789012345678");
+			accounts.link(accountId, "minecraft", previousMinecraftId);
+
+			accounts.link(accountId, "minecraft", replacementMinecraftId);
+
+			assertNull(accounts.find("minecraft", previousMinecraftId));
+			assertEquals(accountId, accounts.find("minecraft", replacementMinecraftId).id());
+			assertEquals(1, accounts.find(accountId).links().stream()
+					.filter(link -> link.platform().equals("minecraft")).count());
+			assertEquals(accountId, accounts.find("discord", "123456789012345678").id());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-ACC-005")
+	void mergingAccountsKeepsOnlyTheSurvivingAccountsIdentityPerPlatform() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("merge-platform-links.sqlite"))) {
+			UUID survivor = accounts.create("Survivor");
+			UUID merged = accounts.create("Merged");
+			String survivorMinecraftId = "00000000-0000-0000-0000-000000000006";
+			String mergedMinecraftId = "00000000-0000-0000-0000-000000000007";
+			accounts.link(survivor, "minecraft", survivorMinecraftId);
+			accounts.link(merged, "minecraft", mergedMinecraftId);
+
+			assertEquals(survivor, accounts.merge(survivor, merged));
+
+			assertEquals(survivor, accounts.find("minecraft", survivorMinecraftId).id());
+			assertNull(accounts.find("minecraft", mergedMinecraftId));
+			assertEquals(1, accounts.find(survivor).links().stream()
+					.filter(link -> link.platform().equals("minecraft")).count());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-ACC-003")
+	void registeredServerPlatformsIncludeOnlyDistinctConnectedGamePlatforms() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("server-platforms.sqlite"))) {
+			accounts.registerServer("minecraft-one", "Minecraft One");
+			accounts.registerServer("minecraft-two", "Minecraft Two");
+			accounts.registerServer("hytale-world", "Hytale World");
+			accounts.registerServer("unconnected", "Unconnected Server");
+			accounts.registerConnectedServer("minecraft-one", "Minecraft One", null, "minecraft");
+			accounts.registerConnectedServer("minecraft-two", "Minecraft Two", null, "minecraft");
+			accounts.registerConnectedServer("hytale-world", "Hytale World", null, "hytale");
+
+			assertEquals(List.of("hytale", "minecraft"), accounts.registeredServerPlatforms());
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-CHN-001")
 	void channelsUseNullableServerIdsAndGenerateDisplayNames() throws Exception {
 		Path database = temporaryDirectory.resolve("channels.sqlite");
@@ -479,19 +535,20 @@ final class AccountServiceTest {
 			assertNull(accounts.find(newer));
 			assertEquals("Oldest Nick", accounts.find(survivor).nickname());
 			assertTrue(accounts.find("minecraft", firstMinecraftId).hasRole("fabric-server", "whitelist"));
-			assertTrue(accounts.find("minecraft", secondMinecraftId).hasRole("fabric-server", "chat"));
+			assertNull(accounts.find("minecraft", secondMinecraftId));
+			assertTrue(accounts.find(survivor).hasRole("fabric-server", "chat"));
 			assertFalse(accounts.find("minecraft", firstMinecraftId).hasRole("another-server", "chat"));
 			assertNull(accounts.find("minecraft", UUID.randomUUID()));
 			assertEquals("Oldest Nick", accounts.nicknameForMinecraft(firstMinecraftId, "Fallback"));
-			assertEquals("Oldest Nick", accounts.nicknameForMinecraft(secondMinecraftId, "Fallback"));
-			assertEquals(2, accounts.minecraftNicknames().size());
+			assertEquals("Fallback", accounts.nicknameForMinecraft(secondMinecraftId, "Fallback"));
+			assertEquals(1, accounts.minecraftNicknames().size());
 			assertEquals(1, accounts.list().size());
 		}
 
 		try (AccountService accounts = new AccountService(database)) {
 			Account persisted = accounts.find(survivor);
 			assertNotNull(persisted);
-			assertEquals(3, persisted.links().size());
+			assertEquals(2, persisted.links().size());
 			assertEquals(2, persisted.roles().size());
 			assertEquals("Oldest Nick", persisted.nickname());
 			UserRole whitelistRole = persisted.roles().stream()
@@ -628,13 +685,57 @@ final class AccountServiceTest {
 			UUID first = accounts.create(null);
 			UUID second = accounts.create(null);
 			String minecraftId = "00000000-0000-0000-0000-000000000003";
+			String secondMinecraftId = "00000000-0000-0000-0000-000000000008";
 			accounts.link(first, "minecraft", minecraftId);
 			accounts.link(first, "discord", "123456789012345678");
+			accounts.link(second, "minecraft", secondMinecraftId);
 
 			assertThrows(IllegalArgumentException.class,
 					() -> accounts.link(second, "minecraft", minecraftId));
 			assertEquals(first, accounts.find("MINECRAFT", minecraftId).id());
+			assertEquals(second, accounts.find("minecraft", secondMinecraftId).id());
 			assertEquals(first, accounts.find("discord", "123456789012345678").id());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-ACC-007")
+	void migrationKeepsTheMostRecentlyLinkedIdentityPerPlatform() throws Exception {
+		Path database = temporaryDirectory.resolve("duplicate-platform-link-migration.sqlite");
+		UUID accountId;
+		String previousMinecraftId = "00000000-0000-0000-0000-000000000009";
+		String latestMinecraftId = "00000000-0000-0000-0000-000000000010";
+		try (AccountService accounts = new AccountService(database)) {
+			accountId = accounts.create("Player");
+			accounts.link(accountId, "minecraft", previousMinecraftId);
+		}
+
+		try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
+				Statement statement = connection.createStatement()) {
+			statement.execute("DROP INDEX user_links_by_user_platform");
+			statement.execute("UPDATE user_links SET linked_at = 10 WHERE external_id = '"
+					+ previousMinecraftId + "'");
+			try (PreparedStatement insertLink = connection.prepareStatement("""
+					INSERT INTO user_links(platform, external_id, user_id, linked_at)
+					VALUES ('minecraft', ?, ?, 20)
+					""")) {
+				insertLink.setString(1, latestMinecraftId);
+				insertLink.setString(2, accountId.toString());
+				insertLink.executeUpdate();
+			}
+		}
+
+		try (AccountService accounts = new AccountService(database)) {
+			assertNull(accounts.find("minecraft", previousMinecraftId));
+			assertEquals(accountId, accounts.find("minecraft", latestMinecraftId).id());
+		}
+		try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
+				PreparedStatement insertLink = connection.prepareStatement("""
+						INSERT INTO user_links(platform, external_id, user_id, linked_at)
+						VALUES ('minecraft', '00000000-0000-0000-0000-000000000011', ?, 30)
+						""")) {
+			insertLink.setString(1, accountId.toString());
+			assertThrows(SQLException.class, insertLink::executeUpdate);
 		}
 	}
 
@@ -741,6 +842,28 @@ final class AccountServiceTest {
 					accounts.linkDiscordToMinecraft("123456789012345679", otherMinecraftId));
 			assertEquals(existingAccount,
 					accounts.find("discord", "123456789012345679").id());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-ACC-006")
+	void discordMinecraftLinkReplacesTheAccountsPreviousMinecraftIdentity() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("discord-replace-platform.sqlite"))) {
+			String discordId = "123456789012345681";
+			UUID accountId = accounts.create("Player");
+			UUID previousMinecraftId = UUID.fromString("00000000-0000-0000-0000-000000000914");
+			UUID replacementMinecraftId = UUID.fromString("00000000-0000-0000-0000-000000000915");
+			accounts.link(accountId, "discord", discordId);
+			accounts.link(accountId, "minecraft", previousMinecraftId.toString());
+
+			var result = accounts.linkDiscordToMinecraftWithResult(discordId, replacementMinecraftId);
+
+			assertEquals(accountId, result.accountId());
+			assertNull(result.replacedAccountId());
+			assertNull(accounts.find("minecraft", previousMinecraftId.toString()));
+			assertEquals(accountId, accounts.find("minecraft", replacementMinecraftId.toString()).id());
+			assertEquals(1, accounts.find(accountId).links().stream()
+					.filter(link -> link.platform().equals("minecraft")).count());
 		}
 	}
 

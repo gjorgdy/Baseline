@@ -202,7 +202,7 @@ public final class SqliteAccountRepository implements AccountRepository {
 		return Map.copyOf(nicknames);
 	}
 
-	/** Moves links and roles to the oldest user and deletes the newer user atomically. */
+	/** Moves non-conflicting links and roles to the oldest user and deletes the newer user atomically. */
 	public synchronized UUID merge(UUID firstId, UUID secondId) throws SQLException {
 		if (firstId.equals(secondId)) {
 			return firstId;
@@ -224,8 +224,14 @@ public final class SqliteAccountRepository implements AccountRepository {
 					update.executeUpdate();
 				}
 			}
-			try (PreparedStatement moveLinks = connection.prepareStatement(
-					"UPDATE user_links SET user_id = ? WHERE user_id = ?");
+			try (PreparedStatement deleteDuplicatePlatformLinks = connection.prepareStatement("""
+						DELETE FROM user_links
+						WHERE user_id = ? AND platform IN (
+							SELECT platform FROM user_links WHERE user_id = ?
+						)
+						""");
+					PreparedStatement moveLinks = connection.prepareStatement(
+						"UPDATE user_links SET user_id = ? WHERE user_id = ?");
 					PreparedStatement moveRoles = connection.prepareStatement("""
 							INSERT OR IGNORE INTO user_roles(user_id, server_id, role_id, granted_at)
 							SELECT ?, server_id, role_id, granted_at FROM user_roles WHERE user_id = ?
@@ -235,7 +241,10 @@ public final class SqliteAccountRepository implements AccountRepository {
 					PreparedStatement transferSessions = connection.prepareStatement(
 							"UPDATE player_sessions SET user_id = ? WHERE user_id = ?");
 					PreparedStatement deleteUser = connection.prepareStatement(
-							"DELETE FROM users WHERE user_id = ?")) {
+						"DELETE FROM users WHERE user_id = ?")) {
+				deleteDuplicatePlatformLinks.setString(1, newer.id().toString());
+				deleteDuplicatePlatformLinks.setString(2, oldest.id().toString());
+				deleteDuplicatePlatformLinks.executeUpdate();
 				moveLinks.setString(1, oldest.id().toString());
 				moveLinks.setString(2, newer.id().toString());
 				moveLinks.executeUpdate();
@@ -258,21 +267,21 @@ public final class SqliteAccountRepository implements AccountRepository {
 		return channelStore.unlinkDiscordChannel(serverId, channelId);
 	}
 
-	/** Inserts a linked external identity row. */
+	/** Replaces an account's identity on one platform atomically. */
 	public synchronized void link(UUID userId, String platform, String externalId) throws SQLException {
-		try (PreparedStatement statement = connection.prepareStatement("""
-				INSERT INTO user_links(platform, external_id, user_id, linked_at)
-				VALUES (?, ?, ?, ?)
-				""")) {
-			statement.setString(1, platform);
-			statement.setString(2, externalId);
-			statement.setString(3, userId.toString());
-			statement.setLong(4, System.currentTimeMillis());
-			statement.executeUpdate();
-		}
+		inTransaction(() -> {
+			try (PreparedStatement statement = connection.prepareStatement(
+					"DELETE FROM user_links WHERE user_id = ? AND platform = ?")) {
+				statement.setString(1, userId.toString());
+				statement.setString(2, platform);
+				statement.executeUpdate();
+			}
+			insertLink(userId, platform, externalId);
+			return null;
+		});
 	}
 
-	/** Links a Discord identity and game identity in one transaction, creating an account when neither is linked yet. */
+	/** Links a Discord identity and game identity atomically, replacing that account's previous game identity if needed. */
 	public synchronized LinkResult linkDiscordToPlatform(String discordId, String platform, String externalId)
 			throws SQLException {
 		return inTransaction(() -> {
@@ -282,6 +291,15 @@ public final class SqliteAccountRepository implements AccountRepository {
 			if (accountId == null) {
 				accountId = UUID.randomUUID();
 				insertUser(accountId, null);
+			}
+			try (PreparedStatement deletePreviousPlatformLinks = connection.prepareStatement("""
+					DELETE FROM user_links
+					WHERE user_id = ? AND platform = ? AND external_id <> ?
+					""")) {
+				deletePreviousPlatformLinks.setString(1, accountId.toString());
+				deletePreviousPlatformLinks.setString(2, platform);
+				deletePreviousPlatformLinks.setString(3, externalId);
+				deletePreviousPlatformLinks.executeUpdate();
 			}
 			if (discordAccount == null) {
 				insertLink(accountId, "discord", discordId);
@@ -497,6 +515,18 @@ public final class SqliteAccountRepository implements AccountRepository {
 			}
 		}
 		return Map.copyOf(servers);
+	}
+
+	public synchronized List<String> registeredServerPlatforms() throws SQLException {
+		List<String> platforms = new ArrayList<>();
+		try (PreparedStatement statement = connection.prepareStatement(
+				"SELECT DISTINCT platform FROM servers WHERE platform IS NOT NULL ORDER BY platform");
+				ResultSet result = statement.executeQuery()) {
+			while (result.next()) {
+				platforms.add(result.getString("platform"));
+			}
+		}
+		return List.copyOf(platforms);
 	}
 
 	public synchronized Map<String, String> discordStatusChannels() throws SQLException {

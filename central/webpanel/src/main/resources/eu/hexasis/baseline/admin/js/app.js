@@ -54,6 +54,18 @@ function viewFromLocation() {
   return viewNames.has(viewName) && !(viewName === "traffic" && isViewerMode()) ? viewName : "overview";
 }
 
+function linkReplacementConfirmation(action, fields) {
+  if (!["account.link", "account.linkUsername"].includes(action)) return null;
+  const platform = action === "account.linkUsername" ? "minecraft" : fields.platform;
+  const account = state.accountRows.find(candidate => candidate.id === fields.accountId);
+  const existingLink = account?.links.find(link => link.platform === platform);
+  if (!existingLink) return null;
+  if (action === "account.link" && existingLink.externalId.toLowerCase() === fields.externalId.toLowerCase()) return null;
+  fields.confirmReplacement = true;
+  const platformName = `${platform[0].toUpperCase()}${platform.slice(1)}`;
+  return `Replace the existing ${platformName} identity ${existingLink.externalId} on account ${account.id}?`;
+}
+
 initializeViewerMode();
 initializeTheme();
 initializeSettings();
@@ -178,7 +190,8 @@ document.addEventListener("submit", async event => {
     fields.roleId = fields.roleReference.slice(separator + 1);
     delete fields.roleReference;
   }
-  const confirmation = action === "account.merge" ? "Merge the selected users? The oldest account will be retained. This cannot be undone." : null;
+  const confirmation = linkReplacementConfirmation(action, fields)
+    || (action === "account.merge" ? "Merge the selected users? The oldest account will be retained. This cannot be undone." : null);
   submitButton.disabled = true;
   try {
     const completed = await performAction(action, fields, confirmation, form.dataset.draftKind);
