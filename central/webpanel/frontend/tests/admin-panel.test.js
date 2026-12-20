@@ -126,6 +126,10 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
         online_users: ["123e4567-e89b-12d3-a456-426614174000"],
         online_user_details: [{ nickname: "Baseline Alex" }]
       },
+      health: "healthy",
+      playerCount: 1,
+      maxPlayers: 20,
+      uptimeSeconds: 120,
       whitelistedPlayers: []
     }, {
       id: "hytale",
@@ -133,6 +137,10 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       profilePictureUrl: "",
       platform: "hytale",
       online: false,
+      health: "offline",
+      playerCount: null,
+      maxPlayers: null,
+      uptimeSeconds: null,
       liveStatus: null,
       whitelistedPlayers: []
     }],
@@ -151,6 +159,14 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       { name: "Sam", platform: "hytale", serverId: "hytale", serverName: "Hytale" },
       { name: "Jordan", platform: "minecraft", serverId: "survival", serverName: "Survival" },
       { name: "Casey", platform: "minecraft", serverId: "survival", serverName: "Survival" }
+    ],
+    recentPlayerActivity: [
+      { type: "join", playerName: "Alex", platform: "minecraft", serverName: "Survival", occurredAtMillis: Date.now() },
+      { type: "leave", playerName: "Sam", platform: "hytale", serverName: "Hytale", occurredAtMillis: Date.now() - 60_000 }
+    ],
+    activityTrend: [
+      { timestamp: Date.now() - 60_000, onlinePlayers: 2 },
+      { timestamp: Date.now(), onlinePlayers: 4 }
     ],
     discordStatus: { connected: true, guildName: "Baseline Guild", onlineUsers: 7 }
   };
@@ -304,16 +320,24 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector(".server-details-panel").hidden).toBe(true);
     expect(target.querySelector("#server-details-empty").hidden).toBe(false);
     expect(target.querySelector("#server-details-content").hidden).toBe(true);
-    const overviewServers = target.querySelectorAll("#overview-servers .list-row");
-    expect(overviewServers[0].querySelector(".status.online").textContent).toBe("Online");
+    const overviewServers = target.querySelectorAll("#overview-servers .overview-server-row");
+    expect(overviewServers).toHaveLength(2);
+    expect(overviewServers[0].textContent).toContain("1 / 20 players");
+    expect(overviewServers[0].querySelector(".status.online").textContent).toBe("Healthy");
     expect(overviewServers[1].querySelector(".status.offline").textContent).toBe("Offline");
     expect(target.querySelectorAll("#overview-players .list-row")).toHaveLength(4);
     expect(target.querySelector("#overview-players").textContent).toContain("Alex");
+    expect(target.querySelector("#overview-player-activity").textContent).toContain("Alex");
+    expect(target.querySelector("#overview-player-activity").textContent).toContain("joined");
+    expect(target.querySelector("#overview-player-activity").textContent).toContain("left");
+    expect(target.querySelector("#overview-activity-trend svg")).not.toBeNull();
+    expect(target.querySelector("#overview-activity-trend polyline").getAttribute("points")).not.toBe("");
     expect(target.querySelector('[data-open-view="statistics"]').textContent).toBe("Player Stats");
     expect(target.querySelector("#overview-discord-panel").hidden).toBe(false);
     expect(target.querySelector("#overview-discord-status").textContent).toContain("Connected");
     expect(target.querySelector('#overview-discord-panel [data-open-view="status"]')).not.toBeNull();
     expect(target.querySelector("#overview-audit-panel").hidden).toBe(false);
+    expect(target.querySelector("#overview-audit-panel .card-heading p")).toBeNull();
     eventSources[0].emit("overview-audit", Array.from({ length: 22 }, (_, index) => ({
       action: index === 0 ? "<img src=x onerror=alert(1)>" : `action-${index}`,
       target: JSON.stringify({ accountId: `account-${index}` }),

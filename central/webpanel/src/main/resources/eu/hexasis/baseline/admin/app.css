@@ -185,6 +185,26 @@ input:disabled, select:disabled, textarea:disabled { opacity: .55; cursor: not-a
 .overview-live-note { margin: -7px 0 12px; font-size: 10px; }
 .overview-list-scroll { gap: 0; max-height: 180px; padding-right: 4px; overflow-y: auto; overscroll-behavior: contain; }
 .overview-list-scroll .list-row { min-height: 36px; box-sizing: border-box; align-items: center; padding: 8px 0; }
+.overview-server-row { display: grid; gap: 7px; padding: 8px 0; border-bottom: 1px solid var(--table-rule); }
+.overview-server-row:last-child { border-bottom: 0; }
+.overview-server-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; }
+.overview-server-heading strong { min-width: 0; overflow-wrap: anywhere; font-size: 10px; font-weight: 500; }
+.overview-server-capacity { display: grid; gap: 5px; color: var(--muted); font-size: 9px; }
+.overview-capacity-bar { height: 5px; overflow: hidden; border: 1px solid var(--border); background: var(--surface); }
+.overview-capacity-bar span { display: block; height: 100%; background: var(--accent); }
+.overview-player-activity { display: grid; max-height: 180px; overflow-y: auto; overscroll-behavior: contain; }
+.overview-player-activity-entry { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--table-rule); font-size: 10px; }
+.overview-player-activity-entry:last-child { border-bottom: 0; }
+.overview-player-activity-details { display: grid; gap: 3px; min-width: 0; }
+.overview-player-activity-details strong, .overview-player-activity-details span { overflow-wrap: anywhere; }
+.overview-player-activity-details strong { font-weight: 500; }
+.overview-player-activity-details span { color: var(--muted); }
+.overview-activity-trend { min-width: 0; }
+.overview-trend-chart { display: block; width: 100%; height: auto; overflow: visible; }
+.overview-trend-gridline { stroke: var(--border); stroke-width: 1; }
+.overview-trend-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.overview-trend-point { fill: var(--accent); }
+.overview-trend-range { display: flex; justify-content: space-between; color: var(--muted); font-size: 9px; }
 .overview-audit-list { display: grid; max-height: 250px; overflow-y: auto; overscroll-behavior: contain; }
 .overview-audit-entry { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--table-rule); font-size: 10px; }
 .overview-audit-entry:last-child { border-bottom: 0; }

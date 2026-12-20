@@ -83,6 +83,123 @@ function renderList(container, rows, emptyMessage) {
   }));
 }
 
+function renderServerCapacity(servers) {
+  const container = document.querySelector("#overview-servers");
+  if (!servers.length) {
+    container.replaceChildren(node("p", "muted", "No servers registered."));
+    return;
+  }
+  container.replaceChildren(...servers.map(server => {
+    const row = node("div", "overview-server-row");
+    const heading = node("div", "overview-server-heading");
+    const status = server.health === "healthy" || (server.health == null && server.online)
+      ? ["online", "Healthy"] : server.health === "waiting"
+        ? ["", "Awaiting status"] : ["offline", "Offline"];
+    heading.append(node("strong", "", server.name), node("span", `status ${status[0]}`.trim(), status[1]));
+    row.append(heading);
+
+    const capacity = node("div", "overview-server-capacity");
+    const hasCapacity = Number.isFinite(server.playerCount) && Number.isFinite(server.maxPlayers)
+      && server.maxPlayers > 0;
+    if (hasCapacity) {
+      const playerCount = Math.max(0, server.playerCount);
+      const maxPlayers = Math.max(1, server.maxPlayers);
+      const percentage = Math.min(100, Math.round(playerCount / maxPlayers * 100));
+      const label = node("span", "", `${playerCount} / ${maxPlayers} players · ${formatUptime(server.uptimeSeconds)}`);
+      const progress = node("div", "overview-capacity-bar");
+      progress.setAttribute("role", "progressbar");
+      progress.setAttribute("aria-label", `${server.name} player capacity`);
+      progress.setAttribute("aria-valuemin", "0");
+      progress.setAttribute("aria-valuemax", "100");
+      progress.setAttribute("aria-valuenow", String(percentage));
+      const fill = node("span", "");
+      fill.style.width = `${percentage}%`;
+      progress.append(fill);
+      capacity.append(label, progress);
+    } else {
+      capacity.append(node("span", "muted", "Capacity unavailable"));
+    }
+    row.append(capacity);
+    return row;
+  }));
+}
+
+function formatUptime(uptimeSeconds) {
+  if (!Number.isFinite(uptimeSeconds) || uptimeSeconds < 0) return "uptime unavailable";
+  const minutes = Math.floor(uptimeSeconds / 60);
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor(minutes % 1440 / 60);
+  const remainingMinutes = minutes % 60;
+  if (days) return `${days}d ${hours}h uptime`;
+  if (hours) return `${hours}h ${remainingMinutes}m uptime`;
+  return `${remainingMinutes}m uptime`;
+}
+
+function renderRecentPlayerActivity(events) {
+  const container = document.querySelector("#overview-player-activity");
+  if (!events.length) {
+    container.replaceChildren(node("p", "muted", "No recent player joins or leaves."));
+    return;
+  }
+  container.replaceChildren(...events.slice(0, 20).map(event => {
+    const joined = event.type === "join";
+    const row = node("div", "overview-player-activity-entry");
+    const details = node("div", "overview-player-activity-details");
+    details.append(node("strong", "", event.playerName || "Unknown player"),
+      node("span", "", `${joined ? "joined" : "left"} · ${formatPlatformName(event.platform)} · ${event.serverName || "Unknown server"}`));
+    const occurredAt = new Date(event.occurredAtMillis);
+    row.append(details, node("time", joined ? "status online" : "status offline",
+      Number.isNaN(occurredAt.getTime()) ? "—" : occurredAt.toLocaleTimeString()));
+    if (!Number.isNaN(occurredAt.getTime())) row.lastElementChild.dateTime = occurredAt.toISOString();
+    return row;
+  }));
+}
+
+function renderActivityTrend(samples) {
+  const container = document.querySelector("#overview-activity-trend");
+  if (!samples.length) {
+    container.replaceChildren(node("p", "muted", "Collecting online-player samples."));
+    return;
+  }
+  const svgNamespace = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNamespace, "svg");
+  svg.classList.add("overview-trend-chart");
+  svg.setAttribute("viewBox", "0 0 640 180");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "Online player count over the last hour");
+  const points = samples.slice(-61);
+  const maximum = Math.max(1, ...points.map(point => point.onlinePlayers));
+  const chartPoints = points.map((point, index) => {
+    const x = points.length === 1 ? 320 : 26 + index / (points.length - 1) * 588;
+    const y = 145 - point.onlinePlayers / maximum * 112;
+    return { x, y };
+  });
+  [33, 89, 145].forEach(y => {
+    const line = document.createElementNS(svgNamespace, "line");
+    line.setAttribute("x1", "26");
+    line.setAttribute("x2", "614");
+    line.setAttribute("y1", String(y));
+    line.setAttribute("y2", String(y));
+    line.classList.add("overview-trend-gridline");
+    svg.append(line);
+  });
+  const polyline = document.createElementNS(svgNamespace, "polyline");
+  polyline.setAttribute("points", chartPoints.map(point => `${point.x},${point.y}`).join(" "));
+  polyline.classList.add("overview-trend-line");
+  svg.append(polyline);
+  chartPoints.forEach(point => {
+    const circle = document.createElementNS(svgNamespace, "circle");
+    circle.setAttribute("cx", String(point.x));
+    circle.setAttribute("cy", String(point.y));
+    circle.setAttribute("r", points.length === 1 ? "4" : "2.5");
+    circle.classList.add("overview-trend-point");
+    svg.append(circle);
+  });
+  const range = node("div", "overview-trend-range");
+  range.append(node("span", "", "60 minutes ago"), node("span", "", "Now"));
+  container.replaceChildren(svg, range);
+}
+
 function populateDatalist(id, values) {
   const datalist = document.querySelector(`#${id}`);
   datalist.replaceChildren(...[...new Set(values)].map(value => {
@@ -143,11 +260,11 @@ export function renderOverview(data) {
   renderChannels(data.channels || [], data.servers);
   renderRoles(data);
   updateWorldMapServerOptions(data.servers);
-  renderList(document.querySelector("#overview-servers"), data.servers.map(server => [server.name,
-    node("span", server.online ? "status online" : "status offline", server.online ? "Online" : "Offline")]),
-  "No servers registered.");
+  renderServerCapacity(data.servers);
   renderList(document.querySelector("#overview-players"), (data.onlinePlayers || []).map(player => [player.name,
     `${formatPlatformName(player.platform)} · ${player.serverName}`]), "No players are online.");
+  renderRecentPlayerActivity(data.recentPlayerActivity || []);
+  renderActivityTrend(data.activityTrend || []);
   renderDiscordStatus(data.discordStatus);
   renderDiscordMappings(data);
   restoreEditableValues(editableValues);

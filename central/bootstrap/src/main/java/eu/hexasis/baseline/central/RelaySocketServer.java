@@ -68,6 +68,7 @@ final class RelaySocketServer extends WebSocketServer {
 	private final Consumer<String> logicMessageLogger;
 	private final RelayPerformanceMetrics performanceMetrics = new RelayPerformanceMetrics();
 	private final RelayTrafficMonitor trafficMonitor = new RelayTrafficMonitor();
+	private final OverviewActivityTracker overviewActivity = new OverviewActivityTracker();
 	private final CountDownLatch started = new CountDownLatch(1);
 	private final Semaphore connectionPermits;
 	private final ScheduledExecutorService registrationTimeoutExecutor;
@@ -158,6 +159,8 @@ final class RelaySocketServer extends WebSocketServer {
 		});
 		registrationTimeoutExecutor.scheduleAtFixedRate(this::reportRelayPerformance,
 				1, 1, TimeUnit.MINUTES);
+		registrationTimeoutExecutor.scheduleAtFixedRate(this::sampleOverviewActivity,
+				1, 1, TimeUnit.MINUTES);
 		if (accountService != null) {
 			accountService.addRoleAssignmentChangeListener(roleAssignmentChangeListener);
 			accountService.addAccountChangeListener(accountChangeListener);
@@ -195,6 +198,10 @@ final class RelaySocketServer extends WebSocketServer {
 
 	JsonObject trafficStatistics() {
 		return trafficMonitor.statistics();
+	}
+
+	JsonObject overviewActivity() {
+		return overviewActivity.snapshot();
 	}
 
 	void recordTraffic(RelayClientConnection client, String direction, String frameJson) {
@@ -280,6 +287,7 @@ final class RelaySocketServer extends WebSocketServer {
 				if (clients.remove(client.id, client)) {
 					closePlayerSessions(client.id, System.currentTimeMillis());
 					publishOfflinePlayers(client);
+					sampleOverviewActivity();
 					Integration discord = discordModule.get();
 					if (discord != null) {
 						discord.markServerOffline(client.id, client.name);
@@ -779,17 +787,26 @@ final class RelaySocketServer extends WebSocketServer {
 		for (BaselineServerStatus.Player previousPlayer : previousPlayers.values()) {
 			BaselineServerStatus.Player currentPlayer = currentPlayers.get(previousPlayer.id());
 			if (currentPlayer == null || !currentPlayer.username().equals(previousPlayer.username())) {
-				publishPlayerPresence(new BaselineOnlinePlayer(
-						source.id, previousPlayer.id(), previousPlayer.username(), previousStatus.platform()), false);
+				BaselineOnlinePlayer player = new BaselineOnlinePlayer(
+						source.id, previousPlayer.id(), previousPlayer.username(), previousStatus.platform());
+				publishPlayerPresence(player, false);
+				if (currentPlayer == null) {
+					overviewActivity.recordPlayerPresence(player, previousStatus.serverName(), false);
+				}
 			}
 		}
 		for (BaselineServerStatus.Player currentPlayer : currentPlayers.values()) {
 			BaselineServerStatus.Player previousPlayer = previousPlayers.get(currentPlayer.id());
 			if (previousPlayer == null || !previousPlayer.username().equals(currentPlayer.username())) {
-				publishPlayerPresence(new BaselineOnlinePlayer(
-						currentStatus.serverId(), currentPlayer.id(), currentPlayer.username(), currentStatus.platform()), true);
+				BaselineOnlinePlayer player = new BaselineOnlinePlayer(
+						currentStatus.serverId(), currentPlayer.id(), currentPlayer.username(), currentStatus.platform());
+				publishPlayerPresence(player, true);
+				if (previousPlayer == null) {
+					overviewActivity.recordPlayerPresence(player, currentStatus.serverName(), true);
+				}
 			}
 		}
+		sampleOverviewActivity();
 	}
 
 	void routePrivateMessage(RelayClientConnection source, BaselinePrivateMessageRequest request) {
@@ -869,9 +886,19 @@ final class RelaySocketServer extends WebSocketServer {
 			return;
 		}
 		for (BaselineServerStatus.Player player : status.players()) {
-			publishPlayerPresence(new BaselineOnlinePlayer(
-					status.serverId(), player.id(), player.username(), status.platform()), false);
+			BaselineOnlinePlayer onlinePlayer = new BaselineOnlinePlayer(
+					status.serverId(), player.id(), player.username(), status.platform());
+			publishPlayerPresence(onlinePlayer, false);
+			overviewActivity.recordPlayerPresence(onlinePlayer, status.serverName(), false);
 		}
+	}
+
+	private void sampleOverviewActivity() {
+		long uniqueOnlinePlayers = onlinePlayers().stream()
+				.map(player -> player.platform() + ":" + player.playerId())
+				.distinct()
+				.count();
+		overviewActivity.sampleOnlinePlayerCount(Math.toIntExact(uniqueOnlinePlayers));
 	}
 
 	private void closePlayerSessions(String serverId, long endedAtMillis) {

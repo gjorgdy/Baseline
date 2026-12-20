@@ -21,6 +21,11 @@ interface CentralServerOperations {
 		return new JsonObject();
 	}
 
+	/** Returns recent player presence events and the rolling online-player trend for the Overview. */
+	default JsonObject overviewActivity() {
+		return new JsonObject();
+	}
+
 	/** Returns the latest status snapshot for a connected server, or null when it is offline. */
 	BaselineServerStatus connectedServerStatus(String serverId);
 

@@ -674,6 +674,9 @@ final class CentralAdminPanelServiceTest {
 
 			JsonObject serverJson = service.overview().getAsJsonArray("servers").get(0).getAsJsonObject();
 			assertFalse(serverJson.get("online").getAsBoolean());
+			assertEquals("offline", serverJson.get("health").getAsString());
+			assertTrue(serverJson.get("playerCount").isJsonNull());
+			assertTrue(serverJson.get("maxPlayers").isJsonNull());
 			assertTrue(serverJson.get("liveStatus").isJsonNull());
 			JsonObject statistics = service.overview().getAsJsonObject("statistics");
 			assertEquals(0, statistics.get("onlinePlayers").getAsInt());
@@ -694,6 +697,27 @@ final class CentralAdminPanelServiceTest {
 			assertTrue(service.perform("server.whitelist.remove", fields).contains("Removed"));
 			assertTrue(accounts.whitelistedMinecraftPlayers("survival").isEmpty());
 			assertThrows(IllegalArgumentException.class, () -> service.perform("server.whitelist.remove", fields));
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-OVW-003")
+	void overviewReportsLiveServerHealthAndCapacity() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("overview-capacity.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+			BaselineServerStatus status = new BaselineServerStatus("survival", "Survival", 3_600, 20,
+					List.of(new BaselineServerStatus.Player(
+							UUID.fromString("123e4567-e89b-12d3-a456-426614174001"), "Alex")));
+			CentralServerOperations server = centralServerOperations(
+					Map.of("survival", "Survival"), Map.of("survival", status));
+
+			JsonObject serverJson = createService(accounts, server).overview()
+					.getAsJsonArray("servers").get(0).getAsJsonObject();
+
+			assertEquals("healthy", serverJson.get("health").getAsString());
+			assertEquals(1, serverJson.get("playerCount").getAsInt());
+			assertEquals(20, serverJson.get("maxPlayers").getAsInt());
+			assertEquals(3_600, serverJson.get("uptimeSeconds").getAsLong());
 		}
 	}
 
@@ -870,10 +894,36 @@ final class CentralAdminPanelServiceTest {
 	}
 
 	private static CentralServerOperations centralServerOperations() {
+		return centralServerOperations(Map.of(), Map.of());
+	}
+
+	private CentralAdminPanelService createService(AccountService accounts, CentralServerOperations server) {
+		GameProfileResolver profileResolver = new GameProfileResolver() {
+			@Override
+			public CompletableFuture<Optional<UUID>> resolve(String platform, String username) {
+				return CompletableFuture.completedFuture(Optional.empty());
+			}
+
+			@Override
+			public CompletableFuture<Optional<String>> resolveUsername(String platform, UUID playerId) {
+				return CompletableFuture.completedFuture(Optional.empty());
+			}
+		};
+		Function<String, CompletableFuture<Optional<String>>> noUsername =
+				ignored -> CompletableFuture.completedFuture(Optional.empty());
+		return new CentralAdminPanelService(accounts, server, new PlayerStatisticsService(accounts, server),
+				() -> null, DiscordEnvironmentSettings.empty(), profileResolver,
+				new ExternalUsernameCache(noUsername),
+				new ExternalUsernameCache(id -> profileResolver.resolveUsername("minecraft", UUID.fromString(id))),
+				new ExternalUsernameCache(id -> profileResolver.resolveUsername("hytale", UUID.fromString(id))));
+	}
+
+	private static CentralServerOperations centralServerOperations(
+			Map<String, String> connectedServers, Map<String, BaselineServerStatus> serverStatuses) {
 		return new CentralServerOperations() {
 			@Override
 			public Map<String, String> connectedServerNames() {
-				return Map.of();
+				return connectedServers;
 			}
 
 			@Override
@@ -883,7 +933,7 @@ final class CentralAdminPanelServiceTest {
 
 			@Override
 			public BaselineServerStatus connectedServerStatus(String serverId) {
-				return null;
+				return serverStatuses.get(serverId);
 			}
 
 			@Override

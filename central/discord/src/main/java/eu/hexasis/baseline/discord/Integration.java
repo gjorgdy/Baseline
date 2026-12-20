@@ -175,7 +175,7 @@ public final class Integration implements AutoCloseable {
 		return activeJda != null && activeJda.getStatus() == JDA.Status.CONNECTED;
 	}
 
-	/** Returns the number of non-bot guild members with an online presence. */
+	/** Returns online human guild members plus the connected bot itself. */
 	public synchronized long onlineUserCount() {
 		Guild guild = connectedGuild();
 		if (guild == null) {
@@ -187,7 +187,7 @@ public final class Integration implements AutoCloseable {
 		long currentTimeNanos = System.nanoTime();
 		if (!onlineUserCountCached || currentTimeNanos - onlineUserCountUpdatedAtNanos
 				>= ONLINE_USER_COUNT_CACHE_NANOS) {
-			cachedOnlineUserCount = guild.getMembers().stream()
+			cachedOnlineUserCount = 1 + guild.getMembers().stream()
 					.filter(member -> !member.getUser().isBot())
 					.filter(member -> member.getOnlineStatus() == OnlineStatus.ONLINE)
 					.count();

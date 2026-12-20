@@ -249,6 +249,11 @@ final class BaselineServer implements CentralServerOperations {
 	}
 
 	@Override
+	public JsonObject overviewActivity() {
+		return relay == null ? new JsonObject() : relay.overviewActivity();
+	}
+
+	@Override
 	public BaselineServerStatus connectedServerStatus(String serverId) {
 		return relay == null ? null : relay.connectedServerStatus(serverId);
 	}

@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import eu.hexasis.baseline.admin.AdminPanelService;
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.AdminActionAuditEntry;
@@ -95,6 +96,11 @@ final class CentralAdminPanelService implements AdminPanelService {
 		statisticsJson.addProperty("messagesLastDay", trafficCount(relayTrafficStatistics, "messagesLastDay"));
 		statisticsJson.addProperty("packetsLastHour", trafficCount(relayTrafficStatistics, "packetsLastHour"));
 		statisticsJson.addProperty("packetsLastDay", trafficCount(relayTrafficStatistics, "packetsLastDay"));
+		JsonObject overviewActivity = server.overviewActivity();
+		overview.add("recentPlayerActivity", overviewActivity.has("recentPlayerActivity")
+				? overviewActivity.getAsJsonArray("recentPlayerActivity") : new JsonArray());
+		overview.add("activityTrend", overviewActivity.has("activityTrend")
+				? overviewActivity.getAsJsonArray("activityTrend") : new JsonArray());
 		Integration integration = discordIntegration.get();
 		if (integration != null) {
 			long onlineDiscordUsers = integration.onlineUserCount();
@@ -168,9 +174,17 @@ final class CentralAdminPanelService implements AdminPanelService {
 			serverJson.addProperty("name", entry.getValue());
 			serverJson.addProperty("profilePictureUrl", accounts.serverProfilePictureUrl(entry.getKey()));
 			serverJson.addProperty("platform", accounts.serverPlatform(entry.getKey()));
-			serverJson.addProperty("online", connectedServers.containsKey(entry.getKey()));
-			serverJson.add("liveStatus", liveStatusJsonByPlatform(
-					server.connectedServerStatus(entry.getKey()), gameAccounts));
+			boolean connected = connectedServers.containsKey(entry.getKey());
+			BaselineServerStatus liveStatus = server.connectedServerStatus(entry.getKey());
+			serverJson.addProperty("online", connected);
+			serverJson.addProperty("health", !connected ? "offline" : liveStatus == null ? "waiting" : "healthy");
+			serverJson.add("playerCount", liveStatus == null ? JsonNull.INSTANCE
+					: new JsonPrimitive(liveStatus.players().size()));
+			serverJson.add("maxPlayers", liveStatus == null ? JsonNull.INSTANCE
+					: new JsonPrimitive(liveStatus.maxPlayers()));
+			serverJson.add("uptimeSeconds", liveStatus == null ? JsonNull.INSTANCE
+					: new JsonPrimitive(liveStatus.uptimeSeconds()));
+			serverJson.add("liveStatus", liveStatusJsonByPlatform(liveStatus, gameAccounts));
 			serverJson.add("whitelistedPlayers", whitelistedPlayersJson(entry.getKey(), gameAccounts));
 			servers.add(serverJson);
 		}
