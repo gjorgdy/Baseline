@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
   import { onMount } from "svelte";
 
   const authMode = document.documentElement.dataset.authMode || "loopback";

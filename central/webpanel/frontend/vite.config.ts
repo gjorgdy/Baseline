@@ -14,10 +14,10 @@ export default defineConfig({
     }
   },
   build: {
-    emptyOutDir: true,
+    emptyOutDir: false,
     outDir: resolve(frontendRoot, "../build/generated/resources/frontend/eu/hexasis/baseline/admin"),
     lib: {
-      entry: resolve(frontendRoot, "src/main.js"),
+      entry: resolve(frontendRoot, "src/main.ts"),
       formats: ["es"],
       fileName: "admin-app"
     },

@@ -1,13 +1,39 @@
 import { state } from "./state.js";
 
-export function node(tag, className, text) {
+interface ResourceEditInputOptions {
+  type?: string;
+  className?: string;
+  list?: string;
+  minLength?: number;
+  maxLength?: number;
+  pattern?: string;
+  required?: boolean;
+  step?: string;
+}
+
+interface ActionFormDefinition {
+  name: string;
+  label: string;
+  type?: string;
+  value?: string;
+  required?: boolean;
+  maxLength?: number;
+  list?: string;
+  options?: Array<string | { value: string; label: string }>;
+  placeholder?: string;
+}
+
+type ActionFields = Record<string, string | number | boolean | null>;
+
+export function node<Tag extends keyof HTMLElementTagNameMap>(tag: Tag, className = "", text?: string): HTMLElementTagNameMap[Tag] {
   const element = document.createElement(tag);
   if (className) element.className = className;
   if (text !== undefined) element.textContent = text;
   return element;
 }
 
-export function resourceEditInput(formId, name, value, label, options = {}) {
+export function resourceEditInput(formId: string, name: string, value: string | null | undefined, label: string,
+    options: ResourceEditInputOptions = {}): HTMLInputElement {
   const input = document.createElement("input");
   input.type = options.type || "text";
   input.name = name;
@@ -25,7 +51,8 @@ export function resourceEditInput(formId, name, value, label, options = {}) {
   return input;
 }
 
-export function resourceEditSelect(formId, name, value, label, options) {
+export function resourceEditSelect(formId: string, name: string, value: string | null | undefined, label: string,
+    options: Array<string | { value: string; label: string }>): HTMLSelectElement {
   const select = document.createElement("select");
   select.name = name;
   select.setAttribute("form", formId);
@@ -46,7 +73,7 @@ export function resourceEditSelect(formId, name, value, label, options) {
   return select;
 }
 
-export function resourceEditForm(action, hiddenFields, emptyAction) {
+export function resourceEditForm(action: string, hiddenFields: Record<string, string>, emptyAction?: string): HTMLFormElement {
   const form = node("form", "resource-edit-form");
   form.id = `resource-edit-${++state.resourceFormSequence}`;
   form.dataset.action = action;
@@ -64,14 +91,15 @@ export function resourceEditForm(action, hiddenFields, emptyAction) {
   return form;
 }
 
-export function draftCancelButton(kind) {
+export function draftCancelButton(kind: string): HTMLButtonElement {
   const button = node("button", "quiet-button small-button", "Cancel");
   button.type = "button";
   button.dataset.cancelDraft = kind;
   return button;
 }
 
-export function recordActionButton(label, action, fields, confirmation, className = "quiet-button") {
+export function recordActionButton(label: string, action: string, fields: ActionFields, confirmation?: string,
+    className = "quiet-button"): HTMLButtonElement {
   const button = node("button", `record-action ${className}`, label);
   button.type = "button";
   button.dataset.action = action;
@@ -80,7 +108,8 @@ export function recordActionButton(label, action, fields, confirmation, classNam
   return button;
 }
 
-export function createActionForm(action, title, definitions, submitText, hiddenFields = {}) {
+export function createActionForm(action: string, title: string, definitions: ActionFormDefinition[], submitText: string,
+    hiddenFields: Record<string, string> = {}): HTMLFormElement {
   const form = node("form", "action-form detail-form");
   form.dataset.action = action;
   Object.entries(hiddenFields).forEach(([name, value]) => {
@@ -93,23 +122,24 @@ export function createActionForm(action, title, definitions, submitText, hiddenF
   form.append(node("h3", "", title));
   definitions.forEach(definition => {
     const label = node("label", "", definition.label);
-    let input;
-    if (definition.type === "select") {
-      input = document.createElement("select");
+    let input: HTMLInputElement | HTMLSelectElement;
+    if (definition.options) {
+      const select = document.createElement("select");
       if (definition.placeholder) {
         const placeholder = document.createElement("option");
         placeholder.value = "";
         placeholder.textContent = definition.placeholder;
         placeholder.disabled = true;
         placeholder.selected = true;
-        input.append(placeholder);
+        select.append(placeholder);
       }
       definition.options.forEach(value => {
         const option = document.createElement("option");
         option.value = typeof value === "string" ? value : value.value;
         option.textContent = typeof value === "string" ? value : value.label;
-        input.append(option);
+        select.append(option);
       });
+      input = select;
     } else {
       input = document.createElement("input");
       input.type = definition.type || "text";
@@ -117,8 +147,10 @@ export function createActionForm(action, title, definitions, submitText, hiddenF
     input.name = definition.name;
     if (definition.value !== undefined) input.value = definition.value;
     if (definition.required) input.required = true;
-    if (definition.maxLength) input.maxLength = definition.maxLength;
-    if (definition.list) input.setAttribute("list", definition.list);
+    if (input instanceof HTMLInputElement) {
+      if (definition.maxLength) input.maxLength = definition.maxLength;
+      if (definition.list) input.setAttribute("list", definition.list);
+    }
     label.append(input);
     form.append(label);
   });
@@ -128,8 +160,9 @@ export function createActionForm(action, title, definitions, submitText, hiddenF
   return form;
 }
 
-export function showToast(message) {
-  const toast = document.querySelector("#toast");
+export function showToast(message: string): void {
+  const toast = document.querySelector<HTMLElement>("#toast");
+  if (!toast) return;
   toast.textContent = message;
   toast.classList.add("visible");
   window.setTimeout(() => toast.classList.remove("visible"), 2800);

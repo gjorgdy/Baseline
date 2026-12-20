@@ -8,7 +8,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    include: ["tests/**/*.test.js"],
+    include: ["tests/**/*.test.ts"],
     testTimeout: 10_000
   }
 });

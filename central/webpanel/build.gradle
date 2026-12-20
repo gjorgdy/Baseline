@@ -33,7 +33,7 @@ tasks.register('buildFrontend', Exec) {
 		exclude 'node_modules/**'
 	})
 	inputs.files(fileTree('src/main/resources/eu/hexasis/baseline/admin/js') {
-		include '**/*.js'
+		include '**/*.ts'
 	})
 	outputs.dir(generatedFrontendResources)
 }
@@ -43,7 +43,10 @@ tasks.register('testFrontend', Exec) {
 	workingDir frontendDirectory
 	commandLine npmExecutable, 'test'
 	inputs.files(fileTree(frontendDirectory) {
-		include 'package.json', 'package-lock.json', 'vitest.config.js', 'tests/**', 'src/**'
+		include 'package.json', 'package-lock.json', 'vitest.config.ts', 'tsconfig*.json', 'tests/**', 'src/**'
+	})
+	inputs.files(fileTree('src/main/resources/eu/hexasis/baseline/admin/js') {
+		include '**/*.ts'
 	})
 }
 

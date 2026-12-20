@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "../src/main/resources/eu/hexasis/baseline/admin/js",
+    "outDir": "../build/generated/resources/frontend/eu/hexasis/baseline/admin/js"
+  },
+  "include": [
+    "../src/main/resources/eu/hexasis/baseline/admin/js/**/*.ts"
+  ]
+}
