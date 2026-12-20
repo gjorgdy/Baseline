@@ -5,6 +5,7 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -16,6 +17,15 @@ import java.util.function.Consumer;
 final class RelayTrafficMonitor {
 	private final CopyOnWriteArrayList<Consumer<JsonObject>> listeners = new CopyOnWriteArrayList<>();
 	private final AtomicLong eventSequence = new AtomicLong();
+	private final RelayTrafficMetrics metrics;
+
+	RelayTrafficMonitor() {
+		this(Clock.systemUTC());
+	}
+
+	RelayTrafficMonitor(Clock clock) {
+		metrics = new RelayTrafficMetrics(clock);
+	}
 
 	void addListener(Consumer<JsonObject> listener) {
 		listeners.addIfAbsent(listener);
@@ -27,6 +37,7 @@ final class RelayTrafficMonitor {
 
 	void record(String direction, String source, String frameJson) {
 		if (listeners.isEmpty()) {
+			metrics.record(direction, null);
 			return;
 		}
 		try {
@@ -35,11 +46,13 @@ final class RelayTrafficMonitor {
 			JsonElement data = frame.get("data");
 			record(direction, source, type == null ? "UNKNOWN" : type.getAsString(), data);
 		} catch (RuntimeException ignored) {
+			metrics.record(direction, null);
 			// Traffic inspection must never change relay behavior for malformed frames.
 		}
 	}
 
 	void record(String direction, String source, String type, JsonElement data) {
+		metrics.record(direction, type);
 		if (listeners.isEmpty()) {
 			return;
 		}
@@ -59,6 +72,10 @@ final class RelayTrafficMonitor {
 				// A disconnected admin client must not interrupt relay message processing.
 			}
 		}
+	}
+
+	JsonObject statistics() {
+		return metrics.statistics();
 	}
 
 	private static void redactSensitiveFields(JsonElement element) {

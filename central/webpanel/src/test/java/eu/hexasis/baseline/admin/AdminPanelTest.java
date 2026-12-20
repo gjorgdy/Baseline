@@ -1,5 +1,6 @@
 package eu.hexasis.baseline.admin;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Tag;
@@ -89,6 +90,60 @@ final class AdminPanelTest {
 			}
 		}
 	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WEB-024")
+	void streamsOnlyTwentyRecentAuditEntriesAndOmitsThemInViewerMode() throws Exception {
+		AtomicInteger auditReads = new AtomicInteger();
+		JsonArray auditEntries = new JsonArray();
+		for (int index = 0; index < 25; index++) {
+			JsonObject entry = new JsonObject();
+			entry.addProperty("action", "action-" + index);
+			auditEntries.add(entry);
+		}
+		AdminPanelService service = new AdminPanelService() {
+			@Override
+			public JsonObject overview() {
+				return new JsonObject();
+			}
+
+			@Override
+			public JsonArray auditLog() {
+				auditReads.incrementAndGet();
+				return auditEntries;
+			}
+
+			@Override
+			public String perform(String action, JsonObject fields) {
+				return "performed";
+			}
+		};
+		try (AdminPanel panel = newPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), service)) {
+			panel.start();
+			URI baseUri = URI.create("http://127.0.0.1:" + panel.port());
+			HttpClient client = HttpClient.newHttpClient();
+			HttpResponse<InputStream> adminResponse = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/api/events")).GET().build(),
+					HttpResponse.BodyHandlers.ofInputStream());
+			try (InputStream eventStream = adminResponse.body()) {
+				JsonArray recentEntries = JsonParser.parseString(
+						readNamedEventData(eventStream, "overview-audit")).getAsJsonArray();
+				assertEquals(20, recentEntries.size());
+				assertEquals("action-0", recentEntries.get(0).getAsJsonObject().get("action").getAsString());
+				assertEquals("action-19", recentEntries.get(19).getAsJsonObject().get("action").getAsString());
+			}
+
+			HttpResponse<InputStream> viewerResponse = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/api/events?viewer=true")).GET().build(),
+					HttpResponse.BodyHandlers.ofInputStream());
+			try (InputStream eventStream = viewerResponse.body()) {
+				assertEquals("{}", readNamedEventData(eventStream, "overview"));
+				assertEquals(1, auditReads.get());
+			}
+		}
+	}
+
 	@Test
 	@Tag("TestID=VCS-UT-WEB-008")
 	void allowsWildcardBindingForContainerPortPublishing() throws Exception {
@@ -450,6 +505,7 @@ final class AdminPanelTest {
 			assertTrue(scripts.get("roles.js").contains("row.append(scopeCell, roleIdCell, nameCell, colorCell, priorityCell, parentCell, actionCell);"));
 			assertTrue(scripts.get("mappings.js").contains("discord.channel.link"));
 			assertTrue(scripts.get("overview.js").contains("data.discordChannels.length + data.discordRoles.length"));
+			assertTrue(scripts.get("overview.js").contains("eventStream.addEventListener(\"overview-audit\""));
 			assertTrue(scripts.get("overview.js").contains("new EventSource(url)"));
 			assertTrue(scripts.get("overview.js").contains("/api/events?viewer=true"));
 			assertTrue(scripts.get("overview.js").contains(": \"/api/events\""));
@@ -496,6 +552,8 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains("button[data-create-resource]:hover { color: var(--button-text); border-color: var(--button-border); background: var(--button-hover-background); }"));
 			assertTrue(styles.body().contains(".nav-group { display: grid; gap: 5px; }"));
 			assertTrue(styles.body().contains(".page-filter-panel { padding: 10px; border: 1px solid var(--border); border-left: 2px solid var(--accent); background: var(--surface); }"));
+			assertTrue(styles.body().contains(".overview-list-scroll { gap: 0; max-height: 180px; padding-right: 4px; overflow-y: auto; overscroll-behavior: contain; }"));
+			assertTrue(styles.body().contains(".overview-audit-list { display: grid; max-height: 250px; overflow-y: auto; overscroll-behavior: contain; }"));
 			assertTrue(styles.body().contains(".link-user-filter-control { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; width: min(100%, 360px); margin: 0; }"));
 			assertTrue(styles.body().contains("#view-operations .management-grid { margin-top: 0; }"));
 			assertTrue(styles.body().contains(".activity-line-players { stroke: var(--accent); }"));

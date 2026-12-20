@@ -16,6 +16,11 @@ interface CentralServerOperations {
 	/** Returns the latest online-player snapshots across connected game servers. */
 	List<BaselineOnlinePlayer> onlinePlayers();
 
+	/** Returns rolling message and packet totals for the last hour and day. */
+	default JsonObject relayTrafficStatistics() {
+		return new JsonObject();
+	}
+
 	/** Returns the latest status snapshot for a connected server, or null when it is offline. */
 	BaselineServerStatus connectedServerStatus(String serverId);
 

@@ -14,16 +14,14 @@ import { isViewerMode } from "./viewer-mode.js";
 const statsElement = document.querySelector("#stats");
 let eventStream;
 
-function renderStats(stats, counts) {
+function renderStats(stats) {
   const values = [
-    ["Accounts", counts.accounts],
-    ["Online players", stats.onlinePlayers ?? 0],
-    ["Connected game servers", stats.connectedServers ?? 0],
-    ["Registered game servers", stats.registeredServers ?? 0],
-    ["Linked accounts", stats.linkedAccounts ?? 0],
-    ["Linked channels", stats.linkedChannels ?? 0],
-    ["Mapped Discord roles", stats.linkedRoles ?? 0],
-    ["Role inheritance", stats.parentRoles ?? 0]
+    ["Online Players", stats.onlinePlayers ?? 0],
+    ...(stats.onlineDiscordUsers === undefined ? [] : [["Online Discord Users", stats.onlineDiscordUsers]]),
+    ["Messages (last hour)", stats.messagesLastHour ?? 0],
+    ["Messages (last day)", stats.messagesLastDay ?? 0],
+    ["Packets (last hour)", stats.packetsLastHour ?? 0],
+    ["Packets (last day)", stats.packetsLastDay ?? 0]
   ];
   statsElement.replaceChildren(...values.map(([label, value]) => {
     const card = node("div", "stat");
@@ -137,7 +135,7 @@ export function renderOverview(data) {
   document.querySelector("#channel-count").textContent = String((data.channels || []).length);
   document.querySelector("#role-count").textContent = String((data.roles || []).length);
   document.querySelector("#discord-mapping-count").textContent = String(data.discordChannels.length + data.discordRoles.length);
-  renderStats(data.statistics, { accounts: state.accountRows.length });
+  renderStats(data.statistics);
   renderAccounts();
   renderAccountLinks(data);
   renderActionChoices(data);
@@ -148,13 +146,63 @@ export function renderOverview(data) {
   renderList(document.querySelector("#overview-servers"), data.servers.map(server => [server.name,
     node("span", server.online ? "status online" : "status offline", server.online ? "Online" : "Offline")]),
   "No servers registered.");
-  const mappings = [
-    ...data.discordChannels.map(mapping => [mapping.baselineChannel, `#${mapping.discordChannelId}`]),
-    ...data.discordRoles.map(mapping => [mapping.baselineRole, mapping.discordRoleId])
-  ];
-  renderList(document.querySelector("#overview-mappings"), mappings, "No Discord mappings configured.");
+  renderList(document.querySelector("#overview-players"), (data.onlinePlayers || []).map(player => [player.name,
+    `${formatPlatformName(player.platform)} · ${player.serverName}`]), "No players are online.");
+  renderDiscordStatus(data.discordStatus);
   renderDiscordMappings(data);
   restoreEditableValues(editableValues);
+}
+
+function renderDiscordStatus(discordStatus) {
+  const panel = document.querySelector("#overview-discord-panel");
+  panel.hidden = !discordStatus;
+  if (!discordStatus) return;
+  const connected = discordStatus.connected === true;
+  const rows = [
+    ["Bot connection", node("span", connected ? "status online" : "status offline",
+      connected ? "Connected" : "Disconnected")],
+    [discordStatus.guildName || "Configured guild", `${discordStatus.onlineUsers ?? 0} users online`]
+  ];
+  renderList(document.querySelector("#overview-discord-status"), rows, "Discord status unavailable.");
+}
+
+function formatPlatformName(platform) {
+  if (!platform) return "Unknown platform";
+  return platform.charAt(0).toUpperCase() + platform.slice(1);
+}
+
+function renderOverviewAudit(entries) {
+  const auditList = document.querySelector("#overview-audit");
+  if (!auditList || isViewerMode()) return;
+  if (!Array.isArray(entries) || !entries.length) {
+    auditList.replaceChildren(node("p", "muted", "No administrative actions recorded."));
+    return;
+  }
+  auditList.replaceChildren(...entries.slice(0, 20).map(entry => {
+    const row = node("div", "overview-audit-entry");
+    const details = node("div", "overview-audit-details");
+    details.append(node("strong", "", entry.action || "Unknown action"),
+      node("span", "", formatAuditTarget(entry.target)));
+    const meta = node("div", "overview-audit-meta");
+    const occurredAt = new Date(entry.occurredAt);
+    const time = node("time", "", Number.isNaN(occurredAt.getTime()) ? entry.occurredAt || "—"
+      : occurredAt.toLocaleString());
+    if (!Number.isNaN(occurredAt.getTime())) time.dateTime = occurredAt.toISOString();
+    meta.append(time, node("span", entry.outcome === "success" ? "status online" : "status offline",
+      entry.outcome === "success" ? "Succeeded" : "Failed"));
+    row.append(details, meta);
+    return row;
+  }));
+}
+
+function formatAuditTarget(target) {
+  if (!target) return "No target details";
+  try {
+    const values = JSON.parse(target);
+    return Object.entries(values).map(([name, value]) => `${name}: ${value}`).join(", ") || "No target details";
+  } catch {
+    return target;
+  }
 }
 
 export async function refreshOverview() {
@@ -188,6 +236,14 @@ export function connectOverviewEvents() {
       } catch {
         connectionStatus.textContent = "Update data unavailable";
         connectionStatus.dataset.state = "error";
+      }
+    });
+    eventStream.addEventListener("overview-audit", event => {
+      if (isViewerMode()) return;
+      try {
+        renderOverviewAudit(JSON.parse(event.data));
+      } catch {
+        renderOverviewAudit([]);
       }
     });
     eventStream.addEventListener("relay-traffic", event => {

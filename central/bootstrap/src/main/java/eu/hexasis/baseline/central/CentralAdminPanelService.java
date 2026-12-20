@@ -23,14 +23,15 @@ import eu.hexasis.baseline.discord.DiscordDiagnostic;
 import eu.hexasis.baseline.discord.GameProfileResolver;
 import eu.hexasis.baseline.discord.Integration;
 import eu.hexasis.baseline.discord.WebhookDeliverySnapshot;
+import eu.hexasis.baseline.protocol.BaselineOnlinePlayer;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.protocol.BaselineUserSubscription;
-import eu.hexasis.baseline.stats.BaselineStatistics;
 
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -81,20 +82,42 @@ final class CentralAdminPanelService implements AdminPanelService {
 	@Override
 	public JsonObject overview() throws SQLException {
 		JsonObject overview = new JsonObject();
-		BaselineStatistics statistics = accounts.statistics();
 		Map<String, String> registeredServers = accounts.serverDisplayNames();
 		Map<String, String> connectedServers = server.connectedServerNames();
+		Map<String, BaselineOnlinePlayer> uniqueOnlinePlayers = new LinkedHashMap<>();
+		for (BaselineOnlinePlayer player : server.onlinePlayers()) {
+			uniqueOnlinePlayers.putIfAbsent(player.platform() + ":" + player.playerId(), player);
+		}
 		JsonObject statisticsJson = new JsonObject();
-		statisticsJson.addProperty("linkedAccounts", statistics.linkedAccounts());
-		statisticsJson.addProperty("linkedChannels", statistics.linkedChannels());
-		statisticsJson.addProperty("linkedRoles", statistics.linkedRoles());
-		statisticsJson.addProperty("parentRoles", statistics.parentRoles());
-		statisticsJson.addProperty("onlinePlayers", server.onlinePlayers().stream()
-				.map(player -> player.playerId()).distinct().count());
-		statisticsJson.addProperty("connectedServers", connectedServers.size());
-		statisticsJson.addProperty("registeredServers", registeredServers.size());
+		statisticsJson.addProperty("onlinePlayers", uniqueOnlinePlayers.size());
+		JsonObject relayTrafficStatistics = server.relayTrafficStatistics();
+		statisticsJson.addProperty("messagesLastHour", trafficCount(relayTrafficStatistics, "messagesLastHour"));
+		statisticsJson.addProperty("messagesLastDay", trafficCount(relayTrafficStatistics, "messagesLastDay"));
+		statisticsJson.addProperty("packetsLastHour", trafficCount(relayTrafficStatistics, "packetsLastHour"));
+		statisticsJson.addProperty("packetsLastDay", trafficCount(relayTrafficStatistics, "packetsLastDay"));
+		Integration integration = discordIntegration.get();
+		if (integration != null) {
+			long onlineDiscordUsers = integration.onlineUserCount();
+			statisticsJson.addProperty("onlineDiscordUsers", onlineDiscordUsers);
+			JsonObject discordStatus = new JsonObject();
+			discordStatus.addProperty("connected", integration.isConnected());
+			discordStatus.addProperty("guildName", integration.connectedGuildName());
+			discordStatus.addProperty("onlineUsers", onlineDiscordUsers);
+			overview.add("discordStatus", discordStatus);
+		}
 		overview.add("statistics", statisticsJson);
 		overview.addProperty("globalChannel", server.adminGlobalChannel());
+		JsonArray onlinePlayerJson = new JsonArray();
+		for (BaselineOnlinePlayer player : uniqueOnlinePlayers.values()) {
+			JsonObject playerJson = new JsonObject();
+			playerJson.addProperty("name", player.username() == null || player.username().isBlank()
+					? player.playerId().toString() : player.username());
+			playerJson.addProperty("platform", player.platform());
+			playerJson.addProperty("serverId", player.serverId());
+			playerJson.addProperty("serverName", registeredServers.getOrDefault(player.serverId(), player.serverId()));
+			onlinePlayerJson.add(playerJson);
+		}
+		overview.add("onlinePlayers", onlinePlayerJson);
 
 		List<Account> accountList = accounts.list();
 		Map<BaselineUserSubscription, Account> gameAccounts = new HashMap<>();
@@ -187,6 +210,10 @@ final class CentralAdminPanelService implements AdminPanelService {
 				});
 		overview.add("discordRoles", roleMappings);
 		return overview;
+	}
+
+	private static long trafficCount(JsonObject statistics, String name) {
+		return statistics.has(name) ? statistics.get(name).getAsLong() : 0;
 	}
 
 	@Override

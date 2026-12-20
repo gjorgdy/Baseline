@@ -749,7 +749,14 @@ final class BaselineServerSocketIntegrationTest {
 			assertEquals("latency-" + index, message.message());
 		}
 
-		RelayPerformanceMetrics.Snapshot snapshot = relay.performanceSnapshot();
+		long metricsDeadline = System.nanoTime() + 2_000_000_000L;
+		RelayPerformanceMetrics.Snapshot snapshot;
+		do {
+			snapshot = relay.performanceSnapshot();
+			if (snapshot.messageProcessing().totalSamples() >= messageCount
+					&& snapshot.relayFanout().totalSamples() >= messageCount) break;
+			Thread.sleep(1);
+		} while (System.nanoTime() < metricsDeadline);
 		assertEquals(messageCount, snapshot.messageProcessing().totalSamples());
 		assertEquals(messageCount, snapshot.messageProcessing().recentSamples());
 		assertEquals(messageCount, snapshot.relayFanout().totalSamples());

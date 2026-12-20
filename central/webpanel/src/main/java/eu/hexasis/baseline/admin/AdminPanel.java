@@ -1,5 +1,6 @@
 package eu.hexasis.baseline.admin;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -36,6 +37,7 @@ public final class AdminPanel implements AutoCloseable {
 	private static final String SESSION_COOKIE_NAME = "baseline-admin-session";
 	private static final String OIDC_STATE_COOKIE_NAME = "baseline-admin-oidc-state";
 	private static final long OVERVIEW_POLL_INTERVAL_MILLIS = 1_000;
+	private static final long OVERVIEW_AUDIT_POLL_INTERVAL_MILLIS = 5_000;
 	private static final long STREAM_KEEP_ALIVE_INTERVAL_MILLIS = 15_000;
 	private static final int MAX_PENDING_RELAY_TRAFFIC_EVENTS = 128;
 	private static final String RESOURCE_ROOT = "/eu/hexasis/baseline/admin/";
@@ -449,7 +451,7 @@ public final class AdminPanel implements AutoCloseable {
 				sendJson(exchange, 400, error("Event stream viewer parameter must be true or false"));
 				return;
 			}
-			boolean includeRelayTraffic = !session.viewer() && !Boolean.parseBoolean(viewerParameter);
+			boolean includePrivateData = !session.viewer() && !Boolean.parseBoolean(viewerParameter);
 			if (!eventStreamPermits.tryAcquire()) {
 				sendJson(exchange, 503, error("The maximum number of event streams is already connected"));
 				return;
@@ -461,7 +463,7 @@ public final class AdminPanel implements AutoCloseable {
 			exchange.sendResponseHeaders(200, 0);
 			try {
 				eventStreamExecutor.execute(
-						() -> streamOverview(exchange, session.sessionId(), includeRelayTraffic));
+						() -> streamOverview(exchange, session.sessionId(), includePrivateData));
 				streamScheduled = true;
 			} catch (RejectedExecutionException ignored) {
 				// The panel is shutting down, so the stream cannot be accepted.
@@ -474,9 +476,9 @@ public final class AdminPanel implements AutoCloseable {
 		}
 	}
 
-	private void streamOverview(HttpExchange exchange, String sessionId, boolean includeRelayTraffic) {
+	private void streamOverview(HttpExchange exchange, String sessionId, boolean includePrivateData) {
 		BlockingQueue<JsonObject> relayTrafficEvents = new ArrayBlockingQueue<>(MAX_PENDING_RELAY_TRAFFIC_EVENTS);
-		Consumer<JsonObject> relayTrafficListener = includeRelayTraffic
+		Consumer<JsonObject> relayTrafficListener = includePrivateData
 				? event -> enqueueRelayTrafficEvent(relayTrafficEvents, event)
 				: null;
 		if (relayTrafficListener != null) {
@@ -486,13 +488,15 @@ public final class AdminPanel implements AutoCloseable {
 				exchange.getResponseBody(), StandardCharsets.UTF_8))) {
 			writeSseEvent(writer, "server-started", Long.toString(startupTimeMillis));
 			String lastOverview = null;
+			String lastAuditLog = null;
 			long lastHeartbeat = System.nanoTime();
 			long nextOverviewPoll = 0;
+			long nextAuditPoll = 0;
 			long nextSessionValidation = 0;
 			while (!Thread.currentThread().isInterrupted()) {
 				int drainedEvents = 0;
 				JsonObject relayTrafficEvent;
-				while (includeRelayTraffic && drainedEvents++ < 64
+				while (includePrivateData && drainedEvents++ < 64
 						&& (relayTrafficEvent = relayTrafficEvents.poll()) != null) {
 					writeSseEvent(writer, "relay-traffic", relayTrafficEvent.toString());
 					lastHeartbeat = System.nanoTime();
@@ -520,6 +524,23 @@ public final class AdminPanel implements AutoCloseable {
 						writeSseEvent(writer, "admin-error",
 							error("Overview update failed: " + safeMessage(exception)).toString());
 					}
+					if (includePrivateData && System.nanoTime() >= nextAuditPoll) {
+						try {
+							String currentAuditLog = recentOverviewAuditLog();
+							if (!currentAuditLog.equals(lastAuditLog)) {
+								writeSseEvent(writer, "overview-audit", currentAuditLog);
+								lastAuditLog = currentAuditLog;
+								lastHeartbeat = System.nanoTime();
+							}
+						} catch (Exception exception) {
+							if (exception instanceof InterruptedException) {
+								Thread.currentThread().interrupt();
+								break;
+							}
+						}
+						nextAuditPoll = System.nanoTime()
+								+ TimeUnit.MILLISECONDS.toNanos(OVERVIEW_AUDIT_POLL_INTERVAL_MILLIS);
+					}
 					nextOverviewPoll = System.nanoTime()
 							+ TimeUnit.MILLISECONDS.toNanos(OVERVIEW_POLL_INTERVAL_MILLIS);
 					continue;
@@ -533,7 +554,7 @@ public final class AdminPanel implements AutoCloseable {
 						TimeUnit.NANOSECONDS.toMillis(nextOverviewPoll - System.nanoTime())));
 				try {
 					JsonObject incomingTrafficEvent = relayTrafficEvents.poll(waitMillis, TimeUnit.MILLISECONDS);
-					if (includeRelayTraffic && incomingTrafficEvent != null) {
+					if (includePrivateData && incomingTrafficEvent != null) {
 						writeSseEvent(writer, "relay-traffic", incomingTrafficEvent.toString());
 						lastHeartbeat = System.nanoTime();
 					}
@@ -550,6 +571,15 @@ public final class AdminPanel implements AutoCloseable {
 			exchange.close();
 			eventStreamPermits.release();
 		}
+	}
+
+	private String recentOverviewAuditLog() throws Exception {
+		JsonArray recentEntries = new JsonArray();
+		JsonArray entries = service.auditLog();
+		for (int index = 0; index < Math.min(20, entries.size()); index++) {
+			recentEntries.add(entries.get(index));
+		}
+		return recentEntries.toString();
 	}
 
 	private boolean isSessionActive(String sessionId) {

@@ -182,6 +182,16 @@ summary { color: var(--summary-color); font-size: 11px; cursor: pointer; }
 .settings-form > .muted { margin: 0; }
 input:disabled, select:disabled, textarea:disabled { opacity: .55; cursor: not-allowed; }
 .overview-grid, .management-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.overview-live-note { margin: -7px 0 12px; font-size: 10px; }
+.overview-list-scroll { gap: 0; max-height: 180px; padding-right: 4px; overflow-y: auto; overscroll-behavior: contain; }
+.overview-list-scroll .list-row { min-height: 36px; box-sizing: border-box; align-items: center; padding: 8px 0; }
+.overview-audit-list { display: grid; max-height: 250px; overflow-y: auto; overscroll-behavior: contain; }
+.overview-audit-entry { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--table-rule); font-size: 10px; }
+.overview-audit-entry:last-child { border-bottom: 0; }
+.overview-audit-details { display: grid; gap: 3px; min-width: 0; }
+.overview-audit-details strong { font-weight: 500; overflow-wrap: anywhere; }
+.overview-audit-details span { color: var(--muted); overflow-wrap: anywhere; }
+.overview-audit-meta { display: grid; justify-items: end; gap: 4px; color: var(--muted); font-size: 9px; white-space: nowrap; }
 #view-operations .management-grid { margin-top: 0; }
 .resource-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(330px, .85fr); gap: 12px; align-items: start; }
 .single-resource-grid { grid-template-columns: minmax(0, 1fr); }

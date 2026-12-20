@@ -2,6 +2,8 @@
 
 `:central:discord` is the optional JDA-based integration library. It handles Discord chat relaying, slash commands, account/role/nickname synchronization, webhook delivery, and optional server status channels.
 
+The live Overview's Discord member count requires the Server Members and Presence privileged gateway intents to be enabled for the bot application in the Discord Developer Portal.
+
 The module depends on `:central:application`, `:common:protocol`, and JDA. `AccountStore` defines the persistence-facing contract in the application module; `:central:bootstrap` supplies the SQLite-backed service composition, so this module does not depend on persistence implementation classes.
 
 Central reads Discord integration settings from `DISCORD_*` variables in `.env` or the process environment. Explicit environment assignments override stored values field by field; the web panel disables those fields and explains that `.env` is authoritative, while unassigned fields remain editable in panel settings.

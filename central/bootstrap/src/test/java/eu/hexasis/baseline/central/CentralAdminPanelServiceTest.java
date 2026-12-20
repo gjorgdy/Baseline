@@ -676,9 +676,14 @@ final class CentralAdminPanelServiceTest {
 			assertFalse(serverJson.get("online").getAsBoolean());
 			assertTrue(serverJson.get("liveStatus").isJsonNull());
 			JsonObject statistics = service.overview().getAsJsonObject("statistics");
-			assertEquals(1, statistics.get("registeredServers").getAsInt());
-			assertEquals(0, statistics.get("connectedServers").getAsInt());
 			assertEquals(0, statistics.get("onlinePlayers").getAsInt());
+			assertEquals(0, statistics.get("messagesLastHour").getAsInt());
+			assertEquals(0, statistics.get("messagesLastDay").getAsInt());
+			assertEquals(0, statistics.get("packetsLastHour").getAsInt());
+			assertEquals(0, statistics.get("packetsLastDay").getAsInt());
+			assertFalse(statistics.has("registeredServers"));
+			assertFalse(statistics.has("connectedServers"));
+			assertTrue(service.overview().getAsJsonArray("onlinePlayers").isEmpty());
 			JsonObject whitelistedPlayer = serverJson.getAsJsonArray("whitelistedPlayers").get(0).getAsJsonObject();
 			assertEquals(minecraftId.toString(), whitelistedPlayer.get("id").getAsString());
 			assertEquals("Player", whitelistedPlayer.get("username").getAsString());

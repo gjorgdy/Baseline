@@ -193,6 +193,10 @@ final class RelaySocketServer extends WebSocketServer {
 		trafficMonitor.removeListener(listener);
 	}
 
+	JsonObject trafficStatistics() {
+		return trafficMonitor.statistics();
+	}
+
 	void recordTraffic(RelayClientConnection client, String direction, String frameJson) {
 		trafficMonitor.record(direction, trafficSource(client), frameJson);
 	}
@@ -305,7 +309,7 @@ final class RelaySocketServer extends WebSocketServer {
 		}
 		try {
 			Frame frame = BaselineProtocol.parseFrame(json);
-			recordTraffic(client, "inbound", json);
+			recordTraffic(client, "inbound", frame.type(), frame.data());
 			if (client.id == null) {
 				if (!frame.type().equals("HELLO")) {
 					client.sendError("Expected HELLO before other frames");

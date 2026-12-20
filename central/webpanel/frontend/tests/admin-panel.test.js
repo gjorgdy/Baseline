@@ -80,7 +80,14 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     diagnostic: "Temporary Discord or network failure; retrying automatically."
   }];
   const overviewData = {
-    statistics: { onlinePlayers: 4, connectedServers: 1, registeredServers: 1 },
+    statistics: {
+      onlinePlayers: 4,
+      onlineDiscordUsers: 7,
+      messagesLastHour: 12,
+      messagesLastDay: 50,
+      packetsLastHour: 34,
+      packetsLastDay: 120
+    },
     accounts: [{
       id: "123e4567-e89b-12d3-a456-426614174000",
       nickname: "Alex",
@@ -138,7 +145,14 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     roleParents: [],
     discordChannels: [],
     discordRoles: [],
-    globalChannel: "baseline/general"
+    globalChannel: "baseline/general",
+    onlinePlayers: [
+      { name: "Alex", platform: "minecraft", serverId: "survival", serverName: "Survival" },
+      { name: "Sam", platform: "hytale", serverId: "hytale", serverName: "Hytale" },
+      { name: "Jordan", platform: "minecraft", serverId: "survival", serverName: "Survival" },
+      { name: "Casey", platform: "minecraft", serverId: "survival", serverName: "Survival" }
+    ],
+    discordStatus: { connected: true, guildName: "Baseline Guild", onlineUsers: 7 }
   };
   const fetchMock = vi.fn(async (input, options = {}) => {
     const url = String(input);
@@ -279,14 +293,44 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     await vi.waitFor(() => expect(window.location.pathname).toBe("/accounts"));
     expect(target.querySelector("#view-accounts").hidden).toBe(false);
     eventSources[0].emit("overview", overviewData);
-    await vi.waitFor(() => expect(target.querySelector("#stats").textContent).toContain("Online players"));
+    await vi.waitFor(() => expect(target.querySelector("#stats").textContent).toContain("Online Players"));
+    const overviewStatLabels = [...target.querySelectorAll("#stats .stat-label")].map(label => label.textContent);
+    expect(overviewStatLabels).toEqual([
+      "Online Players", "Online Discord Users", "Messages (last hour)", "Messages (last day)",
+      "Packets (last hour)", "Packets (last day)"
+    ]);
     expect(target.querySelector("#stats").textContent).toContain("4");
+    expect(target.querySelector("#stats").textContent).not.toContain("Registered");
     expect(target.querySelector(".server-details-panel").hidden).toBe(true);
     expect(target.querySelector("#server-details-empty").hidden).toBe(false);
     expect(target.querySelector("#server-details-content").hidden).toBe(true);
     const overviewServers = target.querySelectorAll("#overview-servers .list-row");
     expect(overviewServers[0].querySelector(".status.online").textContent).toBe("Online");
     expect(overviewServers[1].querySelector(".status.offline").textContent).toBe("Offline");
+    expect(target.querySelectorAll("#overview-players .list-row")).toHaveLength(4);
+    expect(target.querySelector("#overview-players").textContent).toContain("Alex");
+    expect(target.querySelector('[data-open-view="statistics"]').textContent).toBe("Player Stats");
+    expect(target.querySelector("#overview-discord-panel").hidden).toBe(false);
+    expect(target.querySelector("#overview-discord-status").textContent).toContain("Connected");
+    expect(target.querySelector('#overview-discord-panel [data-open-view="status"]')).not.toBeNull();
+    expect(target.querySelector("#overview-audit-panel").hidden).toBe(false);
+    eventSources[0].emit("overview-audit", Array.from({ length: 22 }, (_, index) => ({
+      action: index === 0 ? "<img src=x onerror=alert(1)>" : `action-${index}`,
+      target: JSON.stringify({ accountId: `account-${index}` }),
+      occurredAt: "2026-10-01T10:01:00Z",
+      outcome: "success"
+    })));
+    expect(target.querySelectorAll("#overview-audit .overview-audit-entry")).toHaveLength(20);
+    expect(target.querySelector("#overview-audit img")).toBeNull();
+    expect(target.querySelector("#overview-audit").textContent).toContain("<img src=x onerror=alert(1)>");
+    const withoutDiscord = { ...overviewData, discordStatus: undefined, statistics: { ...overviewData.statistics } };
+    delete withoutDiscord.statistics.onlineDiscordUsers;
+    eventSources[0].emit("overview", withoutDiscord);
+    expect(target.querySelector("#overview-discord-panel").hidden).toBe(true);
+    expect([...target.querySelectorAll("#stats .stat-label")].map(label => label.textContent))
+      .not.toContain("Online Discord Users");
+    eventSources[0].emit("overview", overviewData);
+    expect(target.querySelector("#overview-discord-panel").hidden).toBe(false);
     expect(target.querySelector("#servers").textContent).toContain("Minecraft");
     expect(target.querySelector("#servers").textContent).toContain("Hytale");
     target.querySelector('[data-view-target="links"]').click();
@@ -819,6 +863,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const actionCount = requests.filter(request => request.url === "/api/action").length;
     viewerToggle.click();
     expect(viewerToggle.getAttribute("aria-pressed")).toBe("true");
+    expect(target.querySelector("#overview-audit-panel").hidden).toBe(true);
     expect(target.querySelector("#access-role").textContent).toBe("VWR");
     expect(target.querySelector("#access-role").getAttribute("aria-label")).toBe("Viewer permission");
     await vi.waitFor(() => expect(eventSources).toHaveLength(2));

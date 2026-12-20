@@ -6,6 +6,7 @@ import eu.hexasis.baseline.protocol.BaselineImageUpload;
 import eu.hexasis.baseline.stats.BaselineStatistics;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
+import net.dv8tion.jda.api.OnlineStatus;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.entities.channel.concrete.Category;
@@ -22,6 +23,7 @@ import java.util.function.Consumer;
 
 /** Owns the JDA lifecycle and composes Discord's focused listeners and synchronizer. */
 public final class Integration implements AutoCloseable {
+	private static final long ONLINE_USER_COUNT_CACHE_NANOS = 5_000_000_000L;
 	private final Configuration configuration;
 	private final AccountStore accounts;
 	private final String globalChannel;
@@ -37,6 +39,9 @@ public final class Integration implements AutoCloseable {
 	private Runnable serverChangeListener;
 	private WebhookSender webhookSender;
 	private StatusManager statusManager;
+	private long cachedOnlineUserCount;
+	private long onlineUserCountUpdatedAtNanos;
+	private boolean onlineUserCountCached;
 
 	public Integration(Configuration configuration, AccountStore accounts,
 			String globalChannel, Consumer<String> inboundFrames, GameProfileResolver profileResolver,
@@ -54,7 +59,8 @@ public final class Integration implements AutoCloseable {
 	public void start() throws InterruptedException {
 		configuration.validate();
 		jda = JDABuilder.createDefault(configuration.token(),
-						GatewayIntent.GUILD_MESSAGES, GatewayIntent.MESSAGE_CONTENT, GatewayIntent.GUILD_MEMBERS)
+						GatewayIntent.GUILD_MESSAGES, GatewayIntent.MESSAGE_CONTENT, GatewayIntent.GUILD_MEMBERS,
+						GatewayIntent.GUILD_PRESENCES)
 				.setMemberCachePolicy(MemberCachePolicy.ALL)
 				.build()
 				.awaitReady();
@@ -161,6 +167,46 @@ public final class Integration implements AutoCloseable {
 	public List<WebhookDeliverySnapshot> recentWebhookDeliveries() {
 		WebhookSender activeWebhookSender = webhookSender;
 		return activeWebhookSender == null ? List.of() : activeWebhookSender.recentDeliveries();
+	}
+
+	/** Reports whether the Discord gateway is currently connected. */
+	public boolean isConnected() {
+		JDA activeJda = jda;
+		return activeJda != null && activeJda.getStatus() == JDA.Status.CONNECTED;
+	}
+
+	/** Returns the number of non-bot guild members with an online presence. */
+	public synchronized long onlineUserCount() {
+		Guild guild = connectedGuild();
+		if (guild == null) {
+			cachedOnlineUserCount = 0;
+			onlineUserCountCached = true;
+			onlineUserCountUpdatedAtNanos = System.nanoTime();
+			return cachedOnlineUserCount;
+		}
+		long currentTimeNanos = System.nanoTime();
+		if (!onlineUserCountCached || currentTimeNanos - onlineUserCountUpdatedAtNanos
+				>= ONLINE_USER_COUNT_CACHE_NANOS) {
+			cachedOnlineUserCount = guild.getMembers().stream()
+					.filter(member -> !member.getUser().isBot())
+					.filter(member -> member.getOnlineStatus() == OnlineStatus.ONLINE)
+					.count();
+			onlineUserCountUpdatedAtNanos = currentTimeNanos;
+			onlineUserCountCached = true;
+		}
+		return cachedOnlineUserCount;
+	}
+
+	/** Returns the configured guild name when the bot is connected, or an empty string otherwise. */
+	public String connectedGuildName() {
+		Guild guild = connectedGuild();
+		return guild == null ? "" : guild.getName();
+	}
+
+	private Guild connectedGuild() {
+		JDA activeJda = jda;
+		return activeJda == null || activeJda.getStatus() != JDA.Status.CONNECTED
+				? null : activeJda.getGuildById(configuration.guildId());
 	}
 
 	public void updateServerStatus(String serverId, String serverName, long uptimeSeconds, int onlinePlayers,
