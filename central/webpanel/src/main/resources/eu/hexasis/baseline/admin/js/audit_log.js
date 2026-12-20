@@ -53,7 +53,10 @@ async function refreshAuditLog() {
   }
 }
 
-document.querySelector('[data-view-target="audit"]')?.addEventListener("click", refreshAuditLog);
+document.addEventListener("baseline-admin-view-changed", event => {
+  if (event.detail?.viewName === "audit") refreshAuditLog();
+});
 document.querySelector("#refresh-audit")?.addEventListener("click", refreshAuditLog);
-document.addEventListener("baseline-admin-action-completed", refreshAuditLog);
-refreshAuditLog();
+document.addEventListener("baseline-admin-action-completed", () => {
+  if (document.documentElement.dataset.viewerMode !== "true") refreshAuditLog();
+});

@@ -249,6 +249,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       discord: "Mappings",
       operations: "Operations",
       traffic: "Relay Traffic",
+      status: "Status",
       audit: "Audit Log",
       settings: "Settings"
     };
@@ -549,7 +550,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       .map(button => button.dataset.viewTarget))).toEqual([
       ["overview", "statistics", "world-map"],
       ["accounts", "links", "roles", "servers", "channels", "discord"],
-      ["operations", "traffic", "audit", "settings"]
+      ["operations", "traffic", "status", "audit", "settings"]
     ]);
     target.querySelector('[data-view-target="settings"]').click();
     expect(target.querySelector("#view-settings").hidden).toBe(false);
@@ -560,14 +561,20 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(settingsForm.querySelectorAll(".settings-panel")).toHaveLength(2);
     expect(centralServerPanel.querySelector("#websocket-path")).not.toBeNull();
     expect(discordPanel.querySelector("#discord-enabled")).not.toBeNull();
+    expect(target.querySelector("#view-settings #discord-deliveries")).toBeNull();
+    expect(target.querySelector("#view-settings #discord-diagnostics")).toBeNull();
     expect(target.querySelector("#view-settings").textContent).not.toContain("Clients connect to");
     expect(target.querySelector("#view-settings").textContent).not.toContain("deployment settings");
     await vi.waitFor(() => expect(target.querySelector("#central-settings-status").textContent).toBe(""));
+    target.querySelector('[data-view-target="status"]').click();
+    const statusView = target.querySelector("#view-status");
+    expect(statusView.hidden).toBe(false);
     await vi.waitFor(() => expect(target.querySelector("#discord-deliveries").textContent)
       .toContain("attempt 2 scheduled"));
     expect(target.querySelector("#discord-deliveries .delivery-status").textContent).toBe("retrying");
     expect(target.querySelector("#discord-diagnostics").textContent).toContain("Manage Webhooks");
     expect(target.querySelector("#discord-deliveries").textContent).not.toContain("message body");
+    expect(target.querySelector("#view-status #central-settings-form")).toBeNull();
     expect(settingsForm.elements.namedItem("discordGuildId").value).toBe("123456789012345678");
     expect(settingsForm.elements.namedItem("discordGuildId").disabled).toBe(true);
     expect(settingsForm.elements.namedItem("discordEnabled").disabled).toBe(false);
@@ -697,6 +704,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     target.querySelector('[data-view-target="audit"]').click();
     const auditView = target.querySelector("#view-audit");
     expect(auditView.hidden).toBe(false);
+    expect(auditView.querySelector(".audit-log-card")).not.toBeNull();
+    expect(auditView.querySelector(".audit-log-table-scroll")).not.toBeNull();
     expect(target.querySelector('[data-view-target="audit"]').classList.contains("active")).toBe(true);
     await vi.waitFor(() => expect(target.querySelector("#audit-entries").textContent)
       .toContain("<img src=x onerror=alert(1)>"));
@@ -809,6 +818,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(eventSources[1].url).toBe("/api/events?viewer=true");
     expect(target.querySelector('[data-view-target="traffic"]').hidden).toBe(true);
     expect(target.querySelector("#view-traffic").hidden).toBe(true);
+    expect(target.querySelector('[data-view-target="audit"]').hidden).toBe(true);
+    expect(target.querySelector('[data-view-target="status"]').hidden).toBe(false);
     expect(target.querySelector("#relay-traffic-details").textContent).toBe("");
     eventSources[1].emit("relay-traffic", {
       id: 3,
@@ -827,6 +838,16 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     createButton.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     modifyButton.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(requests.filter(request => request.url === "/api/action")).toHaveLength(actionCount);
+    const auditRequestCount = requests.filter(request => request.url === "/api/audit").length;
+    target.querySelector('[data-view-target="audit"]').click();
+    expect(window.location.pathname).toBe("/overview");
+    expect(requests.filter(request => request.url === "/api/audit")).toHaveLength(auditRequestCount);
+    target.querySelector('[data-view-target="settings"]').click();
+    expect(target.querySelector("#central-settings-form").hidden).toBe(true);
+    expect(target.querySelector("#theme-select").hidden).toBe(false);
+    target.querySelector('[data-view-target="status"]').click();
+    await vi.waitFor(() => expect(target.querySelector("#discord-diagnostics").textContent)
+      .toContain("Manage Webhooks"));
     viewerToggle.click();
     expect(viewerToggle.getAttribute("aria-pressed")).toBe("false");
     expect(target.querySelector("#access-role").textContent).toBe("LB");
@@ -837,6 +858,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(viewerRoleChip.disabled).toBe(false);
     expect(target.querySelector("#servers tr td:last-child").hidden).toBe(false);
     expect(target.querySelector("#roles td[colspan]").colSpan).toBe(7);
+    expect(target.querySelector('[data-view-target="audit"]').hidden).toBe(false);
+    expect(target.querySelector("#central-settings-form").hidden).toBe(false);
     expect(eventSources[2].url).toBe("/api/events");
     expect(target.querySelector('[data-view-target="traffic"]').hidden).toBe(false);
     expect(createButton.disabled).toBe(false);

@@ -1,4 +1,5 @@
 import { node } from "./dom.js";
+import { isViewerMode } from "./viewer-mode.js";
 
 const settingsForm = document.querySelector("#central-settings-form");
 const settingsStatus = document.querySelector("#central-settings-status");
@@ -33,7 +34,7 @@ function renderEnvironmentManagedFields(settings) {
 }
 
 async function loadSettings() {
-  if (!settingsForm) return;
+  if (!settingsForm || isViewerMode()) return;
   settingsStatus.textContent = "Loading settings…";
   try {
     const response = await fetch("/api/settings", { headers: { Accept: "application/json" } });
@@ -110,11 +111,14 @@ async function loadDiscordDiagnostics() {
 }
 
 export function initializeSettings() {
-  document.querySelector('[data-view-target="settings"]')?.addEventListener("click", () => {
-    loadSettings();
-    loadDiscordDiagnostics();
+  document.addEventListener("baseline-admin-view-changed", event => {
+    if (event.detail?.viewName === "settings") loadSettings();
+    if (event.detail?.viewName === "status") loadDiscordDiagnostics();
   });
   document.querySelector("#refresh-discord-deliveries")?.addEventListener("click", loadDiscordDiagnostics);
+  window.addEventListener("viewer-mode-changed", event => {
+    if (!event.detail.enabled && window.location.pathname === "/settings") loadSettings();
+  });
   document.addEventListener("baseline-admin-action-completed", event => {
     if (event.detail?.action === "central.settings.save") loadSettings();
   });

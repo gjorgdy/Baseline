@@ -496,6 +496,9 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains("button[data-create-resource]:hover { color: var(--button-text); border-color: var(--button-border); background: var(--button-hover-background); }"));
 			assertTrue(styles.body().contains(".nav-group { display: grid; gap: 5px; }"));
 			assertTrue(styles.body().contains(".activity-line-players { stroke: var(--accent); }"));
+			assertTrue(styles.body().contains("#view-audit .audit-log-card { display: flex; flex-direction: column; max-height: 80vh; }"));
+			assertTrue(styles.body().contains("#view-audit .audit-log-table-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }"));
+			assertTrue(styles.body().contains("#view-audit .audit-log-table-scroll td:nth-child(3) { max-width: 40ch; white-space: normal; overflow-wrap: anywhere; }"));
 			assertTrue(styles.body().contains(".world-map-attribution {"));
 			assertTrue(styles.body().contains(".nav-group + .nav-group { margin-top: 5px; padding-top: 10px; border-top: 1px solid var(--border); }"));
 			assertTrue(styles.body().contains(".settings-theme-selector { display: grid; gap: 7px; max-width: 320px; }"));
@@ -688,7 +691,7 @@ final class AdminPanelTest {
 			HttpClient client = HttpClient.newHttpClient();
 			URI baseUri = URI.create("http://127.0.0.1:" + panel.port());
 			for (String path : List.of("/overview", "/statistics", "/world-map", "/accounts", "/links",
-					"/roles", "/servers", "/channels", "/discord", "/operations", "/audit", "/settings")) {
+					"/roles", "/servers", "/channels", "/discord", "/operations", "/status", "/settings")) {
 				HttpResponse<String> page = client.send(
 						HttpRequest.newBuilder(baseUri.resolve(path))
 								.header("Cookie", "baseline-admin-session=" + TestAdminAuthenticator.VIEWER_SESSION_ID)
@@ -697,6 +700,24 @@ final class AdminPanelTest {
 				assertTrue(page.body().contains("data-auth-mode=\"oidc\""), path);
 				assertTrue(page.body().contains("data-viewer-mode=\"true\""), path);
 			}
+			HttpResponse<String> auditPage = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/audit"))
+							.header("Cookie", "baseline-admin-session=" + TestAdminAuthenticator.VIEWER_SESSION_ID)
+							.GET().build(), HttpResponse.BodyHandlers.ofString());
+			assertEquals(302, auditPage.statusCode());
+			assertEquals("/overview", auditPage.headers().firstValue("Location").orElseThrow());
+
+			HttpResponse<String> auditApi = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/api/audit"))
+							.header("Cookie", "baseline-admin-session=" + TestAdminAuthenticator.VIEWER_SESSION_ID)
+							.GET().build(), HttpResponse.BodyHandlers.ofString());
+			assertEquals(403, auditApi.statusCode());
+			HttpResponse<String> settingsApi = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/api/settings"))
+							.header("Cookie", "baseline-admin-session=" + TestAdminAuthenticator.VIEWER_SESSION_ID)
+							.GET().build(), HttpResponse.BodyHandlers.ofString());
+			assertEquals(403, settingsApi.statusCode());
+
 			HttpResponse<String> trafficPage = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/traffic"))
 							.header("Cookie", "baseline-admin-session=" + TestAdminAuthenticator.VIEWER_SESSION_ID)

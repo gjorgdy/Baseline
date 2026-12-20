@@ -20,6 +20,7 @@ const EDITABLE_CONTROL_SELECTOR = [
   ".action-form select",
   ".action-form textarea"
 ].join(", ");
+const VIEWER_HIDDEN_SELECTOR = "[data-viewer-hide]";
 const relayTrafficLink = document.querySelector('[data-view-target="traffic"]');
 const relayTrafficView = document.querySelector("#view-traffic");
 const actionColumnHeaders = document.querySelectorAll("th[data-actions-column]");
@@ -57,6 +58,7 @@ function applyViewerMode() {
   if (relayTrafficView) {
     relayTrafficView.hidden = viewerMode || !relayTrafficView.classList.contains("active");
   }
+  document.querySelectorAll(VIEWER_HIDDEN_SELECTOR).forEach(element => setViewerHiddenState(element, viewerMode));
   applyViewerActionColumns();
 
   const toggle = document.querySelector("#viewer-mode-toggle");
@@ -137,5 +139,20 @@ function setViewerDisabledState(control, hideInViewerMode = false) {
   if (hideInViewerMode && control.dataset.viewerModeOriginalHidden !== undefined) {
     control.hidden = control.dataset.viewerModeOriginalHidden === "true";
     delete control.dataset.viewerModeOriginalHidden;
+  }
+}
+
+function setViewerHiddenState(element, hideInViewerMode) {
+  if (hideInViewerMode) {
+    if (element.dataset.viewerModeOriginalHidden === undefined) {
+      element.dataset.viewerModeOriginalHidden = String(element.hidden);
+    }
+    element.hidden = true;
+    return;
+  }
+
+  if (element.dataset.viewerModeOriginalHidden !== undefined) {
+    element.hidden = element.dataset.viewerModeOriginalHidden === "true";
+    delete element.dataset.viewerModeOriginalHidden;
   }
 }

@@ -21,7 +21,7 @@ const viewNames = new Set(Array.from(document.querySelectorAll(".view"), view =>
 
 function setView(viewName, historyMode = "push", accountId = "", accountSearch = "") {
   if (!viewNames.has(viewName)) return;
-  if (viewName === "traffic" && isViewerMode()) viewName = "overview";
+  if (["traffic", "audit"].includes(viewName) && isViewerMode()) viewName = "overview";
   const selectedAccountId = ["accounts", "links"].includes(viewName) ? accountId : "";
   const selectedAccountSearch = viewName === "accounts" ? accountSearch : "";
   const path = pathForView(viewName, selectedAccountId, selectedAccountSearch);
@@ -60,6 +60,7 @@ function setView(viewName, historyMode = "push", accountId = "", accountSearch =
     const updateHistory = historyMode === "replace" ? "replaceState" : "pushState";
     window.history[updateHistory]({}, "", path);
   }
+  document.dispatchEvent(new CustomEvent("baseline-admin-view-changed", { detail: { viewName } }));
   setNavigationExpanded(false);
 }
 
@@ -83,7 +84,8 @@ function setNavigationExpanded(expanded) {
 function viewFromLocation() {
   const path = window.location.pathname.replace(/\/$/, "") || "/";
   const viewName = path === "/" ? "overview" : path.slice(1);
-  return viewNames.has(viewName) && !(viewName === "traffic" && isViewerMode()) ? viewName : "overview";
+  return viewNames.has(viewName) && !(["traffic", "audit"].includes(viewName) && isViewerMode())
+    ? viewName : "overview";
 }
 
 function accountIdFromLocation() {
@@ -125,7 +127,9 @@ document.querySelector("#navigation-toggle")?.addEventListener("click", event =>
 });
 window.addEventListener("popstate", () => setView(viewFromLocation(), "none", accountIdFromLocation(), accountSearchFromLocation()));
 window.addEventListener("viewer-mode-changed", event => {
-  if (event.detail.enabled && window.location.pathname === "/traffic") setView("overview", "replace");
+  if (event.detail.enabled && ["/traffic", "/audit"].includes(window.location.pathname)) {
+    setView("overview", "replace");
+  }
 });
 const initialView = viewFromLocation();
 const initialAccountId = accountIdFromLocation();

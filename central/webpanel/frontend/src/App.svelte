@@ -62,10 +62,11 @@
         <a class="nav-button" href="/channels" data-view-target="channels">Channels <span id="channel-count" class="nav-count">0</span></a>
         <a class="nav-button" href="/discord" data-view-target="discord">Mappings <span id="discord-mapping-count" class="nav-count">0</span></a>
       </div>
-      <div class="nav-group" role="group" aria-label="Operations, relay traffic, and settings">
+      <div class="nav-group" role="group" aria-label="Operations, relay traffic, status, audit log, and settings">
         <a class="nav-button" href="/operations" data-view-target="operations">Operations</a>
         <a class="nav-button" href="/traffic" data-view-target="traffic">Relay Traffic</a>
-        <a class="nav-button" href="/audit" data-view-target="audit">Audit Log</a>
+        <a class="nav-button" href="/status" data-view-target="status">Status</a>
+        <a class="nav-button" href="/audit" data-view-target="audit" data-viewer-hide>Audit Log</a>
         <a class="nav-button" href="/settings" data-view-target="settings">Settings</a>
       </div>
     </nav>
@@ -213,16 +214,33 @@
       </section>
 
       <section id="view-audit" class="view" aria-label="Audit Log" hidden>
-        <section class="card">
+        <section class="card audit-log-card">
           <div class="card-heading">
-            <div><h2>Recent actions</h2><p id="audit-status" class="muted" role="status" aria-live="polite">Loading audit history…</p></div>
+            <div><h2>Recent actions</h2><p id="audit-status" class="muted" role="status" aria-live="polite">Select Audit Log to load recent actions.</p></div>
             <div class="heading-actions"><span class="muted">Retained for 180 days</span><button id="refresh-audit" class="quiet-button" type="button">Refresh</button></div>
           </div>
-          <div class="table-scroll"><table>
+          <div class="table-scroll audit-log-table-scroll"><table>
             <thead><tr><th>Time</th><th>Action</th><th>Target</th><th>Outcome</th><th>Operator</th><th>Source</th></tr></thead>
             <tbody id="audit-entries"><tr><td colspan="6" class="muted">Loading audit history…</td></tr></tbody>
           </table></div>
         </section>
+      </section>
+
+      <section id="view-status" class="view" aria-label="Status" hidden>
+        <div class="settings-layout">
+          <section class="card status-panel" aria-labelledby="discord-deliveries-title">
+            <div class="card-heading">
+              <div><h2 id="discord-deliveries-title">Webhook delivery status</h2><p class="muted">Recent delivery attempts and retries; message bodies are not stored.</p></div>
+              <button id="refresh-discord-deliveries" class="quiet-button" type="button">Refresh</button>
+            </div>
+            <p id="discord-deliveries-status" class="muted" role="status" aria-live="polite">Select Status to load delivery history.</p>
+            <div id="discord-deliveries" class="discord-delivery-list"></div>
+          </section>
+          <section class="card status-panel" aria-labelledby="discord-diagnostics-title">
+            <div class="card-heading"><div><h2 id="discord-diagnostics-title">Discord diagnostics</h2><p class="muted">Recent permission and integration warnings with setup guidance.</p></div></div>
+            <div id="discord-diagnostics" class="discord-diagnostic-list" aria-live="polite"></div>
+          </section>
+        </div>
       </section>
 
       <section id="view-traffic" class="view" aria-label="Relay Traffic" hidden>
@@ -270,7 +288,7 @@
               </select>
             </label>
           </section>
-          <form id="central-settings-form" class="action-form settings-form" data-action="central.settings.save">
+          <form id="central-settings-form" class="action-form settings-form" data-action="central.settings.save" data-viewer-hide>
             <p id="central-settings-status" class="muted" role="status" aria-live="polite"></p>
             <section class="card settings-panel" aria-labelledby="central-server-settings-title">
               <div class="card-heading"><div><h2 id="central-server-settings-title">Central Server</h2></div></div>
@@ -313,18 +331,6 @@
             </section>
             <button type="submit">Save settings</button>
           </form>
-          <section class="card settings-panel" aria-labelledby="discord-deliveries-title">
-            <div class="card-heading">
-              <div><h2 id="discord-deliveries-title">Webhook delivery status</h2><p class="muted">Recent delivery attempts and retries; message bodies are not stored.</p></div>
-              <button id="refresh-discord-deliveries" class="quiet-button" type="button">Refresh</button>
-            </div>
-            <p id="discord-deliveries-status" class="muted" role="status" aria-live="polite">Select Settings to load delivery history.</p>
-            <div id="discord-deliveries" class="discord-delivery-list"></div>
-          </section>
-          <section class="card settings-panel" aria-labelledby="discord-diagnostics-title">
-            <div class="card-heading"><div><h2 id="discord-diagnostics-title">Discord diagnostics</h2><p class="muted">Recent permission and integration warnings with setup guidance.</p></div></div>
-            <div id="discord-diagnostics" class="discord-diagnostic-list" aria-live="polite"></div>
-          </section>
         </div>
       </section>
 

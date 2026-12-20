@@ -173,13 +173,17 @@ public final class AdminPanel implements AutoCloseable {
 				logout(exchange, session);
 				return;
 			}
-			if (session.viewer() && path.equals("/traffic")) {
+			if (session.viewer() && (path.equals("/traffic") || path.equals("/audit"))) {
 				redirect(exchange, "/overview");
+				return;
+			}
+			if (session.viewer() && (path.equals("/api/audit") || path.equals("/api/settings"))) {
+				sendJson(exchange, 403, error("Viewer sessions cannot access administrative settings or audit history"));
 				return;
 			}
 			switch (path) {
 				case "/", "/overview", "/statistics", "/world-map", "/accounts", "/links", "/roles",
-						"/servers", "/channels", "/discord", "/operations", "/traffic", "/audit", "/settings" ->
+						"/servers", "/channels", "/discord", "/operations", "/traffic", "/audit", "/status", "/settings" ->
 					serveAsset(exchange, "index.html", "text/html; charset=utf-8", session.csrfToken(),
 							authenticator == null ? "loopback" : "oidc", session.viewer());
 				case "/app.css" -> serveAsset(exchange, "app.css", "text/css; charset=utf-8");
