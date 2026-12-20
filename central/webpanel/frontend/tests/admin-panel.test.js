@@ -290,6 +290,11 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       expect(target.querySelector(`#view-${viewName}`).getAttribute("aria-label")).toBe(title);
       expect(target.querySelector(`#view-${viewName} .view-heading`)).toBeNull();
     });
+    expect([...target.querySelectorAll("#view-overview .overview-grid > .card h2")]
+      .map(heading => heading.textContent)).toEqual([
+      "Online Players", "Recent Player Joins & Leaves", "Activity Trend", "Server Capacity & Health",
+      "Discord Bot", "Recent Audit Log"
+    ]);
     const navigationToggle = target.querySelector("#navigation-toggle");
     expect(navigationToggle.getAttribute("aria-expanded")).toBe("false");
     navigationToggle.click();
@@ -325,14 +330,27 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(overviewServers[0].textContent).toContain("1 / 20 players");
     expect(overviewServers[0].querySelector(".status.online").textContent).toBe("Healthy");
     expect(overviewServers[1].querySelector(".status.offline").textContent).toBe("Offline");
+    eventSources[0].emit("overview", { ...overviewData, servers: [...overviewData.servers].reverse() });
+    expect([...target.querySelectorAll("#overview-servers .overview-server-row strong")]
+      .map(serverName => serverName.textContent)).toEqual(["Survival", "Hytale"]);
+    eventSources[0].emit("overview", overviewData);
     expect(target.querySelectorAll("#overview-players .list-row")).toHaveLength(4);
+    expect(target.querySelector("#overview-players").classList.contains("overview-player-list")).toBe(true);
+    expect(target.querySelector("#overview-servers").classList.contains("overview-server-list")).toBe(true);
     expect(target.querySelector("#overview-players").textContent).toContain("Alex");
     expect(target.querySelector("#overview-player-activity").textContent).toContain("Alex");
     expect(target.querySelector("#overview-player-activity").textContent).toContain("joined");
     expect(target.querySelector("#overview-player-activity").textContent).toContain("left");
     expect(target.querySelector("#overview-activity-trend svg")).not.toBeNull();
     expect(target.querySelector("#overview-activity-trend polyline").getAttribute("points")).not.toBe("");
-    expect(target.querySelector('[data-open-view="statistics"]').textContent).toBe("Player Stats");
+    const activityTrendPanel = target.querySelector("#overview-activity-trend").closest(".card");
+    expect(activityTrendPanel.classList.contains("overview-trend-panel")).toBe(true);
+    expect(activityTrendPanel.querySelector(".card-heading p")).toBeNull();
+    expect([...target.querySelectorAll("#view-overview .card-heading [data-open-view]")]
+      .map(button => button.textContent)).toEqual([
+      "Go to Player Stats page", "Go to Player Stats page", "Go to Player Stats page",
+      "Go to Servers page", "Go to Status page", "Go to Audit Log page"
+    ]);
     expect(target.querySelector("#overview-discord-panel").hidden).toBe(false);
     expect(target.querySelector("#overview-discord-status").textContent).toContain("Connected");
     expect(target.querySelector('#overview-discord-panel [data-open-view="status"]')).not.toBeNull();

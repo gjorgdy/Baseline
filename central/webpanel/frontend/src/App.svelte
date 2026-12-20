@@ -75,28 +75,28 @@
         <section id="stats" class="stats-grid" aria-label="Live activity statistics"></section>
         <p class="muted overview-live-note">Traffic totals include activity observed since this central server started.</p>
         <div class="overview-grid">
-          <section class="card" aria-labelledby="overview-servers-title">
-            <div class="card-heading"><div><h2 id="overview-servers-title">Server Capacity &amp; Health</h2></div><button class="quiet-button" type="button" data-open-view="servers">View servers</button></div>
-            <div id="overview-servers" class="item-list overview-list-scroll" aria-live="polite"></div>
-          </section>
           <section class="card" aria-labelledby="overview-players-title">
-            <div class="card-heading"><div><h2 id="overview-players-title">Online Players</h2></div><button class="quiet-button" type="button" data-open-view="statistics">Player Stats</button></div>
-            <div id="overview-players" class="item-list overview-list-scroll" aria-live="polite"></div>
-          </section>
-          <section id="overview-discord-panel" class="card" aria-labelledby="overview-discord-title" hidden>
-            <div class="card-heading"><div><h2 id="overview-discord-title">Discord Bot</h2></div><button class="quiet-button" type="button" data-open-view="status">Status</button></div>
-            <div id="overview-discord-status" class="item-list"></div>
+            <div class="card-heading"><div><h2 id="overview-players-title">Online Players</h2></div><button class="quiet-button" type="button" data-open-view="statistics">Go to Player Stats page</button></div>
+            <div id="overview-players" class="item-list overview-list-scroll overview-player-list" aria-live="polite"></div>
           </section>
           <section class="card" aria-labelledby="overview-player-activity-title">
-            <div class="card-heading"><div><h2 id="overview-player-activity-title">Recent Player Joins &amp; Leaves</h2></div></div>
+            <div class="card-heading"><div><h2 id="overview-player-activity-title">Recent Player Joins &amp; Leaves</h2></div><button class="quiet-button" type="button" data-open-view="statistics">Go to Player Stats page</button></div>
             <div id="overview-player-activity" class="overview-player-activity" aria-live="polite"></div>
           </section>
-          <section class="card" aria-labelledby="overview-activity-trend-title">
-            <div class="card-heading"><div><h2 id="overview-activity-trend-title">Activity Trend</h2><p class="muted">Online players over the last hour.</p></div></div>
+          <section class="card overview-trend-panel" aria-labelledby="overview-activity-trend-title">
+            <div class="card-heading"><div><h2 id="overview-activity-trend-title">Activity Trend</h2></div><button class="quiet-button" type="button" data-open-view="statistics">Go to Player Stats page</button></div>
             <div id="overview-activity-trend" class="overview-activity-trend" aria-live="polite"></div>
           </section>
+          <section class="card" aria-labelledby="overview-servers-title">
+            <div class="card-heading"><div><h2 id="overview-servers-title">Server Capacity &amp; Health</h2></div><button class="quiet-button" type="button" data-open-view="servers">Go to Servers page</button></div>
+            <div id="overview-servers" class="item-list overview-list-scroll overview-server-list" aria-live="polite"></div>
+          </section>
+          <section id="overview-discord-panel" class="card" aria-labelledby="overview-discord-title" hidden>
+            <div class="card-heading"><div><h2 id="overview-discord-title">Discord Bot</h2></div><button class="quiet-button" type="button" data-open-view="status">Go to Status page</button></div>
+            <div id="overview-discord-status" class="item-list"></div>
+          </section>
           <section id="overview-audit-panel" class="card" aria-labelledby="overview-audit-title" data-viewer-hide>
-            <div class="card-heading"><div><h2 id="overview-audit-title">Recent Audit Log</h2></div><button class="quiet-button" type="button" data-open-view="audit">View audit log</button></div>
+            <div class="card-heading"><div><h2 id="overview-audit-title">Recent Audit Log</h2></div><button class="quiet-button" type="button" data-open-view="audit">Go to Audit Log page</button></div>
             <div id="overview-audit" class="overview-audit-list" aria-live="polite"><p class="muted">Waiting for audit entries…</p></div>
           </section>
         </div>

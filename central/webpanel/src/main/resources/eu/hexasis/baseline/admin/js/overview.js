@@ -89,7 +89,9 @@ function renderServerCapacity(servers) {
     container.replaceChildren(node("p", "muted", "No servers registered."));
     return;
   }
-  container.replaceChildren(...servers.map(server => {
+  const sortedServers = [...servers].sort((left, right) =>
+    Number(right.online === true) - Number(left.online === true));
+  container.replaceChildren(...sortedServers.map(server => {
     const row = node("div", "overview-server-row");
     const heading = node("div", "overview-server-heading");
     const status = server.health === "healthy" || (server.health == null && server.online)
@@ -275,10 +277,11 @@ function renderDiscordStatus(discordStatus) {
   panel.hidden = !discordStatus;
   if (!discordStatus) return;
   const connected = discordStatus.connected === true;
+  const onlineUsers = discordStatus.onlineUsers ?? 0;
   const rows = [
     ["Bot connection", node("span", connected ? "status online" : "status offline",
       connected ? "Connected" : "Disconnected")],
-    [discordStatus.guildName || "Configured guild", `${discordStatus.onlineUsers ?? 0} users online`]
+    [discordStatus.guildName || "Configured guild", onlineUsers === 1 ? "1 online user" : `${onlineUsers} online users`]
   ];
   renderList(document.querySelector("#overview-discord-status"), rows, "Discord status unavailable.");
 }

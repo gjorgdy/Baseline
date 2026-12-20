@@ -552,8 +552,15 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains("button[data-create-resource]:hover { color: var(--button-text); border-color: var(--button-border); background: var(--button-hover-background); }"));
 			assertTrue(styles.body().contains(".nav-group { display: grid; gap: 5px; }"));
 			assertTrue(styles.body().contains(".page-filter-panel { padding: 10px; border: 1px solid var(--border); border-left: 2px solid var(--accent); background: var(--surface); }"));
+			assertTrue(styles.body().contains(".overview-grid { grid-auto-rows: 1fr; }"));
+			assertTrue(styles.body().contains(".overview-trend-panel { display: flex; flex-direction: column; }"));
+			assertTrue(styles.body().contains(".overview-trend-panel .overview-activity-trend { display: flex; flex: 1; flex-direction: column; min-height: 0; }"));
+			assertTrue(styles.body().contains(".overview-trend-chart { display: block; flex: 1; width: 100%; min-height: 0; height: 100%; overflow: visible; }"));
 			assertTrue(styles.body().contains(".overview-list-scroll { gap: 0; max-height: 180px; padding-right: 4px; overflow-y: auto; overscroll-behavior: contain; }"));
-			assertTrue(styles.body().contains(".overview-audit-list { display: grid; max-height: 250px; overflow-y: auto; overscroll-behavior: contain; }"));
+			assertTrue(styles.body().contains(".overview-player-list { max-height: 108px; }"));
+			assertTrue(styles.body().contains(".overview-server-list { max-height: 168px; }"));
+			assertTrue(styles.body().contains(".overview-player-activity { display: grid; max-height: 132px; overflow-y: auto; overscroll-behavior: contain; }"));
+			assertTrue(styles.body().contains(".overview-audit-list { display: grid; max-height: 132px; overflow-y: auto; overscroll-behavior: contain; }"));
 			assertTrue(styles.body().contains(".link-user-filter-control { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; width: min(100%, 360px); margin: 0; }"));
 			assertTrue(styles.body().contains("#view-operations .management-grid { margin-top: 0; }"));
 			assertTrue(styles.body().contains(".activity-line-players { stroke: var(--accent); }"));
