@@ -56,6 +56,45 @@ final class AdminPanelTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-WEB-025")
+	void rendersBrandedErrorPagesForBrowserErrorsAndKeepsApiErrorsJson() throws Exception {
+		try (AdminPanel panel = newPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), emptyAdminPanelService())) {
+			panel.start();
+			HttpClient client = HttpClient.newHttpClient();
+			URI baseUri = URI.create("http://127.0.0.1:" + panel.port());
+
+			HttpResponse<String> notFound = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/missing-page")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(404, notFound.statusCode());
+			assertTrue(notFound.headers().firstValue("Content-Type").orElseThrow().startsWith("text/html;"));
+			assertTrue(notFound.body().contains("<header class=\"topbar-shell\">"));
+			assertTrue(notFound.body().contains("404"));
+			assertTrue(notFound.body().contains("Not Found"));
+			assertTrue(notFound.body().contains("href=\"/overview\""));
+			assertTrue(notFound.body().contains("Go to Overview page"));
+
+			HttpResponse<String> methodNotAllowed = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/overview"))
+							.POST(HttpRequest.BodyPublishers.noBody()).build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(405, methodNotAllowed.statusCode());
+			assertTrue(methodNotAllowed.body().contains("405"));
+			assertTrue(methodNotAllowed.body().contains("Method Not Allowed"));
+
+			HttpResponse<String> apiNotFound = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/api/missing")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(404, apiNotFound.statusCode());
+			assertTrue(apiNotFound.headers().firstValue("Content-Type").orElseThrow()
+					.startsWith("application/json;"));
+			assertEquals("Not found", JsonParser.parseString(apiNotFound.body()).getAsJsonObject()
+					.get("error").getAsString());
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-WEB-019")
 	void servesEventStreamWithoutOidcOnLoopback() throws Exception {
 		try (AdminPanel panel = new AdminPanel(

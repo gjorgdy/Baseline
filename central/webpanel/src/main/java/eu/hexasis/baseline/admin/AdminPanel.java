@@ -868,11 +868,64 @@ public final class AdminPanel implements AutoCloseable {
 	}
 
 	private static void sendJson(HttpExchange exchange, int status, JsonElement response) throws IOException {
+		String path = exchange.getRequestURI().getPath();
+		if (status >= 400 && !path.equals("/api") && !path.startsWith("/api/")
+				&& !path.startsWith("/health/")) {
+			sendErrorPage(exchange, status);
+			return;
+		}
 		byte[] bytes = response.toString().getBytes(StandardCharsets.UTF_8);
 		exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
 		exchange.getResponseHeaders().set("Cache-Control", "no-store");
 		exchange.sendResponseHeaders(status, bytes.length);
 		exchange.getResponseBody().write(bytes);
+	}
+
+	private static void sendErrorPage(HttpExchange exchange, int status) throws IOException {
+		String html;
+		try (var input = AdminPanel.class.getResourceAsStream(RESOURCE_ROOT + "error.html")) {
+			if (input == null) {
+				throw new IOException("Admin panel error page template is unavailable");
+			}
+			html = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+		}
+		String title = errorTitle(status);
+		byte[] bytes = html.replace("__BASELINE_ERROR_CODE__", Integer.toString(status))
+				.replace("__BASELINE_ERROR_TITLE__", escapeHtml(title))
+				.getBytes(StandardCharsets.UTF_8);
+		exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+		exchange.getResponseHeaders().set("Cache-Control", "no-store");
+		exchange.sendResponseHeaders(status, bytes.length);
+		exchange.getResponseBody().write(bytes);
+	}
+
+	private static String errorTitle(int status) {
+		return switch (status) {
+			case 400 -> "Bad Request";
+			case 401 -> "Unauthorized";
+			case 403 -> "Forbidden";
+			case 404 -> "Not Found";
+			case 405 -> "Method Not Allowed";
+			case 408 -> "Request Timeout";
+			case 409 -> "Conflict";
+			case 410 -> "Gone";
+			case 413 -> "Content Too Large";
+			case 414 -> "URI Too Long";
+			case 415 -> "Unsupported Media Type";
+			case 422 -> "Unprocessable Content";
+			case 429 -> "Too Many Requests";
+			case 500 -> "Internal Server Error";
+			case 501 -> "Not Implemented";
+			case 502 -> "Bad Gateway";
+			case 503 -> "Service Unavailable";
+			case 504 -> "Gateway Timeout";
+			default -> "Request Failed";
+		};
+	}
+
+	private static String escapeHtml(String value) {
+		return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+				.replace("\"", "&quot;").replace("'", "&#39;");
 	}
 
 	private static String safeMessage(Exception exception) {
