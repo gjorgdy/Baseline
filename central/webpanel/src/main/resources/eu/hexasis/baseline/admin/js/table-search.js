@@ -37,12 +37,15 @@ function filterTable(table, body, searchValue) {
   const emptyStateRows = rows.filter(isEmptyStateRow);
   const draftRows = rows.filter(row => row.classList.contains("draft-row"));
   let matchingRows = 0;
+  const accountFilterId = body.dataset.accountFilterId;
 
   dataRows.forEach(row => {
-    row.hidden = Boolean(query) && !getRowSearchText(row).includes(query);
+    const accountMatches = !accountFilterId || row.dataset.accountId === accountFilterId;
+    row.hidden = !accountMatches || (Boolean(query) && !getRowSearchText(row).includes(query));
     if (!row.hidden) matchingRows++;
   });
-  emptyStateRows.forEach(row => row.hidden = dataRows.length > 0);
+  emptyStateRows.forEach(row => row.hidden = matchingRows > 0
+    || (Boolean(query) && dataRows.length > 0) || draftRows.length > 0);
   draftRows.forEach(row => row.hidden = false);
 
   let noResultsRow = body.querySelector("tr[data-table-search-empty]");

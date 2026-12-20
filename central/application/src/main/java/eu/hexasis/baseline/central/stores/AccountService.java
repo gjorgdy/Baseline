@@ -43,7 +43,8 @@ import java.util.function.Consumer;
 public final class AccountService implements AutoCloseable {
 	private static final Pattern NICKNAME_PATTERN =
 			Pattern.compile("[A-Za-z0-9_](?:[A-Za-z0-9_ ]{0,30}[A-Za-z0-9_])?");
-	private static final Pattern ROLE_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
+	private static final Pattern KEBAB_CASE_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
+	private static final int MAX_UNOFFICIAL_EXTERNAL_ID_LENGTH = 256;
 	private static final Pattern COLOR_PATTERN = Pattern.compile("#[0-9a-fA-F]{6}");
 	private static final Pattern DISCORD_ID_PATTERN = Pattern.compile("[0-9]{1,24}");
 
@@ -127,7 +128,7 @@ public final class AccountService implements AutoCloseable {
 	/**
 	 * Finds an account by one of its linked identities.
 	 *
-	 * @param platform {@code minecraft} or {@code discord}, case-insensitive
+	 * @param platform a built-in platform name, case-insensitive, or a lowercase kebab-case platform identifier
 	 * @param externalId linked identity identifier
 	 * @return the account, or {@code null} if the identity is not linked
 	 * @throws IllegalArgumentException if the platform or identity is invalid
@@ -309,7 +310,7 @@ public final class AccountService implements AutoCloseable {
 	 * account on the same platform.
 	 *
 	 * @param userId account UUID
-	 * @param platform {@code minecraft}, {@code hytale}, or {@code discord}, case-insensitive
+	 * @param platform a built-in platform name, case-insensitive, or a lowercase kebab-case platform identifier
 	 * @param externalId platform-specific UUID or numeric account ID
 	 * @throws IllegalArgumentException if the account or identity is invalid, or the identity is already linked to any
 	 *         account
@@ -340,7 +341,7 @@ public final class AccountService implements AutoCloseable {
 	 * Removes an identity link from an account.
 	 *
 	 * @param userId account UUID
-	 * @param platform {@code minecraft}, {@code hytale}, or {@code discord}, case-insensitive
+	 * @param platform a built-in platform name, case-insensitive, or a lowercase kebab-case platform identifier
 	 * @param externalId platform-specific UUID or numeric account ID
 	 * @throws IllegalArgumentException if the account does not exist or the identity is not linked
 	 * @throws SQLException if the link cannot be removed
@@ -355,7 +356,7 @@ public final class AccountService implements AutoCloseable {
 		accountChanged(userId);
 		if (isGamePlatform(normalizedPlatform)) {
 			roleAssignmentChanged(null);
-		} else {
+		} else if (normalizedPlatform.equals("discord")) {
 			List.copyOf(discordAccountUnlinkListeners)
 					.forEach(listener -> listener.accept(normalizedExternalId));
 		}
@@ -1483,7 +1484,7 @@ public final class AccountService implements AutoCloseable {
 
 	/** Validates a role identifier using lowercase kebab-case characters. */
 	private static void validateRoleId(String roleId) {
-		if (roleId == null || !ROLE_ID_PATTERN.matcher(roleId).matches()) {
+		if (roleId == null || !KEBAB_CASE_ID_PATTERN.matcher(roleId).matches()) {
 			throw new IllegalArgumentException("Role ID must be lowercase kebab case");
 		}
 	}
@@ -1499,13 +1500,17 @@ public final class AccountService implements AutoCloseable {
 	/** Validates and canonicalizes a supported identity-provider name. */
 	private static String normalizePlatform(String platform) {
 		if (platform == null) {
-			throw new IllegalArgumentException("Platform must be minecraft, hytale, or discord");
+			throw new IllegalArgumentException("Platform must be a supported identity provider or lowercase kebab case");
 		}
 		String normalized = platform.toLowerCase(Locale.ROOT);
-		if (!normalized.equals("minecraft") && !normalized.equals("hytale") && !normalized.equals("discord")) {
-			throw new IllegalArgumentException("Platform must be minecraft, hytale, or discord");
+		if (normalized.equals("minecraft") || normalized.equals("hytale") || normalized.equals("discord")) {
+			return normalized;
 		}
-		return normalized;
+		if (!BaselineProtocol.isValidServerId(platform)) {
+			throw new IllegalArgumentException(
+					"Unofficial platform ID must be lowercase kebab case and at most 128 characters");
+		}
+		return platform;
 	}
 
 	private static String normalizeGamePlatform(String platform) {
@@ -1537,10 +1542,17 @@ public final class AccountService implements AutoCloseable {
 			}
 			return uuid.toString();
 		}
-		if (!externalId.matches("[0-9]{1,24}")) {
+		if (platform.equals("discord") && !DISCORD_ID_PATTERN.matcher(externalId).matches()) {
 			throw new IllegalArgumentException("Discord identity must be a numeric account ID");
 		}
-		return externalId;
+		if (platform.equals("discord")) {
+			return externalId;
+		}
+		String normalizedExternalId = externalId.trim();
+		if (normalizedExternalId.isEmpty() || normalizedExternalId.length() > MAX_UNOFFICIAL_EXTERNAL_ID_LENGTH) {
+			throw new IllegalArgumentException("Unofficial platform identity must be 1-256 characters");
+		}
+		return normalizedExternalId;
 	}
 
 	/** Validates an account nickname. */

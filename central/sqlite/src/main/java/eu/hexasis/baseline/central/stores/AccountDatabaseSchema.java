@@ -3,6 +3,7 @@ package eu.hexasis.baseline.central.stores;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Locale;
 
 final class AccountDatabaseSchema {
 	private AccountDatabaseSchema() {
@@ -23,7 +24,7 @@ final class AccountDatabaseSchema {
 					""");
 			statement.execute("""
 					CREATE TABLE IF NOT EXISTS user_links (
-						platform TEXT NOT NULL CHECK (platform IN ('minecraft', 'hytale', 'discord')),
+						platform TEXT NOT NULL,
 						external_id TEXT NOT NULL,
 						user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
 						linked_at INTEGER NOT NULL,
@@ -214,7 +215,7 @@ final class AccountDatabaseSchema {
 					)
 					""");
 		}
-		migrateHytaleLinkPlatform(connection);
+		migrateIdentityPlatformConstraint(connection);
 		migrateSinglePlatformLinks(connection);
 		migrateServerPlatform(connection);
 	}
@@ -266,14 +267,14 @@ final class AccountDatabaseSchema {
 		}
 	}
 
-	private static void migrateHytaleLinkPlatform(Connection connection) throws SQLException {
+	private static void migrateIdentityPlatformConstraint(Connection connection) throws SQLException {
 		String tableSql;
 		try (Statement statement = connection.createStatement();
 				var result = statement.executeQuery(
 						"SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'user_links'")) {
 			tableSql = result.next() ? result.getString("sql") : null;
 		}
-		if (tableSql == null || tableSql.contains("'hytale'")) {
+		if (tableSql == null || !tableSql.toUpperCase(Locale.ROOT).contains("CHECK (PLATFORM IN (")) {
 			return;
 		}
 
@@ -281,10 +282,10 @@ final class AccountDatabaseSchema {
 		try (Statement statement = connection.createStatement()) {
 			statement.execute("PRAGMA foreign_keys = OFF");
 			connection.setAutoCommit(false);
-			statement.execute("ALTER TABLE user_links RENAME TO user_links_before_hytale");
+			statement.execute("ALTER TABLE user_links RENAME TO user_links_before_platforms");
 			statement.execute("""
 					CREATE TABLE user_links (
-						platform TEXT NOT NULL CHECK (platform IN ('minecraft', 'hytale', 'discord')),
+						platform TEXT NOT NULL,
 						external_id TEXT NOT NULL,
 						user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
 						linked_at INTEGER NOT NULL,
@@ -293,9 +294,9 @@ final class AccountDatabaseSchema {
 					""");
 			statement.execute("""
 					INSERT INTO user_links(platform, external_id, user_id, linked_at)
-					SELECT platform, external_id, user_id, linked_at FROM user_links_before_hytale
+					SELECT platform, external_id, user_id, linked_at FROM user_links_before_platforms
 					""");
-			statement.execute("DROP TABLE user_links_before_hytale");
+			statement.execute("DROP TABLE user_links_before_platforms");
 			statement.execute("CREATE INDEX IF NOT EXISTS user_links_by_user ON user_links(user_id)");
 			connection.commit();
 		} catch (SQLException e) {

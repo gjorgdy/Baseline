@@ -90,6 +90,17 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
         { platform: "custom-platform", externalId: "custom-player-id", username: null }
       ],
       roles: []
+    }, {
+      id: "423e4567-e89b-12d3-a456-426614174000",
+      nickname: "Sam",
+      createdAt: Date.now(),
+      links: [
+        { platform: "discord", externalId: "323456789012345678", username: "SamDiscord" },
+        { platform: "minecraft", externalId: "523e4567-e89b-12d3-a456-426614174000", username: "SamCraft" },
+        { platform: "hytale", externalId: "623e4567-e89b-12d3-a456-426614174000", username: "SamHytale" },
+        { platform: "secondary-platform", externalId: "secondary-player-id", username: null }
+      ],
+      roles: []
     }],
     servers: [{
       id: "survival",
@@ -261,6 +272,37 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       .toContain("custom-platform");
     expect(target.querySelector("#other-platform-account-links").textContent)
       .toContain("custom-player-id");
+    expect(target.querySelector("#other-platform-account-links").textContent).toContain("Alex");
+    const linkPanels = [...target.querySelectorAll("#view-links details.link-panel")];
+    expect(linkPanels).toHaveLength(4);
+    for (const panel of linkPanels) {
+      const summary = panel.querySelector("summary");
+      expect(summary.querySelector(".heading-actions input[data-table-search]")).not.toBeNull();
+      expect(summary.querySelector(".heading-actions button[data-create-resource]")).not.toBeNull();
+      expect(panel.querySelector(".link-panel-content .heading-actions")).toBeNull();
+    }
+    expect(target.querySelector("#view-links .link-user-filter-card")).toBeNull();
+    expect(target.querySelector("#link-user-search")).toBeNull();
+    const userFilter = target.querySelector("#link-user-filter");
+    expect([...userFilter.options].map(option => option.value)).toEqual([
+      "", "123e4567-e89b-12d3-a456-426614174000", "423e4567-e89b-12d3-a456-426614174000"
+    ]);
+    userFilter.value = "423e4567-e89b-12d3-a456-426614174000";
+    userFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    for (const tableId of ["discord-account-links", "minecraft-account-links", "hytale-account-links",
+      "other-platform-account-links"]) {
+      const visibleAccountRows = [...target.querySelectorAll(`#${tableId} tr`)]
+        .filter(row => row.dataset.accountId && !row.hidden);
+      expect(visibleAccountRows).toHaveLength(1);
+      expect(visibleAccountRows[0].dataset.accountId).toBe("423e4567-e89b-12d3-a456-426614174000");
+    }
+    userFilter.value = "";
+    userFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    const collapsiblePanel = target.querySelector("#view-links details.link-panel");
+    collapsiblePanel.querySelector("summary").click();
+    expect(collapsiblePanel.open).toBe(false);
+    collapsiblePanel.querySelector("summary").click();
+    expect(collapsiblePanel.open).toBe(true);
     target.querySelector("#hytale-account-links .record-action").click();
     await vi.waitFor(() => expect(requests.some(request => request.url === "/api/action"
       && JSON.parse(request.options.body).action === "account.unlink"
@@ -286,6 +328,23 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const linkRequest = requests.find(request => request.url === "/api/action"
       && JSON.parse(request.options.body).action === "account.link");
     expect(JSON.parse(linkRequest.options.body).fields.confirmReplacement).toBe(true);
+    target.querySelector('[data-create-resource="account-link-unofficial"]').click();
+    const unofficialDraft = target.querySelector('#other-platform-account-links [data-draft-kind="account-link-unofficial"]');
+    unofficialDraft.elements.namedItem("accountId").value = "423e4567-e89b-12d3-a456-426614174000";
+    unofficialDraft.elements.namedItem("platform").value = "ThirdParty";
+    unofficialDraft.elements.namedItem("externalId").value = "sam-custom-id";
+    expect(unofficialDraft.elements.namedItem("platform").checkValidity()).toBe(false);
+    unofficialDraft.elements.namedItem("platform").value = "third-party";
+    unofficialDraft.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(requests.some(request => request.url === "/api/action"
+      && JSON.parse(request.options.body).action === "account.link"
+      && JSON.parse(request.options.body).fields.platform === "third-party"
+      && JSON.parse(request.options.body).fields.externalId === "sam-custom-id")).toBe(true));
+    const unofficialLinkRequest = requests.find(request => request.url === "/api/action"
+      && JSON.parse(request.options.body).action === "account.link"
+      && JSON.parse(request.options.body).fields.platform === "third-party");
+    expect(JSON.parse(unofficialLinkRequest.options.body).fields.accountId)
+      .toBe("423e4567-e89b-12d3-a456-426614174000");
     target.querySelector('[data-view-target="operations"]').click();
     const messageForm = target.querySelector('[data-action="chat.say"]');
     const broadcastForm = target.querySelector('[data-action="event.broadcast"]');
@@ -555,7 +614,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector("#access-role").getAttribute("aria-label")).toBe("Viewer permission");
     await vi.waitFor(() => expect(eventSources).toHaveLength(2));
     const actionHeaders = [...target.querySelectorAll("th[data-actions-column]")];
-    expect(actionHeaders).toHaveLength(9);
+    expect(actionHeaders).toHaveLength(10);
     expect(actionHeaders.every(header => header.hidden)).toBe(true);
     expect(target.querySelector("#servers tr td:last-child").hidden).toBe(true);
     expect(target.querySelector("#roles td[colspan]").colSpan).toBe(6);

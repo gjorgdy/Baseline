@@ -98,34 +98,45 @@
 
       <section id="view-links" class="view" aria-label="Links" hidden>
         <div class="resource-grid single-resource-grid">
-          <section class="card">
-            <div class="card-heading"><div><h2>Discord links</h2></div><div class="heading-actions"><input type="search" data-table-search="#discord-account-links" placeholder="Search Discord links" aria-label="Search Discord links"><button class="quiet-button" type="button" data-create-resource="account-link-discord">Create link</button></div></div>
-            <div class="table-scroll"><table class="account-identity-table">
-              <thead><tr><th>Account ID</th><th>Nickname</th><th>Discord username</th><th>Discord user ID</th><th data-actions-column>Actions</th></tr></thead>
-              <tbody id="discord-account-links"><tr><td colspan="5" class="muted">Loading Discord links…</td></tr></tbody>
-            </table></div>
-          </section>
-          <section class="card">
-            <div class="card-heading"><div><h2>Minecraft links</h2></div><div class="heading-actions"><input type="search" data-table-search="#minecraft-account-links" placeholder="Search Minecraft links" aria-label="Search Minecraft links"><button class="quiet-button" type="button" data-create-resource="account-link-minecraft">Create link</button></div></div>
-            <div class="table-scroll"><table class="account-identity-table">
-              <thead><tr><th>Account ID</th><th>Nickname</th><th>Minecraft username</th><th>Minecraft UUID</th><th data-actions-column>Actions</th></tr></thead>
-              <tbody id="minecraft-account-links"><tr><td colspan="5" class="muted">Loading Minecraft links…</td></tr></tbody>
-            </table></div>
-          </section>
-          <section class="card">
-            <div class="card-heading"><div><h2>Hytale links</h2></div><div class="heading-actions"><input type="search" data-table-search="#hytale-account-links" placeholder="Search Hytale links" aria-label="Search Hytale links"><button class="quiet-button" type="button" data-create-resource="account-link-hytale">Create link</button></div></div>
-            <div class="table-scroll"><table class="account-identity-table">
-              <thead><tr><th>Account ID</th><th>Nickname</th><th>Hytale username</th><th>Hytale UUID</th><th data-actions-column>Actions</th></tr></thead>
-              <tbody id="hytale-account-links"><tr><td colspan="5" class="muted">Loading Hytale links…</td></tr></tbody>
-            </table></div>
-          </section>
-          <section class="card">
-            <div class="card-heading"><div><h2>Unrecognized platform links</h2></div><div class="heading-actions"><input type="search" data-table-search="#other-platform-account-links" placeholder="Search platform links" aria-label="Search unrecognized platform links"></div></div>
-            <div class="table-scroll"><table class="account-identity-table other-platform-account-table">
-              <thead><tr><th>Account ID</th><th>Platform</th><th>External ID</th></tr></thead>
-              <tbody id="other-platform-account-links"><tr><td colspan="3" class="muted">Loading platform links…</td></tr></tbody>
-            </table></div>
-          </section>
+          <label class="link-user-filter-control" for="link-user-filter">Filter links by user
+            <select id="link-user-filter"><option value="">All users</option></select>
+          </label>
+          <details class="card link-panel" open>
+            <summary class="card-heading link-panel-summary"><h2>Discord links</h2><span class="heading-actions"><input type="search" data-table-search="#discord-account-links" placeholder="Search Discord links" aria-label="Search Discord links"><button class="quiet-button" type="button" data-create-resource="account-link-discord">Create link</button></span></summary>
+            <div class="link-panel-content">
+              <div class="table-scroll"><table class="account-identity-table">
+                <thead><tr><th>Account ID</th><th>Nickname</th><th>Discord username</th><th>Discord user ID</th><th data-actions-column>Actions</th></tr></thead>
+                <tbody id="discord-account-links"><tr><td colspan="5" class="muted">Loading Discord links…</td></tr></tbody>
+              </table></div>
+            </div>
+          </details>
+          <details class="card link-panel" open>
+            <summary class="card-heading link-panel-summary"><h2>Minecraft links</h2><span class="heading-actions"><input type="search" data-table-search="#minecraft-account-links" placeholder="Search Minecraft links" aria-label="Search Minecraft links"><button class="quiet-button" type="button" data-create-resource="account-link-minecraft">Create link</button></span></summary>
+            <div class="link-panel-content">
+              <div class="table-scroll"><table class="account-identity-table">
+                <thead><tr><th>Account ID</th><th>Nickname</th><th>Minecraft username</th><th>Minecraft UUID</th><th data-actions-column>Actions</th></tr></thead>
+                <tbody id="minecraft-account-links"><tr><td colspan="5" class="muted">Loading Minecraft links…</td></tr></tbody>
+              </table></div>
+            </div>
+          </details>
+          <details class="card link-panel" open>
+            <summary class="card-heading link-panel-summary"><h2>Hytale links</h2><span class="heading-actions"><input type="search" data-table-search="#hytale-account-links" placeholder="Search Hytale links" aria-label="Search Hytale links"><button class="quiet-button" type="button" data-create-resource="account-link-hytale">Create link</button></span></summary>
+            <div class="link-panel-content">
+              <div class="table-scroll"><table class="account-identity-table">
+                <thead><tr><th>Account ID</th><th>Nickname</th><th>Hytale username</th><th>Hytale UUID</th><th data-actions-column>Actions</th></tr></thead>
+                <tbody id="hytale-account-links"><tr><td colspan="5" class="muted">Loading Hytale links…</td></tr></tbody>
+              </table></div>
+            </div>
+          </details>
+          <details class="card link-panel" open>
+            <summary class="card-heading link-panel-summary"><h2>Unofficial platform links</h2><span class="heading-actions"><input type="search" data-table-search="#other-platform-account-links" placeholder="Search platform links" aria-label="Search unofficial platform links"><button class="quiet-button" type="button" data-create-resource="account-link-unofficial">Create link</button></span></summary>
+            <div class="link-panel-content">
+              <div class="table-scroll"><table class="account-identity-table other-platform-account-table">
+                <thead><tr><th>Account ID</th><th>Nickname</th><th>Platform</th><th>External ID</th><th data-actions-column>Actions</th></tr></thead>
+                <tbody id="other-platform-account-links"><tr><td colspan="5" class="muted">Loading platform links…</td></tr></tbody>
+              </table></div>
+            </div>
+          </details>
         </div>
       </section>
 

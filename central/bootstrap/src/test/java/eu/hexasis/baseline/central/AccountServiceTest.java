@@ -424,6 +424,31 @@ final class AccountServiceTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-ACC-008")
+	void supportsUnofficialPlatformLinksWithLowercaseKebabCaseIds() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("unofficial-platform-links.sqlite"))) {
+			UUID accountId = accounts.create("Player");
+			accounts.link(accountId, "third-party", "  player/42  ");
+
+			assertEquals(accountId, accounts.find("third-party", "player/42").id());
+			String maximumLengthPlatformId = "a".repeat(128);
+			accounts.link(accountId, maximumLengthPlatformId, "max-id-platform-player");
+			assertEquals(accountId, accounts.find(maximumLengthPlatformId, "max-id-platform-player").id());
+			assertThrows(IllegalArgumentException.class, () -> accounts.link(accountId, "Third-party", "id"));
+			assertThrows(IllegalArgumentException.class, () -> accounts.link(accountId, "third_party", "id"));
+			assertThrows(IllegalArgumentException.class, () -> accounts.link(accountId, "third--party", "id"));
+			assertThrows(IllegalArgumentException.class,
+					() -> accounts.link(accountId, "a".repeat(129), "too-long-platform-id"));
+			assertThrows(IllegalArgumentException.class, () -> accounts.link(accountId, "third-party", "   "));
+			assertThrows(IllegalArgumentException.class,
+					() -> accounts.link(accountId, "third-party", "x".repeat(257)));
+
+			accounts.unlink(accountId, "third-party", "player/42");
+			assertNull(accounts.find("third-party", "player/42"));
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-ACC-005")
 	void mergingAccountsKeepsOnlyTheSurvivingAccountsIdentityPerPlatform() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("merge-platform-links.sqlite"))) {
@@ -789,11 +814,13 @@ final class AccountServiceTest {
 		try (AccountService accounts = new AccountService(database)) {
 			UUID hytaleId = UUID.fromString("00000000-0000-0000-0000-000000000921");
 			accounts.link(accountId, "hytale", hytaleId.toString());
+			accounts.link(accountId, "third-party", "legacy/player");
 			assertThrows(IllegalArgumentException.class,
 					() -> accounts.registerConnectedServer("legacy-server", "Legacy Server", null, "hytale"));
 			accounts.registerConnectedServer("legacy-server", "Legacy Server", null, "minecraft");
 			assertEquals(accountId, accounts.find("minecraft", minecraftId.toString()).id());
 			assertEquals(accountId, accounts.find("hytale", hytaleId.toString()).id());
+			assertEquals(accountId, accounts.find("third-party", "legacy/player").id());
 		}
 	}
 
@@ -973,7 +1000,7 @@ final class AccountServiceTest {
 			UUID user = accounts.create(null);
 			assertThrows(IllegalArgumentException.class, () -> accounts.create(" leading"));
 			assertThrows(IllegalArgumentException.class, () -> accounts.setNickname(user, "trailing "));
-			assertThrows(IllegalArgumentException.class, () -> accounts.link(user, "steam", "123"));
+			assertThrows(IllegalArgumentException.class, () -> accounts.link(user, "Steam", "123"));
 			assertThrows(IllegalArgumentException.class, () -> accounts.link(user, "minecraft", "not-a-uuid"));
 			assertThrows(IllegalArgumentException.class, () -> accounts.registerServer("Bad_ID", "Server"));
 			assertThrows(IllegalArgumentException.class, () -> accounts.merge(user, UUID.randomUUID()));

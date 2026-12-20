@@ -162,6 +162,14 @@ document.addEventListener("submit", async event => {
   const submitButton = form.querySelector("button[type=submit]");
   const fields = Object.fromEntries(new FormData(form).entries());
   let action = form.dataset.emptyAction && !fields.nickname.trim() ? form.dataset.emptyAction : form.dataset.action;
+  if (form.dataset.unofficialPlatformLinkDraft) {
+    fields.accountId = fields.accountId.trim();
+    fields.platform = fields.platform.trim();
+    fields.externalId = fields.externalId.trim();
+    form.elements.namedItem("platform").value = fields.platform;
+    form.elements.namedItem("externalId").value = fields.externalId;
+    if (!form.reportValidity()) return;
+  }
   if (form.dataset.minecraftLinkDraft) {
     const usernameInput = form.elements.namedItem("minecraftUsername");
     const uuidInput = form.elements.namedItem("externalId");
