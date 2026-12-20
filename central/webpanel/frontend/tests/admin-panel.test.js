@@ -707,7 +707,13 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     ]);
     target.querySelector('[data-view-target="settings"]').click();
     expect(target.querySelector("#view-settings").hidden).toBe(false);
-    expect(target.querySelector("#view-settings #theme-select")).not.toBeNull();
+    const themeSelect = target.querySelector("#view-settings #theme-select");
+    expect(themeSelect).not.toBeNull();
+    expect([...themeSelect.options].map(option => [option.value, option.textContent.trim()])).toEqual([
+      ["blade-runner", "Blade Runner"], ["minecraft", "Minecraft"], ["hytale", "Hytale"],
+      ["clean", "Clean Light"], ["clean-dark", "Clean Dark"], ["clean-darker", "Clean Darker"],
+      ["liquid-glass", "Liquid Glass"]
+    ]);
     const settingsForm = target.querySelector("#central-settings-form");
     const centralServerPanel = settingsForm.querySelector('[aria-labelledby="central-server-settings-title"]');
     const discordPanel = settingsForm.querySelector('[aria-labelledby="discord-settings-title"]');

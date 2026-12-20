@@ -2,7 +2,8 @@ const themeSelectElement = document.querySelector("#theme-select");
 const themeStylesheetElement = document.querySelector("#theme-stylesheet");
 const themeCookieName = "baseline-admin-theme";
 const defaultTheme = "clean-dark";
-const supportedThemes = new Set([defaultTheme, "blade-runner", "minecraft", "cyberpunk-2077", "nineties", "clean", "liquid-ass", "future-aero", "ice-cubes", "amoled", "hytale"]);
+const supportedThemes = new Set([defaultTheme, "blade-runner", "minecraft", "hytale", "clean", "clean-darker", "liquid-glass"]);
+const renamedThemes = new Map([["amoled", "clean-darker"]]);
 
 function setTheme(theme, persist = false) {
   const selectedTheme = supportedThemes.has(theme) ? theme : defaultTheme;
@@ -18,17 +19,22 @@ function setTheme(theme, persist = false) {
 
 export function initializeTheme() {
   let selectedTheme = defaultTheme;
+  let persistRenamedTheme = false;
   try {
     const cookiePrefix = `${themeCookieName}=`;
     const savedThemeCookie = document.cookie.split(";").map(cookie => cookie.trim())
       .find(cookie => cookie.startsWith(cookiePrefix));
     if (savedThemeCookie) {
       const savedTheme = decodeURIComponent(savedThemeCookie.substring(cookiePrefix.length));
-      if (supportedThemes.has(savedTheme)) selectedTheme = savedTheme;
+      const restoredTheme = renamedThemes.get(savedTheme) || savedTheme;
+      if (supportedThemes.has(restoredTheme)) {
+        selectedTheme = restoredTheme;
+        persistRenamedTheme = restoredTheme !== savedTheme;
+      }
     }
   } catch {
     selectedTheme = defaultTheme;
   }
-  setTheme(selectedTheme);
+  setTheme(selectedTheme, persistRenamedTheme);
   themeSelectElement.addEventListener("change", () => setTheme(themeSelectElement.value, true));
 }

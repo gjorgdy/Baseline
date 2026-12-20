@@ -682,23 +682,6 @@ final class AdminPanelTest {
 			assertTrue(hytaleStyles.body().contains("--accent: #d29f32"));
 			assertTrue(hytaleStyles.body().contains("--accent-strong: #fa9b36"));
 
-			HttpResponse<String> cyberpunkStyles = client.send(
-					HttpRequest.newBuilder(baseUri.resolve("/themes/cyberpunk-2077.css")).GET().build(),
-					HttpResponse.BodyHandlers.ofString());
-			assertEquals(200, cyberpunkStyles.statusCode());
-			assertTrue(cyberpunkStyles.body().contains("--accent: #00eaff"));
-			assertTrue(cyberpunkStyles.body().contains("--hud-red: #ff4938"));
-			assertTrue(cyberpunkStyles.body().contains("radial-gradient(circle at 55% 43%"));
-			assertTrue(cyberpunkStyles.body().contains(".nav-button.active { border-left-color: var(--hud-red)"));
-
-			HttpResponse<String> ninetiesStyles = client.send(
-					HttpRequest.newBuilder(baseUri.resolve("/themes/nineties.css")).GET().build(),
-					HttpResponse.BodyHandlers.ofString());
-			assertEquals(200, ninetiesStyles.statusCode());
-			assertTrue(ninetiesStyles.body().contains("--background: #c0c0c0"));
-			assertTrue(ninetiesStyles.body().contains("--accent: #000080"));
-			assertTrue(ninetiesStyles.body().contains("font-family: \"MS Sans Serif\""));
-
 			HttpResponse<String> cleanStyles = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/themes/clean.css")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
@@ -717,42 +700,30 @@ final class AdminPanelTest {
 			assertTrue(cleanDarkStyles.body().contains("--background: #101828"));
 			assertTrue(cleanDarkStyles.body().contains("--text: #f2f4f7"));
 
-			HttpResponse<String> amoledStyles = client.send(
-					HttpRequest.newBuilder(baseUri.resolve("/themes/amoled.css")).GET().build(),
+			HttpResponse<String> cleanDarkerStyles = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/themes/clean-darker.css")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
-			assertEquals(200, amoledStyles.statusCode());
-			assertTrue(amoledStyles.body().contains("@import url(\"/themes/clean-dark.css\")"));
-			assertTrue(amoledStyles.body().contains("--background: #000000"));
-			assertTrue(amoledStyles.body().contains("--surface: #08090b"));
-			assertTrue(amoledStyles.body().contains("--text: #f4f6f8"));
-			assertTrue(amoledStyles.body().contains("--accent: #66e3ff"));
+			assertEquals(200, cleanDarkerStyles.statusCode());
+			assertTrue(cleanDarkerStyles.body().contains("@import url(\"/themes/clean-dark.css\")"));
+			assertTrue(cleanDarkerStyles.body().contains("--background: #000000"));
+			assertTrue(cleanDarkerStyles.body().contains("--surface: #08090b"));
+			assertTrue(cleanDarkerStyles.body().contains("--text: #f4f6f8"));
+			assertTrue(cleanDarkerStyles.body().contains("--accent: #66e3ff"));
 
-			HttpResponse<String> liquidAssStyles = client.send(
-					HttpRequest.newBuilder(baseUri.resolve("/themes/liquid-ass.css")).GET().build(),
+			HttpResponse<String> liquidGlassStyles = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/themes/liquid-glass.css")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
-			assertEquals(200, liquidAssStyles.statusCode());
-			assertTrue(liquidAssStyles.body().contains("--accent: #c7ff43"));
-			assertTrue(liquidAssStyles.body().contains("--page-background: radial-gradient"));
-			assertTrue(liquidAssStyles.body().contains("backdrop-filter: blur(18px) saturate(1.35)"));
+			assertEquals(200, liquidGlassStyles.statusCode());
+			assertTrue(liquidGlassStyles.body().contains("--accent: #9cecff"));
+			assertTrue(liquidGlassStyles.body().contains("--page-background: radial-gradient"));
+			assertTrue(liquidGlassStyles.body().contains("backdrop-filter: blur(18px) saturate(1.4)"));
 
-			HttpResponse<String> futureAeroStyles = client.send(
-					HttpRequest.newBuilder(baseUri.resolve("/themes/future-aero.css")).GET().build(),
-					HttpResponse.BodyHandlers.ofString());
-			assertEquals(200, futureAeroStyles.statusCode());
-			assertTrue(futureAeroStyles.body().contains("--accent: #6ee7ff"));
-			assertTrue(futureAeroStyles.body().contains("--page-background: radial-gradient"));
-			assertTrue(futureAeroStyles.body().contains("backdrop-filter: blur(20px) saturate(1.45)"));
-
-			HttpResponse<String> iceCubesStyles = client.send(
-					HttpRequest.newBuilder(baseUri.resolve("/themes/ice-cubes.css")).GET().build(),
-					HttpResponse.BodyHandlers.ofString());
-			assertEquals(200, iceCubesStyles.statusCode());
-			assertTrue(iceCubesStyles.body().contains("--accent: #087f9d"));
-			assertTrue(iceCubesStyles.body().contains("--ice-mint: #b8ead8"));
-			assertTrue(iceCubesStyles.body().contains("--ice-lilac: #cbbaff"));
-			assertTrue(iceCubesStyles.body().contains("--ice-rose: #f2cbe1"));
-			assertTrue(iceCubesStyles.body().contains("--page-background: radial-gradient"));
-			assertTrue(iceCubesStyles.body().contains("backdrop-filter: blur(18px) saturate(1.35)"));
+			for (String retiredTheme : List.of("amoled", "cyberpunk-2077", "nineties", "liquid-ass", "future-aero", "ice-cubes")) {
+				HttpResponse<String> retiredStyles = client.send(
+						HttpRequest.newBuilder(baseUri.resolve("/themes/" + retiredTheme + ".css")).GET().build(),
+						HttpResponse.BodyHandlers.ofString());
+				assertEquals(404, retiredStyles.statusCode(), retiredTheme);
+			}
 
 			HttpResponse<String> overview = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/api/overview")).GET().build(),

@@ -192,14 +192,10 @@ public final class AdminPanel implements AutoCloseable {
 				case "/themes/blade-runner.css" -> serveAsset(exchange, "themes/blade-runner.css", "text/css; charset=utf-8");
 				case "/themes/minecraft.css" -> serveAsset(exchange, "themes/minecraft.css", "text/css; charset=utf-8");
 				case "/themes/hytale.css" -> serveAsset(exchange, "themes/hytale.css", "text/css; charset=utf-8");
-				case "/themes/cyberpunk-2077.css" -> serveAsset(exchange, "themes/cyberpunk-2077.css", "text/css; charset=utf-8");
-				case "/themes/nineties.css" -> serveAsset(exchange, "themes/nineties.css", "text/css; charset=utf-8");
 				case "/themes/clean.css" -> serveAsset(exchange, "themes/clean.css", "text/css; charset=utf-8");
 				case "/themes/clean-dark.css" -> serveAsset(exchange, "themes/clean-dark.css", "text/css; charset=utf-8");
-				case "/themes/amoled.css" -> serveAsset(exchange, "themes/amoled.css", "text/css; charset=utf-8");
-				case "/themes/liquid-ass.css" -> serveAsset(exchange, "themes/liquid-ass.css", "text/css; charset=utf-8");
-				case "/themes/future-aero.css" -> serveAsset(exchange, "themes/future-aero.css", "text/css; charset=utf-8");
-				case "/themes/ice-cubes.css" -> serveAsset(exchange, "themes/ice-cubes.css", "text/css; charset=utf-8");
+				case "/themes/clean-darker.css" -> serveAsset(exchange, "themes/clean-darker.css", "text/css; charset=utf-8");
+				case "/themes/liquid-glass.css" -> serveAsset(exchange, "themes/liquid-glass.css", "text/css; charset=utf-8");
 				case "/js/app.js" -> serveAsset(exchange, "js/app.js", "text/javascript; charset=utf-8");
 				case "/js/audit_log.js" -> serveAsset(exchange, "js/audit_log.js", "text/javascript; charset=utf-8");
 				case "/js/player_stats.js" -> serveAsset(exchange, "js/player_stats.js", "text/javascript; charset=utf-8");

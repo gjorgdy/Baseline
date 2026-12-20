@@ -293,15 +293,11 @@
               <select id="theme-select" aria-label="Select theme">
                 <option value="blade-runner">Blade Runner</option>
                 <option value="minecraft">Minecraft</option>
-                <option value="cyberpunk-2077">Cyberpunk 2077</option>
                 <option value="hytale">Hytale</option>
-                <option value="nineties">90s Minimal</option>
                 <option value="clean">Clean Light</option>
                 <option value="clean-dark">Clean Dark</option>
-                <option value="amoled">AMOLED</option>
-                <option value="liquid-ass">Liquid Ass</option>
-                <option value="future-aero">Future Aero</option>
-                <option value="ice-cubes">Ice Cubes</option>
+                <option value="clean-darker">Clean Darker</option>
+                <option value="liquid-glass">Liquid Glass</option>
               </select>
             </label>
           </section>

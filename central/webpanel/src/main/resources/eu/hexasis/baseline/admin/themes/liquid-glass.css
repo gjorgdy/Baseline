@@ -1,0 +1,87 @@
+@import url("/themes/clean-dark.css");
+
+:root {
+  color-scheme: dark;
+  --background: #111827;
+  --surface: #1a2940;
+  --surface-raised: #263a57;
+  --border: #b7d9f055;
+  --text: #eef7ff;
+  --muted: #b7c9dc;
+  --accent: #9cecff;
+  --accent-strong: #c8f5ff;
+  --danger: #ff8296;
+  --font-family: "Segoe UI", Inter, Arial, sans-serif;
+  --page-background: radial-gradient(ellipse at 12% 8%, #718cff55, transparent 38%), radial-gradient(ellipse at 84% 18%, #55d9e833, transparent 34%), radial-gradient(ellipse at 56% 90%, #a28aff2b, transparent 42%), linear-gradient(145deg, #0d1422, #17243a 54%, #101a2d);
+  --overlay-opacity: .45;
+  --overlay-z-index: 0;
+  --overlay-pattern: radial-gradient(ellipse at 18% 8%, #ffffff12, transparent 34%), linear-gradient(125deg, transparent 38%, #ffffff08 48%, transparent 58%);
+  --frame-inset: 0;
+  --mobile-frame-inset: 0;
+  --frame-border: 0;
+  --frame-shadow: none;
+  --topbar-background: #17253bcc;
+  --brand-border: 1px solid #d5f5ff88;
+  --brand-background: linear-gradient(145deg, #e1fbff, #90d9f0 54%, #a8b7ff);
+  --brand-color: #14283b;
+  --brand-shadow: 0 1px #ffffff;
+  --brand-box-shadow: inset 0 2px 3px #ffffffc9, inset 0 -4px 8px #3b78a566, 0 5px 18px #65d9ff40;
+  --heading-color: #f2f8ff;
+  --heading-font-family: var(--font-family);
+  --heading-shadow: 0 2px 18px #8bdcff25;
+  --accent-shadow: 0 0 12px #9cecff66;
+  --stat-background: linear-gradient(145deg, #d8efff24, #a5baff12 58%, #9cecff0b);
+  --stat-shadow: inset 0 1px #ffffff42, inset 0 -1px #d0f3ff14, 0 14px 36px #050b1855;
+  --stat-value-shadow: 0 0 16px #9cecff40;
+  --card-background: linear-gradient(145deg, #d7efff20, #b2caff10 58%, #9cecff0a);
+  --card-shadow: inset 0 1px #ffffff3d, inset 0 -1px #d0f3ff12, 0 16px 42px #050b1860;
+  --card-accent: #d6f5ff75;
+  --input-border: #b7d9f066;
+  --input-background: #101b2cbb;
+  --input-placeholder: #a7bdd3;
+  --input-focus-shadow: 0 0 0 3px #9cecff40, 0 0 16px #9cecff20;
+  --table-rule: #c0d8f026;
+  --account-id-color: #d0e8ff;
+  --chip-border: #a9ddf866;
+  --chip-background: #9cecff19;
+  --chip-color: #e8f8ff;
+  --form-border: #b7d9f044;
+  --form-background: linear-gradient(135deg, #182840c9, #243452a8);
+  --action-heading-color: #c8f5ff;
+  --button-text: #14283b;
+  --button-border: #d5f5ff;
+  --button-background: linear-gradient(135deg, #dcfbff, #a6dff3 55%, #b4c1ff);
+  --button-shadow: inset 0 2px 2px #ffffffd9, inset 0 -3px 5px #3b78a544, 0 5px 16px #4fc4e933;
+  --button-hover-background: linear-gradient(135deg, #ffffff, #c0f1ff 55%, #cbd2ff);
+  --button-hover-shadow: inset 0 2px 2px #ffffff, inset 0 -3px 5px #3b78a544, 0 7px 20px #4fc4e955;
+  --quiet-button-background: linear-gradient(145deg, #d9efff20, #a8c2f011);
+  --quiet-button-hover-background: linear-gradient(145deg, #d9efff36, #a8c2f022);
+  --summary-color: #d4efff;
+  --toast-background: #1a2940e8;
+  --sidebar-background: linear-gradient(155deg, #d9efff1f, #a8c2f010 58%, #9cecff0b);
+  --nav-border: #a9ddf855;
+  --nav-background: #9cecff18;
+  --selected-row-background: #9cecff0e;
+}
+
+.topbar-shell { border-bottom-color: #d6f5ff35; box-shadow: 0 8px 30px #050b1844; backdrop-filter: blur(20px) saturate(1.35); -webkit-backdrop-filter: blur(20px) saturate(1.35); }
+.brand-mark { border-radius: 11px; }
+.brand-copy strong { color: #d7f6ff; text-shadow: 0 0 12px #9cecff35; }
+.stat-value { color: var(--accent); }
+.stat, .card, .sidebar { border-radius: 17px; backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); }
+.card::before, .card::after { width: 18px; height: 18px; border: 0; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffffffaa, #b9efff30 38%, #9cecff00 76%); }
+.action-form { border-radius: 14px; box-shadow: inset 0 1px #ffffff24; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+input, select, textarea { border-radius: 10px; }
+.identity, .role-chip, .association-chip { border-radius: 999px; }
+button { border-radius: 999px; }
+.quiet-button { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.nav-button { border-color: transparent; border-radius: 999px; background: transparent; }
+.nav-button:hover, .nav-button.active { box-shadow: inset 0 1px #ffffff28, 0 5px 16px #9cecff18; }
+.nav-button.active { border-left-color: var(--accent); }
+.local-badge { border-radius: 999px; background: #9cecff12; }
+#toast { border-radius: 14px; box-shadow: 0 12px 34px #050b1866; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+
+@media (max-width: 760px) {
+  .topbar-shell { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .stat, .card, .sidebar { border-radius: 14px; }
+}
