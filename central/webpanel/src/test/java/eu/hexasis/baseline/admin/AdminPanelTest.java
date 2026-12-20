@@ -476,6 +476,7 @@ final class AdminPanelTest {
 					HttpRequest.newBuilder(baseUri.resolve("/app.css")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, styles.statusCode());
+			assertTrue(styles.body().contains(".server-inventory-layout:has(> .server-details-panel[hidden]) { grid-template-columns: minmax(0, 1fr); }"));
 			assertFalse(styles.body().contains("table:has(th[data-actions-column]) { width: 100%; table-layout: fixed; }"));
 			assertTrue(styles.body().contains("table.account-identity-table { table-layout: auto; }"));
 			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(1), table.account-identity-table td:nth-child(1) { width: 180px; }"));

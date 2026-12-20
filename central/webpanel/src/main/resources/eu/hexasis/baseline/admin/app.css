@@ -206,6 +206,7 @@ input:disabled, select:disabled, textarea:disabled { opacity: .55; cursor: not-a
 .relay-traffic-details-panel p { margin: 0 0 12px; overflow-wrap: anywhere; font-size: 10px; }
 #relay-traffic-details { max-height: calc(100vh - 190px); margin: 0; padding: 11px; overflow: auto; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 10px/1.6 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .server-inventory-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(290px, .8fr); gap: 12px; align-items: start; }
+.server-inventory-layout:has(> .server-details-panel[hidden]) { grid-template-columns: minmax(0, 1fr); }
 .server-details-panel { position: sticky; top: 82px; max-height: calc(100vh - 98px); overflow-y: auto; }
 .server-details-panel .card-heading { align-items: flex-start; }
 .server-details-panel .card-heading h2 { margin: 0; }

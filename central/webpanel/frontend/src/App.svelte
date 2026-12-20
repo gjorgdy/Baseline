@@ -146,7 +146,7 @@
             <div class="card-heading"><div><h2>Servers</h2></div><div class="heading-actions"><input type="search" data-table-search="#servers" placeholder="Search servers" aria-label="Search servers"><button class="quiet-button" type="button" data-create-resource="server">Create server</button></div></div>
             <div class="table-scroll"><table><thead><tr><th>Server ID</th><th>Display Name</th><th>Platform</th><th>Profile picture URL</th><th>Connection</th><th data-actions-column>Actions</th></tr></thead><tbody id="servers"><tr><td colspan="6" class="muted">Loading servers…</td></tr></tbody></table></div>
           </section>
-          <aside class="card server-details-panel" aria-labelledby="server-details-title">
+          <aside class="card server-details-panel" aria-labelledby="server-details-title" hidden>
             <div class="card-heading"><div><h2 id="server-details-title">Selected server</h2><p id="server-details-subtitle" class="muted">Select a server to view its live details.</p></div><button class="quiet-button icon-button" type="button" data-close-server-details aria-label="Close server details" title="Close server details" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
             <p id="server-details-empty" class="empty-state">No server selected.</p>
             <div id="server-details-content" hidden>

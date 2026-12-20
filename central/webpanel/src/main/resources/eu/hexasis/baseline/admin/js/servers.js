@@ -57,11 +57,13 @@ export function renderServers(servers) {
 }
 
 function renderServerDetails(server) {
+  const detailsPanel = document.querySelector(".server-details-panel");
   const title = document.querySelector("#server-details-title");
   const subtitle = document.querySelector("#server-details-subtitle");
   const emptyState = document.querySelector("#server-details-empty");
   const content = document.querySelector("#server-details-content");
   const closeButton = document.querySelector("[data-close-server-details]");
+  detailsPanel.hidden = !server;
   if (!server) {
     title.textContent = "Selected server";
     subtitle.textContent = "Select a server to view its live details.";

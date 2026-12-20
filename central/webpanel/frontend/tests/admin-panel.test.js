@@ -206,6 +206,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
   const component = mount(App, { target });
 
   try {
+    expect(target.querySelector(".server-details-panel").hidden).toBe(true);
     await vi.waitFor(() => expect(eventSources).toHaveLength(1));
     expect(window.location.pathname).toBe("/overview");
     expect(target.querySelector("h1")).toBeNull();
@@ -264,6 +265,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     eventSources[0].emit("overview", overviewData);
     await vi.waitFor(() => expect(target.querySelector("#stats").textContent).toContain("Online players"));
     expect(target.querySelector("#stats").textContent).toContain("4");
+    expect(target.querySelector(".server-details-panel").hidden).toBe(true);
     expect(target.querySelector("#server-details-empty").hidden).toBe(false);
     expect(target.querySelector("#server-details-content").hidden).toBe(true);
     const overviewServers = target.querySelectorAll("#overview-servers .list-row");
@@ -456,11 +458,13 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const selectSurvivalServer = () => target.querySelector('#servers [data-server-id="survival"]');
     expect(selectSurvivalServer().getAttribute("aria-pressed")).toBe("false");
     selectSurvivalServer().click();
+    expect(target.querySelector(".server-details-panel").hidden).toBe(false);
     expect(target.querySelector("#server-details-title").textContent).toBe("Survival");
     expect(target.querySelector("#server-details-content").hidden).toBe(false);
     expect(target.querySelector("#server-online-players").textContent).toContain("Baseline Alex");
     expect(selectSurvivalServer().getAttribute("aria-pressed")).toBe("true");
     selectSurvivalServer().click();
+    expect(target.querySelector(".server-details-panel").hidden).toBe(true);
     expect(target.querySelector("#server-details-empty").hidden).toBe(false);
     expect(target.querySelector("#server-details-content").hidden).toBe(true);
     expect(selectSurvivalServer().getAttribute("aria-pressed")).toBe("false");
@@ -468,6 +472,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const closeServerDetails = target.querySelector("[data-close-server-details]");
     expect(closeServerDetails.hidden).toBe(false);
     closeServerDetails.click();
+    expect(target.querySelector(".server-details-panel").hidden).toBe(true);
     expect(target.querySelector("#server-details-empty").hidden).toBe(false);
     expect(selectSurvivalServer().getAttribute("aria-pressed")).toBe("false");
     selectSurvivalServer().click();
