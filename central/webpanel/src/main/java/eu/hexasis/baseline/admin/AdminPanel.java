@@ -188,6 +188,7 @@ public final class AdminPanel implements AutoCloseable {
 						"/servers", "/channels", "/discord", "/operations", "/traffic", "/audit", "/status", "/settings" ->
 					serveAsset(exchange, "index.html", "text/html; charset=utf-8", session.csrfToken(),
 							authenticator == null ? "loopback" : "oidc", session.viewer());
+				case "/assets/favicon.png" -> serveAsset(exchange, "assets/favicon.png", "image/png");
 				case "/app.css" -> serveAsset(exchange, "app.css", "text/css; charset=utf-8");
 				case "/themes/blade-runner.css" -> serveAsset(exchange, "themes/blade-runner.css", "text/css; charset=utf-8");
 				case "/themes/minecraft.css" -> serveAsset(exchange, "themes/minecraft.css", "text/css; charset=utf-8");

@@ -17,7 +17,7 @@
 <div class="topbar-stack">
   <header class="topbar-shell">
     <div class="topbar">
-      <div class="brand-mark">C</div>
+      <img class="brand-mark" src="./assets/favicon.png" alt="">
       <div class="brand-copy"><strong>Central</strong><span>Server administration</span></div>
       <button id="navigation-toggle" class="quiet-button navigation-toggle" type="button"
               aria-expanded="false" aria-controls="admin-navigation" aria-label="Open navigation">

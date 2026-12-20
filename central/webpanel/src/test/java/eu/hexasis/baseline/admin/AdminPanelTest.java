@@ -70,6 +70,8 @@ final class AdminPanelTest {
 			assertEquals(404, notFound.statusCode());
 			assertTrue(notFound.headers().firstValue("Content-Type").orElseThrow().startsWith("text/html;"));
 			assertTrue(notFound.body().contains("<header class=\"topbar-shell\">"));
+			assertTrue(notFound.body().contains("href=\"./assets/favicon.png\""));
+			assertTrue(notFound.body().contains("<img class=\"brand-mark\" src=\"./assets/favicon.png\" alt=\"\">"));
 			assertTrue(notFound.body().contains("404"));
 			assertTrue(notFound.body().contains("Not Found"));
 			assertTrue(notFound.body().contains("href=\"/overview\""));
@@ -496,6 +498,7 @@ final class AdminPanelTest {
 			assertTrue(page.body().contains("<div id=\"app\"></div>"));
 			assertTrue(page.body().contains("<meta name=\"csrf-token\" content=\""
 					+ TestAdminAuthenticator.CSRF_TOKEN + "\">"));
+			assertTrue(page.body().contains("href=\"./assets/favicon.png\""));
 			assertTrue(page.body().contains("href=\"/app.css\""));
 			assertTrue(page.body().contains("id=\"theme-stylesheet\""));
 			assertTrue(page.body().contains("src=\"/js/admin-app.js\""));
@@ -504,6 +507,13 @@ final class AdminPanelTest {
 			assertEquals("strict-origin-when-cross-origin", page.headers().firstValue("Referrer-Policy").orElseThrow());
 			assertTrue(page.headers().firstValue("Content-Security-Policy").orElseThrow()
 					.contains("img-src 'self' https://tile.openstreetmap.org"));
+
+			HttpResponse<byte[]> favicon = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/assets/favicon.png")).GET().build(),
+					HttpResponse.BodyHandlers.ofByteArray());
+			assertEquals(200, favicon.statusCode());
+			assertEquals("image/png", favicon.headers().firstValue("Content-Type").orElseThrow());
+			assertTrue(favicon.body().length > 0);
 
 			HttpResponse<String> appBundle = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/js/admin-app.js")).GET().build(),

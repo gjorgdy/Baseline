@@ -265,6 +265,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     });
     expect(window.location.pathname).toBe("/overview");
     expect(target.querySelector("h1")).toBeNull();
+    expect(target.querySelector(".brand-mark").tagName).toBe("IMG");
+    expect(target.querySelector(".brand-mark").getAttribute("src")).toBe("./assets/favicon.png");
     expect(target.querySelector("#access-role").textContent.trim()).toBe("LB");
     expect(target.querySelector("#access-role").getAttribute("aria-label")).toBe("Loopback permission");
     expect(target.querySelector("#logout-button")).toBeNull();
