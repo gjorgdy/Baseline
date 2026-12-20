@@ -264,7 +264,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     eventSources[0].emit("overview", overviewData);
     await vi.waitFor(() => expect(target.querySelector("#stats").textContent).toContain("Online players"));
     expect(target.querySelector("#stats").textContent).toContain("4");
-    expect(target.querySelector("#server-online-players").textContent).toContain("Baseline Alex");
+    expect(target.querySelector("#server-details-empty").hidden).toBe(false);
+    expect(target.querySelector("#server-details-content").hidden).toBe(true);
     const overviewServers = target.querySelectorAll("#overview-servers .list-row");
     expect(overviewServers[0].querySelector(".status.online").textContent).toBe("Online");
     expect(overviewServers[1].querySelector(".status.offline").textContent).toBe("Offline");
@@ -452,6 +453,24 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       type: "join", channel: "*/announcements", details: "A player joined"
     });
     target.querySelector('[data-view-target="servers"]').click();
+    const selectSurvivalServer = () => target.querySelector('#servers [data-server-id="survival"]');
+    expect(selectSurvivalServer().getAttribute("aria-pressed")).toBe("false");
+    selectSurvivalServer().click();
+    expect(target.querySelector("#server-details-title").textContent).toBe("Survival");
+    expect(target.querySelector("#server-details-content").hidden).toBe(false);
+    expect(target.querySelector("#server-online-players").textContent).toContain("Baseline Alex");
+    expect(selectSurvivalServer().getAttribute("aria-pressed")).toBe("true");
+    selectSurvivalServer().click();
+    expect(target.querySelector("#server-details-empty").hidden).toBe(false);
+    expect(target.querySelector("#server-details-content").hidden).toBe(true);
+    expect(selectSurvivalServer().getAttribute("aria-pressed")).toBe("false");
+    selectSurvivalServer().click();
+    const closeServerDetails = target.querySelector("[data-close-server-details]");
+    expect(closeServerDetails.hidden).toBe(false);
+    closeServerDetails.click();
+    expect(target.querySelector("#server-details-empty").hidden).toBe(false);
+    expect(selectSurvivalServer().getAttribute("aria-pressed")).toBe("false");
+    selectSurvivalServer().click();
     const serverNameInput = target.querySelector('#servers input[name="displayName"]');
     serverNameInput.focus();
     serverNameInput.value = "Unsaved display name";

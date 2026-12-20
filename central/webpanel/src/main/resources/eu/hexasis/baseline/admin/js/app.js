@@ -141,10 +141,16 @@ accountsElement.addEventListener("click", event => {
 serversElement.addEventListener("click", event => {
   const button = event.target.closest("[data-server-id]");
   if (!button) return;
-  state.selectedServerId = button.dataset.serverId;
+  state.selectedServerId = state.selectedServerId === button.dataset.serverId ? null : button.dataset.serverId;
   renderServers(state.overviewData.servers);
 });
 document.addEventListener("click", event => {
+  const closeServerDetails = event.target.closest("[data-close-server-details]");
+  if (closeServerDetails) {
+    state.selectedServerId = null;
+    renderServers(state.overviewData.servers);
+    return;
+  }
   const accountNavigation = event.target.closest("[data-account-view]");
   if (accountNavigation) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

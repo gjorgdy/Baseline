@@ -4,7 +4,7 @@ import { draftCancelButton, node, recordActionButton, resourceEditForm, resource
 const serversElement = document.querySelector("#servers");
 
 export function renderServers(servers) {
-  if (!servers.some(server => server.id === state.selectedServerId)) state.selectedServerId = servers[0]?.id || null;
+  if (!servers.some(server => server.id === state.selectedServerId)) state.selectedServerId = null;
   renderServerDetails(servers.find(server => server.id === state.selectedServerId));
   const rows = servers.map(server => {
     const row = node("tr");
@@ -61,11 +61,13 @@ function renderServerDetails(server) {
   const subtitle = document.querySelector("#server-details-subtitle");
   const emptyState = document.querySelector("#server-details-empty");
   const content = document.querySelector("#server-details-content");
+  const closeButton = document.querySelector("[data-close-server-details]");
   if (!server) {
     title.textContent = "Selected server";
     subtitle.textContent = "Select a server to view its live details.";
     emptyState.hidden = false;
     content.hidden = true;
+    closeButton.hidden = true;
     return;
   }
 
@@ -73,6 +75,7 @@ function renderServerDetails(server) {
   subtitle.textContent = server.id;
   emptyState.hidden = true;
   content.hidden = false;
+  closeButton.hidden = false;
 
   const liveStatus = server.liveStatus;
   const onlineUsers = liveStatus?.online_users || [];
