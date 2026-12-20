@@ -607,6 +607,14 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const trafficView = target.querySelector("#view-traffic");
     expect(trafficView.hidden).toBe(false);
     eventSources[0].emit("relay-traffic", {
+      id: 3,
+      timestamp: "2026-10-01T10:02:01Z",
+      direction: "inbound",
+      source: "Survival (survival)",
+      type: "MESSAGE",
+      data: { channel: "general", user: { nickname: "Bob" }, message: "hello relay" }
+    });
+    eventSources[0].emit("relay-traffic", {
       id: 1,
       timestamp: "2026-10-01T10:02:00Z",
       direction: "inbound",
@@ -624,14 +632,25 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     });
     await vi.waitFor(() => expect(target.querySelector("#relay-traffic-list").textContent)
       .toContain("×2"));
-    expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(1);
+    expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(2);
+    const relayFilter = target.querySelector("#relay-traffic-filter");
+    const relayServerFilter = target.querySelector("#relay-traffic-server-filter");
+    const relayPlayerFilter = target.querySelector("#relay-traffic-player-filter");
+    expect(relayServerFilter.tagName).toBe("SELECT");
+    expect(relayPlayerFilter.tagName).toBe("SELECT");
+    expect([...relayServerFilter.options].map(option => option.value)).toContain("Survival (survival)");
+    expect([...relayPlayerFilter.options].map(option => option.value)).toContain("Alex");
+    expect([...relayPlayerFilter.options].map(option => option.value)).toContain("Bob");
+    expect(relayFilter.querySelectorAll(".filter-clear-button")).toHaveLength(0);
+    expect(relayFilter.querySelector('button[type="reset"]').textContent).toBe("Clear filters");
     const relayTypeFilter = target.querySelector("#relay-traffic-type-filter");
     relayTypeFilter.value = "MESSAGE";
     relayTypeFilter.dispatchEvent(new Event("change", { bubbles: true }));
-    target.querySelector("#relay-traffic-server-filter").value = "survival";
-    target.querySelector("#relay-traffic-server-filter").dispatchEvent(new Event("input", { bubbles: true }));
-    target.querySelector("#relay-traffic-player-filter").value = "Alex";
-    target.querySelector("#relay-traffic-player-filter").dispatchEvent(new Event("input", { bubbles: true }));
+    relayServerFilter.value = "Survival (survival)";
+    relayServerFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    relayPlayerFilter.value = "Alex";
+    relayPlayerFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(1);
     const eventTimestamp = Date.parse("2026-10-01T10:02:01Z");
     const asLocalDateTime = milliseconds => {
       const localTime = milliseconds - new Date(milliseconds).getTimezoneOffset() * 60_000;
@@ -641,17 +660,14 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     target.querySelector("#relay-traffic-end-filter").value = asLocalDateTime(eventTimestamp + 60_000);
     target.querySelector("#relay-traffic-end-filter").dispatchEvent(new Event("change", { bubbles: true }));
     expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(1);
-    const relayPlayerFilter = target.querySelector("#relay-traffic-player-filter");
-    relayPlayerFilter.value = "missing-player";
-    relayPlayerFilter.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(target.querySelector("#relay-traffic-list").textContent).toContain("No relay messages match");
-    relayPlayerFilter.parentElement.querySelector(".filter-clear-button").click();
-    expect(relayPlayerFilter.value).toBe("");
+    relayPlayerFilter.value = "Bob";
+    relayPlayerFilter.dispatchEvent(new Event("change", { bubbles: true }));
     expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(1);
-    expect(target.querySelector("#relay-traffic-type-filter").value).toBe("MESSAGE");
-    expect(target.querySelector("#relay-traffic-server-filter").value).toBe("survival");
-    target.querySelector("#relay-traffic-filter").reset();
-    await vi.waitFor(() => expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(1));
+    relayFilter.reset();
+    await vi.waitFor(() => expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(2));
+    expect(relayPlayerFilter.value).toBe("");
+    expect(relayServerFilter.value).toBe("");
+    expect(target.querySelector("#relay-traffic-type-filter").value).toBe("");
     target.querySelector("#relay-traffic-list button").click();
     expect(target.querySelector("#relay-traffic-details").textContent).toContain('"message": "hello relay"');
     expect(target.querySelector("#relay-traffic-detail-meta").textContent).toContain("2 consecutive similar messages");

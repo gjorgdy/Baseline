@@ -1,6 +1,9 @@
 import { node } from "./dom.js";
 
 const MAX_VISIBLE_EVENTS = 200;
+const PLAYER_CONTAINER_KEYS = new Set(["player", "players", "user", "users"]);
+const PLAYER_IDENTITY_KEYS = new Set(["minecraftuuid", "nickname", "playerid", "playername", "playeruuid", "username"]);
+const PLAYER_ID_KEYS = new Set(["id", "uuid"]);
 const trafficList = document.querySelector("#relay-traffic-list");
 const trafficStatus = document.querySelector("#relay-traffic-status");
 const detailMeta = document.querySelector("#relay-traffic-detail-meta");
@@ -49,6 +52,50 @@ function updateEventTypeOptions() {
   if (types.includes(selectedType)) typeFilter.value = selectedType;
 }
 
+function updateEventFilterOptions() {
+  updateFilterOptions(serverFilter, "All servers", events.map(event => event.source));
+  updateFilterOptions(playerFilter, "All players", events.flatMap(playerFilterValues));
+}
+
+function updateFilterOptions(select, emptyOptionLabel, values) {
+  const selectedValue = select.value;
+  const options = [...new Set(values.filter(value => typeof value === "string" && value.trim()))]
+    .sort((first, second) => first.localeCompare(second));
+  const optionValues = ["", ...options];
+  const currentValues = [...select.options].map(option => option.value);
+  if (currentValues.length === optionValues.length
+    && currentValues.every((value, index) => value === optionValues[index])) return;
+
+  select.replaceChildren(new Option(emptyOptionLabel, ""),
+    ...options.map(value => new Option(value, value)));
+  if (options.includes(selectedValue)) select.value = selectedValue;
+}
+
+function playerFilterValues(event) {
+  const values = new Set();
+  const collectValues = (value, parentKey = "") => {
+    if (Array.isArray(value)) {
+      value.forEach(item => collectValues(item, parentKey));
+      return;
+    }
+    if (!value || typeof value !== "object") return;
+
+    Object.entries(value).forEach(([key, nestedValue]) => {
+      const normalizedKey = key.toLowerCase().replace(/[-_]/g, "");
+      const isPlayerIdentity = PLAYER_IDENTITY_KEYS.has(normalizedKey)
+        || (PLAYER_ID_KEYS.has(normalizedKey) && PLAYER_CONTAINER_KEYS.has(parentKey))
+        || PLAYER_CONTAINER_KEYS.has(normalizedKey);
+      if (isPlayerIdentity && typeof nestedValue === "string" && nestedValue.trim()) {
+        values.add(nestedValue.trim());
+      }
+      collectValues(nestedValue, normalizedKey);
+    });
+  };
+
+  collectValues(event.data);
+  return [...values];
+}
+
 function matchesFilters(event) {
   if (typeFilter.value && event.type !== typeFilter.value) return false;
   const eventData = JSON.stringify(event.data ?? {}).toLowerCase();
@@ -86,6 +133,7 @@ function renderEvents() {
   }
 
   updateEventTypeOptions();
+  updateEventFilterOptions();
   const filteredEvents = events.filter(matchesFilters);
   if (selectedEventId !== null && !filteredEvents.some(entry => eventId(entry) === selectedEventId)) {
     selectedEventId = null;

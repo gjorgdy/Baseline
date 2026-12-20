@@ -248,11 +248,11 @@
           <section class="card" aria-labelledby="relay-traffic-list-title">
             <div class="card-heading"><div><h2 id="relay-traffic-list-title">Messages</h2><p id="relay-traffic-status" class="muted" role="status" aria-live="polite">Waiting for relay messages…</p><p class="muted">Most recent messages appear first.</p></div></div>
             <form id="relay-traffic-filter" class="traffic-filter" aria-label="Filter relay traffic">
-              <div class="filter-field"><label for="relay-traffic-type-filter">Event type</label><select id="relay-traffic-type-filter" data-filter-clear><option value="">All event types</option></select></div>
-              <div class="filter-field"><label for="relay-traffic-server-filter">Server</label><input id="relay-traffic-server-filter" type="search" placeholder="Name or ID"></div>
-              <div class="filter-field"><label for="relay-traffic-player-filter">Player</label><input id="relay-traffic-player-filter" type="search" placeholder="Name or ID"></div>
-              <div class="filter-field"><label for="relay-traffic-start-filter">From</label><input id="relay-traffic-start-filter" type="datetime-local" data-filter-clear></div>
-              <div class="filter-field"><label for="relay-traffic-end-filter">To</label><input id="relay-traffic-end-filter" type="datetime-local" data-filter-clear></div>
+              <div class="filter-field"><label for="relay-traffic-type-filter">Event type</label><select id="relay-traffic-type-filter"><option value="">All event types</option></select></div>
+              <div class="filter-field"><label for="relay-traffic-server-filter">Server</label><select id="relay-traffic-server-filter"><option value="">All servers</option></select></div>
+              <div class="filter-field"><label for="relay-traffic-player-filter">Player</label><select id="relay-traffic-player-filter"><option value="">All players</option></select></div>
+              <div class="filter-field"><label for="relay-traffic-start-filter">From</label><input id="relay-traffic-start-filter" type="datetime-local"></div>
+              <div class="filter-field"><label for="relay-traffic-end-filter">To</label><input id="relay-traffic-end-filter" type="datetime-local"></div>
               <button class="quiet-button" type="reset">Clear filters</button>
             </form>
             <div class="traffic-list-header" aria-hidden="true"><span>Timestamp</span><span>Type</span><span>Direction</span><span>Source</span></div>
