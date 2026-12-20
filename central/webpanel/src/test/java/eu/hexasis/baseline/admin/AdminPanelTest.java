@@ -603,6 +603,8 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains(".overview-server-list { max-height: 168px; }"));
 			assertTrue(styles.body().contains(".overview-player-list .list-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }"));
 			assertTrue(styles.body().contains(".overview-player-name, .overview-server-name { display: inline-flex; align-items: center; justify-self: start; gap: 5px; min-width: 0; }"));
+			assertTrue(styles.body().contains(".overview-goto-button, .account-links-button, .link-account-action-button { display: inline-grid; flex: none; place-items: center; width: 16px; height: 16px; padding: 0; color: inherit; border: 0; background: transparent; box-shadow: none; line-height: 1; vertical-align: middle; }"));
+			assertTrue(styles.body().contains(".overview-goto-button svg, .account-links-button svg, .link-account-action-button svg { display: block; width: 14px; height: 14px; }"));
 			assertTrue(styles.body().contains(".overview-server-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-width: 0; }"));
 			assertTrue(styles.body().contains(".overview-server-heading > .status { justify-self: end; }"));
 			assertTrue(styles.body().contains(".overview-player-activity { display: grid; max-height: 132px; overflow-y: auto; overscroll-behavior: contain; }"));

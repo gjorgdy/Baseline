@@ -122,14 +122,13 @@ tbody tr:last-child td { border-bottom: 0; }
 .account-id { color: var(--account-id-color); font-family: inherit; font-size: 10px; }
 .account-links-cell { white-space: nowrap; }
 .account-link-count { display: inline-flex; align-items: center; min-width: 1.5em; margin-right: 5px; text-align: right; vertical-align: middle; }
-.account-links-button { display: inline-flex; align-items: center; justify-content: center; width: 25px; height: 25px; padding: 0; color: inherit; border: 0; background: transparent; box-shadow: none; line-height: 1; vertical-align: middle; }
-.account-links-button:hover { color: var(--accent); border: 0; background: transparent; box-shadow: none; }
 .link-user-cell { white-space: nowrap; }
 .link-account-nickname { display: inline-block; max-width: 115px; margin-right: 5px; overflow-wrap: anywhere; vertical-align: middle; }
 .link-account-actions { display: inline-flex; align-items: center; gap: 1px; vertical-align: middle; }
-.link-account-action-button { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; color: inherit; border: 0; background: transparent; box-shadow: none; line-height: 1; }
-.link-account-action-button:hover { color: var(--accent); border: 0; background: transparent; box-shadow: none; }
-.link-account-action-button svg { width: 10px; height: 10px; }
+.overview-goto-button, .account-links-button, .link-account-action-button { display: inline-grid; flex: none; place-items: center; width: 16px; height: 16px; padding: 0; color: inherit; border: 0; background: transparent; box-shadow: none; line-height: 1; vertical-align: middle; }
+.overview-goto-button:hover, .account-links-button:hover, .link-account-action-button:hover { color: var(--accent); border: 0; background: transparent; box-shadow: none; }
+.overview-goto-button:hover { transform: none; }
+.overview-goto-button svg, .account-links-button svg, .link-account-action-button svg { display: block; width: 14px; height: 14px; }
 .identity, .role-chip { display: inline-block; margin: 2px 3px 2px 0; padding: 3px 5px; border: 1px solid var(--chip-border); background: var(--chip-background); color: var(--chip-color); font-size: 9px; white-space: nowrap; }
 .item-list { display: grid; gap: 8px; }
 .list-row { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--table-rule); font-size: 11px; }
@@ -205,9 +204,7 @@ input:disabled, select:disabled, textarea:disabled { opacity: .55; cursor: not-a
 .overview-player-list .list-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
 .overview-player-name, .overview-server-name { display: inline-flex; align-items: center; justify-self: start; gap: 5px; min-width: 0; }
 .overview-player-name strong { min-width: 0; overflow-wrap: anywhere; }
-.overview-goto-button { display: inline-grid; flex: none; place-items: center; width: 16px; height: 16px; padding: 0; color: var(--muted); border: 0; background: transparent; box-shadow: none; line-height: 1; }
-.overview-goto-button:hover { color: var(--accent); border: 0; background: transparent; box-shadow: none; transform: none; }
-.overview-goto-button svg { display: block; width: 14px; height: 14px; }
+.overview-goto-button svg { transform: translateY(1px); }
 .overview-server-row { display: grid; gap: 7px; padding: 8px 0; border-bottom: 1px solid var(--table-rule); }
 .overview-server-row:last-child { border-bottom: 0; }
 .overview-server-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-width: 0; }
