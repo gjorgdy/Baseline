@@ -99,7 +99,7 @@
 
       <section id="view-links" class="view" aria-label="Links" hidden>
         <div class="resource-grid single-resource-grid">
-          <div class="link-user-filter-control">
+          <div class="link-user-filter-control page-filter-panel">
             <label for="link-user-filter">Filter links by user</label>
             <select id="link-user-filter" data-filter-clear data-clear-query-params="user"><option value="">All users</option></select>
           </div>
@@ -335,7 +335,7 @@
       </section>
 
       <section id="view-statistics" class="view" aria-label="Player Stats" hidden>
-        <form id="statistics-filter" class="statistics-filter">
+        <form id="statistics-filter" class="statistics-filter page-filter-panel">
           <div class="filter-field"><label for="statistics-range">Date range</label><select id="statistics-range" name="range" data-clear-value="7d">
             <option value="24h">Last 24 hours</option><option value="7d" selected>Last 7 days</option>
             <option value="30d">Last 30 days</option><option value="90d">Last 90 days</option><option value="custom">Custom dates</option>
@@ -384,7 +384,7 @@
       </section>
 
       <section id="view-world-map" class="view" aria-label="World Map" hidden>
-        <form id="world-map-filter" class="statistics-filter">
+        <form id="world-map-filter" class="statistics-filter page-filter-panel">
           <div class="filter-field"><label for="world-map-range">Date range</label><select id="world-map-range" name="range" data-clear-value="7d">
             <option value="24h">Last 24 hours</option><option value="7d" selected>Last 7 days</option>
             <option value="30d">Last 30 days</option><option value="90d">Last 90 days</option><option value="custom">Custom dates</option>

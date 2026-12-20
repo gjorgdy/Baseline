@@ -495,6 +495,9 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains("button[data-create-resource] { padding: 6px 9px; color: var(--button-text); border-color: var(--button-border); background: var(--button-background); }"));
 			assertTrue(styles.body().contains("button[data-create-resource]:hover { color: var(--button-text); border-color: var(--button-border); background: var(--button-hover-background); }"));
 			assertTrue(styles.body().contains(".nav-group { display: grid; gap: 5px; }"));
+			assertTrue(styles.body().contains(".page-filter-panel { padding: 10px; border: 1px solid var(--border); border-left: 2px solid var(--accent); background: var(--surface); }"));
+			assertTrue(styles.body().contains(".link-user-filter-control { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; width: min(100%, 360px); margin: 0; }"));
+			assertTrue(styles.body().contains("#view-operations .management-grid { margin-top: 0; }"));
 			assertTrue(styles.body().contains(".activity-line-players { stroke: var(--accent); }"));
 			assertTrue(styles.body().contains("#view-audit .audit-log-card { display: flex; flex-direction: column; max-height: 80vh; }"));
 			assertTrue(styles.body().contains("#view-audit .audit-log-table-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }"));

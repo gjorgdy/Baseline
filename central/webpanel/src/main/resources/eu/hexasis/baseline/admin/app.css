@@ -53,7 +53,8 @@ h2 { margin: 0; font-size: 15px; font-weight: 500; letter-spacing: .1em; text-tr
 .content-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(270px, .75fr); gap: 12px; align-items: start; }
 .side-column { display: grid; gap: 12px; }
 .card { position: relative; min-width: 0; padding: 18px; border: 1px solid var(--border); background: var(--card-background); box-shadow: var(--card-shadow); }
-.link-user-filter-control { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; width: min(100%, 360px); margin: 0 0 12px; }
+.page-filter-panel { padding: 10px; border: 1px solid var(--border); border-left: 2px solid var(--accent); background: var(--surface); }
+.link-user-filter-control { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; width: min(100%, 360px); margin: 0; }
 .link-user-filter-control label { margin: 0; }
 .link-panel { --link-panel-control-size: 32px; border: 1px solid var(--border); padding: 18px; }
 .link-panel > .link-panel-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto var(--link-panel-control-size); align-items: center; gap: 12px; margin: 0; cursor: pointer; list-style: none; }
@@ -151,7 +152,6 @@ summary { color: var(--summary-color); font-size: 11px; cursor: pointer; }
 @media (max-width: 650px) {
   main { padding-top: 27px; }
   .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .link-user-filter-control { grid-template-columns: 1fr; gap: 5px; }
   .link-panel > .link-panel-summary { grid-template-columns: minmax(0, 1fr) var(--link-panel-control-size); }
   .link-panel-summary .heading-actions { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
   .link-panel > .link-panel-summary::after { grid-column: 2; }
@@ -182,6 +182,7 @@ summary { color: var(--summary-color); font-size: 11px; cursor: pointer; }
 .settings-form > .muted { margin: 0; }
 input:disabled, select:disabled, textarea:disabled { opacity: .55; cursor: not-allowed; }
 .overview-grid, .management-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+#view-operations .management-grid { margin-top: 0; }
 .resource-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(330px, .85fr); gap: 12px; align-items: start; }
 .single-resource-grid { grid-template-columns: minmax(0, 1fr); }
 .relay-traffic-layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(280px, .7fr); gap: 12px; align-items: start; }

@@ -322,6 +322,9 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector("#view-links .link-user-filter-card")).toBeNull();
     expect(target.querySelector("#link-user-search")).toBeNull();
     const userFilter = target.querySelector("#link-user-filter");
+    const userFilterControl = userFilter.closest(".link-user-filter-control");
+    expect(userFilterControl.classList.contains("page-filter-panel")).toBe(true);
+    expect(userFilterControl.firstElementChild.tagName).toBe("LABEL");
     expect([...userFilter.options].map(option => option.value)).toEqual([
       "", "123e4567-e89b-12d3-a456-426614174000", "423e4567-e89b-12d3-a456-426614174000"
     ]);
@@ -681,6 +684,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const worldMapView = target.querySelector("#view-world-map");
     const worldMapFilter = target.querySelector("#world-map-filter");
     expect(worldMapView.hidden).toBe(false);
+    expect(worldMapFilter.classList.contains("page-filter-panel")).toBe(true);
     expect(worldMapFilter.querySelectorAll("[data-clear-filters]")).toHaveLength(1);
     expect(worldMapFilter.querySelector('button[type="submit"]')).toBeNull();
     await vi.waitFor(() => expect(target.querySelector("#world-map-locations").textContent).toContain("San Jose"));
@@ -756,6 +760,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const statisticsView = target.querySelector("#view-statistics");
     const statisticsFilter = target.querySelector("#statistics-filter");
     expect(statisticsView.hidden).toBe(false);
+    expect(statisticsFilter.classList.contains("page-filter-panel")).toBe(true);
     expect(statisticsFilter.querySelectorAll("[data-clear-filters]")).toHaveLength(1);
     expect(statisticsFilter.querySelector('button[type="submit"]')).toBeNull();
     await vi.waitFor(() => expect(target.querySelector("#statistics-summary").textContent)
