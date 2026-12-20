@@ -16,9 +16,15 @@ import java.util.function.Consumer;
 
 final class AccountServiceDiscordAdapter implements AccountStore {
 	private final AccountService accounts;
+	private final String centralServerId;
 
 	AccountServiceDiscordAdapter(AccountService accounts) {
+		this(accounts, CentralSettings.DEFAULT_SERVER_ID);
+	}
+
+	AccountServiceDiscordAdapter(AccountService accounts, String centralServerId) {
 		this.accounts = accounts;
+		this.centralServerId = centralServerId;
 	}
 
 	@Override
@@ -70,55 +76,56 @@ final class AccountServiceDiscordAdapter implements AccountStore {
 	public boolean linkDiscordChannel(String serverId, String channelId, String displayName,
 			String discordChannelId, String webhookId, String webhookToken)
 			throws SQLException {
-		return accounts.linkDiscordChannel(serverId, channelId, displayName,
+		return accounts.linkDiscordChannel(storedScope(serverId), channelId, displayName,
 				discordChannelId, webhookId, webhookToken);
 	}
 
 	@Override
 	public boolean linkDiscordRole(String serverId, String roleId, String discordRoleId) throws SQLException {
-		return accounts.linkDiscordRole(serverId, roleId, discordRoleId);
+		return accounts.linkDiscordRole(storedScope(serverId), roleId, discordRoleId);
 	}
 
 	@Override
 	public boolean unlinkDiscordRole(String serverId, String roleId) throws SQLException {
-		return accounts.unlinkDiscordRole(serverId, roleId);
+		return accounts.unlinkDiscordRole(storedScope(serverId), roleId);
 	}
 
 	@Override
 	public boolean unlinkDiscordChannel(String serverId, String channelId) throws SQLException {
-		return accounts.unlinkDiscordChannel(serverId, channelId);
+		return accounts.unlinkDiscordChannel(storedScope(serverId), channelId);
 	}
 
 	@Override
 	public boolean setRoleParent(String childServerId, String childRoleId,
 			String parentServerId, String parentRoleId) throws SQLException {
-		return accounts.setRoleParent(childServerId, childRoleId, parentServerId, parentRoleId);
+		return accounts.setRoleParent(storedScope(childServerId), childRoleId,
+				storedScope(parentServerId), parentRoleId);
 	}
 
 	@Override
 	public boolean removeRoleParent(String childServerId, String childRoleId) throws SQLException {
-		return accounts.removeRoleParent(childServerId, childRoleId);
+		return accounts.removeRoleParent(storedScope(childServerId), childRoleId);
 	}
 
 	@Override
 	public boolean ensureRole(String serverId, String roleId, String displayName, String color) throws SQLException {
-		return accounts.ensureRole(serverId, roleId, displayName, color);
+		return accounts.ensureRole(storedScope(serverId), roleId, displayName, color);
 	}
 
 	@Override
 	public boolean synchronizeRoleDefinition(String serverId, String roleId, String displayName, String color)
 			throws SQLException {
-		return accounts.synchronizeRoleDefinition(serverId, roleId, displayName, color);
+		return accounts.synchronizeRoleDefinition(storedScope(serverId), roleId, displayName, color);
 	}
 
 	@Override
 	public boolean grantRoleIfAbsent(UUID accountId, String serverId, String roleId) throws SQLException {
-		return accounts.grantRoleIfAbsent(accountId, serverId, roleId);
+		return accounts.grantRoleIfAbsent(accountId, storedScope(serverId), roleId);
 	}
 
 	@Override
 	public boolean revokeRoleIfPresent(UUID accountId, String serverId, String roleId) throws SQLException {
-		return accounts.revokeRoleIfPresent(accountId, serverId, roleId);
+		return accounts.revokeRoleIfPresent(accountId, storedScope(serverId), roleId);
 	}
 
 	@Override
@@ -134,15 +141,22 @@ final class AccountServiceDiscordAdapter implements AccountStore {
 	@Override
 	public List<BaselineRoleReference> baselineRoleReferences() throws SQLException {
 		return accounts.roleDefinitions().stream()
-				.map(role -> new BaselineRoleReference(role.serverId(), role.roleId()))
+				.map(role -> new BaselineRoleReference(
+						CentralServerScope.fromStoredScope(role.serverId(), centralServerId), role.roleId()))
 				.toList();
 	}
 
 	@Override
 	public List<BaselineChannelReference> baselineChannels() throws SQLException {
 		return accounts.channels().stream()
-				.map(channel -> new BaselineChannelReference(channel.serverId(), channel.channelId()))
+				.map(channel -> new BaselineChannelReference(
+						CentralServerScope.fromStoredScope(channel.serverId(), centralServerId), channel.channelId()))
 				.toList();
+	}
+
+	@Override
+	public String globalServerId() {
+		return centralServerId;
 	}
 
 	@Override
@@ -238,5 +252,9 @@ final class AccountServiceDiscordAdapter implements AccountStore {
 				account.roles().stream()
 						.map(role -> new AccountStore.RoleAssignment(role.serverId(), role.roleId()))
 						.toList());
+	}
+
+	private String storedScope(String scope) {
+		return CentralServerScope.toStoredScope(scope, centralServerId);
 	}
 }

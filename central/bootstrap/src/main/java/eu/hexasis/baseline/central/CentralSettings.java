@@ -2,6 +2,7 @@ package eu.hexasis.baseline.central;
 
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.discord.Configuration;
+import eu.hexasis.baseline.protocol.BaselineProtocol;
 
 import java.sql.SQLException;
 import java.util.Arrays;
@@ -11,7 +12,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /** Persisted central-server settings managed from the local administration panel. */
-record CentralSettings(Configuration discordConfiguration, String websocketPath) {
+record CentralSettings(Configuration discordConfiguration, String websocketPath, String serverName, String serverId) {
+	static final String DEFAULT_SERVER_NAME = "Central";
+	static final String DEFAULT_SERVER_ID = "central";
 	private static final String VERSION_KEY = "settings_version";
 	private static final String DISCORD_ENABLED_KEY = "discord_enabled";
 	private static final String DISCORD_TOKEN_KEY = "discord_token";
@@ -20,17 +23,30 @@ record CentralSettings(Configuration discordConfiguration, String websocketPath)
 	private static final String DISCORD_LOG_CHANNEL_ID_KEY = "discord_log_channel_id";
 	private static final String DISCORD_STATUS_CATEGORY_ID_KEY = "discord_status_category_id";
 	private static final String WEBSOCKET_PATH_KEY = "websocket_path";
+	private static final String SERVER_NAME_KEY = "server_name";
+	private static final String SERVER_ID_KEY = "server_id";
+
+	CentralSettings(Configuration discordConfiguration, String websocketPath) {
+		this(discordConfiguration, websocketPath, DEFAULT_SERVER_NAME, DEFAULT_SERVER_ID);
+	}
 
 	CentralSettings {
 		if (discordConfiguration == null) {
 			throw new IllegalArgumentException("Discord configuration is required");
 		}
 		websocketPath = WebSocketPath.normalize(websocketPath);
+		if (serverName == null || serverName.isBlank() || serverName.strip().length() > 64) {
+			throw new IllegalArgumentException("Central server name must contain 1 to 64 characters");
+		}
+		serverName = serverName.strip();
+		if (serverId == null || !BaselineProtocol.isValidServerId(serverId)) {
+			throw new IllegalArgumentException("Central server ID must use lowercase kebab case");
+		}
 	}
 
 	static CentralSettings defaults() {
 		return new CentralSettings(new Configuration(false, null, null, Set.of(), null, null),
-				WebSocketPath.DEFAULT_PATH);
+				WebSocketPath.DEFAULT_PATH, DEFAULT_SERVER_NAME, DEFAULT_SERVER_ID);
 	}
 
 	static CentralSettings loadOrInitialize(AccountService accounts) throws SQLException {
@@ -60,6 +76,8 @@ record CentralSettings(Configuration discordConfiguration, String websocketPath)
 		values.put(DISCORD_LOG_CHANNEL_ID_KEY, valueOrEmpty(discord.logChannelId()));
 		values.put(DISCORD_STATUS_CATEGORY_ID_KEY, valueOrEmpty(discord.statusCategoryId()));
 		values.put(WEBSOCKET_PATH_KEY, websocketPath);
+		values.put(SERVER_NAME_KEY, serverName);
+		values.put(SERVER_ID_KEY, serverId);
 		return Map.copyOf(values);
 	}
 
@@ -80,7 +98,10 @@ record CentralSettings(Configuration discordConfiguration, String websocketPath)
 				emptyToNull(values.get(DISCORD_GUILD_ID_KEY)), adminUserIds,
 				emptyToNull(values.get(DISCORD_LOG_CHANNEL_ID_KEY)),
 				emptyToNull(values.get(DISCORD_STATUS_CATEGORY_ID_KEY)));
-		return new CentralSettings(discord, values.getOrDefault(WEBSOCKET_PATH_KEY, WebSocketPath.DEFAULT_PATH));
+		return new CentralSettings(discord,
+				values.getOrDefault(WEBSOCKET_PATH_KEY, WebSocketPath.DEFAULT_PATH),
+				values.getOrDefault(SERVER_NAME_KEY, DEFAULT_SERVER_NAME),
+				values.getOrDefault(SERVER_ID_KEY, DEFAULT_SERVER_ID));
 	}
 
 	private static String valueOrEmpty(String value) {

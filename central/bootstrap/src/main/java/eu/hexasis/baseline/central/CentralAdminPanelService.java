@@ -59,6 +59,9 @@ final class CentralAdminPanelService implements AdminPanelService {
 	private final PlayerStatisticsService playerStatistics;
 	private final Supplier<Integration> discordIntegration;
 	private final DiscordEnvironmentSettings discordEnvironmentSettings;
+	private final CentralEnvironmentSettings centralEnvironmentSettings;
+	private volatile String centralServerName;
+	private final String centralServerId;
 	private final GameProfileResolver profileResolver;
 	private final ExternalUsernameCache discordUsernameCache;
 	private final ExternalUsernameCache minecraftUsernameCache;
@@ -69,11 +72,25 @@ final class CentralAdminPanelService implements AdminPanelService {
 			DiscordEnvironmentSettings discordEnvironmentSettings, GameProfileResolver profileResolver,
 			ExternalUsernameCache discordUsernameCache, ExternalUsernameCache minecraftUsernameCache,
 			ExternalUsernameCache hytaleUsernameCache) {
+		this(accounts, server, playerStatistics, discordIntegration, discordEnvironmentSettings,
+				CentralEnvironmentSettings.empty(), CentralSettings.DEFAULT_SERVER_NAME, CentralSettings.DEFAULT_SERVER_ID,
+				profileResolver, discordUsernameCache, minecraftUsernameCache, hytaleUsernameCache);
+	}
+
+	CentralAdminPanelService(AccountService accounts, CentralServerOperations server,
+			PlayerStatisticsService playerStatistics, Supplier<Integration> discordIntegration,
+			DiscordEnvironmentSettings discordEnvironmentSettings,
+			CentralEnvironmentSettings centralEnvironmentSettings, String centralServerName, String centralServerId,
+			GameProfileResolver profileResolver, ExternalUsernameCache discordUsernameCache,
+			ExternalUsernameCache minecraftUsernameCache, ExternalUsernameCache hytaleUsernameCache) {
 		this.accounts = Objects.requireNonNull(accounts);
 		this.server = Objects.requireNonNull(server);
 		this.playerStatistics = Objects.requireNonNull(playerStatistics);
 		this.discordIntegration = Objects.requireNonNull(discordIntegration);
 		this.discordEnvironmentSettings = Objects.requireNonNull(discordEnvironmentSettings);
+		this.centralEnvironmentSettings = Objects.requireNonNull(centralEnvironmentSettings);
+		this.centralServerName = Objects.requireNonNull(centralServerName);
+		this.centralServerId = Objects.requireNonNull(centralServerId);
 		this.profileResolver = Objects.requireNonNull(profileResolver);
 		this.discordUsernameCache = Objects.requireNonNull(discordUsernameCache);
 		this.minecraftUsernameCache = Objects.requireNonNull(minecraftUsernameCache);
@@ -83,6 +100,8 @@ final class CentralAdminPanelService implements AdminPanelService {
 	@Override
 	public JsonObject overview() throws SQLException {
 		JsonObject overview = new JsonObject();
+		overview.addProperty("centralServerName", centralServerName);
+		overview.addProperty("centralServerId", centralServerId);
 		Map<String, String> registeredServers = accounts.serverDisplayNames();
 		Map<String, String> connectedServers = server.connectedServerNames();
 		Map<String, BaselineOnlinePlayer> uniqueOnlinePlayers = new LinkedHashMap<>();
@@ -113,7 +132,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 			overview.add("discordStatus", discordStatus);
 		}
 		overview.add("statistics", statisticsJson);
-		overview.addProperty("globalChannel", server.adminGlobalChannel());
+		overview.addProperty("globalChannel", formatChannelReference(server.adminGlobalChannel()));
 		List<Account> accountList = accounts.list();
 		Map<BaselineUserSubscription, Account> gameAccounts = new HashMap<>();
 		for (Account account : accountList) {
@@ -147,7 +166,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 		overview.add("accounts", accountJson);
 		JsonArray roles = new JsonArray();
 		accounts.roleDefinitions().stream()
-				.map(role -> BaselineRoleReference.format(role.serverId(), role.roleId()))
+				.map(role -> formatRoleReference(role.serverId(), role.roleId()))
 				.sorted()
 				.forEach(roles::add);
 		overview.add("roles", roles);
@@ -155,16 +174,16 @@ final class CentralAdminPanelService implements AdminPanelService {
 		for (Map.Entry<RoleDefinition, RoleDefinition> relation : accounts.roleParents().entrySet()) {
 			JsonObject relationJson = new JsonObject();
 			relationJson.addProperty("childRole",
-					BaselineRoleReference.format(relation.getKey().serverId(), relation.getKey().roleId()));
+					formatRoleReference(relation.getKey().serverId(), relation.getKey().roleId()));
 			relationJson.addProperty("parentRole",
-					BaselineRoleReference.format(relation.getValue().serverId(), relation.getValue().roleId()));
+					formatRoleReference(relation.getValue().serverId(), relation.getValue().roleId()));
 			roleParents.add(relationJson);
 		}
 		overview.add("roleParents", roleParents);
 		JsonArray roleDetails = new JsonArray();
 		for (RoleDetails role : accounts.roleDetails()) {
 			JsonObject roleJson = new JsonObject();
-			roleJson.addProperty("scope", role.serverId() == null ? "*" : role.serverId());
+			roleJson.addProperty("scope", CentralServerScope.fromStoredScope(role.serverId(), centralServerId));
 			roleJson.addProperty("roleId", role.roleId());
 			roleJson.addProperty("displayName", role.displayName());
 			roleJson.addProperty("color", role.color());
@@ -200,11 +219,12 @@ final class CentralAdminPanelService implements AdminPanelService {
 		JsonArray channels = new JsonArray();
 		for (Channel channel : accounts.channels()) {
 			JsonObject channelJson = new JsonObject();
-			channelJson.addProperty("serverId", channel.serverId());
+			String externalServerId = CentralServerScope.fromStoredScope(channel.serverId(), centralServerId);
+			channelJson.addProperty("serverId", externalServerId);
 			channelJson.addProperty("channelId", channel.channelId());
 			channelJson.addProperty("displayName", channel.displayName());
 			channelJson.addProperty("reference",
-					new BaselineChannelReference(channel.serverId(), channel.channelId()).format());
+					new BaselineChannelReference(externalServerId, channel.channelId()).format());
 			channels.add(channelJson);
 		}
 		overview.add("channels", channels);
@@ -215,7 +235,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 				.forEach(entry -> {
 					ChannelMapping mapping = entry.getValue();
 					JsonObject mappingJson = new JsonObject();
-					mappingJson.addProperty("baselineChannel", entry.getKey());
+					mappingJson.addProperty("baselineChannel", formatChannelReference(entry.getKey()));
 					mappingJson.addProperty("discordChannelId", mapping.channelId());
 					channelMappings.add(mappingJson);
 				});
@@ -226,7 +246,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 				.sorted(Map.Entry.comparingByKey())
 				.forEach(entry -> {
 					JsonObject mappingJson = new JsonObject();
-					mappingJson.addProperty("baselineRole", entry.getKey());
+					mappingJson.addProperty("baselineRole", formatRoleReference(entry.getKey()));
 					mappingJson.addProperty("discordRoleId", entry.getValue());
 					roleMappings.add(mappingJson);
 				});
@@ -238,11 +258,31 @@ final class CentralAdminPanelService implements AdminPanelService {
 		return statistics.has(name) ? statistics.get(name).getAsLong() : 0;
 	}
 
+	private String formatRoleReference(String serverId, String roleId) {
+		return BaselineRoleReference.format(
+				CentralServerScope.fromStoredScope(serverId, centralServerId), roleId);
+	}
+
+	private String formatRoleReference(String reference) {
+		BaselineRoleReference role = BaselineRoleReference.parse(reference, centralServerId);
+		return formatRoleReference(role.serverId(), role.roleId());
+	}
+
+	private String formatChannelReference(String reference) {
+		BaselineChannelReference channel = BaselineChannelReference.parse(
+				reference, server.adminGlobalChannel(), centralServerId);
+		return new BaselineChannelReference(
+				CentralServerScope.fromStoredScope(channel.serverId(), centralServerId), channel.channelId()).format();
+	}
+
 	@Override
 	public JsonObject settings() throws SQLException {
-		CentralSettings settings = CentralSettings.fromStoredValuesOrDefaults(accounts.applicationSettings());
+		CentralSettings settings = centralEnvironmentSettings.applyTo(
+				CentralSettings.fromStoredValuesOrDefaults(accounts.applicationSettings()));
 		Configuration discord = discordEnvironmentSettings.applyTo(settings.discordConfiguration());
 		JsonObject response = new JsonObject();
+		response.addProperty("serverName", settings.serverName());
+		response.addProperty("serverId", settings.serverId());
 		response.addProperty("discordEnabled", discord.enabled());
 		response.addProperty("discordTokenConfigured", discord.token() != null && !discord.token().isBlank());
 		response.addProperty("discordGuildId", valueOrEmpty(discord.guildId()));
@@ -261,6 +301,14 @@ final class CentralAdminPanelService implements AdminPanelService {
 				discordEnvironmentSettings.isConfigured("DISCORD_STATUS_CATEGORY_ID"));
 		response.add("discordEnvironmentManaged", environmentManaged);
 		response.addProperty("websocketPath", settings.websocketPath());
+		JsonObject centralEnvironmentManaged = new JsonObject();
+		centralEnvironmentManaged.addProperty("serverName",
+				centralEnvironmentSettings.isConfigured(CentralEnvironmentSettings.SERVER_NAME));
+		centralEnvironmentManaged.addProperty("serverId",
+				centralEnvironmentSettings.isConfigured(CentralEnvironmentSettings.SERVER_ID));
+		centralEnvironmentManaged.addProperty("websocketPath",
+				centralEnvironmentSettings.isConfigured(CentralEnvironmentSettings.WEBSOCKET_PATH));
+		response.add("centralEnvironmentManaged", centralEnvironmentManaged);
 		return response;
 	}
 
@@ -439,7 +487,8 @@ final class CentralAdminPanelService implements AdminPanelService {
 	}
 
 	private String saveCentralSettings(JsonObject fields) throws SQLException {
-		CentralSettings current = CentralSettings.fromStoredValuesOrDefaults(accounts.applicationSettings());
+		CentralSettings current = centralEnvironmentSettings.applyTo(
+				CentralSettings.fromStoredValuesOrDefaults(accounts.applicationSettings()));
 		Configuration currentDiscord = current.discordConfiguration();
 		boolean enabled = discordEnvironmentSettings.isConfigured("DISCORD_ENABLED")
 				? currentDiscord.enabled() : parseBooleanField(requiredField(fields, "discordEnabled"), "Discord enabled");
@@ -481,11 +530,22 @@ final class CentralAdminPanelService implements AdminPanelService {
 				discordEnvironmentSettings.isConfigured("DISCORD_STATUS_CATEGORY_ID")
 						? currentDiscord.statusCategoryId() : emptyToNull(optionalField(fields, "discordStatusCategoryId")));
 		discordEnvironmentSettings.applyTo(discord).validate();
-		String submittedPath = optionalField(fields, "websocketPath");
-		CentralSettings updated = new CentralSettings(discord,
-				submittedPath == null ? "/" : submittedPath);
+		String serverName = centralEnvironmentSettings.isConfigured(CentralEnvironmentSettings.SERVER_NAME)
+				? current.serverName() : defaultIfNull(optionalField(fields, "serverName"), current.serverName());
+		String serverId = centralEnvironmentSettings.isConfigured(CentralEnvironmentSettings.SERVER_ID)
+				? current.serverId() : defaultIfNull(optionalField(fields, "serverId"), current.serverId());
+		String submittedPath = centralEnvironmentSettings.isConfigured(CentralEnvironmentSettings.WEBSOCKET_PATH)
+				? current.websocketPath()
+				: fields.has("websocketPath") ? optionalField(fields, "websocketPath") : current.websocketPath();
+		CentralSettings updated = new CentralSettings(discord, submittedPath, serverName, serverId);
+		ensureCentralServerIdAvailable(updated.serverId());
 		accounts.saveApplicationSettings(updated.toStoredValues());
+		centralServerName = updated.serverName();
 		return "Settings saved. Restart the central server for changes to take effect.";
+	}
+
+	String serverName() {
+		return centralServerName;
 	}
 
 	private static boolean parseBooleanField(String value, String fieldName) {
@@ -628,14 +688,14 @@ final class CentralAdminPanelService implements AdminPanelService {
 	private String assignRole(JsonObject fields, boolean grant) throws SQLException {
 		UUID accountId = parseCanonicalUuid(requiredField(fields, "accountId"), "Account ID");
 		String scope = requiredField(fields, "scope");
-		String serverId = scope.equals("*") ? null : scope;
+		String serverId = CentralServerScope.toStoredScope(scope, centralServerId);
 		String roleId = requiredField(fields, "roleId");
 		if (grant) {
 			accounts.grantRole(accountId, serverId, roleId);
-			return "Granted " + (serverId == null ? "global" : serverId) + "/" + roleId + " to " + accountId;
+			return "Granted " + formatRoleReference(serverId, roleId) + " to " + accountId;
 		}
 		accounts.revokeRole(accountId, serverId, roleId);
-		return "Revoked " + (serverId == null ? "global" : serverId) + "/" + roleId + " from " + accountId;
+		return "Revoked " + formatRoleReference(serverId, roleId) + " from " + accountId;
 	}
 
 	private String deleteServer(JsonObject fields) throws SQLException {
@@ -649,10 +709,10 @@ final class CentralAdminPanelService implements AdminPanelService {
 
 	private String deleteRole(JsonObject fields) throws SQLException {
 		String scope = requiredField(fields, "scope");
-		String serverId = scope.equals("*") ? null : scope;
+		String serverId = CentralServerScope.toStoredScope(scope, centralServerId);
 		String roleId = requiredField(fields, "roleId");
 		accounts.deleteRole(serverId, roleId);
-		return "Deleted role " + BaselineRoleReference.format(serverId, roleId);
+		return "Deleted role " + formatRoleReference(serverId, roleId);
 	}
 
 	private String createAccount(JsonObject fields) throws SQLException {
@@ -671,11 +731,22 @@ final class CentralAdminPanelService implements AdminPanelService {
 
 	private String registerServer(JsonObject fields) throws SQLException {
 		String serverId = requiredField(fields, "serverId");
+		String effectiveCentralServerId = centralEnvironmentSettings.applyTo(
+				CentralSettings.fromStoredValuesOrDefaults(accounts.applicationSettings())).serverId();
+		if (serverId.equals(effectiveCentralServerId)) {
+			throw new IllegalArgumentException("Game server ID must not match the Central Server ID");
+		}
 		String displayName = requiredField(fields, "displayName");
 		String profilePictureUrl = optionalField(fields, "profilePictureUrl");
 		String token = accounts.registerServer(serverId, displayName, profilePictureUrl);
 		return "Registered server " + serverId + " (" + displayName + ")" + System.lineSeparator()
 				+ "Server token (save this in the game server config): " + token;
+	}
+
+	private void ensureCentralServerIdAvailable(String serverId) throws SQLException {
+		if (accounts.serverDisplayNames().containsKey(serverId)) {
+			throw new IllegalArgumentException("Central Server ID must not match a registered game server ID");
+		}
 	}
 
 	private String updateServer(JsonObject fields) throws SQLException {
@@ -707,36 +778,40 @@ final class CentralAdminPanelService implements AdminPanelService {
 
 	private String createChannel(JsonObject fields) throws SQLException {
 		String scope = requiredField(fields, "serverId");
-		String serverId = scope.equals("*") ? null : scope;
+		String serverId = CentralServerScope.toStoredScope(scope, centralServerId);
 		String channelId = requiredField(fields, "channelId");
 		Channel channel = accounts.createChannel(serverId, channelId, optionalField(fields, "displayName"));
-		return "Created channel " + new BaselineChannelReference(channel.serverId(), channel.channelId()).format()
+		return "Created channel " + new BaselineChannelReference(
+				CentralServerScope.fromStoredScope(channel.serverId(), centralServerId), channel.channelId()).format()
 				+ " (" + channel.displayName() + ")";
 	}
 
 	private String updateChannel(JsonObject fields) throws SQLException {
 		String scope = requiredField(fields, "serverId");
-		String serverId = scope.equals("*") ? null : scope;
+		String serverId = CentralServerScope.toStoredScope(scope, centralServerId);
 		String channelId = requiredField(fields, "channelId");
 		String displayName = requiredField(fields, "displayName");
 		accounts.updateChannelDisplayName(serverId, channelId, displayName);
-		return "Updated channel " + new BaselineChannelReference(serverId, channelId).format();
+		return "Updated channel " + new BaselineChannelReference(
+				CentralServerScope.fromStoredScope(serverId, centralServerId), channelId).format();
 	}
 
 	private String deleteChannel(JsonObject fields) throws SQLException {
 		String scope = requiredField(fields, "serverId");
-		String serverId = scope.equals("*") ? null : scope;
+		String serverId = CentralServerScope.toStoredScope(scope, centralServerId);
 		String channelId = requiredField(fields, "channelId");
 		if (!accounts.deleteChannel(serverId, channelId)) {
 			throw new IllegalArgumentException("Channel is not registered: "
-					+ new BaselineChannelReference(serverId, channelId).format());
+					+ new BaselineChannelReference(
+							CentralServerScope.fromStoredScope(serverId, centralServerId), channelId).format());
 		}
-		return "Deleted channel " + new BaselineChannelReference(serverId, channelId).format();
+		return "Deleted channel " + new BaselineChannelReference(
+				CentralServerScope.fromStoredScope(serverId, centralServerId), channelId).format();
 	}
 
 	private String defineRole(JsonObject fields) throws SQLException {
 		String scope = requiredField(fields, "scope");
-		String serverId = scope.equals("*") ? null : scope;
+		String serverId = CentralServerScope.toStoredScope(scope, centralServerId);
 		String roleId = requiredField(fields, "roleId");
 		String displayName = requiredField(fields, "displayName");
 		String color = optionalField(fields, "color");
@@ -750,13 +825,13 @@ final class CentralAdminPanelService implements AdminPanelService {
 			}
 		}
 		accounts.registerRole(serverId, roleId, displayName, color, priority);
-		return "Registered role " + (serverId == null ? "global" : serverId) + "/" + roleId
+		return "Registered role " + formatRoleReference(serverId, roleId)
 				+ " (" + displayName + ")";
 	}
 
 	private String updateRole(JsonObject fields) throws SQLException {
 		String scope = requiredField(fields, "scope");
-		String serverId = scope.equals("*") ? null : scope;
+		String serverId = CentralServerScope.toStoredScope(scope, centralServerId);
 		String roleId = requiredField(fields, "roleId");
 		String displayName = requiredField(fields, "displayName");
 		String color = optionalField(fields, "color");
@@ -770,16 +845,17 @@ final class CentralAdminPanelService implements AdminPanelService {
 		boolean updateParentRole = fields.has("parentRole");
 		String parentRoleReference = updateParentRole ? optionalField(fields, "parentRole") : null;
 		BaselineRoleReference parentRole = parentRoleReference == null
-				? null : BaselineRoleReference.parse(parentRoleReference);
+				? null : BaselineRoleReference.parse(parentRoleReference, centralServerId);
 		accounts.updateRoleDefinition(serverId, roleId, displayName, color, priority);
 		if (updateParentRole) {
 			if (parentRole == null) {
 				accounts.removeRoleParent(serverId, roleId);
 			} else {
-				accounts.setRoleParent(serverId, roleId, parentRole.serverId(), parentRole.roleId());
+				accounts.setRoleParent(serverId, roleId,
+						CentralServerScope.toStoredScope(parentRole.serverId(), centralServerId), parentRole.roleId());
 			}
 		}
-		return "Updated role " + BaselineRoleReference.format(serverId, roleId);
+		return "Updated role " + formatRoleReference(serverId, roleId);
 	}
 
 	private String performDiscordAction(String action, JsonObject fields) throws Exception {
@@ -813,7 +889,8 @@ final class CentralAdminPanelService implements AdminPanelService {
 		String displayName = optionalField(fields, "displayName");
 		String color = optionalField(fields, "color");
 		if (displayName != null || color != null) {
-			arguments.add(displayName == null ? BaselineRoleReference.parse(baselineRole).roleId() : displayName);
+			arguments.add(displayName == null
+					? BaselineRoleReference.parse(baselineRole, centralServerId).roleId() : displayName);
 		}
 		if (color != null) {
 			arguments.add(color);
@@ -856,6 +933,10 @@ final class CentralAdminPanelService implements AdminPanelService {
 
 	private static String emptyToNull(String value) {
 		return value == null || value.isBlank() ? null : value;
+	}
+
+	private static String defaultIfNull(String value, String fallback) {
+		return value == null ? fallback : value;
 	}
 
 	private static String valueOrEmpty(String value) {
@@ -937,7 +1018,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 		JsonArray roles = new JsonArray();
 		for (UserRole role : account.roles()) {
 			JsonObject roleJson = new JsonObject();
-			roleJson.addProperty("scope", role.serverId() == null ? "*" : role.serverId());
+			roleJson.addProperty("scope", CentralServerScope.fromStoredScope(role.serverId(), centralServerId));
 			roleJson.addProperty("roleId", role.roleId());
 			roleJson.addProperty("displayName", role.displayName());
 			roleJson.addProperty("color", role.color());
@@ -1105,7 +1186,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 			throw new IllegalArgumentException(
 					"Usage: discord role link <scope/role> <discord-role-id> [<display-name> [#RRGGBB]]");
 		}
-		BaselineRoleReference role = BaselineRoleReference.parse(arguments.get(3));
+		BaselineRoleReference role = BaselineRoleReference.parse(arguments.get(3), centralServerId);
 		Integration integration = discordIntegration.get();
 		boolean replaced;
 		if (integration != null) {
@@ -1123,7 +1204,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 		if (arguments.size() != 4) {
 			throw new IllegalArgumentException("Usage: discord role unlink <scope/role>");
 		}
-		BaselineRoleReference role = BaselineRoleReference.parse(arguments.get(3));
+		BaselineRoleReference role = BaselineRoleReference.parse(arguments.get(3), centralServerId);
 		boolean removed = accounts.unlinkDiscordRole(role.serverId(), role.roleId());
 		return removed ? "Removed Discord role mapping for " + arguments.get(3)
 				: "No Discord role mapping exists for " + arguments.get(3);
@@ -1133,8 +1214,8 @@ final class CentralAdminPanelService implements AdminPanelService {
 		if (arguments.size() != 5) {
 			throw new IllegalArgumentException("Usage: discord role parent <child-scope/role> <parent-scope/role>");
 		}
-		BaselineRoleReference child = BaselineRoleReference.parse(arguments.get(3));
-		BaselineRoleReference parent = BaselineRoleReference.parse(arguments.get(4));
+		BaselineRoleReference child = BaselineRoleReference.parse(arguments.get(3), centralServerId);
+		BaselineRoleReference parent = BaselineRoleReference.parse(arguments.get(4), centralServerId);
 		accounts.setRoleParent(child.serverId(), child.roleId(), parent.serverId(), parent.roleId());
 		return "Set " + arguments.get(3) + " to inherit " + arguments.get(4);
 	}
@@ -1143,7 +1224,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 		if (arguments.size() != 4) {
 			throw new IllegalArgumentException("Usage: discord role parent-unlink <scope/role>");
 		}
-		BaselineRoleReference child = BaselineRoleReference.parse(arguments.get(3));
+		BaselineRoleReference child = BaselineRoleReference.parse(arguments.get(3), centralServerId);
 		return accounts.removeRoleParent(child.serverId(), child.roleId())
 				? "Removed parent role for " + arguments.get(3)
 				: arguments.get(3) + " has no parent role";

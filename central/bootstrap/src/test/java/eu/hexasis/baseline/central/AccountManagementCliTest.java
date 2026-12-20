@@ -1,6 +1,7 @@
 package eu.hexasis.baseline.central;
 
 import eu.hexasis.baseline.central.stores.AccountService;
+import eu.hexasis.baseline.discord.Configuration;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -9,8 +10,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Set;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class AccountManagementCliTest {
@@ -61,6 +65,34 @@ final class AccountManagementCliTest {
 			String token = outputLines[1].substring(outputLines[1].indexOf(": ") + 2);
 			assertEquals(43, token.length());
 			assertEquals("survival", accounts.authenticateServer(token));
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-CEN-004")
+	void centralServerIdScopesGlobalRolesAndCannotBeRegisteredAsAGameServer() throws Exception {
+		ByteArrayOutputStream output = new ByteArrayOutputStream();
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("cli-central-scope.sqlite"));
+				PrintStream capturedOutput = new PrintStream(output, true, StandardCharsets.UTF_8)) {
+			accounts.saveApplicationSettings(new CentralSettings(
+					new Configuration(false, null, null, Set.of(), null, null), "/",
+					"Central Realm", "realm").toStoredValues());
+			accounts.ensureRole(null, "moderator", "Moderator", null);
+			UUID accountId = accounts.create("Admin");
+
+			AccountManagementCli.run(accounts,
+					new String[] {"role", "define", "realm", "builder", "Builder"}, capturedOutput);
+			AccountManagementCli.run(accounts,
+					new String[] {"role", "grant", accountId.toString(), "realm", "moderator"}, capturedOutput);
+
+			assertTrue(accounts.roleDefinitions().stream()
+					.anyMatch(role -> role.serverId() == null && role.roleId().equals("builder")));
+			assertTrue(accounts.find(accountId).roles().stream()
+					.anyMatch(role -> role.serverId() == null && role.roleId().equals("moderator")));
+			assertTrue(output.toString(StandardCharsets.UTF_8).contains("Registered role realm/builder"));
+			assertTrue(output.toString(StandardCharsets.UTF_8).contains("Granted realm/moderator"));
+			assertThrows(IllegalArgumentException.class, () -> AccountManagementCli.run(accounts,
+					new String[] {"server", "register", "realm", "Same ID"}, capturedOutput));
 		}
 	}
 }

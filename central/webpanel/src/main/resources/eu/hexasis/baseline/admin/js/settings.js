@@ -5,6 +5,7 @@ const settingsForm = document.querySelector("#central-settings-form");
 const settingsStatus = document.querySelector("#central-settings-status");
 const tokenStatus = document.querySelector("#discord-token-status");
 const discordEnvironmentNotice = document.querySelector("#discord-environment-notice");
+const centralEnvironmentNotice = document.querySelector("#central-environment-notice");
 const deliveryList = document.querySelector("#discord-deliveries");
 const deliveryStatus = document.querySelector("#discord-deliveries-status");
 const diagnosticsList = document.querySelector("#discord-diagnostics");
@@ -16,6 +17,23 @@ const discordEnvironmentFields = [
   ["discordLogChannelId", "DISCORD_LOG_CHANNEL_ID"],
   ["discordStatusCategoryId", "DISCORD_STATUS_CATEGORY_ID"]
 ];
+const centralEnvironmentFields = [
+  ["serverName", "CENTRAL_SERVER_NAME"],
+  ["serverId", "CENTRAL_SERVER_ID"],
+  ["websocketPath", "WEBSOCKET_PATH"]
+];
+
+function renderCentralEnvironmentManagedFields(settings) {
+  const managedVariables = [];
+  for (const [fieldName, variableName] of centralEnvironmentFields) {
+    const managed = settings.centralEnvironmentManaged?.[fieldName] === true;
+    settingsForm.elements.namedItem(fieldName).disabled = managed;
+    if (managed) managedVariables.push(variableName);
+  }
+  centralEnvironmentNotice.textContent = managedVariables.length
+    ? `The following fields are disabled because they are assigned in the environment: ${managedVariables.join(", ")}. Environment values take precedence over settings saved here; edit the corresponding values in .env to change them.`
+    : "Central Server settings can be managed here or assigned through CENTRAL_SERVER_NAME, CENTRAL_SERVER_ID, and WEBSOCKET_PATH environment variables.";
+}
 
 function renderEnvironmentManagedFields(settings) {
   const managedVariables = [];
@@ -47,8 +65,11 @@ async function loadSettings() {
     settingsForm.elements.namedItem("discordAdminUserIds").value = settings.discordAdminUserIds || "";
     settingsForm.elements.namedItem("discordLogChannelId").value = settings.discordLogChannelId || "";
     settingsForm.elements.namedItem("discordStatusCategoryId").value = settings.discordStatusCategoryId || "";
+    settingsForm.elements.namedItem("serverName").value = settings.serverName || "Central";
+    settingsForm.elements.namedItem("serverId").value = settings.serverId || "central";
     settingsForm.elements.namedItem("websocketPath").value = settings.websocketPath || "/baseline";
     renderEnvironmentManagedFields(settings);
+    renderCentralEnvironmentManagedFields(settings);
     tokenStatus.textContent = settings.discordEnvironmentManaged?.discordToken
       ? "A bot token is assigned through DISCORD_TOKEN and is not shown here."
       : settings.discordTokenConfigured ? "A bot token is stored." : "No bot token is stored.";

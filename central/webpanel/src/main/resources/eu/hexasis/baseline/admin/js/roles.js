@@ -1,9 +1,12 @@
 import { state } from "./state.js";
 import { draftCancelButton, node, recordActionButton, resourceEditForm, resourceEditInput, resourceEditSelect } from "./dom.js";
+import { formatRoleReference, formatServerScope } from "./server-scopes.js";
 
 const rolesElement = document.querySelector("#roles");
 
 export function renderRoles(data) {
+  const centralServerName = data.centralServerName || "Central";
+  const centralServerId = data.centralServerId || "central";
   const assignments = new Map();
   data.accounts.forEach(account => account.roles.forEach(role => {
     const reference = `${role.scope}/${role.roleId}`;
@@ -16,7 +19,7 @@ export function renderRoles(data) {
     details: roleDetails.get(reference)
   }));
   const parentByChild = new Map((data.roleParents || []).map(relation => [relation.childRole, relation.parentRole]));
-  renderRoleHierarchy(roles, data.roleParents || []);
+  renderRoleHierarchy(roles, data.roleParents || [], data.servers, centralServerName, centralServerId);
   if (!roles.length) {
     if (!state.resourceDrafts.has("role")) {
       const row = node("tr");
@@ -30,7 +33,8 @@ export function renderRoles(data) {
   const rows = roles.map(role => {
     const row = node("tr");
     const [scope, roleId] = role.reference.split("/");
-    const scopeCell = node("td", "account-id", scope);
+    const scopeCell = node("td", "account-id",
+      formatServerScope(scope, data.servers, centralServerName, centralServerId));
     const roleIdCell = node("td", "account-id", roleId);
     const details = role.details || {};
     const editForm = resourceEditForm("role.update", { scope, roleId });
@@ -46,8 +50,12 @@ export function renderRoles(data) {
     const parentScope = scope;
     const parentOptions = roles.filter(candidate => {
       const candidateScope = candidate.reference.split("/")[0];
-      return candidate.reference !== role.reference && (candidateScope === "*" || candidateScope === parentScope);
-    }).map(candidate => candidate.reference);
+      return candidate.reference !== role.reference
+        && (candidateScope === centralServerId || candidateScope === "*" || candidateScope === parentScope);
+    }).map(candidate => ({
+      value: candidate.reference,
+      label: formatRoleReference(candidate.reference, data.servers, centralServerName, centralServerId)
+    }));
     const parentCell = node("td");
     parentCell.append(resourceEditSelect(editForm.id, "parentRole", parentByChild.get(role.reference),
       "Parent role", parentOptions));
@@ -60,11 +68,11 @@ export function renderRoles(data) {
     row.append(scopeCell, roleIdCell, nameCell, colorCell, priorityCell, parentCell, actionCell);
     return row;
   });
-  if (state.resourceDrafts.has("role")) rows.push(createRoleDraftRow());
+  if (state.resourceDrafts.has("role")) rows.push(createRoleDraftRow(centralServerId));
   rolesElement.replaceChildren(...rows);
 }
 
-function renderRoleHierarchy(roles, relations) {
+function renderRoleHierarchy(roles, relations, servers, centralServerName, centralServerId) {
   const hierarchyElement = document.querySelector("#role-hierarchy");
   if (!roles.length) {
     hierarchyElement.replaceChildren(node("p", "empty-state", "No roles have been defined."));
@@ -99,8 +107,10 @@ function renderRoleHierarchy(roles, relations) {
       const details = role.details || {};
       const roleNode = node("div", "role-tree-node");
       roleNode.append(
-        node("strong", "role-tree-name", details.displayName || reference),
-        node("span", "role-tree-reference", reference),
+        node("strong", "role-tree-name",
+          details.displayName || formatRoleReference(reference, servers, centralServerName, centralServerId)),
+        node("span", "role-tree-reference",
+          formatRoleReference(reference, servers, centralServerName, centralServerId)),
         node("span", "role-tree-assignment-count", `${role.assignmentCount} assigned`)
       );
       item.append(roleNode);
@@ -121,7 +131,7 @@ function renderRoleHierarchy(roles, relations) {
   hierarchyElement.replaceChildren(tree);
 }
 
-function createRoleDraftRow() {
+function createRoleDraftRow(centralServerId) {
   const row = node("tr", "draft-row");
   const scopeCell = node("td");
   const roleIdCell = node("td");
@@ -133,7 +143,7 @@ function createRoleDraftRow() {
   const form = resourceEditForm("role.define", {});
   form.dataset.draftKind = "role";
   form.querySelector("button[type=submit]").textContent = "Create";
-  scopeCell.append(resourceEditInput(form.id, "scope", "*", "Scope", { required: true, list: "scope-options" }));
+  scopeCell.append(resourceEditInput(form.id, "scope", centralServerId, "Scope", { required: true, list: "scope-options" }));
   roleIdCell.append(resourceEditInput(form.id, "roleId", "", "Role ID", { required: true }));
   nameCell.append(resourceEditInput(form.id, "displayName", "", "Role display name", {
     maxLength: 100, required: true

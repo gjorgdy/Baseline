@@ -31,7 +31,7 @@ From the repository root, run:
    docker compose up --build -d
    ```
 
-   The relay is available at `ws://<central-host>:25579/baseline` by default. Without OIDC, the admin panel accepts loopback connections only; in Compose, it is not reachable through the published host port. Configure OIDC for non-loopback panel access, or set `WEB_ADMIN_ENABLED=false` to disable the panel. See [Central's Docker Compose guide](.docs/modules/central/README.md#docker-compose) and [OIDC setup](.docs/modules/central/README.md#pocket-id-oidc).
+   The relay is available at `ws://<central-host>:25579/baseline` by default. Set `WEBSOCKET_PATH`, `CENTRAL_SERVER_NAME`, or `CENTRAL_SERVER_ID` in `.env` to override the corresponding settings-panel values; omit an individual variable to manage that setting in the panel. The Central Server ID is the namespace used to identify global roles and channels. Without OIDC, the admin panel accepts loopback connections only; in Compose, it is not reachable through the published host port. Configure OIDC for non-loopback panel access, or set `WEB_ADMIN_ENABLED=false` to disable the panel. See [Central's Docker Compose guide](.docs/modules/central/README.md#docker-compose) and [OIDC setup](.docs/modules/central/README.md#pocket-id-oidc).
 
 2. **Install the integration.** For Minecraft, install the matching Fabric or NeoForge mod. For Hytale, place `baseline-hytale-server-0.1.0.jar` in the server's mods directory. Start each game server once to create its configuration.
 

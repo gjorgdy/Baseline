@@ -226,6 +226,15 @@ public interface AccountStore {
 	 */
 	List<BaselineRoleReference> baselineRoleReferences() throws SQLException;
 
+	/**
+	 * Returns the canonical server ID used to display and parse the global scope for this Central instance.
+	 *
+	 * @return the configured Central Server ID representing global scope in references
+	 */
+	default String globalServerId() {
+		return "central";
+	}
+
 	/** Returns current counts of Discord-linked accounts, channel links, role links, and parent-role relationships.
 	 *
 	 * @return the current Baseline integration statistics

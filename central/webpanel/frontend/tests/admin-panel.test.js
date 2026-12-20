@@ -55,6 +55,9 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     }]
   };
   const centralSettings = {
+    serverName: "Central",
+    serverId: "central",
+    centralEnvironmentManaged: {},
     discordEnabled: false,
     discordTokenConfigured: true,
     discordGuildId: "123456789012345678",
@@ -80,6 +83,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     diagnostic: "Temporary Discord or network failure; retrying automatically."
   }];
   const overviewData = {
+    centralServerName: "Test Central",
+    centralServerId: "central",
     statistics: {
       onlinePlayers: 4,
       onlineDiscordUsers: 7,
@@ -148,14 +153,17 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     }],
     channels: [
       { serverId: "survival", channelId: "chat", displayName: "Chat", reference: "survival/chat" },
-      { serverId: null, channelId: "announcements", displayName: "Announcements", reference: "*/announcements" }
+      { serverId: "central", channelId: "announcements", displayName: "Announcements", reference: "central/announcements" }
     ],
-    roles: [],
-    roleDetails: [],
-    roleParents: [],
+    roles: ["*/moderator", "survival/builder"],
+    roleDetails: [
+      { scope: "*", roleId: "moderator", displayName: "Moderator", color: "#ffffff", priority: 10 },
+      { scope: "survival", roleId: "builder", displayName: "Builder", color: "#00ff00", priority: 5 }
+    ],
+    roleParents: [{ childRole: "survival/builder", parentRole: "*/moderator" }],
     discordChannels: [],
     discordRoles: [],
-    globalChannel: "baseline/general",
+    globalChannel: "central/general",
     onlinePlayers: [
       { name: "Alex", platform: "minecraft", serverId: "survival", serverName: "Survival",
         userId: "123e4567-e89b-12d3-a456-426614174000" },
@@ -238,7 +246,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
   });
   document.head.replaceChildren(
     Object.assign(document.createElement("link"), { id: "theme-stylesheet" }),
-    Object.assign(document.createElement("meta"), { name: "csrf-token", content: "test-csrf-token" })
+    Object.assign(document.createElement("meta"), { name: "csrf-token", content: "test-csrf-token" }),
+    Object.assign(document.createElement("meta"), { name: "baseline-server-name", content: "Test Central" })
   );
   const target = document.createElement("div");
   document.body.replaceChildren(target);
@@ -267,6 +276,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector("h1")).toBeNull();
     expect(target.querySelector(".brand-mark").tagName).toBe("IMG");
     expect(target.querySelector(".brand-mark").getAttribute("src")).toBe("./assets/favicon.png");
+    expect(target.querySelector(".brand-copy strong").textContent).toBe("Test Central");
     expect(target.querySelector("#access-role").textContent.trim()).toBe("LB");
     expect(target.querySelector("#access-role").getAttribute("aria-label")).toBe("Loopback permission");
     expect(target.querySelector("#logout-button")).toBeNull();
@@ -539,6 +549,29 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const linksIconPath = linksIcon.querySelector("path");
     expect(linksIconPath.getAttribute("stroke")).toBe("currentColor");
     expect(linksIconPath.getAttribute("stroke-width")).toBe("2.25");
+    const channelRows = [...target.querySelectorAll("#channels tr")];
+    expect(channelRows.find(row => row.cells[1]?.textContent === "announcements").cells[0].textContent)
+      .toBe("Test Central (central)");
+    expect(channelRows.find(row => row.cells[1]?.textContent === "chat").cells[0].textContent)
+      .toBe("Survival (survival)");
+    target.querySelector('[data-create-resource="channel"]').click();
+    const channelScopeOptions = [...target.querySelector('#channels select[name="serverId"]').options];
+    expect(channelScopeOptions.map(option => [option.value, option.textContent])).toEqual([
+      ["central", "Test Central (central)"],
+      ["survival", "Survival (survival)"],
+      ["hytale", "Hytale (hytale)"]
+    ]);
+    target.querySelector('[data-cancel-draft="channel"]').click();
+    const roleRows = [...target.querySelectorAll("#roles tr")];
+    expect(roleRows.map(row => row.cells[0].textContent)).toEqual([
+      "Test Central (central)", "Survival (survival)"
+    ]);
+    expect(roleRows[1].querySelector('select[name="parentRole"] option[value="*/moderator"]').textContent)
+      .toBe("Test Central (central)/moderator");
+    expect(target.querySelector("#role-hierarchy").textContent)
+      .toContain("Test Central (central)/moderator");
+    expect(target.querySelector("#role-hierarchy").textContent)
+      .toContain("Survival (survival)/builder");
     expect(samUserRow.cells[3].textContent).toContain("global/moderator");
     expect(samUserRow.cells[3].querySelectorAll(".association-chip")).toHaveLength(5);
     const associationRows = [...samUserRow.cells[3].querySelectorAll(".association-row")];
@@ -631,7 +664,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     for (const form of [messageForm, broadcastForm]) {
       expect(form.classList.contains("operation-form")).toBe(true);
       expect([...form.elements.namedItem("channel").options].map(option => option.value)).toEqual([
-        "baseline/general", "survival/chat", "*/announcements"
+        "central/general", "survival/chat", "central/announcements"
       ]);
     }
     messageForm.elements.namedItem("channel").value = "survival/chat";
@@ -645,16 +678,16 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(JSON.parse(messageRequest.options.body).fields).toEqual({
       channel: "survival/chat", message: "Hello from admin"
     });
-    broadcastForm.elements.namedItem("channel").value = "*/announcements";
+    broadcastForm.elements.namedItem("channel").value = "central/announcements";
     broadcastForm.elements.namedItem("details").value = "A player joined";
     broadcastForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(broadcastForm.elements.namedItem("details").value).toBe(""));
-    expect(broadcastForm.elements.namedItem("channel").value).toBe("*/announcements");
+    expect(broadcastForm.elements.namedItem("channel").value).toBe("central/announcements");
     expect(broadcastForm.elements.namedItem("details").value).toBe("");
     const broadcastRequest = requests.find(request => request.url === "/api/action"
       && JSON.parse(request.options.body).action === "event.broadcast");
     expect(JSON.parse(broadcastRequest.options.body).fields).toEqual({
-      type: "join", channel: "*/announcements", details: "A player joined"
+      type: "join", channel: "central/announcements", details: "A player joined"
     });
     target.querySelector('[data-view-target="servers"]').click();
     const selectSurvivalServer = () => target.querySelector('#servers [data-server-id="survival"]');
@@ -709,6 +742,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     ]);
     target.querySelector('[data-view-target="settings"]').click();
     expect(target.querySelector("#view-settings").hidden).toBe(false);
+    await vi.waitFor(() => expect(target.querySelector("#central-server-name").value).toBe("Central"));
     const themeSelect = target.querySelector("#view-settings #theme-select");
     expect(themeSelect).not.toBeNull();
     expect([...themeSelect.options].map(option => [option.value, option.textContent.trim()])).toEqual([
@@ -720,6 +754,10 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const centralServerPanel = settingsForm.querySelector('[aria-labelledby="central-server-settings-title"]');
     const discordPanel = settingsForm.querySelector('[aria-labelledby="discord-settings-title"]');
     expect(settingsForm.querySelectorAll(".settings-panel")).toHaveLength(2);
+    expect(settingsForm.elements.namedItem("serverName").value).toBe("Central");
+    expect(settingsForm.elements.namedItem("serverId").value).toBe("central");
+    expect(settingsForm.elements.namedItem("serverName").disabled).toBe(false);
+    expect(settingsForm.elements.namedItem("serverId").disabled).toBe(false);
     expect(centralServerPanel.querySelector("#websocket-path")).not.toBeNull();
     expect(discordPanel.querySelector("#discord-enabled")).not.toBeNull();
     expect(target.querySelector("#view-settings #discord-deliveries")).toBeNull();
@@ -741,6 +779,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(settingsForm.elements.namedItem("discordEnabled").disabled).toBe(false);
     expect(target.querySelector("#discord-environment-notice").textContent)
       .toContain("DISCORD_GUILD_ID");
+    expect(target.querySelector("#central-environment-notice").textContent)
+      .toContain("CENTRAL_SERVER_ID");
     expect(settingsForm.elements.namedItem("discordToken").value).toBe("");
     expect(target.querySelector("#discord-token-status").textContent).toContain("A bot token is stored");
     settingsForm.elements.namedItem("discordEnabled").value = "true";
@@ -752,6 +792,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const settingsAction = requests.find(request => request.url === "/api/action"
       && JSON.parse(request.options.body).action === "central.settings.save");
     expect(JSON.parse(settingsAction.options.body).fields).toMatchObject({
+      serverName: "Central",
+      serverId: "central",
       discordEnabled: "true",
       discordToken: "secret-discord-token",
       websocketPath: "/",
@@ -1005,7 +1047,9 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(viewerSamUserRow.querySelector("[data-add-association]").hidden).toBe(true);
     expect(viewerSamUserRow.cells[2].querySelector("[data-account-view='links']").hidden).toBe(false);
     expect(target.querySelector("#servers tr td:last-child").hidden).toBe(true);
-    expect(target.querySelector("#roles td[colspan]").colSpan).toBe(6);
+    expect([...target.querySelectorAll("#roles tr")].map(row => row.cells[0].textContent)).toEqual([
+      "Test Central (central)", "Survival (survival)"
+    ]);
     expect(eventSources[0].closed).toBe(true);
     expect(eventSources[1].url).toBe("/api/events?viewer=true");
     expect(target.querySelector('[data-view-target="traffic"]').hidden).toBe(true);
@@ -1049,7 +1093,9 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(viewerSamUserRow.closest("table").classList.contains("viewer-mode-actions-hidden")).toBe(false);
     expect(viewerRoleChip.disabled).toBe(false);
     expect(target.querySelector("#servers tr td:last-child").hidden).toBe(false);
-    expect(target.querySelector("#roles td[colspan]").colSpan).toBe(7);
+    expect([...target.querySelectorAll("#roles tr")].map(row => row.cells[0].textContent)).toEqual([
+      "Test Central (central)", "Survival (survival)"
+    ]);
     expect(target.querySelector('[data-view-target="audit"]').hidden).toBe(false);
     expect(target.querySelector("#central-settings-form").hidden).toBe(false);
     expect(eventSources[2].url).toBe("/api/events");

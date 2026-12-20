@@ -29,6 +29,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /** Hosts the local web admin panel and its same-origin JSON API. */
 public final class AdminPanel implements AutoCloseable {
@@ -45,6 +46,7 @@ public final class AdminPanel implements AutoCloseable {
 	private final AdminPanelService service;
 	private final AdminAuthenticator authenticator;
 	private final long startupTimeMillis;
+	private final Supplier<String> serverName;
 	private final AdminSession loopbackSession;
 	private final ExecutorService executor;
 	private final ExecutorService eventStreamExecutor;
@@ -62,7 +64,7 @@ public final class AdminPanel implements AutoCloseable {
 	 */
 	public AdminPanel(InetSocketAddress address, AdminPanelService service, AdminAuthenticator authenticator)
 			throws IOException {
-		this(address, service, authenticator, System.currentTimeMillis());
+		this(address, service, authenticator, System.currentTimeMillis(), "Central");
 	}
 
 	/**
@@ -79,6 +81,38 @@ public final class AdminPanel implements AutoCloseable {
 	public AdminPanel(
 			InetSocketAddress address, AdminPanelService service, AdminAuthenticator authenticator, long startupTimeMillis)
 			throws IOException {
+		this(address, service, authenticator, startupTimeMillis, "Central");
+	}
+
+	/**
+	 * Creates an admin panel that uses the configured Central Server name in its branded pages.
+	 *
+	 * @param address loopback address or any-local address and HTTP port
+	 * @param service service that supplies panel data and operations
+	 * @param authenticator OIDC authenticator, or null to allow loopback-only local access
+	 * @param startupTimeMillis cached central server startup time in milliseconds since the epoch
+	 * @param serverName configured Central Server display name
+	 * @throws IOException if the HTTP server cannot bind to the address
+	 * @throws IllegalArgumentException if the address or a required value is invalid
+	 */
+	public AdminPanel(InetSocketAddress address, AdminPanelService service, AdminAuthenticator authenticator,
+			long startupTimeMillis, String serverName) throws IOException {
+		this(address, service, authenticator, startupTimeMillis, () -> serverName);
+	}
+
+	/**
+	 * Creates an admin panel whose page title can reflect runtime Central Server setting changes.
+	 *
+	 * @param address loopback address or any-local address and HTTP port
+	 * @param service service that supplies panel data and operations
+	 * @param authenticator OIDC authenticator, or null to allow loopback-only local access
+	 * @param startupTimeMillis cached central server startup time in milliseconds since the epoch
+	 * @param serverName supplier for the configured Central Server display name
+	 * @throws IOException if the HTTP server cannot bind to the address
+	 * @throws IllegalArgumentException if the address or a required value is invalid
+	 */
+	public AdminPanel(InetSocketAddress address, AdminPanelService service, AdminAuthenticator authenticator,
+			long startupTimeMillis, Supplier<String> serverName) throws IOException {
 		if (address == null || address.getAddress() == null
 				|| (!address.getAddress().isLoopbackAddress() && !address.getAddress().isAnyLocalAddress())) {
 			throw new IllegalArgumentException("The admin panel must bind to a loopback or any-local address");
@@ -92,9 +126,13 @@ public final class AdminPanel implements AutoCloseable {
 		if (startupTimeMillis <= 0) {
 			throw new IllegalArgumentException("Central server startup time must be positive");
 		}
+		if (serverName == null || serverName.get() == null || serverName.get().isBlank()) {
+			throw new IllegalArgumentException("Central server name must not be blank");
+		}
 		this.service = service;
 		this.authenticator = authenticator;
 		this.startupTimeMillis = startupTimeMillis;
+		this.serverName = serverName;
 		loopbackSession = authenticator == null
 				? new AdminSession("local-loopback", "local-loopback", UUID.randomUUID().toString(),
 						Long.MAX_VALUE, Long.MAX_VALUE, false)
@@ -210,6 +248,7 @@ public final class AdminPanel implements AutoCloseable {
 				case "/js/servers.js" -> serveAsset(exchange, "js/servers.js", "text/javascript; charset=utf-8");
 				case "/js/channels.js" -> serveAsset(exchange, "js/channels.js", "text/javascript; charset=utf-8");
 				case "/js/roles.js" -> serveAsset(exchange, "js/roles.js", "text/javascript; charset=utf-8");
+				case "/js/server-scopes.js" -> serveAsset(exchange, "js/server-scopes.js", "text/javascript; charset=utf-8");
 				case "/js/mappings.js" -> serveAsset(exchange, "js/mappings.js", "text/javascript; charset=utf-8");
 				case "/js/overview.js" -> serveAsset(exchange, "js/overview.js", "text/javascript; charset=utf-8");
 				case "/js/relay_traffic.js" -> serveAsset(exchange, "js/relay_traffic.js", "text/javascript; charset=utf-8");
@@ -699,7 +738,7 @@ public final class AdminPanel implements AutoCloseable {
 		return parameters;
 	}
 
-	private static void serveHealth(HttpExchange exchange, String status, int responseCode) throws IOException {
+	private void serveHealth(HttpExchange exchange, String status, int responseCode) throws IOException {
 		if (!exchange.getRequestMethod().equals("GET")) {
 			sendJson(exchange, 405, error("Use GET for health checks"));
 			return;
@@ -834,7 +873,8 @@ public final class AdminPanel implements AutoCloseable {
 			byte[] bytes = input.readAllBytes();
 			if (csrfToken != null) {
 				String html = new String(bytes, StandardCharsets.UTF_8)
-						.replace("__BASELINE_CSRF_TOKEN__", csrfToken);
+						.replace("__BASELINE_CSRF_TOKEN__", csrfToken)
+						.replace("__BASELINE_SERVER_NAME__", escapeHtml(serverName.get()));
 				if (authMode != null) {
 					html = html.replace("__BASELINE_AUTH_MODE__", authMode)
 							.replace("__BASELINE_VIEWER_MODE__", Boolean.toString(viewerMode));
@@ -864,7 +904,7 @@ public final class AdminPanel implements AutoCloseable {
 		return response;
 	}
 
-	private static void sendJson(HttpExchange exchange, int status, JsonElement response) throws IOException {
+	private void sendJson(HttpExchange exchange, int status, JsonElement response) throws IOException {
 		String path = exchange.getRequestURI().getPath();
 		if (status >= 400 && !path.equals("/api") && !path.startsWith("/api/")
 				&& !path.startsWith("/health/")) {
@@ -878,7 +918,7 @@ public final class AdminPanel implements AutoCloseable {
 		exchange.getResponseBody().write(bytes);
 	}
 
-	private static void sendErrorPage(HttpExchange exchange, int status) throws IOException {
+	private void sendErrorPage(HttpExchange exchange, int status) throws IOException {
 		String html;
 		try (var input = AdminPanel.class.getResourceAsStream(RESOURCE_ROOT + "error.html")) {
 			if (input == null) {
@@ -889,6 +929,7 @@ public final class AdminPanel implements AutoCloseable {
 		String title = errorTitle(status);
 		byte[] bytes = html.replace("__BASELINE_ERROR_CODE__", Integer.toString(status))
 				.replace("__BASELINE_ERROR_TITLE__", escapeHtml(title))
+				.replace("__BASELINE_SERVER_NAME__", escapeHtml(serverName.get()))
 				.getBytes(StandardCharsets.UTF_8);
 		exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
 		exchange.getResponseHeaders().set("Cache-Control", "no-store");

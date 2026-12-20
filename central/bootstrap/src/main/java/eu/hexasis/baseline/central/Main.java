@@ -33,8 +33,11 @@ public final class Main {
 	}
 
 	public static void main(String[] args) throws Exception {
+		Map<String, String> environment =
+				AdminOidcConfiguration.readEnvironmentFile(Path.of(".env"), System.getenv());
+		CentralEnvironmentSettings centralEnvironment = CentralEnvironmentSettings.fromEnvironment(environment);
 		if (args.length > 0 && args[0].equals("account")) {
-			AccountManagementCli.runCommandLine(Arrays.copyOfRange(args, 1, args.length));
+			AccountManagementCli.runCommandLine(Arrays.copyOfRange(args, 1, args.length), centralEnvironment);
 			return;
 		}
 
@@ -42,8 +45,6 @@ public final class Main {
 		int port = 25579;
 		String adminHost = "127.0.0.1";
 		int adminPort = 25580;
-		Map<String, String> environment =
-				AdminOidcConfiguration.readEnvironmentFile(Path.of(".env"), System.getenv());
 		boolean adminEnabled = parseBoolean(environment.getOrDefault("WEB_ADMIN_ENABLED", "true"),
 				"WEB_ADMIN_ENABLED");
 		Path databaseFile = Path.of("data", "baseline.sqlite");
@@ -86,6 +87,10 @@ public final class Main {
 		try (AccountService accounts = new AccountService(
 				AccountRepositoryFactory.openDefault(databaseFile), channelPrefix, generalChannelName)) {
 			CentralSettings storedSettings = CentralSettings.loadOrInitialize(accounts);
+			CentralSettings centralSettings = centralEnvironment.applyTo(storedSettings);
+			if (accounts.serverDisplayNames().containsKey(centralSettings.serverId())) {
+				throw new IllegalArgumentException("Central Server ID must not match a registered game server ID");
+			}
 			Configuration effectiveDiscord = discordEnvironment.applyTo(storedSettings.discordConfiguration());
 			effectiveDiscord.validate();
 			ChatScopeConfiguration chatScopes = new ChatScopeConfiguration(channelPrefix, generalChannelName);
@@ -106,17 +111,21 @@ public final class Main {
 								server::connectedServerNames, server::hasChatAudience),
 						accountService -> new PlayerGeolocationService(accountService, geolocationClient),
 						(server, playerIpAddressListener) -> new RelaySocketServer(
-								new InetSocketAddress(relayHost, relayPort), storedSettings.websocketPath(), chatScopes, accounts,
+								new InetSocketAddress(relayHost, relayPort), centralSettings.websocketPath(),
+								centralSettings.serverId(), chatScopes, accounts,
 								server::discordIntegration, playerIpAddressListener),
 						(server, relay) -> new Integration(effectiveDiscord,
-								new AccountServiceDiscordAdapter(accounts), server.adminGlobalChannel(),
+								new AccountServiceDiscordAdapter(accounts, centralSettings.serverId()), server.adminGlobalChannel(),
 								relay::broadcastDiscordMessage, profileResolver, listenerFactory,
 								discordWarnings, discordEventTasks),
-						server -> new AdminPanel(new InetSocketAddress(adminListenHost, adminListenPort),
-								createAdminPanelService(accounts, server, profileResolver, discordEnvironment), authenticator,
-								server.startupTimeMillis()));
+					server -> {
+						CentralAdminPanelService panelService = createAdminPanelService(accounts, server, profileResolver,
+								discordEnvironment, centralEnvironment, centralSettings);
+						return new AdminPanel(new InetSocketAddress(adminListenHost, adminListenPort), panelService,
+								authenticator, server.startupTimeMillis(), panelService::serverName);
+					});
 				new BaselineServer(host, port, adminHost, adminPort,
-						chatScopes, accounts, storedSettings.websocketPath(), effectiveDiscord,
+						chatScopes, accounts, centralSettings.websocketPath(), effectiveDiscord,
 						adminEnabled, authenticator != null, runtimeServices).run();
 			}
 		} catch (SQLException e) {
@@ -125,7 +134,8 @@ public final class Main {
 	}
 
 	private static CentralAdminPanelService createAdminPanelService(AccountService accounts, BaselineServer server,
-			GameProfileResolver profileResolver, DiscordEnvironmentSettings discordEnvironmentSettings) {
+			GameProfileResolver profileResolver, DiscordEnvironmentSettings discordEnvironmentSettings,
+			CentralEnvironmentSettings centralEnvironmentSettings, CentralSettings centralSettings) {
 		ExternalUsernameCache discordUsernameCache = new ExternalUsernameCache(discordUserId -> {
 			Integration integration = server.discordIntegration();
 			return integration == null
@@ -137,7 +147,8 @@ public final class Main {
 		ExternalUsernameCache hytaleUsernameCache = new ExternalUsernameCache(
 				profileId -> profileResolver.resolveUsername("hytale", UUID.fromString(profileId)));
 		return new CentralAdminPanelService(accounts, server, new PlayerStatisticsService(accounts, server),
-				server::discordIntegration, discordEnvironmentSettings, profileResolver,
+				server::discordIntegration, discordEnvironmentSettings, centralEnvironmentSettings,
+				centralSettings.serverName(), centralSettings.serverId(), profileResolver,
 				discordUsernameCache, minecraftUsernameCache, hytaleUsernameCache);
 	}
 

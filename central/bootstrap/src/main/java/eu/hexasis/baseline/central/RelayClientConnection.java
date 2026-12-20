@@ -131,6 +131,12 @@ final class RelayClientConnection {
 				socket.close();
 				return;
 			}
+			if (relay.isCentralServerId(id)) {
+				id = null;
+				sendError("Game server ID must not match the Central Server ID");
+				socket.close();
+				return;
+			}
 			if (id.equals(chatScopes.networkScope())) {
 				sendError("Server local scope cannot equal the network scope");
 				socket.close();

@@ -52,15 +52,23 @@ final class CentralAdminPanelServiceTest {
 			fields.addProperty("discordGuildId", "123456789012345678");
 			fields.addProperty("discordAdminUserIds", "234567890123456789");
 			fields.addProperty("websocketPath", "/");
+			fields.addProperty("serverName", "River Central");
+			fields.addProperty("serverId", "river-central");
 
 			assertTrue(service.perform("central.settings.save", fields).contains("Restart the central server"));
 			JsonObject savedSettings = service.settings();
 			assertEquals("/", savedSettings.get("websocketPath").getAsString());
+			assertEquals("River Central", savedSettings.get("serverName").getAsString());
+			assertEquals("river-central", savedSettings.get("serverId").getAsString());
 			assertTrue(savedSettings.get("discordTokenConfigured").getAsBoolean());
 			assertFalse(savedSettings.toString().contains("secret-discord-token"));
 			assertFalse(accounts.recentAdminActions().getFirst().target().contains("secret-discord-token"));
 			assertEquals("secret-discord-token", CentralSettings
 					.fromStoredValuesOrDefaults(accounts.applicationSettings()).discordConfiguration().token());
+			assertEquals("River Central", CentralSettings
+					.fromStoredValuesOrDefaults(accounts.applicationSettings()).serverName());
+			assertEquals("river-central", CentralSettings
+					.fromStoredValuesOrDefaults(accounts.applicationSettings()).serverId());
 
 			fields.remove("discordToken");
 			fields.addProperty("websocketPath", "/relay/v2");
@@ -131,6 +139,121 @@ final class CentralAdminPanelServiceTest {
 					"DISCORD_ADMIN_USER_IDS", "234567890123456789"));
 
 			environment.applyTo(storedSettings.discordConfiguration()).validate();
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-CEN-001")
+	void appliesCentralEnvironmentVariablesIndependentlyToStoredSettings() {
+		CentralSettings stored = new CentralSettings(
+				new Configuration(false, null, null, Set.of(), null, null), "/stored", "Stored Name", "stored-id");
+		CentralEnvironmentSettings environment = CentralEnvironmentSettings.fromEnvironment(Map.of(
+				CentralEnvironmentSettings.SERVER_ID, "live-id",
+				CentralEnvironmentSettings.WEBSOCKET_PATH, "/live"));
+
+		CentralSettings effective = environment.applyTo(stored);
+
+		assertEquals("Stored Name", effective.serverName());
+		assertEquals("live-id", effective.serverId());
+		assertEquals("/live", effective.websocketPath());
+		assertFalse(environment.isConfigured(CentralEnvironmentSettings.SERVER_NAME));
+		assertTrue(environment.isConfigured(CentralEnvironmentSettings.SERVER_ID));
+		assertTrue(environment.isConfigured(CentralEnvironmentSettings.WEBSOCKET_PATH));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-CEN-002")
+	void environmentManagedCentralSettingsOverrideAndCannotBeChangedFromThePanel() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("central-env-settings.sqlite"))) {
+			accounts.saveApplicationSettings(new CentralSettings(
+					new Configuration(false, null, null, Set.of(), null, null),
+					"/stored", "Stored Name", "stored-id").toStoredValues());
+			CentralEnvironmentSettings environment = CentralEnvironmentSettings.fromEnvironment(Map.of(
+					CentralEnvironmentSettings.SERVER_NAME, "Production Central",
+					CentralEnvironmentSettings.SERVER_ID, "production",
+					CentralEnvironmentSettings.WEBSOCKET_PATH, "/production-relay"));
+			CentralAdminPanelService service = createService(accounts, environment, "Production Central", "production");
+
+			JsonObject settings = service.settings();
+			assertEquals("Production Central", settings.get("serverName").getAsString());
+			assertEquals("production", settings.get("serverId").getAsString());
+			assertEquals("/production-relay", settings.get("websocketPath").getAsString());
+			assertTrue(settings.getAsJsonObject("centralEnvironmentManaged").get("serverName").getAsBoolean());
+			assertTrue(settings.getAsJsonObject("centralEnvironmentManaged").get("serverId").getAsBoolean());
+			assertTrue(settings.getAsJsonObject("centralEnvironmentManaged").get("websocketPath").getAsBoolean());
+
+			JsonObject fields = new JsonObject();
+			fields.addProperty("serverName", "Panel Name");
+			fields.addProperty("serverId", "panel-id");
+			fields.addProperty("websocketPath", "/panel");
+			fields.addProperty("discordEnabled", "false");
+			service.perform("central.settings.save", fields);
+
+			JsonObject afterSave = service.settings();
+			assertEquals("Production Central", afterSave.get("serverName").getAsString());
+			assertEquals("production", afterSave.get("serverId").getAsString());
+			assertEquals("/production-relay", afterSave.get("websocketPath").getAsString());
+			assertEquals("Production Central", service.serverName());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-CEN-003")
+	void centralServerIdIsTheCanonicalAliasForGlobalRolesAndChannels() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("central-global-scope.sqlite"))) {
+			accounts.ensureRole(null, "moderator", "Moderator", null);
+			accounts.createChannel(null, "global-chat", "Global Chat");
+			UUID accountId = accounts.create("Admin");
+			accounts.grantRole(accountId, null, "moderator");
+			CentralEnvironmentSettings environment = CentralEnvironmentSettings.fromEnvironment(
+					Map.of(CentralEnvironmentSettings.SERVER_ID, "realm-central"));
+			CentralAdminPanelService service = createService(accounts, environment, "Realm Central", "realm-central");
+
+			JsonObject overview = service.overview();
+			assertEquals("Realm Central", overview.get("centralServerName").getAsString());
+			assertEquals("realm-central", overview.get("centralServerId").getAsString());
+			assertTrue(overview.getAsJsonArray("roles").asList().stream()
+					.anyMatch(role -> role.getAsString().equals("realm-central/moderator")));
+			JsonObject account = overview.getAsJsonArray("accounts").get(0).getAsJsonObject();
+			assertEquals("realm-central", account.getAsJsonArray("roles").get(0).getAsJsonObject()
+					.get("scope").getAsString());
+			JsonObject channel = overview.getAsJsonArray("channels").asList().stream()
+					.map(element -> element.getAsJsonObject())
+					.filter(item -> item.get("channelId").getAsString().equals("global-chat"))
+					.findFirst().orElseThrow();
+			assertEquals("realm-central", channel.get("serverId").getAsString());
+			assertEquals("realm-central/global-chat", channel.get("reference").getAsString());
+			assertEquals("realm-central/general", overview.get("globalChannel").getAsString());
+			JsonObject duplicateServerFields = new JsonObject();
+			duplicateServerFields.addProperty("serverId", "realm-central");
+			duplicateServerFields.addProperty("displayName", "Duplicate ID");
+			assertThrows(IllegalArgumentException.class,
+					() -> service.perform("server.register", duplicateServerFields));
+
+			JsonObject roleFields = new JsonObject();
+			roleFields.addProperty("scope", "realm-central");
+			roleFields.addProperty("roleId", "builder");
+			roleFields.addProperty("displayName", "Builder");
+			service.perform("role.define", roleFields);
+			assertTrue(accounts.roleDefinitions().stream()
+					.anyMatch(role -> role.serverId() == null && role.roleId().equals("builder")));
+
+			JsonObject channelFields = new JsonObject();
+			channelFields.addProperty("serverId", "realm-central");
+			channelFields.addProperty("channelId", "announcements");
+			channelFields.addProperty("displayName", "Announcements");
+			service.perform("channel.create", channelFields);
+			assertTrue(accounts.channels().stream()
+					.anyMatch(storedChannel -> storedChannel.serverId() == null
+							&& storedChannel.channelId().equals("announcements")));
+
+			AccountServiceDiscordAdapter discordAdapter = new AccountServiceDiscordAdapter(accounts, "realm-central");
+			assertEquals("realm-central", discordAdapter.globalServerId());
+			assertTrue(discordAdapter.baselineRoleReferences().stream()
+					.anyMatch(role -> role.serverId().equals("realm-central") && role.roleId().equals("moderator")));
+			discordAdapter.ensureRole("realm-central", "discord-role", "Discord Role", null);
+			discordAdapter.linkDiscordRole("realm-central", "discord-role", "123456789012345678");
+			assertTrue(accounts.discordRoleMappings().containsKey("*/discord-role"));
 		}
 	}
 
@@ -653,7 +776,7 @@ final class CentralAdminPanelServiceTest {
 
 			JsonObject overview = service.overview();
 			String response = overview.toString();
-			assertTrue(response.contains("*/general"));
+			assertTrue(response.contains("central/general"));
 			assertTrue(response.contains("123456"));
 			assertTrue(response.contains("survival"));
 			assertFalse(response.contains("webhook-secret"));
@@ -925,6 +1048,28 @@ final class CentralAdminPanelServiceTest {
 		return new CentralAdminPanelService(accounts, server,
 				new PlayerStatisticsService(accounts, server), () -> null, discordEnvironmentSettings,
 				profileResolver, discordUsernameCache, minecraftUsernameCache, hytaleUsernameCache);
+	}
+
+	private CentralAdminPanelService createService(AccountService accounts,
+			CentralEnvironmentSettings centralEnvironmentSettings, String serverName, String serverId) {
+		CentralServerOperations server = centralServerOperations();
+		GameProfileResolver profileResolver = new GameProfileResolver() {
+			@Override
+			public CompletableFuture<Optional<UUID>> resolve(String platform, String username) {
+				return CompletableFuture.completedFuture(Optional.empty());
+			}
+
+			@Override
+			public CompletableFuture<Optional<String>> resolveUsername(String platform, UUID playerId) {
+				return CompletableFuture.completedFuture(Optional.empty());
+			}
+		};
+		Function<String, CompletableFuture<Optional<String>>> noUsername =
+				ignored -> CompletableFuture.completedFuture(Optional.empty());
+		return new CentralAdminPanelService(accounts, server, new PlayerStatisticsService(accounts, server),
+				() -> null, DiscordEnvironmentSettings.empty(), centralEnvironmentSettings, serverName, serverId,
+				profileResolver, new ExternalUsernameCache(noUsername),
+				new ExternalUsernameCache(noUsername), new ExternalUsernameCache(noUsername));
 	}
 
 	private static CentralServerOperations centralServerOperations() {

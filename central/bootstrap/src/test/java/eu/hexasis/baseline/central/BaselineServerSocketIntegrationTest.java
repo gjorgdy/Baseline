@@ -233,6 +233,25 @@ final class BaselineServerSocketIntegrationTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-RLY-010")
+	void rejectsConnectionsUsingTheCentralServerIdBeforeUpdatingMetadata() throws Exception {
+		assertCentralServerIdRejected(CentralSettings.DEFAULT_SERVER_ID);
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-RLY-011")
+	void rejectsConnectionsUsingACustomCentralServerId() throws Exception {
+		String centralServerId = "realm-central";
+		relay.stop(1000);
+		relay = new RelaySocketServer(new InetSocketAddress("127.0.0.1", 0), "/baseline", centralServerId,
+				new ChatScopeConfiguration("baseline", "general"), accounts, () -> null, ignored -> { });
+		relay.start();
+		assertTrue(relay.awaitStarted());
+
+		assertCentralServerIdRejected(centralServerId);
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-AUT-004")
 	void resolvesRegisteredServerIdentityFromTokenWithoutClientSuppliedId() throws Exception {
 		String token = accounts.registerServer("token-owned", "Token Owned");
@@ -833,6 +852,24 @@ final class BaselineServerSocketIntegrationTest {
 		assertTrue(client.connectBlocking(2, java.util.concurrent.TimeUnit.SECONDS));
 		assertTrue(client.awaitOpen(Duration.ofSeconds(2)));
 		return client;
+	}
+
+	private void assertCentralServerIdRejected(String centralServerId) throws Exception {
+		String registeredName = "Registered Central";
+		String token = accounts.registerServer(centralServerId, registeredName);
+		TestWebSocketClient client = connectClient();
+		client.send(BaselineProtocol.frame("HELLO", Map.of(
+				"server_name", "Spoofed Central",
+				"platform", "minecraft",
+				"server_token", token)));
+
+		String errorFrame = client.awaitFrame("ERROR", FRAME_TIMEOUT);
+		assertNotNull(errorFrame);
+		var error = BaselineProtocol.parseFrame(errorFrame);
+		assertTrue(error.data().get("message").getAsString().contains("Central Server ID"));
+		assertTrue(client.awaitClosed(FRAME_TIMEOUT));
+		assertTrue(relay.connectedServerNames().isEmpty());
+		assertEquals(registeredName, accounts.serverDisplayName(centralServerId));
 	}
 
 	private static String helloFrame(String name, String token) {

@@ -3,6 +3,7 @@
 
   const authMode = document.documentElement.dataset.authMode || "loopback";
   const viewerMode = document.documentElement.dataset.viewerMode === "true";
+  const serverName = document.querySelector('meta[name="baseline-server-name"]')?.content || "Central";
 
   onMount(() => {
     import("../../src/main/resources/eu/hexasis/baseline/admin/js/app.js").catch(() => {
@@ -18,7 +19,7 @@
   <header class="topbar-shell">
     <div class="topbar">
       <img class="brand-mark" src="./assets/favicon.png" alt="">
-      <div class="brand-copy"><strong>Central</strong><span>Server administration</span></div>
+      <div class="brand-copy"><strong>{serverName}</strong><span>Server administration</span></div>
       <button id="navigation-toggle" class="quiet-button navigation-toggle" type="button"
               aria-expanded="false" aria-controls="admin-navigation" aria-label="Open navigation">
         <span aria-hidden="true">☰</span>
@@ -305,6 +306,13 @@
             <p id="central-settings-status" class="muted" role="status" aria-live="polite"></p>
             <section class="card settings-panel" aria-labelledby="central-server-settings-title">
               <div class="card-heading"><div><h2 id="central-server-settings-title">Central Server</h2></div></div>
+              <p id="central-environment-notice" class="muted" role="status" aria-live="polite"></p>
+              <label for="central-server-name">Server Name
+                <input id="central-server-name" name="serverName" maxlength="64" autocomplete="off" required>
+              </label>
+              <label for="central-server-id">Server ID
+                <input id="central-server-id" name="serverId" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" autocomplete="off" required>
+              </label>
               <label for="websocket-path">WebSocket path
                 <input id="websocket-path" name="websocketPath" autocomplete="off" placeholder="/baseline">
               </label>

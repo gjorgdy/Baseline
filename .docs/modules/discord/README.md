@@ -14,7 +14,7 @@ Allowlisted guild admins can use `/baseline account link discord-user platform p
 
 Allowlisted guild admins can use `/baseline account import` to import non-bot guild members as Baseline accounts. The optional `role` argument limits the import to members with that Discord role; enabling `link-minecraft` also links a Minecraft account when the member's effective Discord nickname resolves through PlayerDB. Existing links to a different Discord user are left unchanged.
 
-Channel mappings use `*/<channel-id>` for global channels and `<server-id>/<channel-id>` for server-scoped channels. The `/baseline channel link` and `/server channel link` commands accept an optional `display-name`; the configured central channel reference (for example, `baseline/general`) remains accepted as an alias for `*/general`.
+Global role and channel mappings use `<central-server-id>/<id>`; `*/<id>` remains accepted as a compatibility alias. Server-scoped mappings continue to use `<server-id>/<id>`. The `/baseline channel link` and `/server channel link` commands accept an optional `display-name`; the configured central channel reference (for example, `baseline/general`) remains accepted as an alias for the global channel.
 
 Minecraft image uploads are sent to the mapped Discord webhook before the central relay publishes an image-share notice. The notice uses Discord's validated media-proxy URL; if Discord rejects the upload or returns no usable proxy URL, no notice is sent.
 

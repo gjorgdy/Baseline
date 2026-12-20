@@ -37,8 +37,8 @@ export function resourceEditSelect(formId, name, value, label, options) {
   select.append(noneOption);
   options.forEach(optionValue => {
     const option = document.createElement("option");
-    option.value = optionValue;
-    option.textContent = optionValue;
+    option.value = typeof optionValue === "string" ? optionValue : optionValue.value;
+    option.textContent = typeof optionValue === "string" ? optionValue : optionValue.label;
     select.append(option);
   });
   select.value = value ?? "";

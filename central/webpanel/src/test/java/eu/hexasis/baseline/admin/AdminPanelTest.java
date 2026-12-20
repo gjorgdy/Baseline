@@ -97,6 +97,31 @@ final class AdminPanelTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-WEB-026")
+	void rendersTheConfiguredCentralServerNameInBrandedPages() throws Exception {
+		AtomicReference<String> serverName = new AtomicReference<>("Production & <Central>");
+		try (AdminPanel panel = new AdminPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), emptyAdminPanelService(), null,
+				System.currentTimeMillis(), serverName::get)) {
+			panel.start();
+			HttpClient client = HttpClient.newHttpClient();
+			URI baseUri = URI.create("http://127.0.0.1:" + panel.port());
+
+			HttpResponse<String> page = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/overview")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, page.statusCode());
+			assertTrue(page.body().contains("name=\"baseline-server-name\" content=\"Production &amp; &lt;Central&gt;\""));
+
+			serverName.set("Renamed Central");
+			HttpResponse<String> notFound = client.send(
+					HttpRequest.newBuilder(baseUri.resolve("/missing-page")).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertTrue(notFound.body().contains("<strong>Renamed Central</strong>"));
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-WEB-019")
 	void servesEventStreamWithoutOidcOnLoopback() throws Exception {
 		try (AdminPanel panel = new AdminPanel(
@@ -550,7 +575,9 @@ final class AdminPanelTest {
 			assertTrue(scripts.get("channels.js").contains("channel.create"));
 			assertTrue(scripts.get("channels.js").contains("channel.update"));
 			assertTrue(scripts.get("channels.js").contains("channel.delete"));
-			assertTrue(scripts.get("roles.js").contains("renderRoleHierarchy(roles, data.roleParents || [])"));
+			assertTrue(scripts.get("roles.js").contains(
+					"renderRoleHierarchy(roles, data.roleParents || [], data.servers, centralServerName, centralServerId)"));
+			assertTrue(scripts.get("server-scopes.js").contains("formatServerScope"));
 			assertTrue(scripts.get("roles.js").contains("row.append(scopeCell, roleIdCell, nameCell, colorCell, priorityCell, parentCell, actionCell);"));
 			assertTrue(scripts.get("mappings.js").contains("discord.channel.link"));
 			assertTrue(scripts.get("overview.js").contains("data.discordChannels.length + data.discordRoles.length"));
@@ -1272,7 +1299,7 @@ final class AdminPanelTest {
 	private static Map<String, String> fetchJavaScriptModules(HttpClient client, URI baseUri) throws Exception {
 		Map<String, String> scripts = new LinkedHashMap<>();
 		for (String moduleName : List.of("app.js", "audit_log.js", "player_stats.js", "date-range-filter.js", "state.js", "dom.js", "theme.js", "table-search.js",
-				"users.js", "links.js", "servers.js", "channels.js", "roles.js", "mappings.js", "overview.js", "actions.js",
+				"users.js", "links.js", "servers.js", "channels.js", "roles.js", "server-scopes.js", "mappings.js", "overview.js", "actions.js",
 				"relay_traffic.js", "world_map.js", "resource-drafts.js", "viewer-mode.js", "server-startup.js")) {
 			HttpResponse<String> script = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/js/" + moduleName)).GET().build(),

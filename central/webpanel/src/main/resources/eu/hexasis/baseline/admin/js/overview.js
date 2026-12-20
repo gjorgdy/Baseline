@@ -10,6 +10,7 @@ import { appendRelayTraffic, clearRelayTraffic } from "./relay_traffic.js";
 import { reloadForNewServerStartup } from "./server-startup.js";
 import { updateWorldMapServerOptions } from "./world_map.js";
 import { isViewerMode } from "./viewer-mode.js";
+import { formatServerScope } from "./server-scopes.js";
 
 const statsElement = document.querySelector("#stats");
 let eventStream;
@@ -256,7 +257,8 @@ function populateDatalist(id, values) {
   const datalist = document.querySelector(`#${id}`);
   datalist.replaceChildren(...[...new Set(values)].map(value => {
     const option = document.createElement("option");
-    option.value = value;
+    option.value = typeof value === "string" ? value : value.value;
+    if (typeof value !== "string") option.label = value.label;
     return option;
   }));
 }
@@ -283,10 +285,19 @@ function populateSelectOptions(selector, values, defaultValue, placeholder = nul
 }
 
 function renderActionChoices(data) {
+  const centralServerName = data.centralServerName || "Central";
+  const centralServerId = data.centralServerId || "central";
   const serverIds = data.servers.map(server => server.id);
-  const globalChannel = data.globalChannel || "baseline/general";
+  const globalChannel = data.globalChannel || `${centralServerId}/general`;
   populateDatalist("server-options", serverIds);
-  populateDatalist("scope-options", ["*", ...serverIds]);
+  populateDatalist("scope-options", [
+    { value: centralServerId, label: formatServerScope(centralServerId, data.servers,
+      centralServerName, centralServerId) },
+    ...data.servers.map(server => ({
+      value: server.id,
+      label: formatServerScope(server.id, data.servers, centralServerName, centralServerId)
+    }))
+  ]);
   populateSelectOptions("#view-operations select[name=channel]", [globalChannel,
     ...(data.channels || []).map(channel => channel.reference)], globalChannel);
   populateDatalist("channel-options", (data.channels || []).map(channel => channel.reference));
@@ -309,7 +320,8 @@ export function renderOverview(data) {
   renderAccountLinks(data);
   renderActionChoices(data);
   renderServers(data.servers);
-  renderChannels(data.channels || [], data.servers);
+  renderChannels(data.channels || [], data.servers, data.centralServerId || "central",
+    data.centralServerName || "Central");
   renderRoles(data);
   updateWorldMapServerOptions(data.servers);
   renderServerCapacity(data.servers);

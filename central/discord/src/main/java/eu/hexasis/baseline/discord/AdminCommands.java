@@ -514,14 +514,15 @@ final class AdminCommands extends ListenerAdapter {
 					.queue();
 			return;
 		}
-		context.eventTasks().execute("save Discord webhook mapping for channel " + reference.format(), () -> {
+		String channelReference = reference.format(context.accounts().globalServerId());
+		context.eventTasks().execute("save Discord webhook mapping for channel " + channelReference, () -> {
 			boolean replaced = context.accounts().linkDiscordChannel(
 				reference.serverId(), reference.channelId(), displayName,
 					channel.getId(), webhook.getId(), token);
 			System.out.printf("Discord admin %s linked %s to #%s using webhook %s%n",
-					event.getUser().getId(), reference.format(), channel.getName(), webhook.getId());
+					event.getUser().getId(), channelReference, channel.getName(), webhook.getId());
 			String message = replaced ? "Replaced the existing Discord channel mapping for `"
-					+ reference.format() + "` with " : "Linked `" + reference.format() + "` to ";
+					+ channelReference + "` with " : "Linked `" + channelReference + "` to ";
 			event.getHook().editOriginal(message + channel.getAsMention() + " with a dedicated webhook.").queue();
 		}, failure -> {
 			webhook.delete().queue(
@@ -535,8 +536,7 @@ final class AdminCommands extends ListenerAdapter {
 	}
 
 	private void linkRole(SlashCommandInteractionEvent event) throws SQLException {
-		BaselineRoleReference baselineRole = BaselineRoleReference.parse(
-				event.getOption("baseline-role").getAsString());
+		BaselineRoleReference baselineRole = parseRoleReference(event.getOption("baseline-role").getAsString());
 		Role target = event.getOption("discord-role").getAsRole();
 		java.awt.Color discordColor = target.getColor();
 		String roleColor = discordColor == null ? null
@@ -547,7 +547,7 @@ final class AdminCommands extends ListenerAdapter {
 				baselineRole.serverId(), baselineRole.roleId(), target.getId());
 		synchronizer.synchronizeMappedRole(target.getId());
 		context.warnings().checkRole(target);
-		String roleReference = BaselineRoleReference.format(baselineRole.serverId(), baselineRole.roleId());
+		String roleReference = formatRoleReference(baselineRole);
 		System.out.printf("Discord admin %s linked role %s to %s (%s)%n",
 				event.getUser().getId(), roleReference, target.getName(), target.getId());
 		String reply = created
@@ -850,53 +850,56 @@ final class AdminCommands extends ListenerAdapter {
 	private void unlinkChannel(SlashCommandInteractionEvent event, String channel) throws SQLException {
 		BaselineChannelReference reference = validateBaselineChannel(channel);
 		if (context.accounts().unlinkDiscordChannel(reference.serverId(), reference.channelId())) {
-			reply(event, "Removed the Discord channel link for `" + reference.format() + "`.");
+			reply(event, "Removed the Discord channel link for `" + reference.format(context.accounts().globalServerId()) + "`.");
 		} else {
-			reply(event, "No Discord channel link exists for `" + reference.format() + "`.");
+			reply(event, "No Discord channel link exists for `"
+					+ reference.format(context.accounts().globalServerId()) + "`.");
 		}
 	}
 
 	private void unlinkRole(SlashCommandInteractionEvent event) throws SQLException {
-		BaselineRoleReference role = BaselineRoleReference.parse(
-				event.getOption("baseline-role").getAsString());
+		BaselineRoleReference role = parseRoleReference(event.getOption("baseline-role").getAsString());
 		if (context.accounts().unlinkDiscordRole(role.serverId(), role.roleId())) {
-			reply(event, "Removed the Discord role link for `"
-					+ BaselineRoleReference.format(role.serverId(), role.roleId()) + "`.");
+			reply(event, "Removed the Discord role link for `" + formatRoleReference(role) + "`.");
 		} else {
-			reply(event, "No Discord role link exists for `"
-					+ BaselineRoleReference.format(role.serverId(), role.roleId()) + "`.");
+			reply(event, "No Discord role link exists for `" + formatRoleReference(role) + "`.");
 		}
 	}
 
 	private void linkParentRole(SlashCommandInteractionEvent event) throws SQLException {
-		BaselineRoleReference child = BaselineRoleReference.parse(
-				event.getOption("child-role").getAsString());
-		BaselineRoleReference parent = BaselineRoleReference.parse(
-				event.getOption("parent-role").getAsString());
+		BaselineRoleReference child = parseRoleReference(event.getOption("child-role").getAsString());
+		BaselineRoleReference parent = parseRoleReference(event.getOption("parent-role").getAsString());
 		context.accounts().setRoleParent(
 				child.serverId(), child.roleId(), parent.serverId(), parent.roleId());
-		reply(event, "Role `" + BaselineRoleReference.format(child.serverId(), child.roleId())
-				+ "` now inherits `" + BaselineRoleReference.format(parent.serverId(), parent.roleId()) + "`.");
+		reply(event, "Role `" + formatRoleReference(child)
+				+ "` now inherits `" + formatRoleReference(parent) + "`.");
 	}
 
 	private void unlinkParentRole(SlashCommandInteractionEvent event) throws SQLException {
-		BaselineRoleReference child = BaselineRoleReference.parse(
-				event.getOption("child-role").getAsString());
+		BaselineRoleReference child = parseRoleReference(event.getOption("child-role").getAsString());
 		if (context.accounts().removeRoleParent(child.serverId(), child.roleId())) {
-			reply(event, "Removed the parent role from `"
-					+ BaselineRoleReference.format(child.serverId(), child.roleId()) + "`.");
+			reply(event, "Removed the parent role from `" + formatRoleReference(child) + "`.");
 		} else {
-			reply(event, "`" + BaselineRoleReference.format(child.serverId(), child.roleId())
-					+ "` has no parent role.");
+			reply(event, "`" + formatRoleReference(child) + "` has no parent role.");
 		}
 	}
 
 	private BaselineChannelReference validateBaselineChannel(String channel) throws SQLException {
-		BaselineChannelReference reference = BaselineChannelReference.parse(channel, context.globalChannel());
+		BaselineChannelReference reference = BaselineChannelReference.parse(
+				channel, context.globalChannel(), context.accounts().globalServerId());
 		if (reference.serverId() != null && !context.accounts().isRegisteredServer(reference.serverId())) {
 			throw new IllegalArgumentException("Channel must belong to a registered server ID");
 		}
 		return reference;
+	}
+
+	private BaselineRoleReference parseRoleReference(String reference) {
+		return BaselineRoleReference.parse(reference, context.accounts().globalServerId());
+	}
+
+	private String formatRoleReference(BaselineRoleReference reference) {
+		return BaselineRoleReference.format(reference.serverId() == null
+				? context.accounts().globalServerId() : reference.serverId(), reference.roleId());
 	}
 
 	private static void reply(SlashCommandInteractionEvent event, String message) {

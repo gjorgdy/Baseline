@@ -75,6 +75,7 @@ final class RelaySocketServer extends WebSocketServer {
 	private final ScheduledExecutorService registrationTimeoutExecutor;
 	private final Object userSubscriptionLock = new Object();
 	private final String websocketPath;
+	private final String centralServerId;
 	private final Map<BaselineUserSubscription, Set<RelayClientConnection>> userSubscribers = new HashMap<>();
 	private final Map<BaselineUserSubscription, UUID> subscribedAccountIds = new HashMap<>();
 	private final Map<BaselineUserSubscription, BaselineUserUpdate> lastUserUpdates = new HashMap<>();
@@ -121,24 +122,32 @@ final class RelaySocketServer extends WebSocketServer {
 			ChatScopeConfiguration chatScopes, AccountService accountService,
 			Supplier<Integration> discordModule, Consumer<String> logicMessageLogger,
 			Consumer<List<String>> playerIpAddressListener) {
-		this(address, WebSocketPath.DEFAULT_PATH, maxConnections, registrationTimeout,
+		this(address, WebSocketPath.DEFAULT_PATH, CentralSettings.DEFAULT_SERVER_ID, maxConnections, registrationTimeout,
 				chatScopes, accountService, discordModule, logicMessageLogger, playerIpAddressListener);
 	}
 
 	RelaySocketServer(InetSocketAddress address, String websocketPath,
 			ChatScopeConfiguration chatScopes, AccountService accountService,
 			Supplier<Integration> discordModule, Consumer<List<String>> playerIpAddressListener) {
-		this(address, websocketPath, MAX_RELAY_CONNECTIONS, REGISTRATION_TIMEOUT,
+		this(address, websocketPath, CentralSettings.DEFAULT_SERVER_ID, chatScopes, accountService,
+				discordModule, playerIpAddressListener);
+	}
+
+	RelaySocketServer(InetSocketAddress address, String websocketPath, String centralServerId,
+			ChatScopeConfiguration chatScopes, AccountService accountService,
+			Supplier<Integration> discordModule, Consumer<List<String>> playerIpAddressListener) {
+		this(address, websocketPath, centralServerId, MAX_RELAY_CONNECTIONS, REGISTRATION_TIMEOUT,
 				chatScopes, accountService, discordModule, CentralConsole::printLogicMessage, playerIpAddressListener);
 	}
 
-	private RelaySocketServer(InetSocketAddress address, String websocketPath,
+	private RelaySocketServer(InetSocketAddress address, String websocketPath, String centralServerId,
 			int maxConnections, Duration registrationTimeout,
 			ChatScopeConfiguration chatScopes, AccountService accountService,
 			Supplier<Integration> discordModule, Consumer<String> logicMessageLogger,
 			Consumer<List<String>> playerIpAddressListener) {
 		super(address, List.of(new Draft_6455(List.of(), BaselineImageUploadValidator.MAX_FRAME_BYTES)));
 		this.websocketPath = WebSocketPath.normalize(websocketPath);
+		this.centralServerId = java.util.Objects.requireNonNull(centralServerId);
 		if (maxConnections < 1) {
 			throw new IllegalArgumentException("Maximum relay connections must be positive");
 		}
@@ -172,6 +181,10 @@ final class RelaySocketServer extends WebSocketServer {
 		Map<String, String> connected = new java.util.LinkedHashMap<>();
 		clients.forEach((serverId, client) -> connected.put(serverId, client.name));
 		return Map.copyOf(connected);
+	}
+
+	boolean isCentralServerId(String serverId) {
+		return centralServerId.equals(serverId);
 	}
 
 	BaselineServerStatus connectedServerStatus(String serverId) {

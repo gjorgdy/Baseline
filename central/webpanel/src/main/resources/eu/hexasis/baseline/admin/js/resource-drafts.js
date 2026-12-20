@@ -20,7 +20,9 @@ export function addResourceDraft(kind) {
   if (kind === "account") renderAccounts();
   if (kind.startsWith("account-link-")) renderAccountLinks(state.overviewData);
   if (kind === "server") renderServers(state.overviewData.servers);
-  if (kind === "channel") renderChannels(state.overviewData.channels, state.overviewData.servers);
+  if (kind === "channel") renderChannels(
+    state.overviewData.channels, state.overviewData.servers, state.overviewData.centralServerId,
+    state.overviewData.centralServerName);
   if (kind === "role") renderRoles(state.overviewData);
   if (kind === "channel-mapping" || kind === "role-mapping") renderDiscordMappings(state.overviewData);
   document.querySelector(`[data-draft-kind="${kind}"] input:not([type=hidden]), [data-draft-kind="${kind}"] select`)?.focus();
@@ -31,7 +33,9 @@ export function cancelResourceDraft(kind) {
   if (kind === "account") renderAccounts();
   if (kind.startsWith("account-link-")) renderAccountLinks(state.overviewData);
   if (kind === "server") renderServers(state.overviewData.servers);
-  if (kind === "channel") renderChannels(state.overviewData.channels, state.overviewData.servers);
+  if (kind === "channel") renderChannels(
+    state.overviewData.channels, state.overviewData.servers, state.overviewData.centralServerId,
+    state.overviewData.centralServerName);
   if (kind === "role") renderRoles(state.overviewData);
   if (kind === "channel-mapping" || kind === "role-mapping") renderDiscordMappings(state.overviewData);
 }

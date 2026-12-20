@@ -17,6 +17,10 @@ public final class AccountManagementCli {
 	}
 
 	static void runCommandLine(String[] args) throws Exception {
+		runCommandLine(args, CentralEnvironmentSettings.empty());
+	}
+
+	static void runCommandLine(String[] args, CentralEnvironmentSettings centralEnvironmentSettings) throws Exception {
 		Path database = Path.of("data", "baseline.sqlite");
 		int commandStart = 0;
 		if (args.length >= 2 && args[0].equals("--database")) {
@@ -30,7 +34,9 @@ public final class AccountManagementCli {
 
 		String[] command = Arrays.copyOfRange(args, commandStart, args.length);
 		try (AccountService accounts = new AccountService(database)) {
-			run(accounts, command, System.out);
+			CentralSettings settings = centralEnvironmentSettings.applyTo(
+					CentralSettings.fromStoredValuesOrDefaults(accounts.applicationSettings()));
+			run(accounts, command, System.out, settings.serverId());
 		}
 	}
 
@@ -39,6 +45,12 @@ public final class AccountManagementCli {
 	}
 
 	static void run(AccountService accounts, String[] args, PrintStream output) throws SQLException {
+		String centralServerId = CentralSettings.fromStoredValuesOrDefaults(accounts.applicationSettings()).serverId();
+		run(accounts, args, output, centralServerId);
+	}
+
+	private static void run(AccountService accounts, String[] args, PrintStream output, String centralServerId)
+			throws SQLException {
 		if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
 			printHelp(output);
 			return;
@@ -81,7 +93,7 @@ public final class AccountManagementCli {
 				}
 				for (UserRole role : account.roles()) {
 					output.printf("  %s/%s (%s) color=%s priority=%d%n",
-							roleScopeName(role.serverId()), role.roleId(), role.displayName(),
+							roleScopeName(role.serverId(), centralServerId), role.roleId(), role.displayName(),
 							role.color() == null ? "#FFFFFF" : role.color(), role.priority());
 				}
 			}
@@ -127,6 +139,9 @@ public final class AccountManagementCli {
 						? lastArgument : null;
 				int displayNameEnd = profilePictureUrl == null ? args.length : args.length - 1;
 				String displayName = String.join(" ", Arrays.copyOfRange(args, 3, displayNameEnd));
+				if (args[2].equals(centralServerId)) {
+					throw new IllegalArgumentException("Game server ID must not match the Central Server ID");
+				}
 				String token = accounts.registerServer(args[2], displayName, profilePictureUrl);
 				output.printf("Registered server %s (%s)%n", args[2], displayName);
 				output.println("Server token (save this in the game server config): " + token);
@@ -154,23 +169,25 @@ public final class AccountManagementCli {
 								? args[optionsEnd - 1] : null;
 						int displayNameEnd = color == null ? optionsEnd : optionsEnd - 1;
 						String displayName = String.join(" ", Arrays.copyOfRange(args, 4, displayNameEnd));
-						String serverId = roleScope(args[2]);
+						String serverId = roleScope(args[2], centralServerId);
 						accounts.registerRole(serverId, args[3], displayName, color, priority);
 						output.printf("Registered role %s/%s (%s)%n",
-								roleScopeName(serverId), args[3], displayName);
+								roleScopeName(serverId, centralServerId), args[3], displayName);
 					}
 					case "grant", "revoke" -> {
 						if (args.length != 5) {
 							throw usage("role <grant|revoke> <account_id> <server_id|*> <role_id>");
 						}
 						UUID accountId = parseId(args[2]);
-						String serverId = roleScope(args[3]);
+						String serverId = roleScope(args[3], centralServerId);
 						if (args[1].equals("grant")) {
 							accounts.grantRole(accountId, serverId, args[4]);
-							output.printf("Granted %s/%s to %s%n", roleScopeName(serverId), args[4], accountId);
+							output.printf("Granted %s/%s to %s%n",
+									roleScopeName(serverId, centralServerId), args[4], accountId);
 						} else {
 							accounts.revokeRole(accountId, serverId, args[4]);
-							output.printf("Revoked %s/%s from %s%n", roleScopeName(serverId), args[4], accountId);
+							output.printf("Revoked %s/%s from %s%n",
+									roleScopeName(serverId, centralServerId), args[4], accountId);
 						}
 					}
 					default -> throw usage("role <define|grant|revoke> ...");
@@ -205,12 +222,12 @@ public final class AccountManagementCli {
 		return String.join(" ", Arrays.copyOfRange(args, start, args.length));
 	}
 
-	private static String roleScopeName(String serverId) {
-		return serverId == null ? "global" : serverId;
+	private static String roleScopeName(String serverId, String centralServerId) {
+		return CentralServerScope.fromStoredScope(serverId, centralServerId);
 	}
 
-	private static String roleScope(String scope) {
-		return scope.equals("*") ? null : scope;
+	private static String roleScope(String scope, String centralServerId) {
+		return CentralServerScope.toStoredScope(scope, centralServerId);
 	}
 
 	private static void requireLength(String[] args, int expected, String usage) {
