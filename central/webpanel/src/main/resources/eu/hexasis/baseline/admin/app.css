@@ -78,6 +78,8 @@ button:focus-visible, summary:focus-visible { outline: 1px solid var(--accent); 
 .table-scroll { max-width: 100%; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 table { width: max-content; min-width: 100%; border-collapse: collapse; text-align: left; font-size: 11px; }
 th:last-child, td:last-child:not([colspan]) { width: 1%; white-space: nowrap; text-align: right; }
+table.viewer-mode-actions-hidden th[data-actions-column],
+table.viewer-mode-actions-hidden td[data-actions-cell] { display: none !important; width: 0; min-width: 0; padding: 0; border: 0; }
 table.account-identity-table { table-layout: auto; }
 table.account-identity-table th:nth-child(1), table.account-identity-table td:nth-child(1) { width: 180px; }
 table.account-identity-table th:nth-child(2), table.account-identity-table td:nth-child(2) { width: 150px; }
@@ -90,9 +92,13 @@ table.scope-resource-table th:last-child, table.scope-resource-table td:last-chi
 .account-link-id-cell { vertical-align: middle; }
 th { padding: 9px 8px; color: var(--muted); font-size: 9px; font-weight: 500; letter-spacing: .11em; border-bottom: 1px solid var(--border); white-space: nowrap; text-transform: uppercase; }
 td { padding: 11px 8px; border-bottom: 1px solid var(--table-rule); vertical-align: middle; }
-#view-accounts table.account-identity-table td:nth-child(3) { vertical-align: top; }
+#view-accounts table.account-identity-table td:nth-child(4) { vertical-align: top; }
 tbody tr:last-child td { border-bottom: 0; }
 .account-id { color: var(--account-id-color); font-family: inherit; font-size: 10px; }
+.account-links-cell { white-space: nowrap; }
+.account-link-count { display: inline-block; min-width: 1.5em; margin-right: 5px; text-align: right; }
+.account-links-button { width: 25px; height: 25px; padding: 0; line-height: 1; }
+.account-links-button svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .account-navigation-link { color: inherit; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 2px; }
 .account-navigation-link:hover { color: var(--accent); text-decoration: underline; }
 .identity, .role-chip { display: inline-block; margin: 2px 3px 2px 0; padding: 3px 5px; border: 1px solid var(--chip-border); background: var(--chip-background); color: var(--chip-color); font-size: 9px; white-space: nowrap; }

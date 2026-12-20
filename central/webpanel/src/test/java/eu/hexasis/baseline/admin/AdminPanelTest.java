@@ -437,7 +437,7 @@ final class AdminPanelTest {
 			assertTrue(scripts.get("accounts.js").contains("createdTime.title = createdAt.toLocaleString();"));
 			assertTrue(scripts.get("accounts.js").contains("mergeButton.dataset.mergeAccountId = account.id;"));
 			assertEquals(2, scripts.get("accounts.js").split(
-					java.util.regex.Pattern.quote("row.append(idCell, nicknameCell, rolesCell, createdCell, actionCell);"), -1).length - 1);
+					java.util.regex.Pattern.quote("row.append(idCell, nicknameCell, linksCell, rolesCell, createdCell, actionCell);"), -1).length - 1);
 			assertTrue(scripts.get("accounts.js").contains("function updateMinecraftLinkRequirements(usernameInput, uuidInput)"));
 			assertTrue(scripts.get("accounts.js").contains("identityCell.append(node(\"span\", \"identity\", link.externalId));"));
 			assertTrue(scripts.get("servers.js").contains("server.delete"));
@@ -477,6 +477,8 @@ final class AdminPanelTest {
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, styles.statusCode());
 			assertTrue(styles.body().contains("table.account-identity-table { table-layout: auto; }"));
+			assertTrue(styles.body().contains("table.viewer-mode-actions-hidden th[data-actions-column],"));
+			assertTrue(styles.body().contains("table.viewer-mode-actions-hidden td[data-actions-cell] { display: none !important; width: 0; min-width: 0; padding: 0; border: 0; }"));
 			assertTrue(styles.body().contains("table.scope-resource-table { table-layout: fixed; }"));
 			assertTrue(styles.body().contains("table.scope-resource-table th:nth-child(-n+2), table.scope-resource-table td:nth-child(-n+2) { width: 20%; }"));
 			assertTrue(styles.body().contains("table.discord-mapping-table { width: 100%; min-width: 520px; table-layout: fixed; }"));

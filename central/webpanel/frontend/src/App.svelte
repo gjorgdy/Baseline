@@ -89,8 +89,8 @@
           <section class="card">
             <div class="card-heading"><div><h2>Users</h2></div><div class="heading-actions"><input id="account-filter" type="search" data-table-search="#accounts" placeholder="Search users" aria-label="Search users"><button class="quiet-button" type="button" data-create-resource="account">Create user</button></div></div>
             <div class="table-scroll"><table class="account-identity-table">
-              <thead><tr><th>Account ID</th><th>Nickname</th><th>Roles</th><th>Created</th><th data-actions-column>Actions</th></tr></thead>
-              <tbody id="accounts"><tr><td colspan="5" class="muted">Loading users…</td></tr></tbody>
+              <thead><tr><th>Account ID</th><th>Nickname</th><th>Links</th><th>Roles</th><th>Created</th><th data-actions-column>Actions</th></tr></thead>
+              <tbody id="accounts"><tr><td colspan="6" class="muted">Loading users…</td></tr></tbody>
             </table></div>
           </section>
         </div>

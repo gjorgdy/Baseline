@@ -25,7 +25,7 @@ export function renderAccounts() {
   if (!state.accountRows.length) {
     const row = node("tr");
     const cell = node("td", "muted", "No users have been created.");
-    cell.colSpan = 5;
+    cell.colSpan = 6;
     row.append(cell);
     const rows = [row];
     if (state.resourceDrafts.has("account")) rows.push(createAccountDraftRow());
@@ -47,6 +47,9 @@ export function renderAccounts() {
       createdTime.title = createdAt.toLocaleString();
     }
     createdCell.append(createdTime);
+    const linksCell = node("td", "account-links-cell");
+    linksCell.append(node("span", "account-link-count", String(account.links.length)),
+      createAccountLinksNavigationButton(account));
     const rolesCell = node("td");
     renderAccountAssociations(rolesCell, account.roles, account.id);
     const actionCell = node("td");
@@ -56,16 +59,11 @@ export function renderAccounts() {
     mergeButton.dataset.mergeAccountId = account.id;
     mergeButton.disabled = state.accountRows.length < 2;
     if (mergeButton.disabled) mergeButton.title = "At least two users are required to merge.";
-    const linksButton = node("button", "quiet-button small-button", "View links");
-    linksButton.type = "button";
-    linksButton.dataset.accountView = "links";
-    linksButton.dataset.accountId = account.id;
-    linksButton.setAttribute("aria-label", `View links for ${account.nickname || account.id}`);
-    actionGroup.append(editForm, linksButton, mergeButton, recordActionButton("Delete", "account.delete", { accountId: account.id },
+    actionGroup.append(editForm, mergeButton, recordActionButton("Delete", "account.delete", { accountId: account.id },
       `Permanently delete account ${account.nickname || account.id}? Its linked identities and roles will be removed.`,
       "quiet-button small-button destructive-button"));
     actionCell.append(actionGroup);
-    row.append(idCell, nicknameCell, rolesCell, createdCell, actionCell);
+    row.append(idCell, nicknameCell, linksCell, rolesCell, createdCell, actionCell);
     return row;
   }));
   if (state.resourceDrafts.has("account")) accountsElement.append(createAccountDraftRow());
@@ -94,6 +92,7 @@ function createAccountDraftRow() {
   const row = node("tr", "draft-row");
   const idCell = node("td", "muted", "New user");
   const nicknameCell = node("td");
+  const linksCell = node("td", "muted", "0");
   const createdCell = node("td", "muted", "—");
   const rolesCell = node("td", "muted", "Add after creating");
   const actionCell = node("td");
@@ -104,8 +103,25 @@ function createAccountDraftRow() {
   nicknameCell.append(resourceEditInput(form.id, "nickname", "", "Nickname", { maxLength: 32 }));
   actionGroup.append(form, draftCancelButton("account"));
   actionCell.append(actionGroup);
-  row.append(idCell, nicknameCell, rolesCell, createdCell, actionCell);
+  row.append(idCell, nicknameCell, linksCell, rolesCell, createdCell, actionCell);
   return row;
+}
+
+function createAccountLinksNavigationButton(account) {
+  const button = node("button", "quiet-button account-links-button");
+  button.type = "button";
+  button.dataset.accountView = "links";
+  button.dataset.accountId = account.id;
+  button.setAttribute("aria-label", `View links for ${account.nickname || account.id}`);
+  button.title = `View links for ${account.nickname || account.id}`;
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M14 4h6v6M20 4 11 13M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6");
+  icon.append(path);
+  button.append(icon);
+  return button;
 }
 
 function createAccountNavigationLink(account, label) {

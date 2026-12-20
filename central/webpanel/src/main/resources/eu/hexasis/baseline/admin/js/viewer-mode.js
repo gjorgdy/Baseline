@@ -76,7 +76,7 @@ function applyViewerMode() {
   }
 
   document.querySelectorAll(MUTATION_BUTTON_SELECTOR).forEach(button => {
-    setViewerDisabledState(button, true);
+    setViewerDisabledState(button, !button.classList.contains("role-chip"));
   });
   document.querySelectorAll(EDITABLE_CONTROL_SELECTOR).forEach(control => {
     setViewerDisabledState(control);
@@ -88,6 +88,7 @@ function applyViewerActionColumns() {
     header.hidden = viewerMode;
     const columnIndex = Array.from(header.parentElement.cells).indexOf(header);
     const table = header.closest("table");
+    table.classList.toggle("viewer-mode-actions-hidden", viewerMode);
     Array.from(table.tBodies).forEach(body => {
       Array.from(body.rows).forEach(row => {
         const spanningCell = Array.from(row.cells).find(cell => cell.hasAttribute("colspan"));
@@ -104,7 +105,10 @@ function applyViewerActionColumns() {
           return;
         }
         const actionCell = row.cells[columnIndex];
-        if (actionCell) actionCell.hidden = viewerMode;
+        if (actionCell) {
+          actionCell.dataset.actionsCell = "true";
+          actionCell.hidden = viewerMode;
+        }
       });
     });
   });

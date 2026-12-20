@@ -100,7 +100,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
         { platform: "hytale", externalId: "623e4567-e89b-12d3-a456-426614174000", username: "SamHytale" },
         { platform: "secondary-platform", externalId: "secondary-player-id", username: null }
       ],
-      roles: []
+      roles: [{ scope: "global", roleId: "moderator" }]
     }],
     servers: [{
       id: "survival",
@@ -300,6 +300,14 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     userFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const samAccountId = "423e4567-e89b-12d3-a456-426614174000";
     const alexAccountId = "123e4567-e89b-12d3-a456-426614174000";
+    expect([...target.querySelectorAll("#view-accounts thead th")].map(header => header.textContent.trim()))
+      .toEqual(["Account ID", "Nickname", "Links", "Roles", "Created", "Actions"]);
+    const samUserRow = target.querySelector(`#accounts tr[data-account-id="${samAccountId}"]`);
+    const alexUserRow = target.querySelector(`#accounts tr[data-account-id="${alexAccountId}"]`);
+    expect(samUserRow.cells[2].querySelector(".account-link-count").textContent).toBe("4");
+    expect(alexUserRow.cells[2].querySelector(".account-link-count").textContent).toBe("2");
+    expect(samUserRow.cells[2].querySelector("[data-account-view='links']").querySelector("svg")).not.toBeNull();
+    expect(samUserRow.cells[3].textContent).toContain("global/moderator");
     target.querySelector(`#discord-account-links tr[data-account-id="${samAccountId}"] td:first-child a`).click();
     expect(window.location.pathname).toBe("/accounts");
     expect(window.location.search).toBe(`?user=${samAccountId}`);
@@ -636,8 +644,16 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector("#access-role").getAttribute("aria-label")).toBe("Viewer permission");
     await vi.waitFor(() => expect(eventSources).toHaveLength(2));
     const actionHeaders = [...target.querySelectorAll("th[data-actions-column]")];
+    const viewerSamUserRow = target.querySelector(`#accounts tr[data-account-id="${samAccountId}"]`);
     expect(actionHeaders).toHaveLength(10);
     expect(actionHeaders.every(header => header.hidden)).toBe(true);
+    expect(viewerSamUserRow.closest("table").classList.contains("viewer-mode-actions-hidden")).toBe(true);
+    expect(viewerSamUserRow.cells[5].hidden).toBe(true);
+    const viewerRoleChip = viewerSamUserRow.querySelector(".role-chip");
+    expect(viewerRoleChip.hidden).toBe(false);
+    expect(viewerRoleChip.disabled).toBe(true);
+    expect(viewerSamUserRow.querySelector("[data-add-association]").hidden).toBe(true);
+    expect(viewerSamUserRow.cells[2].querySelector("[data-account-view='links']").hidden).toBe(false);
     expect(target.querySelector("#servers tr td:last-child").hidden).toBe(true);
     expect(target.querySelector("#roles td[colspan]").colSpan).toBe(6);
     expect(eventSources[0].closed).toBe(true);
@@ -668,6 +684,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector("#access-role").getAttribute("aria-label")).toBe("Loopback permission");
     await vi.waitFor(() => expect(eventSources).toHaveLength(3));
     expect(actionHeaders.every(header => !header.hidden)).toBe(true);
+    expect(viewerSamUserRow.closest("table").classList.contains("viewer-mode-actions-hidden")).toBe(false);
+    expect(viewerRoleChip.disabled).toBe(false);
     expect(target.querySelector("#servers tr td:last-child").hidden).toBe(false);
     expect(target.querySelector("#roles td[colspan]").colSpan).toBe(7);
     expect(eventSources[2].url).toBe("/api/events");
