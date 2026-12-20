@@ -774,6 +774,12 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(worldMapFilter.classList.contains("page-filter-panel")).toBe(true);
     expect(worldMapFilter.querySelectorAll("[data-clear-filters]")).toHaveLength(1);
     expect(worldMapFilter.querySelector('button[type="submit"]')).toBeNull();
+    const worldMapInfoButton = worldMapFilter.querySelector(".filter-info-button");
+    expect(worldMapInfoButton.getAttribute("aria-label")).toBe("World Map privacy information");
+    expect(worldMapInfoButton.getAttribute("aria-describedby")).toBe("world-map-privacy-tooltip");
+    expect(worldMapFilter.querySelector("#world-map-privacy-tooltip").textContent)
+      .toContain("raw addresses are never shown");
+    expect(worldMapView.querySelector(".world-map-privacy-note")).toBeNull();
     await vi.waitFor(() => expect(target.querySelector("#world-map-locations").textContent).toContain("San Jose"));
     expect(target.querySelectorAll("#world-map-markers circle")).toHaveLength(1);
     expect(target.querySelectorAll("#world-map-svg image")).toHaveLength(4);
@@ -850,6 +856,12 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(statisticsFilter.classList.contains("page-filter-panel")).toBe(true);
     expect(statisticsFilter.querySelectorAll("[data-clear-filters]")).toHaveLength(1);
     expect(statisticsFilter.querySelector('button[type="submit"]')).toBeNull();
+    const statisticsInfoButton = statisticsFilter.querySelector(".filter-info-button");
+    expect(statisticsInfoButton.getAttribute("aria-label")).toBe("Player Stats privacy information");
+    expect(statisticsInfoButton.getAttribute("aria-describedby")).toBe("statistics-privacy-tooltip");
+    expect(statisticsFilter.querySelector("#statistics-privacy-tooltip").textContent)
+      .toContain("retained 180-day history");
+    expect(statisticsView.querySelector(".statistics-privacy-note")).toBeNull();
     await vi.waitFor(() => expect(target.querySelector("#statistics-summary").textContent)
       .toContain("Players online"));
     expect(target.querySelector("#statistics-summary").textContent).toContain("Unique players");

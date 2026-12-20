@@ -369,9 +369,14 @@
           <div class="filter-field"><label for="statistics-user">Player</label><select id="statistics-user" name="userId"><option value="">All players</option></select></div>
           <button type="button" class="quiet-button" data-clear-filters>Clear filters</button>
           <button id="refresh-statistics" class="quiet-button" type="button">Refresh</button>
+          <div class="filter-info">
+            <button type="button" class="filter-info-button" aria-label="Player Stats privacy information" aria-describedby="statistics-privacy-tooltip">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16v-4m0-4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z" /></svg>
+            </button>
+            <span id="statistics-privacy-tooltip" class="filter-info-tooltip" role="tooltip">Sessions are keyed by Baseline account; only Minecraft-linked accounts appear in the player filter. First-seen counts use the retained 180-day history. Selecting one player hides general unique-player and chat/relay aggregates. Active-session time is clipped to the selected date range.</span>
+          </div>
         </form>
         <p id="statistics-status" class="muted" role="status" aria-live="polite">Loading player statistics…</p>
-        <p class="muted statistics-privacy-note">Sessions are keyed by Baseline account; only Minecraft-linked accounts appear in the player filter. First-seen counts use the retained 180-day history. Selecting one player hides general unique-player and chat/relay aggregates. Active-session time is clipped to the selected date range.</p>
         <div id="statistics-summary" class="stats-grid" aria-live="polite"></div>
         <section class="card statistics-chart-card" aria-labelledby="statistics-activity-title">
           <div class="card-heading"><div><h2 id="statistics-activity-title">Joins and active players</h2><p class="muted">Hourly for periods up to 24 hours; daily for longer periods, UTC.</p></div></div>
@@ -416,8 +421,13 @@
           </div>
           <div class="filter-field"><label for="world-map-server">Server</label><select id="world-map-server" name="serverId"><option value="">All servers</option></select></div>
           <button type="button" class="quiet-button" data-clear-filters>Clear filters</button>
+          <div class="filter-info">
+            <button type="button" class="filter-info-button" aria-label="World Map privacy information" aria-describedby="world-map-privacy-tooltip">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16v-4m0-4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z" /></svg>
+            </button>
+            <span id="world-map-privacy-tooltip" class="filter-info-tooltip" role="tooltip">Approximate city-level IP geolocation is provided by ipwho.is. Only public IPs are looked up; map coordinates are rounded and raw addresses are never shown. The map loads four world tiles from OpenStreetMap when opened; this reveals your browser IP and map-tile requests to that service, but not player coordinates.</span>
+          </div>
         </form>
-        <p class="muted world-map-privacy-note">Approximate city-level IP geolocation is provided by ipwho.is. Only public IPs are looked up; map coordinates are rounded and raw addresses are never shown. The map loads four world tiles from OpenStreetMap when opened; this reveals your browser IP and map-tile requests to that service, but not player coordinates.</p>
         <p id="world-map-status" class="muted" role="status" aria-live="polite">Select World Map to load session locations.</p>
         <div class="world-map-layout">
           <section class="card world-map-card" aria-label="World map of player session concentrations">

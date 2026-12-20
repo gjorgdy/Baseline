@@ -591,6 +591,9 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains("button[data-create-resource]:hover { color: var(--button-text); border-color: var(--button-border); background: var(--button-hover-background); }"));
 			assertTrue(styles.body().contains(".nav-group { display: grid; gap: 5px; }"));
 			assertTrue(styles.body().contains(".page-filter-panel { padding: 10px; border: 1px solid var(--border); border-left: 2px solid var(--accent); background: var(--surface); }"));
+			assertTrue(styles.body().contains(".filter-info { position: relative; align-self: end; }"));
+			assertTrue(styles.body().contains(".filter-info-tooltip { display: none; position: absolute;"));
+			assertTrue(styles.body().contains(".filter-info:hover .filter-info-tooltip, .filter-info:focus-within .filter-info-tooltip { display: block; }"));
 			assertTrue(styles.body().contains(".overview-grid { grid-auto-rows: 1fr; }"));
 			assertTrue(styles.body().contains(".overview-trend-panel { display: flex; flex-direction: column; }"));
 			assertTrue(styles.body().contains(".overview-trend-panel .overview-activity-trend { display: flex; flex: 1; flex-direction: column; min-height: 0; }"));
