@@ -13,6 +13,7 @@ import { isViewerMode } from "./viewer-mode.js";
 
 const statsElement = document.querySelector("#stats");
 let eventStream;
+let heartbeatRefreshInterval;
 
 function renderStats(stats) {
   const values = [
@@ -103,14 +104,16 @@ function renderServerCapacity(servers) {
     const capacity = node("div", "overview-server-capacity");
     const hasCapacity = Number.isFinite(server.playerCount) && Number.isFinite(server.maxPlayers)
       && server.maxPlayers > 0;
+    const values = node("span", "muted");
     if (hasCapacity) {
       const playerCount = Math.max(0, server.playerCount);
       const maxPlayers = Math.max(1, server.maxPlayers);
-      const label = node("span", "", `${playerCount} / ${maxPlayers} players · ${formatUptime(server.uptimeSeconds)}`);
-      capacity.append(label);
+      values.append(`${playerCount} / ${maxPlayers} players · ${formatUptime(server.uptimeSeconds)} · Heartbeat: `);
     } else {
-      capacity.append(node("span", "muted", "Capacity unavailable"));
+      values.append("Capacity unavailable · Heartbeat: ");
     }
+    values.append(formatHeartbeatTime(server.lastHeartbeatAtMillis, true));
+    capacity.append(values);
     row.append(capacity);
     return row;
   }));
@@ -125,6 +128,35 @@ function formatUptime(uptimeSeconds) {
   if (days) return `${days}d ${hours}h uptime`;
   if (hours) return `${hours}h ${remainingMinutes}m uptime`;
   return `${remainingMinutes}m uptime`;
+}
+
+function formatHeartbeatTime(heartbeatAtMillis, relativeToNow = false) {
+  if (!Number.isFinite(heartbeatAtMillis)) return node("span", "", "Unavailable");
+  const heartbeatAt = new Date(heartbeatAtMillis);
+  if (Number.isNaN(heartbeatAt.getTime())) return node("span", "", "Unavailable");
+  const displayTime = relativeToNow ? formatTimeAgo(heartbeatAt.getTime())
+    : heartbeatAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
+  const time = node("time", "muted", displayTime);
+  time.dateTime = heartbeatAt.toISOString();
+  if (relativeToNow) time.dataset.relativeTime = String(heartbeatAt.getTime());
+  return time;
+}
+
+function formatTimeAgo(timestamp) {
+  const elapsedSeconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+  if (elapsedSeconds < 60) return `${elapsedSeconds}s ago`;
+  const elapsedMinutes = Math.floor(elapsedSeconds / 60);
+  if (elapsedMinutes < 60) return `${elapsedMinutes}m ago`;
+  const elapsedHours = Math.floor(elapsedMinutes / 60);
+  if (elapsedHours < 24) return `${elapsedHours}h ago`;
+  return `${Math.floor(elapsedHours / 24)}d ago`;
+}
+
+function updateRelativeHeartbeatTimes() {
+  document.querySelectorAll("time[data-relative-time]").forEach(time => {
+    const timestamp = Number(time.dataset.relativeTime);
+    if (Number.isFinite(timestamp)) time.textContent = formatTimeAgo(timestamp);
+  });
 }
 
 function renderRecentPlayerActivity(events) {
@@ -271,7 +303,8 @@ function renderDiscordStatus(discordStatus) {
   const rows = [
     ["Bot connection", node("span", connected ? "status online" : "status offline",
       connected ? "Connected" : "Disconnected")],
-    [discordStatus.guildName || "Configured guild", onlineUsers === 1 ? "1 online user" : `${onlineUsers} online users`]
+    [discordStatus.guildName || "Configured guild", onlineUsers === 1 ? "1 online user" : `${onlineUsers} online users`],
+    ["Last heartbeat", formatHeartbeatTime(discordStatus.lastHeartbeatAtMillis, true)]
   ];
   renderList(document.querySelector("#overview-discord-status"), rows, "Discord status unavailable.");
 }
@@ -327,6 +360,9 @@ export async function refreshOverview() {
 }
 
 export function connectOverviewEvents() {
+  if (heartbeatRefreshInterval === undefined) {
+    heartbeatRefreshInterval = window.setInterval(updateRelativeHeartbeatTimes, 1000);
+  }
   const connectionStatus = document.querySelector("#connection-status");
   const connect = () => {
     const url = isViewerMode() ? "/api/events?viewer=true" : "/api/events";

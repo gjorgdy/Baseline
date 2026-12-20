@@ -366,6 +366,7 @@ final class RelayClientConnection {
 				sendError("Status platform does not match this connection");
 				return;
 			}
+			relay.recordHeartbeat(id, System.currentTimeMillis());
 			BaselineServerStatus previousStatus = latestStatus;
 			latestStatus = status;
 			if (previousStatus == null

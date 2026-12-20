@@ -157,6 +157,25 @@ final class BaselineServerSocketIntegrationTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-RLY-009")
+	void retainsTheLastServerHeartbeatAfterDisconnect() throws Exception {
+		TestWebSocketClient client = connectAuthenticatedServer(
+				"survival", "Survival", accounts.registerServer("survival", "Survival"));
+		long heartbeatWindowStart = System.currentTimeMillis();
+		client.send(BaselineProtocol.encodeServerStatus(new BaselineServerStatus(
+				"survival", "Survival", 10, 20,
+				List.of(new BaselineServerStatus.Player(PLAYER_ID, "Alex")))));
+		assertNotNull(client.awaitFrame("PLAYER_PRESENCE", FRAME_TIMEOUT));
+
+		Long heartbeatAtMillis = relay.lastHeartbeatAtMillis("survival");
+		assertNotNull(heartbeatAtMillis);
+		assertTrue(heartbeatAtMillis >= heartbeatWindowStart);
+		client.closeBlocking();
+		assertTrue(awaitCondition(() -> relay.connectedServerNames().isEmpty(), FRAME_TIMEOUT));
+		assertEquals(heartbeatAtMillis, relay.lastHeartbeatAtMillis("survival"));
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-LOG-001")
 	void logsRelayLogicButNotChatOrGameEvents() throws Exception {
 		PrintStream originalOutput = System.out;

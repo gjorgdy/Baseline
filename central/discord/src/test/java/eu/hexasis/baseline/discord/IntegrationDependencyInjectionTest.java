@@ -5,6 +5,7 @@ import net.dv8tion.jda.api.OnlineStatus;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.User;
+import net.dv8tion.jda.api.events.GatewayPingEvent;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -19,8 +20,26 @@ import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class IntegrationDependencyInjectionTest {
+	@Test
+	@Tag("TestID=VCS-UT-DIS-003")
+	void recordsTheTimeOfDiscordGatewayHeartbeatUpdates() {
+		JDA jda = proxy(JDA.class, (proxy, method, arguments) -> switch (method.getName()) {
+			case "getGatewayPing", "getResponseTotal" -> 42L;
+			default -> null;
+		});
+		GatewayHeartbeatListener listener = new GatewayHeartbeatListener();
+		assertNull(listener.lastHeartbeatAtMillis());
+		long heartbeatWindowStart = System.currentTimeMillis();
+
+		listener.onGatewayPing(new GatewayPingEvent(jda, -1));
+
+		assertTrue(listener.lastHeartbeatAtMillis() >= heartbeatWindowStart);
+	}
+
 	@Test
 	@Tag("TestID=VCS-UT-DI-005")
 	void integrationPassesItsDependenciesToTheInjectedListenerFactory() {

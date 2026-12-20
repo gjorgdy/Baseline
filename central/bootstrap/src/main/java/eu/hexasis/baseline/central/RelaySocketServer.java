@@ -59,6 +59,7 @@ final class RelaySocketServer extends WebSocketServer {
 	final Map<String, RelayClientConnection> clients = new ConcurrentHashMap<>();
 	final Map<WebSocket, RelayClientConnection> connections = new ConcurrentHashMap<>();
 
+	private final Map<String, Long> serverHeartbeatAtMillis = new ConcurrentHashMap<>();
 	private final ChatScopeConfiguration chatScopes;
 	private final AccountService accountService;
 	private final Consumer<String> roleAssignmentChangeListener = this::refreshWhitelistsForRoleScope;
@@ -176,6 +177,14 @@ final class RelaySocketServer extends WebSocketServer {
 	BaselineServerStatus connectedServerStatus(String serverId) {
 		RelayClientConnection client = clients.get(serverId);
 		return client == null ? null : client.latestStatus;
+	}
+
+	Long lastHeartbeatAtMillis(String serverId) {
+		return serverHeartbeatAtMillis.get(serverId);
+	}
+
+	void recordHeartbeat(String serverId, long heartbeatAtMillis) {
+		serverHeartbeatAtMillis.merge(serverId, heartbeatAtMillis, Math::max);
 	}
 
 	void refreshWhitelists() throws IOException {

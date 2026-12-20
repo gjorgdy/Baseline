@@ -722,6 +722,22 @@ final class CentralAdminPanelServiceTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-OVW-004")
+	void overviewIncludesTheLastServerHeartbeatTimestamp() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("overview-heartbeat.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+			long heartbeatAtMillis = 1_700_000_000_000L;
+			CentralServerOperations server = centralServerOperations(Map.of(), Map.of(),
+					Map.of("survival", heartbeatAtMillis));
+
+			JsonObject serverJson = createService(accounts, server).overview()
+					.getAsJsonArray("servers").get(0).getAsJsonObject();
+
+			assertEquals(heartbeatAtMillis, serverJson.get("lastHeartbeatAtMillis").getAsLong());
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-HYT-011")
 	void dashboardShowsHytalePlatformLiveAndWhitelistProfiles() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("hytale-admin-panel.sqlite"))) {
@@ -920,6 +936,12 @@ final class CentralAdminPanelServiceTest {
 
 	private static CentralServerOperations centralServerOperations(
 			Map<String, String> connectedServers, Map<String, BaselineServerStatus> serverStatuses) {
+		return centralServerOperations(connectedServers, serverStatuses, Map.of());
+	}
+
+	private static CentralServerOperations centralServerOperations(
+			Map<String, String> connectedServers, Map<String, BaselineServerStatus> serverStatuses,
+			Map<String, Long> heartbeatAtMillis) {
 		return new CentralServerOperations() {
 			@Override
 			public Map<String, String> connectedServerNames() {
@@ -934,6 +956,11 @@ final class CentralAdminPanelServiceTest {
 			@Override
 			public BaselineServerStatus connectedServerStatus(String serverId) {
 				return serverStatuses.get(serverId);
+			}
+
+			@Override
+			public Long lastHeartbeatAtMillis(String serverId) {
+				return heartbeatAtMillis.get(serverId);
 			}
 
 			@Override

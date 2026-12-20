@@ -29,6 +29,11 @@ interface CentralServerOperations {
 	/** Returns the latest status snapshot for a connected server, or null when it is offline. */
 	BaselineServerStatus connectedServerStatus(String serverId);
 
+	/** Returns the time of the most recently received heartbeat for a server, or null when none was received. */
+	default Long lastHeartbeatAtMillis(String serverId) {
+		return null;
+	}
+
 	/** Returns the configured Baseline channel used as the central global channel reference. */
 	String adminGlobalChannel();
 

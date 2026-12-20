@@ -109,6 +109,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 			discordStatus.addProperty("connected", integration.isConnected());
 			discordStatus.addProperty("guildName", integration.connectedGuildName());
 			discordStatus.addProperty("onlineUsers", onlineDiscordUsers);
+			discordStatus.addProperty("lastHeartbeatAtMillis", integration.lastHeartbeatAtMillis());
 			overview.add("discordStatus", discordStatus);
 		}
 		overview.add("statistics", statisticsJson);
@@ -178,6 +179,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 			BaselineServerStatus liveStatus = server.connectedServerStatus(entry.getKey());
 			serverJson.addProperty("online", connected);
 			serverJson.addProperty("health", !connected ? "offline" : liveStatus == null ? "waiting" : "healthy");
+			serverJson.addProperty("lastHeartbeatAtMillis", server.lastHeartbeatAtMillis(entry.getKey()));
 			serverJson.add("playerCount", liveStatus == null ? JsonNull.INSTANCE
 					: new JsonPrimitive(liveStatus.players().size()));
 			serverJson.add("maxPlayers", liveStatus == null ? JsonNull.INSTANCE

@@ -32,6 +32,7 @@ public final class Integration implements AutoCloseable {
 	private final DiscordListenerFactory listenerFactory;
 	private final Warnings warnings;
 	private final EventTaskExecutor eventTasks;
+	private final GatewayHeartbeatListener gatewayHeartbeatListener = new GatewayHeartbeatListener();
 	private volatile JDA jda;
 	private volatile DiscordListenerComponents listeners;
 	private Consumer<UUID> accountChangeListener;
@@ -61,6 +62,7 @@ public final class Integration implements AutoCloseable {
 		jda = JDABuilder.createDefault(configuration.token(),
 						GatewayIntent.GUILD_MESSAGES, GatewayIntent.MESSAGE_CONTENT, GatewayIntent.GUILD_MEMBERS,
 						GatewayIntent.GUILD_PRESENCES)
+				.addEventListeners(gatewayHeartbeatListener)
 				.setMemberCachePolicy(MemberCachePolicy.ALL)
 				.build()
 				.awaitReady();
@@ -173,6 +175,11 @@ public final class Integration implements AutoCloseable {
 	public boolean isConnected() {
 		JDA activeJda = jda;
 		return activeJda != null && activeJda.getStatus() == JDA.Status.CONNECTED;
+	}
+
+	/** Returns the time of the most recently acknowledged Discord gateway heartbeat, or null before the first one. */
+	public Long lastHeartbeatAtMillis() {
+		return gatewayHeartbeatListener.lastHeartbeatAtMillis();
 	}
 
 	/** Returns online human guild members plus the connected bot itself. */

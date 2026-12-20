@@ -130,6 +130,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       playerCount: 1,
       maxPlayers: 20,
       uptimeSeconds: 120,
+      lastHeartbeatAtMillis: 1700000000000,
       whitelistedPlayers: []
     }, {
       id: "hytale",
@@ -141,6 +142,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       playerCount: null,
       maxPlayers: null,
       uptimeSeconds: null,
+      lastHeartbeatAtMillis: null,
       liveStatus: null,
       whitelistedPlayers: []
     }],
@@ -168,7 +170,9 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       { timestamp: Date.now() - 60_000, onlinePlayers: 2 },
       { timestamp: Date.now(), onlinePlayers: 4 }
     ],
-    discordStatus: { connected: true, guildName: "Baseline Guild", onlineUsers: 7 }
+    discordStatus: {
+      connected: true, guildName: "Baseline Guild", onlineUsers: 7, lastHeartbeatAtMillis: 1700000000000
+    }
   };
   const fetchMock = vi.fn(async (input, options = {}) => {
     const url = String(input);
@@ -226,6 +230,11 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     }
   });
 
+  const intervalCalls = [];
+  const intervalSpy = vi.spyOn(window, "setInterval").mockImplementation((callback, delay) => {
+    intervalCalls.push({ callback, delay });
+    return intervalCalls.length;
+  });
   document.head.replaceChildren(
     Object.assign(document.createElement("link"), { id: "theme-stylesheet" }),
     Object.assign(document.createElement("meta"), { name: "csrf-token", content: "test-csrf-token" })
@@ -329,8 +338,15 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(overviewServers).toHaveLength(2);
     expect(overviewServers[0].textContent).toContain("1 / 20 players");
     expect(overviewServers[0].querySelector(".overview-capacity-bar")).toBeNull();
+    expect(overviewServers[0].textContent).toContain("Heartbeat:");
+    expect(overviewServers[0].querySelector(".overview-server-capacity").children).toHaveLength(1);
+    expect(overviewServers[0].querySelector(".overview-server-capacity time").textContent)
+      .toMatch(/^\d+[smhd] ago$/);
+    expect(overviewServers[0].querySelector(".overview-server-capacity time").dateTime)
+      .toBe("2023-11-14T22:13:20.000Z");
     expect(overviewServers[0].querySelector(".status.online").textContent).toBe("Healthy");
     expect(overviewServers[1].querySelector(".status.offline").textContent).toBe("Offline");
+    expect(overviewServers[1].textContent).toContain("Capacity unavailable · Heartbeat: Unavailable");
     eventSources[0].emit("overview", { ...overviewData, servers: [...overviewData.servers].reverse() });
     expect([...target.querySelectorAll("#overview-servers .overview-server-row strong")]
       .map(serverName => serverName.textContent)).toEqual(["Survival", "Hytale"]);
@@ -354,6 +370,22 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     ]);
     expect(target.querySelector("#overview-discord-panel").hidden).toBe(false);
     expect(target.querySelector("#overview-discord-status").textContent).toContain("Connected");
+    expect(target.querySelector("#overview-discord-status .list-row:last-child strong").textContent)
+      .toBe("Last heartbeat");
+    const discordHeartbeat = target.querySelector("#overview-discord-status .list-row:last-child time");
+    expect(discordHeartbeat.textContent).toMatch(/^\d+[smhd] ago$/);
+    expect(discordHeartbeat.classList.contains("muted")).toBe(true);
+    expect(discordHeartbeat.dateTime).toBe("2023-11-14T22:13:20.000Z");
+    expect(intervalSpy).toHaveBeenCalledWith(expect.any(Function), 1000);
+    const heartbeatRefresh = intervalCalls.find(({ delay }) => delay === 1000).callback;
+    const currentTime = vi.spyOn(Date, "now").mockReturnValue(1_700_000_001_000);
+    heartbeatRefresh();
+    expect(target.querySelector(".overview-server-capacity time").textContent).toBe("1s ago");
+    expect(discordHeartbeat.textContent).toBe("1s ago");
+    currentTime.mockReturnValue(1_700_000_002_000);
+    heartbeatRefresh();
+    expect(target.querySelector(".overview-server-capacity time").textContent).toBe("2s ago");
+    expect(discordHeartbeat.textContent).toBe("2s ago");
     expect(target.querySelector('#overview-discord-panel [data-open-view="status"]')).not.toBeNull();
     expect(target.querySelector("#overview-audit-panel").hidden).toBe(false);
     expect(target.querySelector("#overview-audit-panel .card-heading p")).toBeNull();
@@ -988,6 +1020,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
   } finally {
     unmount(component);
     target.remove();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }
 });

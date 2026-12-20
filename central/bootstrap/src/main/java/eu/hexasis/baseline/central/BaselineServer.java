@@ -258,6 +258,11 @@ final class BaselineServer implements CentralServerOperations {
 		return relay == null ? null : relay.connectedServerStatus(serverId);
 	}
 
+	@Override
+	public Long lastHeartbeatAtMillis(String serverId) {
+		return relay == null ? null : relay.lastHeartbeatAtMillis(serverId);
+	}
+
 	void refreshWhitelists() throws IOException {
 		if (relay != null) {
 			relay.refreshWhitelists();
