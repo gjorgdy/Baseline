@@ -12,5 +12,4 @@
 - [x] Collapse telescoping constructors into canonical constructors or builders.
 - [x] Inject resolvers, clients, statistics services, and Discord listener factories instead of constructing them in convenience constructors.
 - [x] Decouple `CentralAdminPanelService` from concrete `BaselineServer` and static CLI argument handling.
-- [x] Add DI wiring tests for repository selection, multiple listeners, and admin/Discord composition; pass the central build.
-- [ ] Pass the full repository build; blocked by pre-existing duplicate `MinecraftGameServerConfigDefaults` packaging in `:minecraft:neoforge:jar`.
+- [x] Add DI wiring tests for repository selection, multiple listeners, and admin/Discord composition; pass central and full repository builds.
