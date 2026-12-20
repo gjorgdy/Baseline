@@ -606,6 +606,8 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains(".overview-server-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-width: 0; }"));
 			assertTrue(styles.body().contains(".overview-server-heading > .status { justify-self: end; }"));
 			assertTrue(styles.body().contains(".overview-player-activity { display: grid; max-height: 132px; overflow-y: auto; overscroll-behavior: contain; }"));
+			String normalizedStyles = styles.body().replaceAll("\\s+", " ");
+			assertTrue(normalizedStyles.contains(".scroll-fade-active { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent 100%); mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent 100%); }"));
 			assertTrue(styles.body().contains(".overview-audit-list { display: grid; max-height: 132px; overflow-y: auto; overscroll-behavior: contain; }"));
 			assertTrue(styles.body().contains(".link-user-filter-control { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; width: min(100%, 360px); margin: 0; }"));
 			assertTrue(styles.body().contains("#view-operations .management-grid { margin-top: 0; }"));

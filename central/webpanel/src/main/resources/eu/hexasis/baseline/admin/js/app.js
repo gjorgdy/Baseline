@@ -12,6 +12,7 @@ import { initializeTableSearch } from "./table-search.js";
 import { initializeFilterClearButtons } from "./filter-clear.js";
 import { initializeTheme } from "./theme.js";
 import { initializeSettings } from "./settings.js";
+import { initializeScrollFade } from "./scroll-fade.js";
 import { initializeWorldMap } from "./world_map.js";
 import { initializeViewerMode, isViewerMode } from "./viewer-mode.js";
 
@@ -113,6 +114,7 @@ initializeTheme();
 initializeSettings();
 initializeTableSearch();
 initializeFilterClearButtons();
+initializeScrollFade();
 connectOverviewEvents();
 document.querySelectorAll("[data-view-target]").forEach(link => link.addEventListener("click", event => {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

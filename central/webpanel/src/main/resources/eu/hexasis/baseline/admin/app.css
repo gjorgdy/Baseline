@@ -402,6 +402,10 @@ td:last-child:not([colspan]) > .resource-actions, td:last-child:not([colspan]) >
 }
 #view-audit .audit-log-table-scroll th:nth-child(3),
 #view-audit .audit-log-table-scroll td:nth-child(3) { max-width: 40ch; white-space: normal; overflow-wrap: anywhere; }
+.scroll-fade-active {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent 100%);
+}
 @media (max-width: 760px) {
   .statistics-tables { grid-template-columns: 1fr; }
   .statistics-tables > .card:last-child { grid-column: auto; }
