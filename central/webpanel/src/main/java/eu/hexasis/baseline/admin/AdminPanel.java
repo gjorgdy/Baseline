@@ -42,6 +42,7 @@ public final class AdminPanel implements AutoCloseable {
 	private final HttpServer server;
 	private final AdminPanelService service;
 	private final AdminAuthenticator authenticator;
+	private final long startupTimeMillis;
 	private final AdminSession loopbackSession;
 	private final ExecutorService executor;
 	private final ExecutorService eventStreamExecutor;
@@ -59,6 +60,23 @@ public final class AdminPanel implements AutoCloseable {
 	 */
 	public AdminPanel(InetSocketAddress address, AdminPanelService service, AdminAuthenticator authenticator)
 			throws IOException {
+		this(address, service, authenticator, System.currentTimeMillis());
+	}
+
+	/**
+	 * Creates an admin panel that reports the startup time of its central server to connected web clients.
+	 *
+	 * @param address loopback address or any-local address and HTTP port
+	 * @param service service that supplies panel data and operations
+	 * @param authenticator OIDC authenticator, or null to allow loopback-only local access
+	 * @param startupTimeMillis cached central server startup time in milliseconds since the epoch
+	 * @throws IOException if the HTTP server cannot bind to the address
+	 * @throws IllegalArgumentException if the address is not allowed for the authentication mode, a required dependency
+	 *                                  is null, or startupTimeMillis is not positive
+	 */
+	public AdminPanel(
+			InetSocketAddress address, AdminPanelService service, AdminAuthenticator authenticator, long startupTimeMillis)
+			throws IOException {
 		if (address == null || address.getAddress() == null
 				|| (!address.getAddress().isLoopbackAddress() && !address.getAddress().isAnyLocalAddress())) {
 			throw new IllegalArgumentException("The admin panel must bind to a loopback or any-local address");
@@ -69,8 +87,12 @@ public final class AdminPanel implements AutoCloseable {
 		if (authenticator == null && !address.getAddress().isLoopbackAddress()) {
 			throw new IllegalArgumentException("The admin panel must bind to loopback when OIDC is not configured");
 		}
+		if (startupTimeMillis <= 0) {
+			throw new IllegalArgumentException("Central server startup time must be positive");
+		}
 		this.service = service;
 		this.authenticator = authenticator;
+		this.startupTimeMillis = startupTimeMillis;
 		loopbackSession = authenticator == null
 				? new AdminSession("local-loopback", "local-loopback", UUID.randomUUID().toString(),
 						Long.MAX_VALUE, Long.MAX_VALUE, false)
@@ -191,6 +213,7 @@ public final class AdminPanel implements AutoCloseable {
 				case "/js/actions.js" -> serveAsset(exchange, "js/actions.js", "text/javascript; charset=utf-8");
 				case "/js/resource-drafts.js" -> serveAsset(exchange, "js/resource-drafts.js", "text/javascript; charset=utf-8");
 				case "/js/viewer-mode.js" -> serveAsset(exchange, "js/viewer-mode.js", "text/javascript; charset=utf-8");
+				case "/js/server-startup.js" -> serveAsset(exchange, "js/server-startup.js", "text/javascript; charset=utf-8");
 				case "/js/admin-app.js" -> serveAsset(exchange, "js/admin-app.js", "text/javascript; charset=utf-8");
 				case "/api/overview" -> serveOverview(exchange);
 				case "/api/settings" -> serveSettings(exchange);
@@ -456,6 +479,7 @@ public final class AdminPanel implements AutoCloseable {
 		}
 		try (var writer = new BufferedWriter(new OutputStreamWriter(
 				exchange.getResponseBody(), StandardCharsets.UTF_8))) {
+			writeSseEvent(writer, "server-started", Long.toString(startupTimeMillis));
 			String lastOverview = null;
 			long lastHeartbeat = System.nanoTime();
 			long nextOverviewPoll = 0;

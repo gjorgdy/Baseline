@@ -32,6 +32,7 @@ final class BaselineServer implements CentralServerOperations {
 	private final boolean adminPanelEnabled;
 	private final boolean adminAuthenticationEnabled;
 	private final CentralRuntimeServices runtimeServices;
+	private final long startupTimeMillis = System.currentTimeMillis();
 	private final CentralConsole console;
 	private volatile RelaySocketServer relay;
 	private volatile Integration discordModule;
@@ -56,6 +57,10 @@ final class BaselineServer implements CentralServerOperations {
 		this.adminAuthenticationEnabled = adminAuthenticationEnabled;
 		this.runtimeServices = java.util.Objects.requireNonNull(runtimeServices);
 		console = runtimeServices.consoleFactory().apply(this);
+	}
+
+	long startupTimeMillis() {
+		return startupTimeMillis;
 	}
 
 	void broadcastConsoleFrame(String frame) {

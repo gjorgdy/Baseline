@@ -6,6 +6,7 @@ import { node, showToast } from "./dom.js";
 import { renderRoles } from "./roles.js";
 import { renderServers } from "./servers.js";
 import { appendRelayTraffic, clearRelayTraffic } from "./relay-traffic.js";
+import { reloadForNewServerStartup } from "./server-startup.js";
 import { updateWorldMapServerOptions } from "./world-map.js";
 import { isViewerMode } from "./viewer-mode.js";
 
@@ -174,6 +175,9 @@ export function connectOverviewEvents() {
     eventStream.addEventListener("open", () => {
       connectionStatus.textContent = "Live updates connected";
       connectionStatus.dataset.state = "connected";
+    });
+    eventStream.addEventListener("server-started", event => {
+      reloadForNewServerStartup(event.data);
     });
     eventStream.addEventListener("overview", event => {
       try {

@@ -113,7 +113,8 @@ public final class Main {
 								relay::broadcastDiscordMessage, profileResolver, listenerFactory,
 								discordWarnings, discordEventTasks),
 						server -> new AdminPanel(new InetSocketAddress(adminListenHost, adminListenPort),
-								createAdminPanelService(accounts, server, profileResolver, discordEnvironment), authenticator));
+								createAdminPanelService(accounts, server, profileResolver, discordEnvironment), authenticator,
+								server.startupTimeMillis()));
 				new BaselineServer(host, port, adminHost, adminPort,
 						chatScopes, accounts, storedSettings.websocketPath(), effectiveDiscord,
 						adminEnabled, authenticator != null, runtimeServices).run();

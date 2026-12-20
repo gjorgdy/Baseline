@@ -72,6 +72,24 @@ final class AdminPanelTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-WEB-023")
+	void sendsCachedCentralStartupTimeWhenEventStreamConnects() throws Exception {
+		long startupTimeMillis = 1_765_000_000_000L;
+		try (AdminPanel panel = new AdminPanel(
+				new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0),
+				emptyAdminPanelService(), null, startupTimeMillis)) {
+			panel.start();
+			HttpResponse<InputStream> response = HttpClient.newHttpClient().send(
+					HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + panel.port() + "/api/events"))
+							.GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+
+			assertEquals(200, response.statusCode());
+			try (InputStream eventStream = response.body()) {
+				assertEquals(Long.toString(startupTimeMillis), readNamedEventData(eventStream, "server-started"));
+			}
+		}
+	}
+	@Test
 	@Tag("TestID=VCS-UT-WEB-008")
 	void allowsWildcardBindingForContainerPortPublishing() throws Exception {
 		try (AdminPanel panel = newPanel(
@@ -435,6 +453,8 @@ final class AdminPanelTest {
 			assertTrue(scripts.get("overview.js").contains("new EventSource(url)"));
 			assertTrue(scripts.get("overview.js").contains("/api/events?viewer=true"));
 			assertTrue(scripts.get("overview.js").contains(": \"/api/events\""));
+			assertTrue(scripts.get("overview.js").contains("addEventListener(\"server-started\""));
+			assertTrue(scripts.get("server-startup.js").contains("baseline-central-startup-time"));
 			assertTrue(scripts.get("actions.js").contains("window.confirm(confirmation)"));
 			assertFalse(scripts.get("actions.js").contains("action-log"));
 			assertTrue(scripts.get("theme.js").contains("const themeCookieName = \"baseline-admin-theme\";"));
@@ -459,7 +479,7 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains("table.account-identity-table { table-layout: auto; }"));
 			assertTrue(styles.body().contains("table.scope-resource-table { table-layout: fixed; }"));
 			assertTrue(styles.body().contains("table.scope-resource-table th:nth-child(-n+2), table.scope-resource-table td:nth-child(-n+2) { width: 20%; }"));
-			assertTrue(styles.body().contains("table.discord-mapping-table { min-width: 520px; table-layout: fixed; }"));
+			assertTrue(styles.body().contains("table.discord-mapping-table { width: 100%; min-width: 520px; table-layout: fixed; }"));
 			assertTrue(styles.body().contains("table.discord-mapping-table th:nth-child(-n+2), table.discord-mapping-table td:nth-child(-n+2) { width: calc(50% - 58px); }"));
 			assertTrue(styles.body().contains("table.discord-mapping-table th:nth-child(3), table.discord-mapping-table td:nth-child(3) { width: 116px; }"));
 			assertTrue(styles.body().contains("th:last-child, td:last-child:not([colspan]) { width: 1%; white-space: nowrap; text-align: right; }"));
@@ -473,8 +493,8 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains(".settings-theme-selector { display: grid; gap: 7px; max-width: 320px; }"));
 			assertTrue(styles.body().contains(".settings-theme-selector select { width: 100%; min-width: 0; }"));
 			assertTrue(styles.body().contains(".heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }"));
-			assertTrue(styles.body().contains(".heading-actions input[data-table-search] { width: 180px; height: 30px; max-width: 100%; flex: 0 1 180px; padding: 6px 9px; }"));
-			assertTrue(styles.body().contains(".heading-actions button[data-create-resource] { flex: 0 0 auto; height: 30px; white-space: nowrap; }"));
+			assertTrue(styles.body().contains(".heading-actions input[data-table-search] { width: 180px; height: var(--link-panel-control-size); max-width: 100%; flex: 0 1 180px; padding: 6px 9px; }"));
+			assertTrue(styles.body().contains(".heading-actions button[data-create-resource] { flex: 0 0 auto; height: var(--link-panel-control-size); white-space: nowrap; }"));
 			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(1), table.account-identity-table td:nth-child(1) { width: 180px; }"));
 			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(2), table.account-identity-table td:nth-child(2) { width: 150px; }"));
 			assertTrue(styles.body().contains(".account-link-id-cell { vertical-align: middle; }"));
@@ -1027,7 +1047,7 @@ final class AdminPanelTest {
 			assertTrue(response.headers().firstValue("Content-Type").orElseThrow().startsWith("text/event-stream"));
 			try (InputStream eventStream = response.body()) {
 				CompletableFuture<List<String>> snapshots = CompletableFuture.supplyAsync(
-						() -> readEventData(eventStream, 2));
+						() -> readOverviewEventData(eventStream, 2));
 				List<String> eventData = snapshots.get(5, TimeUnit.SECONDS);
 				assertEquals(2, eventData.size());
 				assertEquals(1, JsonParser.parseString(eventData.get(0)).getAsJsonObject()
@@ -1121,7 +1141,7 @@ final class AdminPanelTest {
 		Map<String, String> scripts = new LinkedHashMap<>();
 		for (String moduleName : List.of("app.js", "audit.js", "statistics.js", "date-range-filter.js", "state.js", "dom.js", "theme.js", "table-search.js",
 				"accounts.js", "servers.js", "channels.js", "roles.js", "discord-mappings.js", "overview.js", "actions.js",
-				"relay-traffic.js", "world-map.js", "resource-drafts.js", "viewer-mode.js")) {
+				"relay-traffic.js", "world-map.js", "resource-drafts.js", "viewer-mode.js", "server-startup.js")) {
 			HttpResponse<String> script = client.send(
 					HttpRequest.newBuilder(baseUri.resolve("/js/" + moduleName)).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
@@ -1133,14 +1153,21 @@ final class AdminPanelTest {
 		return scripts;
 	}
 
-	private static List<String> readEventData(InputStream eventStream, int expectedCount) {
+	private static List<String> readOverviewEventData(InputStream eventStream, int expectedCount) {
 		BufferedReader reader = new BufferedReader(new InputStreamReader(eventStream, StandardCharsets.UTF_8));
 		List<String> eventData = new ArrayList<>();
 		try {
+			boolean overviewEvent = false;
 			while (eventData.size() < expectedCount) {
 				String line = reader.readLine();
 				if (line == null) break;
-				if (line.startsWith("data: ")) eventData.add(line.substring("data: ".length()));
+				if (line.equals("event: overview")) {
+					overviewEvent = true;
+				} else if (line.startsWith("event: ") || line.isEmpty()) {
+					overviewEvent = false;
+				} else if (overviewEvent && line.startsWith("data: ")) {
+					eventData.add(line.substring("data: ".length()));
+				}
 			}
 			return eventData;
 		} catch (IOException exception) {
