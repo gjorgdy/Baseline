@@ -106,18 +106,8 @@ function renderServerCapacity(servers) {
     if (hasCapacity) {
       const playerCount = Math.max(0, server.playerCount);
       const maxPlayers = Math.max(1, server.maxPlayers);
-      const percentage = Math.min(100, Math.round(playerCount / maxPlayers * 100));
       const label = node("span", "", `${playerCount} / ${maxPlayers} players · ${formatUptime(server.uptimeSeconds)}`);
-      const progress = node("div", "overview-capacity-bar");
-      progress.setAttribute("role", "progressbar");
-      progress.setAttribute("aria-label", `${server.name} player capacity`);
-      progress.setAttribute("aria-valuemin", "0");
-      progress.setAttribute("aria-valuemax", "100");
-      progress.setAttribute("aria-valuenow", String(percentage));
-      const fill = node("span", "");
-      fill.style.width = `${percentage}%`;
-      progress.append(fill);
-      capacity.append(label, progress);
+      capacity.append(label);
     } else {
       capacity.append(node("span", "muted", "Capacity unavailable"));
     }

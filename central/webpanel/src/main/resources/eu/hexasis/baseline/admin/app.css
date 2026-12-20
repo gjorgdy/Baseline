@@ -201,8 +201,6 @@ input:disabled, select:disabled, textarea:disabled { opacity: .55; cursor: not-a
 .overview-server-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; }
 .overview-server-heading strong { min-width: 0; overflow-wrap: anywhere; font-size: 10px; font-weight: 500; }
 .overview-server-capacity { display: grid; gap: 5px; color: var(--muted); font-size: 9px; }
-.overview-capacity-bar { height: 5px; overflow: hidden; border: 1px solid var(--border); background: var(--surface); }
-.overview-capacity-bar span { display: block; height: 100%; background: var(--accent); }
 .overview-player-activity { display: grid; max-height: 132px; overflow-y: auto; overscroll-behavior: contain; }
 .overview-player-activity-entry { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--table-rule); font-size: 10px; }
 .overview-player-activity-entry:last-child { border-bottom: 0; }

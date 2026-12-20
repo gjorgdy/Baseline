@@ -328,6 +328,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const overviewServers = target.querySelectorAll("#overview-servers .overview-server-row");
     expect(overviewServers).toHaveLength(2);
     expect(overviewServers[0].textContent).toContain("1 / 20 players");
+    expect(overviewServers[0].querySelector(".overview-capacity-bar")).toBeNull();
     expect(overviewServers[0].querySelector(".status.online").textContent).toBe("Healthy");
     expect(overviewServers[1].querySelector(".status.offline").textContent).toBe("Offline");
     eventSources[0].emit("overview", { ...overviewData, servers: [...overviewData.servers].reverse() });
