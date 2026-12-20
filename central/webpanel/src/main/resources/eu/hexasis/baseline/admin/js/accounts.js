@@ -34,6 +34,7 @@ export function renderAccounts() {
   }
   accountsElement.replaceChildren(...state.accountRows.map(account => {
     const row = node("tr");
+    row.dataset.accountId = account.id;
     const idCell = node("td", "account-id", account.id);
     const nicknameCell = node("td");
     const editForm = resourceEditForm("account.nickname", { accountId: account.id }, "account.clearNickname");
@@ -55,7 +56,12 @@ export function renderAccounts() {
     mergeButton.dataset.mergeAccountId = account.id;
     mergeButton.disabled = state.accountRows.length < 2;
     if (mergeButton.disabled) mergeButton.title = "At least two users are required to merge.";
-    actionGroup.append(editForm, mergeButton, recordActionButton("Delete", "account.delete", { accountId: account.id },
+    const linksButton = node("button", "quiet-button small-button", "View links");
+    linksButton.type = "button";
+    linksButton.dataset.accountView = "links";
+    linksButton.dataset.accountId = account.id;
+    linksButton.setAttribute("aria-label", `View links for ${account.nickname || account.id}`);
+    actionGroup.append(editForm, linksButton, mergeButton, recordActionButton("Delete", "account.delete", { accountId: account.id },
       `Permanently delete account ${account.nickname || account.id}? Its linked identities and roles will be removed.`,
       "quiet-button small-button destructive-button"));
     actionCell.append(actionGroup);
@@ -100,6 +106,14 @@ function createAccountDraftRow() {
   actionCell.append(actionGroup);
   row.append(idCell, nicknameCell, rolesCell, createdCell, actionCell);
   return row;
+}
+
+function createAccountNavigationLink(account, label) {
+  const link = node("a", "account-navigation-link", label);
+  link.href = `/accounts?user=${encodeURIComponent(account.id)}`;
+  link.dataset.accountView = "accounts";
+  link.dataset.accountId = account.id;
+  return link;
 }
 
 export function renderAccountLinks(data) {
@@ -153,7 +167,11 @@ function renderPlatformAccountLinks(container, accounts, platform) {
   const rows = linkedAccounts.map(({ account, link }) => {
     const row = node("tr");
     row.dataset.accountId = account.id;
-    row.append(node("td", "account-id", account.id), node("td", "", account.nickname || "—"));
+    const accountIdCell = node("td", "account-id");
+    accountIdCell.append(createAccountNavigationLink(account, account.id));
+    const nicknameCell = node("td");
+    nicknameCell.append(createAccountNavigationLink(account, account.nickname || "—"));
+    row.append(accountIdCell, nicknameCell);
     const usernameCell = node("td", link.username ? "" : "muted", link.username || "—");
     const identityCell = node("td", "account-link-id-cell");
     identityCell.append(node("span", "identity", link.externalId));
@@ -259,8 +277,11 @@ function renderOtherPlatformAccountLinks(accounts) {
   const rows = linkedAccounts.map(({ account, link }) => {
     const row = node("tr");
     row.dataset.accountId = account.id;
-    row.append(node("td", "account-id", account.id), node("td", "", account.nickname || "—"),
-      node("td", "", link.platform));
+    const accountIdCell = node("td", "account-id");
+    accountIdCell.append(createAccountNavigationLink(account, account.id));
+    const nicknameCell = node("td");
+    nicknameCell.append(createAccountNavigationLink(account, account.nickname || "—"));
+    row.append(accountIdCell, nicknameCell, node("td", "", link.platform));
     const externalIdCell = node("td", "account-link-id-cell");
     externalIdCell.append(node("span", "identity", link.externalId));
     row.append(externalIdCell);

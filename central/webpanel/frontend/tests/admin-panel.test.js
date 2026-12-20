@@ -298,6 +298,28 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     }
     userFilter.value = "";
     userFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    const samAccountId = "423e4567-e89b-12d3-a456-426614174000";
+    const alexAccountId = "123e4567-e89b-12d3-a456-426614174000";
+    target.querySelector(`#discord-account-links tr[data-account-id="${samAccountId}"] td:first-child a`).click();
+    expect(window.location.pathname).toBe("/accounts");
+    expect(window.location.search).toBe(`?user=${samAccountId}`);
+    const visibleUserRows = () => [...target.querySelectorAll("#accounts tr[data-account-id]")]
+      .filter(row => !row.hidden);
+    expect(visibleUserRows().map(row => row.dataset.accountId)).toEqual([samAccountId]);
+    target.querySelector(`#accounts tr[data-account-id="${samAccountId}"] [data-account-view="links"]`).click();
+    expect(window.location.pathname).toBe("/links");
+    expect(window.location.search).toBe(`?user=${samAccountId}`);
+    expect(userFilter.value).toBe(samAccountId);
+    target.querySelector(`#hytale-account-links tr[data-account-id="${alexAccountId}"] td:nth-child(2) a`).click();
+    expect(window.location.pathname).toBe("/accounts");
+    expect(window.location.search).toBe(`?user=${alexAccountId}`);
+    expect(visibleUserRows().map(row => row.dataset.accountId)).toEqual([alexAccountId]);
+    target.querySelector(`#accounts tr[data-account-id="${alexAccountId}"] [data-account-view="links"]`).click();
+    expect(window.location.pathname).toBe("/links");
+    expect(userFilter.value).toBe(alexAccountId);
+    target.querySelector('[data-view-target="links"]').click();
+    expect(window.location.search).toBe("");
+    expect(userFilter.value).toBe("");
     const collapsiblePanel = target.querySelector("#view-links details.link-panel");
     collapsiblePanel.querySelector("summary").click();
     expect(collapsiblePanel.open).toBe(false);

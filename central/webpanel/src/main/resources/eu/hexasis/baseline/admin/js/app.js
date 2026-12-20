@@ -17,9 +17,10 @@ const accountsElement = document.querySelector("#accounts");
 const serversElement = document.querySelector("#servers");
 const viewNames = new Set(Array.from(document.querySelectorAll(".view"), view => view.id.slice("view-".length)));
 
-function setView(viewName, historyMode = "push") {
+function setView(viewName, historyMode = "push", accountId = "") {
   if (!viewNames.has(viewName)) return;
   if (viewName === "traffic" && isViewerMode()) viewName = "overview";
+  const selectedAccountId = ["accounts", "links"].includes(viewName) ? accountId : "";
   document.querySelectorAll(".view").forEach(view => {
     const active = view.id === `view-${viewName}`;
     view.hidden = !active;
@@ -31,8 +32,27 @@ function setView(viewName, historyMode = "push") {
     if (active) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   });
-  const path = `/${viewName}`;
-  if (historyMode !== "none" && window.location.pathname !== path) {
+  const path = `/${viewName}${selectedAccountId ? `?user=${encodeURIComponent(selectedAccountId)}` : ""}`;
+  if (viewName === "links") {
+    state.selectedLinkUserId = selectedAccountId;
+    const linkUserFilter = document.querySelector("#link-user-filter");
+    linkUserFilter.value = selectedAccountId;
+    if (!selectedAccountId || Array.from(linkUserFilter.options, option => option.value).includes(selectedAccountId)) {
+      linkUserFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  } else {
+    state.selectedLinkUserId = "";
+  }
+  if (viewName === "accounts" && selectedAccountId) {
+    accountsElement.dataset.accountFilterId = selectedAccountId;
+    document.querySelector("#account-filter").value = "";
+  } else {
+    delete accountsElement.dataset.accountFilterId;
+  }
+  if (viewName === "accounts") {
+    document.querySelector("#account-filter").dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  if (historyMode !== "none" && `${window.location.pathname}${window.location.search}` !== path) {
     const updateHistory = historyMode === "replace" ? "replaceState" : "pushState";
     window.history[updateHistory]({}, "", path);
   }
@@ -52,6 +72,10 @@ function viewFromLocation() {
   const path = window.location.pathname.replace(/\/$/, "") || "/";
   const viewName = path === "/" ? "overview" : path.slice(1);
   return viewNames.has(viewName) && !(viewName === "traffic" && isViewerMode()) ? viewName : "overview";
+}
+
+function accountIdFromLocation() {
+  return new URLSearchParams(window.location.search).get("user") || "";
 }
 
 function linkReplacementConfirmation(action, fields) {
@@ -82,12 +106,16 @@ document.querySelectorAll("[data-open-view]").forEach(button => button.addEventL
 document.querySelector("#navigation-toggle")?.addEventListener("click", event => {
   setNavigationExpanded(event.currentTarget.getAttribute("aria-expanded") !== "true");
 });
-window.addEventListener("popstate", () => setView(viewFromLocation(), "none"));
+window.addEventListener("popstate", () => setView(viewFromLocation(), "none", accountIdFromLocation()));
 window.addEventListener("viewer-mode-changed", event => {
   if (event.detail.enabled && window.location.pathname === "/traffic") setView("overview", "replace");
 });
 const initialView = viewFromLocation();
-setView(initialView, window.location.pathname === `/${initialView}` ? "none" : "replace");
+const initialAccountId = accountIdFromLocation();
+const initialPath = `/${initialView}${initialAccountId && ["accounts", "links"].includes(initialView)
+  ? `?user=${encodeURIComponent(initialAccountId)}` : ""}`;
+setView(initialView, `${window.location.pathname}${window.location.search}` === initialPath ? "none" : "replace",
+  initialAccountId);
 initializeWorldMap();
 accountsElement.addEventListener("click", event => {
   const addButton = event.target.closest("[data-add-association]");
@@ -102,6 +130,13 @@ serversElement.addEventListener("click", event => {
   renderServers(state.overviewData.servers);
 });
 document.addEventListener("click", event => {
+  const accountNavigation = event.target.closest("[data-account-view]");
+  if (accountNavigation) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    setView(accountNavigation.dataset.accountView, "push", accountNavigation.dataset.accountId);
+    return;
+  }
   const createButton = event.target.closest("[data-create-resource]");
   if (createButton) {
     if (isViewerMode()) return;
