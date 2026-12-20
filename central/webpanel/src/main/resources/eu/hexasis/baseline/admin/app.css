@@ -83,9 +83,11 @@ table.viewer-mode-actions-hidden td[data-actions-cell] { display: none !importan
 table.account-identity-table { table-layout: auto; }
 table.account-identity-table th:nth-child(1), table.account-identity-table td:nth-child(1) { width: 180px; }
 table.account-identity-table th:nth-child(2), table.account-identity-table td:nth-child(2) { width: 150px; }
+#view-links table.account-identity-table th:first-child,
+#view-links table.account-identity-table td:first-child { width: 220px; }
 table.account-identity-table td:nth-child(-n+2) { overflow-wrap: anywhere; }
-table.other-platform-account-table th:nth-child(4),
-table.other-platform-account-table td:nth-child(4):not([colspan]) { width: auto; text-align: left; overflow-wrap: anywhere; }
+table.other-platform-account-table th:nth-child(3),
+table.other-platform-account-table td:nth-child(3):not([colspan]) { width: auto; text-align: left; overflow-wrap: anywhere; }
 table.scope-resource-table { table-layout: fixed; }
 table.scope-resource-table th:nth-child(-n+2), table.scope-resource-table td:nth-child(-n+2) { width: 20%; }
 table.scope-resource-table th:last-child, table.scope-resource-table td:last-child:not([colspan]) { width: 120px; }
@@ -99,8 +101,12 @@ tbody tr:last-child td { border-bottom: 0; }
 .account-link-count { display: inline-flex; align-items: center; min-width: 1.5em; margin-right: 5px; text-align: right; vertical-align: middle; }
 .account-links-button { display: inline-flex; align-items: center; justify-content: center; width: 25px; height: 25px; padding: 0; color: inherit; border: 0; background: transparent; box-shadow: none; line-height: 1; vertical-align: middle; }
 .account-links-button:hover { color: var(--accent); border: 0; background: transparent; box-shadow: none; }
-.account-navigation-link { color: inherit; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 2px; }
-.account-navigation-link:hover { color: var(--accent); text-decoration: underline; }
+.link-user-cell { white-space: nowrap; }
+.link-account-nickname { display: inline-block; max-width: 115px; margin-right: 5px; overflow-wrap: anywhere; vertical-align: middle; }
+.link-account-actions { display: inline-flex; align-items: center; gap: 1px; vertical-align: middle; }
+.link-account-action-button { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; color: inherit; border: 0; background: transparent; box-shadow: none; line-height: 1; }
+.link-account-action-button:hover { color: var(--accent); border: 0; background: transparent; box-shadow: none; }
+.link-account-action-button svg { width: 10px; height: 10px; }
 .identity, .role-chip { display: inline-block; margin: 2px 3px 2px 0; padding: 3px 5px; border: 1px solid var(--chip-border); background: var(--chip-background); color: var(--chip-color); font-size: 9px; white-space: nowrap; }
 .item-list { display: grid; gap: 8px; }
 .list-row { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--table-rule); font-size: 11px; }
@@ -228,9 +234,10 @@ td:last-child:not([colspan]) > .resource-actions, td:last-child:not([colspan]) >
 .draft-row { background: var(--selected-row-background); }
 .draft-row .resource-edit-input { max-width: 190px; }
 .small-button { padding: 6px 8px; font-size: 9px; }
-.association-list { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.association-chip { max-width: 190px; overflow: hidden; margin: 0; padding: 3px 5px; color: var(--chip-color); border-color: var(--chip-border); background: var(--chip-background); font-size: 9px; letter-spacing: 0; text-align: left; text-overflow: ellipsis; text-transform: none; white-space: nowrap; }
-.association-add { min-width: 25px; padding: 2px 6px; font-size: 12px; line-height: 1.2; }
+.association-list { display: grid; gap: 4px; }
+.association-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.association-chip { height: 24px; max-width: 190px; overflow: hidden; margin: 0; padding: 3px 5px; color: var(--chip-color); border-color: var(--chip-border); background: var(--chip-background); font-size: 9px; letter-spacing: 0; line-height: 16px; text-align: left; text-overflow: ellipsis; text-transform: none; white-space: nowrap; }
+.association-add { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; min-width: 24px; padding: 0; font-size: 12px; line-height: 1; }
 .association-dialog { width: min(440px, calc(100vw - 32px)); max-width: none; padding: 18px; color: var(--text); border: 1px solid var(--border); background: var(--card-background); box-shadow: var(--card-shadow); }
 .association-dialog::backdrop { background: #000a; backdrop-filter: blur(2px); }
 .association-dialog .action-form { border: 0; background: transparent; padding: 0; }

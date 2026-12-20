@@ -18,10 +18,12 @@ const accountsElement = document.querySelector("#accounts");
 const serversElement = document.querySelector("#servers");
 const viewNames = new Set(Array.from(document.querySelectorAll(".view"), view => view.id.slice("view-".length)));
 
-function setView(viewName, historyMode = "push", accountId = "") {
+function setView(viewName, historyMode = "push", accountId = "", accountSearch = "") {
   if (!viewNames.has(viewName)) return;
   if (viewName === "traffic" && isViewerMode()) viewName = "overview";
   const selectedAccountId = ["accounts", "links"].includes(viewName) ? accountId : "";
+  const selectedAccountSearch = viewName === "accounts" ? accountSearch : "";
+  const path = pathForView(viewName, selectedAccountId, selectedAccountSearch);
   document.querySelectorAll(".view").forEach(view => {
     const active = view.id === `view-${viewName}`;
     view.hidden = !active;
@@ -33,7 +35,6 @@ function setView(viewName, historyMode = "push", accountId = "") {
     if (active) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   });
-  const path = `/${viewName}${selectedAccountId ? `?user=${encodeURIComponent(selectedAccountId)}` : ""}`;
   if (viewName === "links") {
     state.selectedLinkUserId = selectedAccountId;
     const linkUserFilter = document.querySelector("#link-user-filter");
@@ -46,18 +47,27 @@ function setView(viewName, historyMode = "push", accountId = "") {
   }
   if (viewName === "accounts" && selectedAccountId) {
     accountsElement.dataset.accountFilterId = selectedAccountId;
-    document.querySelector("#account-filter").value = "";
   } else {
     delete accountsElement.dataset.accountFilterId;
   }
   if (viewName === "accounts") {
-    document.querySelector("#account-filter").dispatchEvent(new Event("input", { bubbles: true }));
+    const accountSearchInput = document.querySelector("#account-filter");
+    accountSearchInput.value = selectedAccountSearch;
+    accountSearchInput.dispatchEvent(new Event("input", { bubbles: true }));
   }
   if (historyMode !== "none" && `${window.location.pathname}${window.location.search}` !== path) {
     const updateHistory = historyMode === "replace" ? "replaceState" : "pushState";
     window.history[updateHistory]({}, "", path);
   }
   setNavigationExpanded(false);
+}
+
+function pathForView(viewName, accountId, accountSearch) {
+  const query = new URLSearchParams();
+  if (["accounts", "links"].includes(viewName) && accountId) query.set("user", accountId);
+  if (viewName === "accounts" && accountSearch) query.set("search", accountSearch);
+  const queryString = query.toString();
+  return `/${viewName}${queryString ? `?${queryString}` : ""}`;
 }
 
 function setNavigationExpanded(expanded) {
@@ -77,6 +87,10 @@ function viewFromLocation() {
 
 function accountIdFromLocation() {
   return new URLSearchParams(window.location.search).get("user") || "";
+}
+
+function accountSearchFromLocation() {
+  return new URLSearchParams(window.location.search).get("search") || "";
 }
 
 function linkReplacementConfirmation(action, fields) {
@@ -107,16 +121,16 @@ document.querySelectorAll("[data-open-view]").forEach(button => button.addEventL
 document.querySelector("#navigation-toggle")?.addEventListener("click", event => {
   setNavigationExpanded(event.currentTarget.getAttribute("aria-expanded") !== "true");
 });
-window.addEventListener("popstate", () => setView(viewFromLocation(), "none", accountIdFromLocation()));
+window.addEventListener("popstate", () => setView(viewFromLocation(), "none", accountIdFromLocation(), accountSearchFromLocation()));
 window.addEventListener("viewer-mode-changed", event => {
   if (event.detail.enabled && window.location.pathname === "/traffic") setView("overview", "replace");
 });
 const initialView = viewFromLocation();
 const initialAccountId = accountIdFromLocation();
-const initialPath = `/${initialView}${initialAccountId && ["accounts", "links"].includes(initialView)
-  ? `?user=${encodeURIComponent(initialAccountId)}` : ""}`;
+const initialAccountSearch = accountSearchFromLocation();
+const initialPath = pathForView(initialView, initialAccountId, initialAccountSearch);
 setView(initialView, `${window.location.pathname}${window.location.search}` === initialPath ? "none" : "replace",
-  initialAccountId);
+  initialAccountId, initialAccountSearch);
 initializeWorldMap();
 accountsElement.addEventListener("click", event => {
   const addButton = event.target.closest("[data-add-association]");
@@ -135,7 +149,8 @@ document.addEventListener("click", event => {
   if (accountNavigation) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    setView(accountNavigation.dataset.accountView, "push", accountNavigation.dataset.accountId);
+    setView(accountNavigation.dataset.accountView, "push", accountNavigation.dataset.accountId,
+      accountNavigation.dataset.accountSearch);
     return;
   }
   const createButton = event.target.closest("[data-create-resource]");

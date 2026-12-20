@@ -476,11 +476,16 @@ final class AdminPanelTest {
 					HttpRequest.newBuilder(baseUri.resolve("/app.css")).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, styles.statusCode());
+			assertFalse(styles.body().contains("table:has(th[data-actions-column]) { width: 100%; table-layout: fixed; }"));
 			assertTrue(styles.body().contains("table.account-identity-table { table-layout: auto; }"));
+			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(1), table.account-identity-table td:nth-child(1) { width: 180px; }"));
+			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(2), table.account-identity-table td:nth-child(2) { width: 150px; }"));
+			assertTrue(styles.body().contains("#view-links table.account-identity-table td:first-child { width: 220px; }"));
 			assertTrue(styles.body().contains("table.viewer-mode-actions-hidden th[data-actions-column],"));
 			assertTrue(styles.body().contains("table.viewer-mode-actions-hidden td[data-actions-cell] { display: none !important; width: 0; min-width: 0; padding: 0; border: 0; }"));
 			assertTrue(styles.body().contains("table.scope-resource-table { table-layout: fixed; }"));
 			assertTrue(styles.body().contains("table.scope-resource-table th:nth-child(-n+2), table.scope-resource-table td:nth-child(-n+2) { width: 20%; }"));
+			assertTrue(styles.body().contains("table.scope-resource-table th:last-child, table.scope-resource-table td:last-child:not([colspan]) { width: 120px; }"));
 			assertTrue(styles.body().contains("table.discord-mapping-table { width: 100%; min-width: 520px; table-layout: fixed; }"));
 			assertTrue(styles.body().contains("table.discord-mapping-table th:nth-child(-n+2), table.discord-mapping-table td:nth-child(-n+2) { width: calc(50% - 58px); }"));
 			assertTrue(styles.body().contains("table.discord-mapping-table th:nth-child(3), table.discord-mapping-table td:nth-child(3) { width: 116px; }"));
@@ -497,8 +502,6 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains(".heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }"));
 			assertTrue(styles.body().contains(".heading-actions input[data-table-search] { width: 180px; height: var(--link-panel-control-size); max-width: 100%; flex: 0 1 180px; padding: 6px 9px; }"));
 			assertTrue(styles.body().contains(".heading-actions button[data-create-resource] { flex: 0 0 auto; height: var(--link-panel-control-size); white-space: nowrap; }"));
-			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(1), table.account-identity-table td:nth-child(1) { width: 180px; }"));
-			assertTrue(styles.body().contains("table.account-identity-table th:nth-child(2), table.account-identity-table td:nth-child(2) { width: 150px; }"));
 			assertTrue(styles.body().contains(".account-link-id-cell { vertical-align: middle; }"));
 			assertTrue(styles.body().contains("td { padding: 11px 8px; border-bottom: 1px solid var(--table-rule); vertical-align: middle; }"));
 			assertFalse(styles.body().contains("minecraft-theme"));
@@ -523,6 +526,7 @@ final class AdminPanelTest {
 			assertFalse(styles.body().contains("footer {"));
 			assertTrue(styles.body().contains(".role-tree-children {"));
 			assertTrue(styles.body().contains(".resource-actions, .server-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }"));
+			assertTrue(styles.body().contains(".association-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }"));
 			assertFalse(styles.body().contains(".role-hierarchy-layout {"));
 			assertTrue(styles.body().contains("body::before { z-index: var(--overlay-z-index, 20);"));
 

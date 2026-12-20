@@ -59,21 +59,30 @@ export function renderAccounts() {
 
 function renderAccountAssociations(container, associations, accountId) {
   const list = node("div", "association-list");
+  let row = createAssociationRow(list);
   associations.forEach(association => {
+    if (row.children.length === 4) row = createAssociationRow(list);
     const label = `${association.scope}/${association.roleId}`;
     const fields = { accountId, scope: association.scope, roleId: association.roleId };
     const removeButton = recordActionButton(label, "role.revoke", fields, `Remove ${label} from this account?`,
       "role-chip association-chip");
     removeButton.setAttribute("aria-label", `Remove ${label}`);
-    list.append(removeButton);
+    row.append(removeButton);
   });
   const addButton = node("button", "quiet-button association-add", "+");
   addButton.type = "button";
   addButton.dataset.addAssociation = "role";
   addButton.dataset.accountId = accountId;
   addButton.setAttribute("aria-label", "Add role");
-  list.append(addButton);
+  if (row.children.length === 4) row = createAssociationRow(list);
+  row.append(addButton);
   container.append(list);
+}
+
+function createAssociationRow(list) {
+  const row = node("div", "association-row");
+  list.append(row);
+  return row;
 }
 
 function createAccountDraftRow() {
@@ -110,7 +119,7 @@ function createAccountLinksNavigationButton(account) {
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
   path.setAttribute("d", "M14 4h6v6M20 4 11 13M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6");
   path.setAttribute("fill", "none");
-  path.setAttribute("stroke", "var(--accent)");
+  path.setAttribute("stroke", "currentColor");
   path.setAttribute("stroke-width", "2.25");
   path.setAttribute("stroke-linecap", "round");
   path.setAttribute("stroke-linejoin", "round");
