@@ -232,7 +232,7 @@ public interface AccountStore {
 	 * @return the configured Central Server ID representing global scope in references
 	 */
 	default String globalServerId() {
-		return "central";
+		return "baseline";
 	}
 
 	/** Returns current counts of Discord-linked accounts, channel links, role links, and parent-role relationships.

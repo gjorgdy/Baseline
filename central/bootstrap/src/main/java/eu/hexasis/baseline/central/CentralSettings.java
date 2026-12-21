@@ -13,8 +13,8 @@ import java.util.stream.Collectors;
 
 /** Persisted central-server settings managed from the local administration panel. */
 record CentralSettings(Configuration discordConfiguration, String websocketPath, String serverName, String serverId) {
-	static final String DEFAULT_SERVER_NAME = "Central";
-	static final String DEFAULT_SERVER_ID = "central";
+	static final String DEFAULT_SERVER_NAME = "Baseline";
+	static final String DEFAULT_SERVER_ID = "baseline";
 	private static final String VERSION_KEY = "settings_version";
 	private static final String DISCORD_ENABLED_KEY = "discord_enabled";
 	private static final String DISCORD_TOKEN_KEY = "discord_token";

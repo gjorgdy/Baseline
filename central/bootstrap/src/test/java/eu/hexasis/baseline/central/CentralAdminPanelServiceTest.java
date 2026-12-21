@@ -42,6 +42,15 @@ final class CentralAdminPanelServiceTest {
 	Path temporaryDirectory;
 
 	@Test
+	@Tag("TestID=VCS-UT-CFG-005")
+	void usesBaselineIdentityWhenCentralSettingsAreMissing() {
+		CentralSettings settings = CentralSettings.fromStoredValuesOrDefaults(Map.of());
+
+		assertEquals("Baseline", settings.serverName());
+		assertEquals("baseline", settings.serverId());
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-CFG-001")
 	void savesSettingsWithoutReturningOrAuditingTheDiscordToken() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("central-settings.sqlite"))) {
@@ -776,7 +785,7 @@ final class CentralAdminPanelServiceTest {
 
 			JsonObject overview = service.overview();
 			String response = overview.toString();
-			assertTrue(response.contains("central/general"));
+			assertTrue(response.contains("baseline/general"));
 			assertTrue(response.contains("123456"));
 			assertTrue(response.contains("survival"));
 			assertFalse(response.contains("webhook-secret"));
