@@ -39,6 +39,14 @@ dependencies {
 
 tasks.withType(Test).configureEach {
 	useJUnitPlatform()
+	systemProperty 'baseline.version', project.version.toString()
+}
+
+tasks.named('processResources') {
+	inputs.property 'version', project.version.toString()
+	filesMatching('manifest.json') {
+		expand 'version': project.version.toString()
+	}
 }
 
 tasks.named('jar', Jar).configure {

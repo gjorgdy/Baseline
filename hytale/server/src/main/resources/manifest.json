@@ -1,7 +1,7 @@
 {
 	"Group": "eu.hexasis",
 	"Name": "Baseline",
-	"Version": "1.0.0",
+	"Version": "${version}",
 	"Description": "Server-side Baseline relay integration for Hytale.",
 	"Main": "eu.hexasis.baseline.hytale.BaselineHytalePlugin",
 	"ServerVersion": "=0.8.3",

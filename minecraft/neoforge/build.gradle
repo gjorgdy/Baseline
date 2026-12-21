@@ -44,6 +44,13 @@ tasks.withType(Test).configureEach {
 	useJUnitPlatform()
 }
 
+def neoforgeJarTask = tasks.named('jar', Jar)
+tasks.named('test') {
+	dependsOn neoforgeJarTask
+	systemProperty 'baseline.version', project.version.toString()
+	systemProperty 'baseline.jar', neoforgeJarTask.get().archiveFile.get().asFile.absolutePath
+}
+
 sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
 sourceSets.test.runtimeClasspath += sourceSets.main.compileClasspath
 
@@ -85,6 +92,9 @@ dependencies {
 }
 
 jar {
+	manifest {
+		attributes('Implementation-Version': project.version.toString())
+	}
 	from project(':common:protocol').sourceSets.main.output
 	from project(':common:networking').sourceSets.main.output
 	from project(':common:client').sourceSets.main.output
