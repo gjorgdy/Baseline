@@ -1,5 +1,5 @@
 import axe from "axe-core";
-import { mount, unmount } from "svelte";
+import { mount, tick, unmount } from "svelte";
 import { expect, it, vi } from "vitest";
 import App from "../src/App.svelte";
 
@@ -327,15 +327,18 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const navigationToggle = target.querySelector("#navigation-toggle");
     expect(navigationToggle.getAttribute("aria-expanded")).toBe("false");
     navigationToggle.click();
+    await tick();
     expect(navigationToggle.getAttribute("aria-expanded")).toBe("true");
     expect(target.querySelector(".workspace").classList.contains("navigation-open")).toBe(true);
     target.querySelector('[data-view-target="servers"]').click();
+    await tick();
     expect(window.location.pathname).toBe("/servers");
     expect(document.title).toBe("Test Central | Servers");
     expect(navigationToggle.getAttribute("aria-expanded")).toBe("false");
     expect(target.querySelector(".workspace").classList.contains("navigation-open")).toBe(false);
     expect([...target.querySelectorAll("table")].every(table => table.parentElement.matches(".table-scroll"))).toBe(true);
     target.querySelector('[data-view-target="accounts"]').click();
+    await tick();
     expect(window.location.pathname).toBe("/users");
     expect(document.title).toBe("Test Central | Users");
     window.history.back();
@@ -347,20 +350,25 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector("#view-accounts").hidden).toBe(false);
     expect(document.title).toBe("Test Central | Users");
     target.querySelector('[data-view-target="discord"]').click();
+    await tick();
     expect(window.location.pathname).toBe("/mappings");
     expect(target.querySelector("#view-discord").hidden).toBe(false);
     expect(document.title).toBe("Test Central | Mappings");
     window.history.replaceState({}, "", "/users");
     window.dispatchEvent(new PopStateEvent("popstate"));
+    await tick();
     expect(target.querySelector("#view-accounts").hidden).toBe(false);
     window.history.replaceState({}, "", "/mappings");
     window.dispatchEvent(new PopStateEvent("popstate"));
+    await tick();
     expect(target.querySelector("#view-discord").hidden).toBe(false);
     window.history.replaceState({}, "", "/accounts");
     window.dispatchEvent(new PopStateEvent("popstate"));
+    await tick();
     expect(window.location.pathname).toBe("/users");
     window.history.replaceState({}, "", "/discord");
     window.dispatchEvent(new PopStateEvent("popstate"));
+    await tick();
     expect(window.location.pathname).toBe("/mappings");
     eventSources[0].emit("overview", overviewData);
     await vi.waitFor(() => expect(target.querySelector("#stats").textContent).toContain("Online Players"));
@@ -768,6 +776,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       ["operations", "traffic", "status", "audit", "settings"]
     ]);
     target.querySelector('[data-view-target="settings"]').click();
+    await tick();
     expect(target.querySelector("#view-settings").hidden).toBe(false);
     await vi.waitFor(() => expect(target.querySelector("#central-server-name").value).toBe("Central"));
     const themePicker = target.querySelector("#theme-picker");
@@ -823,6 +832,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector("#view-settings").textContent).not.toContain("deployment settings");
     await vi.waitFor(() => expect(target.querySelector("#central-settings-status").textContent).toBe(""));
     target.querySelector('[data-view-target="status"]').click();
+    await tick();
     const statusView = target.querySelector("#view-status");
     expect(statusView.hidden).toBe(false);
     await vi.waitFor(() => expect(target.querySelector("#discord-deliveries").textContent)
@@ -897,6 +907,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector("#view-settings").textContent).not.toContain("replacement-token");
 
     target.querySelector('[data-view-target="traffic"]').click();
+    await tick();
     const trafficView = target.querySelector("#view-traffic");
     expect(trafficView.hidden).toBe(false);
     eventSources[0].emit("relay-traffic", {
@@ -971,6 +982,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(trafficAccessibility.violations).toEqual([]);
 
     target.querySelector('[data-view-target="world-map"]').click();
+    await tick();
     const worldMapView = target.querySelector("#view-world-map");
     const worldMapFilter = target.querySelector("#world-map-filter");
     expect(worldMapView.hidden).toBe(false);
@@ -1018,6 +1030,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(mapAccessibility.violations).toEqual([]);
 
     target.querySelector('[data-view-target="audit"]').click();
+    await tick();
     const auditView = target.querySelector("#view-audit");
     expect(auditView.hidden).toBe(false);
     expect(auditView.querySelector(".audit-log-card")).not.toBeNull();
@@ -1053,6 +1066,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(requests.some(request => request.url === "/api/audit")).toBe(true);
 
     target.querySelector('[data-view-target="statistics"]').click();
+    await tick();
     const statisticsView = target.querySelector("#view-statistics");
     const statisticsFilter = target.querySelector("#statistics-filter");
     expect(statisticsView.hidden).toBe(false);
@@ -1120,6 +1134,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const editableServerName = target.querySelector('#servers input[name="displayName"]');
     const actionCount = requests.filter(request => request.url === "/api/action").length;
     viewerToggle.click();
+    await tick();
     expect(viewerToggle.getAttribute("aria-pressed")).toBe("true");
     expect(target.querySelector("#overview-audit-panel").hidden).toBe(true);
     expect(target.querySelector("#access-role").textContent).toBe("VWR");
