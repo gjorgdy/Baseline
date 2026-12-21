@@ -6,7 +6,7 @@ services:
     user: "${PUID:-10001}:${PGID:-10001}"
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${WEB_ADMIN_PORT:-80}:${WEB_ADMIN_PORT:-80}"
+      - "${WEB_ADMIN_PUBLISH_ADDRESS:-127.0.0.1}:${WEB_ADMIN_PORT:-80}:${WEB_ADMIN_PORT:-80}"
       - "${WEBSOCKET_PORT:-25579}:${WEBSOCKET_PORT:-25579}"
     env_file:
       - path: .env
