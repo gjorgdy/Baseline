@@ -28,7 +28,7 @@ body::after {
 .topbar-stack { display: contents; }
 .topbar-shell { position: sticky; top: 0; z-index: 10; min-height: 66px; padding: 0 clamp(20px, 5vw, 72px); border-bottom: 1px solid var(--border); background: var(--topbar-background); }
 .topbar { min-height: 66px; display: flex; align-items: center; gap: 12px; }
-.topbar-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 1600px; min-height: 76px; margin: 0 auto; padding: 0 clamp(20px, 5vw, 72px); z-index: 10; }
+.topbar-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 1600px; min-height: 76px; margin: 0 auto; padding: 0 clamp(20px, 5vw, 72px); z-index: 9; }
 .brand-mark { width: 34px; height: 34px; display: grid; place-items: center; border: var(--brand-border); background: var(--brand-background); color: var(--brand-color); font-size: 17px; font-weight: 700; text-shadow: var(--brand-shadow); box-shadow: var(--brand-box-shadow); }
 .brand-copy strong, .brand-copy span { display: block; }
 .brand-copy strong { font-size: 12px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; }
@@ -194,6 +194,7 @@ summary { color: var(--summary-color); font-size: 11px; cursor: pointer; }
 .settings-layout { display: grid; gap: 12px; }
 .settings-form { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; background: transparent; }
 .settings-panel .card-heading { align-items: flex-start; }
+.settings-panel > button[type="submit"] { display: block; margin-top: 12px; }
 .settings-info { flex: 0 0 auto; }
 .settings-info .filter-info-tooltip > span { display: block; }
 .settings-info .filter-info-tooltip > span + span { margin-top: 8px; }
