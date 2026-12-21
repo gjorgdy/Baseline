@@ -110,16 +110,13 @@
             {#each filteredAccounts as account (account.id)}
             {@const nickname = nicknameDrafts[account.id] ?? account.nickname ?? ""}
             {@const createdAt = new Date(account.createdAt)}
+            {@const nicknameFormId = `account-nickname-${account.id}`}
             <tr data-account-id={account.id}>
               <td class="account-id">{account.id}</td>
               <td>
-                <ActionForm className="resource-edit-form" action="account.nickname" emptyAction="account.clearNickname">
-                  <input type="hidden" name="accountId" value={account.id}>
-                  <input class="resource-edit-input" type="text" name="nickname" value={nickname}
-                         data-initial-value={account.nickname || ""} aria-label="Nickname" maxlength="32"
-                         disabled={viewerMode} oninput={(event) => nicknameDrafts = { ...nicknameDrafts, [account.id]: event.currentTarget.value }}>
-                  <button class="small-button" type="submit" hidden={viewerMode}>Save</button>
-                </ActionForm>
+                <input class="resource-edit-input" type="text" name="nickname" form={nicknameFormId} value={nickname}
+                       data-initial-value={account.nickname || ""} aria-label="Nickname" maxlength="32"
+                       disabled={viewerMode} oninput={(event) => nicknameDrafts = { ...nicknameDrafts, [account.id]: event.currentTarget.value }}>
               </td>
               <td class="account-links-cell">
                 <span class="account-link-count">{account.links.length}</span>
@@ -161,6 +158,10 @@
               </td>
               <td hidden={viewerMode}>
                 <div class="resource-actions">
+                  <ActionForm id={nicknameFormId} className="resource-edit-form" action="account.nickname" emptyAction="account.clearNickname">
+                    <input type="hidden" name="accountId" value={account.id}>
+                    <button class="small-button" type="submit" hidden={viewerMode}>Save</button>
+                  </ActionForm>
                   <button class="quiet-button small-button" type="button" data-merge-account-id={account.id} hidden={viewerMode}
                           disabled={viewerMode || accounts.length < 2}
                           title={accounts.length < 2 ? "At least two users are required to merge." : undefined}

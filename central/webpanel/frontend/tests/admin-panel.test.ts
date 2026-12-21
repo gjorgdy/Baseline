@@ -592,6 +592,10 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       .toEqual(["Account ID", "Nickname", "Links", "Roles", "Created", "Actions"]);
     const samUserRow = target.querySelector(`#accounts tr[data-account-id="${samAccountId}"]`);
     const alexUserRow = target.querySelector(`#accounts tr[data-account-id="${alexAccountId}"]`);
+    const samNicknameInput = samUserRow.cells[1].querySelector('input[name="nickname"]');
+    const samNicknameForm = samUserRow.cells[5].querySelector('form[data-action="account.nickname"]');
+    expect(samNicknameInput.getAttribute("form")).toBe(samNicknameForm.id);
+    expect(samNicknameForm.querySelector('button[type="submit"]').textContent).toBe("Save");
     expect(samUserRow.cells[2].querySelector(".account-link-count").textContent).toBe("4");
     expect(alexUserRow.cells[2].querySelector(".account-link-count").textContent).toBe("2");
     const linksIcon = samUserRow.cells[2].querySelector("[data-account-view='links'] svg");
