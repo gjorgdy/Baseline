@@ -42,9 +42,9 @@ public final class Main {
 		}
 
 		String host = "127.0.0.1";
-		int port = 25579;
+		Integer portOverride = null;
 		String adminHost = "127.0.0.1";
-		int adminPort = 25580;
+		Integer adminPortOverride = null;
 		boolean adminEnabled = parseBoolean(environment.getOrDefault("WEB_ADMIN_ENABLED", "true"),
 				"WEB_ADMIN_ENABLED");
 		Path databaseFile = Path.of("data", "baseline.sqlite");
@@ -54,9 +54,11 @@ public final class Main {
 		for (int i = 0; i < args.length; i++) {
 			switch (args[i]) {
 				case "--host" -> host = requireValue(args, ++i, "--host");
-				case "--port" -> port = Integer.parseInt(requireValue(args, ++i, "--port"));
+				case "--port" -> portOverride = CentralSettings.parsePort(
+					requireValue(args, ++i, "--port"), "--port");
 				case "--admin-host" -> adminHost = requireValue(args, ++i, "--admin-host");
-				case "--admin-port" -> adminPort = Integer.parseInt(requireValue(args, ++i, "--admin-port"));
+				case "--admin-port" -> adminPortOverride = CentralSettings.parsePort(
+					requireValue(args, ++i, "--admin-port"), "--admin-port");
 				case "--admin-enabled" -> adminEnabled = parseBoolean(requireValue(args, ++i, "--admin-enabled"),
 						"--admin-enabled");
 				case "--database" -> databaseFile = Path.of(requireValue(args, ++i, "--database"));
@@ -67,13 +69,12 @@ public final class Main {
 				default -> throw new IllegalArgumentException("Unknown option: " + args[i]);
 			}
 		}
-		if (adminPort < 1 || adminPort > 65535) {
-			throw new IllegalArgumentException("--admin-port must be between 1 and 65535");
-		}
 		BaselineServer.validateChannelNames(channelPrefix, generalChannelName);
 		Optional<AdminOidcConfiguration> oidcConfiguration = adminEnabled
 				? AdminOidcConfiguration.fromEnvironmentIfConfigured(environment)
 				: Optional.empty();
+		CentralEnvironmentSettings configuredCentralEnvironment =
+				centralEnvironment.withListenerPortOverrides(adminPortOverride, portOverride);
 		if (adminEnabled && oidcConfiguration.isEmpty() && !InetAddress.getByName(adminHost).isLoopbackAddress()) {
 			System.out.printf("OIDC is not configured; restricting the admin panel to loopback instead of %s.%n",
 					adminHost);
@@ -86,47 +87,56 @@ public final class Main {
 
 		try (AccountService accounts = new AccountService(
 				AccountRepositoryFactory.openDefault(databaseFile), channelPrefix, generalChannelName)) {
-			CentralSettings storedSettings = CentralSettings.loadOrInitialize(accounts);
-			CentralSettings centralSettings = centralEnvironment.applyTo(storedSettings);
-			if (accounts.serverDisplayNames().containsKey(centralSettings.serverId())) {
-				throw new IllegalArgumentException("Central Server ID must not match a registered game server ID");
-			}
-			Configuration effectiveDiscord = discordEnvironment.applyTo(storedSettings.discordConfiguration());
-			effectiveDiscord.validate();
-			ChatScopeConfiguration chatScopes = new ChatScopeConfiguration(channelPrefix, generalChannelName);
 			AdminAuthenticator authenticator = oidcConfiguration.map(PocketIdOidcClient::new).orElse(null);
-			Warnings discordWarnings = new Warnings(effectiveDiscord);
-			String relayHost = host;
-			int relayPort = port;
-			String adminListenHost = adminHost;
-			int adminListenPort = adminPort;
-			try (EventTaskExecutor discordEventTasks = new EventTaskExecutor(discordWarnings)) {
-				IpGeolocationClient geolocationClient = new IpGeolocationClient(HttpClient.newBuilder()
-						.connectTimeout(Duration.ofSeconds(3))
-						.followRedirects(HttpClient.Redirect.NEVER)
-						.build());
-				DiscordListenerFactory listenerFactory = DiscordListenerFactory.standard();
-				CentralRuntimeServices runtimeServices = new CentralRuntimeServices(
-						server -> new CentralConsole(accounts, chatScopes, server::broadcastConsoleFrame,
-								server::connectedServerNames, server::hasChatAudience),
-						accountService -> new PlayerGeolocationService(accountService, geolocationClient),
-						(server, playerIpAddressListener) -> new RelaySocketServer(
-								new InetSocketAddress(relayHost, relayPort), centralSettings.websocketPath(),
-								centralSettings.serverId(), chatScopes, accounts,
-								server::discordIntegration, playerIpAddressListener),
-						(server, relay) -> new Integration(effectiveDiscord,
-								new AccountServiceDiscordAdapter(accounts, centralSettings.serverId()), server.adminGlobalChannel(),
-								relay::broadcastDiscordMessage, profileResolver, listenerFactory,
-								discordWarnings, discordEventTasks),
-					server -> {
-						CentralAdminPanelService panelService = createAdminPanelService(accounts, server, profileResolver,
-								discordEnvironment, centralEnvironment, centralSettings);
-						return new AdminPanel(new InetSocketAddress(adminListenHost, adminListenPort), panelService,
-								authenticator, server.startupTimeMillis(), panelService::serverName);
-					});
-				new BaselineServer(host, port, adminHost, adminPort,
-						chatScopes, accounts, centralSettings.websocketPath(), effectiveDiscord,
-						adminEnabled, authenticator != null, runtimeServices).run();
+			while (true) {
+				CentralSettings storedSettings = CentralSettings.loadOrInitialize(accounts);
+				CentralSettings centralSettings = configuredCentralEnvironment.applyTo(storedSettings);
+				if (accounts.serverDisplayNames().containsKey(centralSettings.serverId())) {
+					throw new IllegalArgumentException("Central Server ID must not match a registered game server ID");
+				}
+				Configuration effectiveDiscord = discordEnvironment.applyTo(storedSettings.discordConfiguration());
+				effectiveDiscord.validate();
+				int relayPort = portOverride == null ? centralSettings.websocketPort() : portOverride;
+				int adminListenPort = adminPortOverride == null ? centralSettings.webAdminPort() : adminPortOverride;
+				CentralSettings.validatePort(relayPort, "WebSocket port");
+				CentralSettings.validatePort(adminListenPort, "Web admin port");
+				String relayHost = host;
+				String adminListenHost = adminHost;
+				ChatScopeConfiguration chatScopes = new ChatScopeConfiguration(channelPrefix, generalChannelName);
+				Warnings discordWarnings = new Warnings(effectiveDiscord);
+				try (EventTaskExecutor discordEventTasks = new EventTaskExecutor(discordWarnings)) {
+					IpGeolocationClient geolocationClient = new IpGeolocationClient(HttpClient.newBuilder()
+							.connectTimeout(Duration.ofSeconds(3))
+							.followRedirects(HttpClient.Redirect.NEVER)
+							.build());
+					DiscordListenerFactory listenerFactory = DiscordListenerFactory.standard();
+					CentralRuntimeServices runtimeServices = new CentralRuntimeServices(
+							server -> new CentralConsole(accounts, chatScopes, server::broadcastConsoleFrame,
+									server::connectedServerNames, server::hasChatAudience),
+							accountService -> new PlayerGeolocationService(accountService, geolocationClient),
+							(server, playerIpAddressListener) -> new RelaySocketServer(
+									new InetSocketAddress(relayHost, relayPort), centralSettings.websocketPath(),
+									centralSettings.serverId(), chatScopes, accounts,
+									server::discordIntegration, playerIpAddressListener),
+							(server, relay) -> new Integration(effectiveDiscord,
+									new AccountServiceDiscordAdapter(accounts, centralSettings.serverId()), server.adminGlobalChannel(),
+									relay::broadcastDiscordMessage, profileResolver, listenerFactory,
+									discordWarnings, discordEventTasks),
+						server -> {
+							CentralAdminPanelService panelService = createAdminPanelService(accounts, server, profileResolver,
+									discordEnvironment, configuredCentralEnvironment, centralSettings, server::requestRestart);
+							return new AdminPanel(new InetSocketAddress(adminListenHost, adminListenPort), panelService,
+									authenticator, server.startupTimeMillis(), panelService::serverName, panelService::webAdminLogo);
+						});
+					boolean restart = new BaselineServer(relayHost, relayPort, adminListenHost, adminListenPort,
+							chatScopes, accounts, centralSettings.websocketPath(), effectiveDiscord,
+							adminEnabled, authenticator != null, runtimeServices).run();
+					if (!restart) {
+						break;
+					}
+					Thread.interrupted();
+					System.out.println("Restarting Central Server with the saved settings.");
+				}
 			}
 		} catch (SQLException e) {
 			throw new IllegalStateException("Could not open account database.", e);
@@ -135,7 +145,8 @@ public final class Main {
 
 	private static CentralAdminPanelService createAdminPanelService(AccountService accounts, BaselineServer server,
 			GameProfileResolver profileResolver, DiscordEnvironmentSettings discordEnvironmentSettings,
-			CentralEnvironmentSettings centralEnvironmentSettings, CentralSettings centralSettings) {
+			CentralEnvironmentSettings centralEnvironmentSettings, CentralSettings centralSettings,
+			Runnable restartCentral) {
 		ExternalUsernameCache discordUsernameCache = new ExternalUsernameCache(discordUserId -> {
 			Integration integration = server.discordIntegration();
 			return integration == null
@@ -148,8 +159,8 @@ public final class Main {
 				profileId -> profileResolver.resolveUsername("hytale", UUID.fromString(profileId)));
 		return new CentralAdminPanelService(accounts, server, new PlayerStatisticsService(accounts, server),
 				server::discordIntegration, discordEnvironmentSettings, centralEnvironmentSettings,
-				centralSettings.serverName(), centralSettings.serverId(), profileResolver,
-				discordUsernameCache, minecraftUsernameCache, hytaleUsernameCache);
+				centralSettings.serverName(), centralSettings.serverId(), centralSettings.webAdminLogo(), profileResolver,
+				discordUsernameCache, minecraftUsernameCache, hytaleUsernameCache, restartCentral);
 	}
 
 	private static String requireValue(String[] args, int index, String option) {

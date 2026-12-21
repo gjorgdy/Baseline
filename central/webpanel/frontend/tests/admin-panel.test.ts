@@ -57,6 +57,9 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
   const centralSettings = {
     serverName: "Central",
     serverId: "central",
+    webAdminPort: 80,
+    websocketPort: 25579,
+    webAdminLogo: "./assets/favicon.png",
     centralEnvironmentManaged: {},
     discordEnabled: false,
     discordTokenConfigured: true,
@@ -762,6 +765,9 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(settingsForm.querySelectorAll(".settings-panel")).toHaveLength(2);
     expect(settingsForm.elements.namedItem("serverName").value).toBe("Central");
     expect(settingsForm.elements.namedItem("serverId").value).toBe("central");
+    expect(settingsForm.elements.namedItem("webAdminPort").value).toBe("80");
+    expect(settingsForm.elements.namedItem("websocketPort").value).toBe("25579");
+    expect(settingsForm.elements.namedItem("webAdminLogo").value).toBe("./assets/favicon.png");
     expect(settingsForm.elements.namedItem("serverName").disabled).toBe(false);
     expect(settingsForm.elements.namedItem("serverId").disabled).toBe(false);
     expect(centralServerPanel.querySelector("#websocket-path")).not.toBeNull();
@@ -803,12 +809,13 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       discordEnabled: "true",
       discordToken: "secret-discord-token",
       websocketPath: "/",
+      webAdminPort: "80",
+      websocketPort: "25579",
+      webAdminLogo: "./assets/favicon.png",
       clearDiscordToken: "false"
     });
     expect(JSON.parse(settingsAction.options.body).fields).not.toHaveProperty("discordGuildId");
     expect(settingsAction.options.headers["X-CSRF-Token"]).toBe("test-csrf-token");
-    await vi.waitFor(() => expect(requests.filter(request => request.url === "/api/settings").length)
-      .toBeGreaterThanOrEqual(2));
     await vi.waitFor(() => expect(settingsForm.elements.namedItem("discordToken").value).toBe(""));
     expect(target.querySelector("#view-settings").textContent).not.toContain("secret-discord-token");
 

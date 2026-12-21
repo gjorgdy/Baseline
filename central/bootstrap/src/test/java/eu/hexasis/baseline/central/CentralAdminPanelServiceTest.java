@@ -48,6 +48,9 @@ final class CentralAdminPanelServiceTest {
 
 		assertEquals("Baseline", settings.serverName());
 		assertEquals("baseline", settings.serverId());
+		assertEquals(80, settings.webAdminPort());
+		assertEquals(25579, settings.websocketPort());
+		assertEquals("./assets/favicon.png", settings.webAdminLogo());
 	}
 
 	@Test
@@ -63,12 +66,18 @@ final class CentralAdminPanelServiceTest {
 			fields.addProperty("websocketPath", "/");
 			fields.addProperty("serverName", "River Central");
 			fields.addProperty("serverId", "river-central");
+			fields.addProperty("webAdminPort", "8080");
+			fields.addProperty("websocketPort", "25581");
+			fields.addProperty("webAdminLogo", "https://cdn.example.test/baseline.svg");
 
-			assertTrue(service.perform("central.settings.save", fields).contains("Restart the central server"));
+			assertTrue(service.perform("central.settings.save", fields).contains("restarting"));
 			JsonObject savedSettings = service.settings();
 			assertEquals("/", savedSettings.get("websocketPath").getAsString());
 			assertEquals("River Central", savedSettings.get("serverName").getAsString());
 			assertEquals("river-central", savedSettings.get("serverId").getAsString());
+			assertEquals(8080, savedSettings.get("webAdminPort").getAsInt());
+			assertEquals(25581, savedSettings.get("websocketPort").getAsInt());
+			assertEquals("https://cdn.example.test/baseline.svg", savedSettings.get("webAdminLogo").getAsString());
 			assertTrue(savedSettings.get("discordTokenConfigured").getAsBoolean());
 			assertFalse(savedSettings.toString().contains("secret-discord-token"));
 			assertFalse(accounts.recentAdminActions().getFirst().target().contains("secret-discord-token"));
@@ -78,6 +87,10 @@ final class CentralAdminPanelServiceTest {
 					.fromStoredValuesOrDefaults(accounts.applicationSettings()).serverName());
 			assertEquals("river-central", CentralSettings
 					.fromStoredValuesOrDefaults(accounts.applicationSettings()).serverId());
+			CentralSettings stored = CentralSettings.fromStoredValuesOrDefaults(accounts.applicationSettings());
+			assertEquals(8080, stored.webAdminPort());
+			assertEquals(25581, stored.websocketPort());
+			assertEquals("https://cdn.example.test/baseline.svg", stored.webAdminLogo());
 
 			fields.remove("discordToken");
 			fields.addProperty("websocketPath", "/relay/v2");
@@ -158,16 +171,25 @@ final class CentralAdminPanelServiceTest {
 				new Configuration(false, null, null, Set.of(), null, null), "/stored", "Stored Name", "stored-id");
 		CentralEnvironmentSettings environment = CentralEnvironmentSettings.fromEnvironment(Map.of(
 				CentralEnvironmentSettings.SERVER_ID, "live-id",
-				CentralEnvironmentSettings.WEBSOCKET_PATH, "/live"));
+				CentralEnvironmentSettings.WEBSOCKET_PATH, "/live",
+				CentralEnvironmentSettings.WEB_ADMIN_PORT, "8081",
+				CentralEnvironmentSettings.WEBSOCKET_PORT, "25582",
+				CentralEnvironmentSettings.WEB_ADMIN_LOGO, "/assets/custom-logo.svg"));
 
 		CentralSettings effective = environment.applyTo(stored);
 
 		assertEquals("Stored Name", effective.serverName());
 		assertEquals("live-id", effective.serverId());
 		assertEquals("/live", effective.websocketPath());
+		assertEquals(8081, effective.webAdminPort());
+		assertEquals(25582, effective.websocketPort());
+		assertEquals("/assets/custom-logo.svg", effective.webAdminLogo());
 		assertFalse(environment.isConfigured(CentralEnvironmentSettings.SERVER_NAME));
 		assertTrue(environment.isConfigured(CentralEnvironmentSettings.SERVER_ID));
 		assertTrue(environment.isConfigured(CentralEnvironmentSettings.WEBSOCKET_PATH));
+		assertTrue(environment.isConfigured(CentralEnvironmentSettings.WEB_ADMIN_PORT));
+		assertTrue(environment.isConfigured(CentralEnvironmentSettings.WEBSOCKET_PORT));
+		assertTrue(environment.isConfigured(CentralEnvironmentSettings.WEB_ADMIN_LOGO));
 	}
 
 	@Test
@@ -180,16 +202,25 @@ final class CentralAdminPanelServiceTest {
 			CentralEnvironmentSettings environment = CentralEnvironmentSettings.fromEnvironment(Map.of(
 					CentralEnvironmentSettings.SERVER_NAME, "Production Central",
 					CentralEnvironmentSettings.SERVER_ID, "production",
-					CentralEnvironmentSettings.WEBSOCKET_PATH, "/production-relay"));
+					CentralEnvironmentSettings.WEBSOCKET_PATH, "/production-relay",
+					CentralEnvironmentSettings.WEB_ADMIN_PORT, "8082",
+					CentralEnvironmentSettings.WEBSOCKET_PORT, "25583",
+					CentralEnvironmentSettings.WEB_ADMIN_LOGO, "https://cdn.example.test/production.svg"));
 			CentralAdminPanelService service = createService(accounts, environment, "Production Central", "production");
 
 			JsonObject settings = service.settings();
 			assertEquals("Production Central", settings.get("serverName").getAsString());
 			assertEquals("production", settings.get("serverId").getAsString());
 			assertEquals("/production-relay", settings.get("websocketPath").getAsString());
+			assertEquals(8082, settings.get("webAdminPort").getAsInt());
+			assertEquals(25583, settings.get("websocketPort").getAsInt());
+			assertEquals("https://cdn.example.test/production.svg", settings.get("webAdminLogo").getAsString());
 			assertTrue(settings.getAsJsonObject("centralEnvironmentManaged").get("serverName").getAsBoolean());
 			assertTrue(settings.getAsJsonObject("centralEnvironmentManaged").get("serverId").getAsBoolean());
 			assertTrue(settings.getAsJsonObject("centralEnvironmentManaged").get("websocketPath").getAsBoolean());
+			assertTrue(settings.getAsJsonObject("centralEnvironmentManaged").get("webAdminPort").getAsBoolean());
+			assertTrue(settings.getAsJsonObject("centralEnvironmentManaged").get("websocketPort").getAsBoolean());
+			assertTrue(settings.getAsJsonObject("centralEnvironmentManaged").get("webAdminLogo").getAsBoolean());
 
 			JsonObject fields = new JsonObject();
 			fields.addProperty("serverName", "Panel Name");
@@ -202,7 +233,30 @@ final class CentralAdminPanelServiceTest {
 			assertEquals("Production Central", afterSave.get("serverName").getAsString());
 			assertEquals("production", afterSave.get("serverId").getAsString());
 			assertEquals("/production-relay", afterSave.get("websocketPath").getAsString());
+			assertEquals(8082, afterSave.get("webAdminPort").getAsInt());
+			assertEquals(25583, afterSave.get("websocketPort").getAsInt());
+			assertEquals("https://cdn.example.test/production.svg", afterSave.get("webAdminLogo").getAsString());
 			assertEquals("Production Central", service.serverName());
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-CEN-004")
+	void restartsCentralOnlyAfterSettingsResponseHasBeenSent() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("central-settings-restart.sqlite"))) {
+			AtomicInteger restartCount = new AtomicInteger();
+			CentralAdminPanelService service = createService(accounts, CentralEnvironmentSettings.empty(),
+					"Baseline", "baseline", restartCount::incrementAndGet);
+			JsonObject fields = new JsonObject();
+			fields.addProperty("discordEnabled", "false");
+			fields.addProperty("websocketPath", "/baseline");
+
+			service.perform("central.settings.save", fields);
+			assertEquals(0, restartCount.get());
+			service.afterActionResponse("account.create");
+			assertEquals(0, restartCount.get());
+			service.afterActionResponse("central.settings.save");
+			assertEquals(1, restartCount.get());
 		}
 	}
 
@@ -1061,6 +1115,12 @@ final class CentralAdminPanelServiceTest {
 
 	private CentralAdminPanelService createService(AccountService accounts,
 			CentralEnvironmentSettings centralEnvironmentSettings, String serverName, String serverId) {
+		return createService(accounts, centralEnvironmentSettings, serverName, serverId, () -> { });
+	}
+
+	private CentralAdminPanelService createService(AccountService accounts,
+			CentralEnvironmentSettings centralEnvironmentSettings, String serverName, String serverId,
+			Runnable restartCentral) {
 		CentralServerOperations server = centralServerOperations();
 		GameProfileResolver profileResolver = new GameProfileResolver() {
 			@Override
@@ -1077,8 +1137,8 @@ final class CentralAdminPanelServiceTest {
 				ignored -> CompletableFuture.completedFuture(Optional.empty());
 		return new CentralAdminPanelService(accounts, server, new PlayerStatisticsService(accounts, server),
 				() -> null, DiscordEnvironmentSettings.empty(), centralEnvironmentSettings, serverName, serverId,
-				profileResolver, new ExternalUsernameCache(noUsername),
-				new ExternalUsernameCache(noUsername), new ExternalUsernameCache(noUsername));
+				"./assets/favicon.png", profileResolver, new ExternalUsernameCache(noUsername),
+				new ExternalUsernameCache(noUsername), new ExternalUsernameCache(noUsername), restartCentral);
 	}
 
 	private static CentralServerOperations centralServerOperations() {

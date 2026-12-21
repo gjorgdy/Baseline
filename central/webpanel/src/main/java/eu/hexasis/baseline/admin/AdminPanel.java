@@ -47,6 +47,7 @@ public final class AdminPanel implements AutoCloseable {
 	private final AdminAuthenticator authenticator;
 	private final long startupTimeMillis;
 	private final Supplier<String> serverName;
+	private final Supplier<String> brandingImageUrl;
 	private final AdminSession loopbackSession;
 	private final ExecutorService executor;
 	private final ExecutorService eventStreamExecutor;
@@ -113,6 +114,23 @@ public final class AdminPanel implements AutoCloseable {
 	 */
 	public AdminPanel(InetSocketAddress address, AdminPanelService service, AdminAuthenticator authenticator,
 			long startupTimeMillis, Supplier<String> serverName) throws IOException {
+		this(address, service, authenticator, startupTimeMillis, serverName, () -> AdminBrandingImage.DEFAULT_URL);
+	}
+
+	/**
+	 * Creates an admin panel with configurable Central Server branding.
+	 *
+	 * @param address loopback address or any-local address and HTTP port
+	 * @param service service that supplies panel data and operations
+	 * @param authenticator OIDC authenticator, or null to allow loopback-only local access
+	 * @param startupTimeMillis cached central server startup time in milliseconds since the epoch
+	 * @param serverName supplier for the configured Central Server display name
+	 * @param brandingImageUrl supplier for the favicon and header logo URL
+	 * @throws IOException if the HTTP server cannot bind to the address
+	 * @throws IllegalArgumentException if the address or a required value is invalid
+	 */
+	public AdminPanel(InetSocketAddress address, AdminPanelService service, AdminAuthenticator authenticator,
+			long startupTimeMillis, Supplier<String> serverName, Supplier<String> brandingImageUrl) throws IOException {
 		if (address == null || address.getAddress() == null
 				|| (!address.getAddress().isLoopbackAddress() && !address.getAddress().isAnyLocalAddress())) {
 			throw new IllegalArgumentException("The admin panel must bind to a loopback or any-local address");
@@ -129,10 +147,15 @@ public final class AdminPanel implements AutoCloseable {
 		if (serverName == null || serverName.get() == null || serverName.get().isBlank()) {
 			throw new IllegalArgumentException("Central server name must not be blank");
 		}
+		if (brandingImageUrl == null) {
+			throw new IllegalArgumentException("Admin panel branding image URL must not be null");
+		}
+		AdminBrandingImage.normalizeUrl(brandingImageUrl.get());
 		this.service = service;
 		this.authenticator = authenticator;
 		this.startupTimeMillis = startupTimeMillis;
 		this.serverName = serverName;
+		this.brandingImageUrl = brandingImageUrl;
 		loopbackSession = authenticator == null
 				? new AdminSession("local-loopback", "local-loopback", UUID.randomUUID().toString(),
 						Long.MAX_VALUE, Long.MAX_VALUE, false)
@@ -793,11 +816,12 @@ public final class AdminPanel implements AutoCloseable {
 		InetAddress remoteAddress = exchange.getRemoteAddress().getAddress();
 		String sourceAddress = remoteAddress == null
 				? exchange.getRemoteAddress().getHostString() : remoteAddress.getHostAddress();
-		String output = service.perform(
-				request.get("action").getAsString(), fields, sourceAddress, session.subject());
+		String action = request.get("action").getAsString();
+		String output = service.perform(action, fields, sourceAddress, session.subject());
 		JsonObject response = new JsonObject();
 		response.addProperty("message", output);
 		sendJson(exchange, 200, response);
+		service.afterActionResponse(action);
 	}
 
 	private boolean hasSameOrigin(HttpExchange exchange) {
@@ -874,7 +898,8 @@ public final class AdminPanel implements AutoCloseable {
 			if (csrfToken != null) {
 				String html = new String(bytes, StandardCharsets.UTF_8)
 						.replace("__BASELINE_CSRF_TOKEN__", csrfToken)
-						.replace("__BASELINE_SERVER_NAME__", escapeHtml(serverName.get()));
+						.replace("__BASELINE_SERVER_NAME__", escapeHtml(serverName.get()))
+						.replace("__BASELINE_LOGO_URL__", escapeHtml(AdminBrandingImage.normalizeUrl(brandingImageUrl.get())));
 				if (authMode != null) {
 					html = html.replace("__BASELINE_AUTH_MODE__", authMode)
 							.replace("__BASELINE_VIEWER_MODE__", Boolean.toString(viewerMode));
@@ -888,13 +913,14 @@ public final class AdminPanel implements AutoCloseable {
 		}
 	}
 
-	private static void addSecurityHeaders(HttpExchange exchange) {
+	private void addSecurityHeaders(HttpExchange exchange) {
 		exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
 		exchange.getResponseHeaders().set("X-Frame-Options", "DENY");
 		exchange.getResponseHeaders().set("Referrer-Policy", "strict-origin-when-cross-origin");
+		String logoImageSource = AdminBrandingImage.contentSecurityPolicySource(brandingImageUrl.get());
 		exchange.getResponseHeaders().set("Content-Security-Policy",
-				"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://tile.openstreetmap.org; "
-						+ "connect-src 'self'; object-src 'none'; "
+				"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://tile.openstreetmap.org "
+						+ logoImageSource + "; connect-src 'self'; object-src 'none'; "
 						+ "base-uri 'none'; frame-ancestors 'none'");
 	}
 
@@ -930,6 +956,7 @@ public final class AdminPanel implements AutoCloseable {
 		byte[] bytes = html.replace("__BASELINE_ERROR_CODE__", Integer.toString(status))
 				.replace("__BASELINE_ERROR_TITLE__", escapeHtml(title))
 				.replace("__BASELINE_SERVER_NAME__", escapeHtml(serverName.get()))
+				.replace("__BASELINE_LOGO_URL__", escapeHtml(AdminBrandingImage.normalizeUrl(brandingImageUrl.get())))
 				.getBytes(StandardCharsets.UTF_8);
 		exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
 		exchange.getResponseHeaders().set("Cache-Control", "no-store");

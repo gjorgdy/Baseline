@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import eu.hexasis.baseline.admin.AdminBrandingImage;
 import eu.hexasis.baseline.admin.AdminPanelService;
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.central.objects.AdminActionAuditEntry;
@@ -61,6 +62,8 @@ final class CentralAdminPanelService implements AdminPanelService {
 	private final DiscordEnvironmentSettings discordEnvironmentSettings;
 	private final CentralEnvironmentSettings centralEnvironmentSettings;
 	private volatile String centralServerName;
+	private volatile String webAdminLogo;
+	private final Runnable restartCentral;
 	private final String centralServerId;
 	private final GameProfileResolver profileResolver;
 	private final ExternalUsernameCache discordUsernameCache;
@@ -74,7 +77,8 @@ final class CentralAdminPanelService implements AdminPanelService {
 			ExternalUsernameCache hytaleUsernameCache) {
 		this(accounts, server, playerStatistics, discordIntegration, discordEnvironmentSettings,
 				CentralEnvironmentSettings.empty(), CentralSettings.DEFAULT_SERVER_NAME, CentralSettings.DEFAULT_SERVER_ID,
-				profileResolver, discordUsernameCache, minecraftUsernameCache, hytaleUsernameCache);
+				AdminBrandingImage.DEFAULT_URL, profileResolver, discordUsernameCache, minecraftUsernameCache,
+				hytaleUsernameCache, () -> { });
 	}
 
 	CentralAdminPanelService(AccountService accounts, CentralServerOperations server,
@@ -83,6 +87,18 @@ final class CentralAdminPanelService implements AdminPanelService {
 			CentralEnvironmentSettings centralEnvironmentSettings, String centralServerName, String centralServerId,
 			GameProfileResolver profileResolver, ExternalUsernameCache discordUsernameCache,
 			ExternalUsernameCache minecraftUsernameCache, ExternalUsernameCache hytaleUsernameCache) {
+		this(accounts, server, playerStatistics, discordIntegration, discordEnvironmentSettings, centralEnvironmentSettings,
+				centralServerName, centralServerId, AdminBrandingImage.DEFAULT_URL, profileResolver,
+				discordUsernameCache, minecraftUsernameCache, hytaleUsernameCache, () -> { });
+	}
+
+	CentralAdminPanelService(AccountService accounts, CentralServerOperations server,
+			PlayerStatisticsService playerStatistics, Supplier<Integration> discordIntegration,
+			DiscordEnvironmentSettings discordEnvironmentSettings,
+			CentralEnvironmentSettings centralEnvironmentSettings, String centralServerName, String centralServerId,
+			String webAdminLogo, GameProfileResolver profileResolver, ExternalUsernameCache discordUsernameCache,
+			ExternalUsernameCache minecraftUsernameCache, ExternalUsernameCache hytaleUsernameCache,
+			Runnable restartCentral) {
 		this.accounts = Objects.requireNonNull(accounts);
 		this.server = Objects.requireNonNull(server);
 		this.playerStatistics = Objects.requireNonNull(playerStatistics);
@@ -90,6 +106,8 @@ final class CentralAdminPanelService implements AdminPanelService {
 		this.discordEnvironmentSettings = Objects.requireNonNull(discordEnvironmentSettings);
 		this.centralEnvironmentSettings = Objects.requireNonNull(centralEnvironmentSettings);
 		this.centralServerName = Objects.requireNonNull(centralServerName);
+		this.webAdminLogo = AdminBrandingImage.normalizeUrl(webAdminLogo);
+		this.restartCentral = Objects.requireNonNull(restartCentral);
 		this.centralServerId = Objects.requireNonNull(centralServerId);
 		this.profileResolver = Objects.requireNonNull(profileResolver);
 		this.discordUsernameCache = Objects.requireNonNull(discordUsernameCache);
@@ -301,6 +319,9 @@ final class CentralAdminPanelService implements AdminPanelService {
 				discordEnvironmentSettings.isConfigured("DISCORD_STATUS_CATEGORY_ID"));
 		response.add("discordEnvironmentManaged", environmentManaged);
 		response.addProperty("websocketPath", settings.websocketPath());
+		response.addProperty("webAdminPort", settings.webAdminPort());
+		response.addProperty("websocketPort", settings.websocketPort());
+		response.addProperty("webAdminLogo", settings.webAdminLogo());
 		JsonObject centralEnvironmentManaged = new JsonObject();
 		centralEnvironmentManaged.addProperty("serverName",
 				centralEnvironmentSettings.isConfigured(CentralEnvironmentSettings.SERVER_NAME));
@@ -308,6 +329,12 @@ final class CentralAdminPanelService implements AdminPanelService {
 				centralEnvironmentSettings.isConfigured(CentralEnvironmentSettings.SERVER_ID));
 		centralEnvironmentManaged.addProperty("websocketPath",
 				centralEnvironmentSettings.isConfigured(CentralEnvironmentSettings.WEBSOCKET_PATH));
+		centralEnvironmentManaged.addProperty("webAdminPort",
+				centralEnvironmentSettings.isConfigured(CentralEnvironmentSettings.WEB_ADMIN_PORT));
+		centralEnvironmentManaged.addProperty("websocketPort",
+				centralEnvironmentSettings.isConfigured(CentralEnvironmentSettings.WEBSOCKET_PORT));
+		centralEnvironmentManaged.addProperty("webAdminLogo",
+				centralEnvironmentSettings.isConfigured(CentralEnvironmentSettings.WEB_ADMIN_LOGO));
 		response.add("centralEnvironmentManaged", centralEnvironmentManaged);
 		return response;
 	}
@@ -444,6 +471,13 @@ final class CentralAdminPanelService implements AdminPanelService {
 		return output;
 	}
 
+	@Override
+	public void afterActionResponse(String action) {
+		if ("central.settings.save".equals(action)) {
+			restartCentral.run();
+		}
+	}
+
 	private String performAction(String action, JsonObject fields) throws Exception {
 		if (action == null || action.isBlank() || fields == null) {
 			throw new IllegalArgumentException("An action and its fields are required");
@@ -537,15 +571,38 @@ final class CentralAdminPanelService implements AdminPanelService {
 		String submittedPath = centralEnvironmentSettings.isConfigured(CentralEnvironmentSettings.WEBSOCKET_PATH)
 				? current.websocketPath()
 				: fields.has("websocketPath") ? optionalField(fields, "websocketPath") : current.websocketPath();
-		CentralSettings updated = new CentralSettings(discord, submittedPath, serverName, serverId);
+		int webAdminPort = configuredPort(fields, current.webAdminPort(),
+				CentralEnvironmentSettings.WEB_ADMIN_PORT, "webAdminPort", "WEB_ADMIN_PORT");
+		int websocketPort = configuredPort(fields, current.websocketPort(),
+				CentralEnvironmentSettings.WEBSOCKET_PORT, "websocketPort", "WEBSOCKET_PORT");
+		String webAdminLogo = centralEnvironmentSettings.isConfigured(CentralEnvironmentSettings.WEB_ADMIN_LOGO)
+				? current.webAdminLogo()
+				: fields.has("webAdminLogo")
+						? AdminBrandingImage.normalizeUrl(optionalField(fields, "webAdminLogo"))
+						: current.webAdminLogo();
+		CentralSettings updated = new CentralSettings(
+				discord, submittedPath, webAdminPort, websocketPort, webAdminLogo, serverName, serverId);
 		ensureCentralServerIdAvailable(updated.serverId());
 		accounts.saveApplicationSettings(updated.toStoredValues());
 		centralServerName = updated.serverName();
-		return "Settings saved. Restart the central server for changes to take effect.";
+		webAdminLogo = updated.webAdminLogo();
+		return "Settings saved. Central Server is restarting to apply changes.";
+	}
+
+	private int configuredPort(JsonObject fields, int current, String environmentVariable,
+			String fieldName, String settingName) {
+		if (centralEnvironmentSettings.isConfigured(environmentVariable) || !fields.has(fieldName)) {
+			return current;
+		}
+		return CentralSettings.parsePort(requiredField(fields, fieldName), settingName);
 	}
 
 	String serverName() {
 		return centralServerName;
+	}
+
+	String webAdminLogo() {
+		return webAdminLogo;
 	}
 
 	private static boolean parseBooleanField(String value, String fieldName) {

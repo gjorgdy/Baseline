@@ -11,6 +11,8 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -20,6 +22,8 @@ final class CentralConsole {
 	private static final String CONSOLE_SERVER_NAME = "Console";
 	private static final UUID CONSOLE_PLAYER_UUID =
 			UUID.nameUUIDFromBytes("baseline-central-console".getBytes(StandardCharsets.UTF_8));
+	private static final AtomicBoolean CONSOLE_THREAD_STARTED = new AtomicBoolean();
+	private static final AtomicReference<CentralConsole> ACTIVE_CONSOLE = new AtomicReference<>();
 
 	private final AccountService accountService;
 	private final ChatScopeConfiguration chatScopes;
@@ -43,12 +47,19 @@ final class CentralConsole {
 	}
 
 	void start() {
+		ACTIVE_CONSOLE.set(this);
+		if (!CONSOLE_THREAD_STARTED.compareAndSet(false, true)) {
+			return;
+		}
 		Thread consoleThread = new Thread(() -> {
 			try (java.io.BufferedReader console = new java.io.BufferedReader(
 					new java.io.InputStreamReader(System.in, StandardCharsets.UTF_8))) {
 				String line;
 				while ((line = console.readLine()) != null) {
-					handleCommand(line);
+					CentralConsole activeConsole = ACTIVE_CONSOLE.get();
+					if (activeConsole != null) {
+						activeConsole.handleCommand(line);
+					}
 				}
 			} catch (java.io.IOException e) {
 				System.err.println("Central console input failed: " + e.getMessage());

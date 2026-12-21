@@ -4,6 +4,7 @@
   const authMode = document.documentElement.dataset.authMode || "loopback";
   const viewerMode = document.documentElement.dataset.viewerMode === "true";
   const serverName = document.querySelector('meta[name="baseline-server-name"]')?.content || "Central";
+  const logoUrl = document.querySelector('meta[name="baseline-logo-url"]')?.content || "./assets/favicon.png";
 
   onMount(() => {
     import("../../src/main/resources/eu/hexasis/baseline/admin/js/app.js").catch(() => {
@@ -18,7 +19,7 @@
 <div class="topbar-stack">
   <header class="topbar-shell">
     <div class="topbar">
-      <img class="brand-mark" src="./assets/favicon.png" alt="">
+      <img class="brand-mark" src={logoUrl} alt="">
       <div class="brand-copy"><strong>{serverName}</strong><span>Central Server</span></div>
       <button id="navigation-toggle" class="quiet-button navigation-toggle" type="button"
               aria-expanded="false" aria-controls="admin-navigation" aria-label="Open navigation">
@@ -316,6 +317,16 @@
               <label for="websocket-path">WebSocket path
                 <input id="websocket-path" name="websocketPath" autocomplete="off" placeholder="/baseline">
               </label>
+              <label for="web-admin-port">Web Admin port
+                <input id="web-admin-port" name="webAdminPort" type="number" min="1" max="65535" required>
+              </label>
+              <label for="websocket-port">WebSocket port
+                <input id="websocket-port" name="websocketPort" type="number" min="1" max="65535" required>
+              </label>
+              <label for="web-admin-logo">Favicon and header logo URL
+                <input id="web-admin-logo" name="webAdminLogo" type="text" maxlength="2048" autocomplete="url" required>
+              </label>
+              <p class="muted">Saving Central Server settings restarts the server to apply listener changes. Update game-server URLs after changing the WebSocket port. In Docker Compose, update the published mapping and recreate the container after changing a port.</p>
             </section>
             <section class="card settings-panel" aria-labelledby="discord-settings-title">
               <div class="card-heading"><div><h2 id="discord-settings-title">Discord</h2></div></div>

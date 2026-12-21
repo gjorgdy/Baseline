@@ -20,7 +20,10 @@ const discordEnvironmentFields = [
 const centralEnvironmentFields = [
   ["serverName", "CENTRAL_SERVER_NAME"],
   ["serverId", "CENTRAL_SERVER_ID"],
-  ["websocketPath", "WEBSOCKET_PATH"]
+  ["websocketPath", "WEBSOCKET_PATH"],
+  ["webAdminPort", "WEB_ADMIN_PORT"],
+  ["websocketPort", "WEBSOCKET_PORT"],
+  ["webAdminLogo", "WEB_ADMIN_LOGO"]
 ];
 
 function renderCentralEnvironmentManagedFields(settings) {
@@ -31,8 +34,8 @@ function renderCentralEnvironmentManagedFields(settings) {
     if (managed) managedVariables.push(variableName);
   }
   centralEnvironmentNotice.textContent = managedVariables.length
-    ? `The following fields are disabled because they are assigned in the environment: ${managedVariables.join(", ")}. Environment values take precedence over settings saved here; edit the corresponding values in .env to change them.`
-    : "Central Server settings can be managed here or assigned through CENTRAL_SERVER_NAME, CENTRAL_SERVER_ID, and WEBSOCKET_PATH environment variables.";
+    ? `The following fields are disabled because they are assigned outside the panel: ${managedVariables.join(", ")}. These values take precedence over settings saved here; edit the corresponding environment or launch arguments to change them.`
+    : "Central Server settings can be managed here or assigned through CENTRAL_SERVER_NAME, CENTRAL_SERVER_ID, WEBSOCKET_PATH, WEB_ADMIN_PORT, WEBSOCKET_PORT, and WEB_ADMIN_LOGO environment variables.";
 }
 
 function renderEnvironmentManagedFields(settings) {
@@ -68,6 +71,9 @@ async function loadSettings() {
     settingsForm.elements.namedItem("serverName").value = settings.serverName || "Central";
     settingsForm.elements.namedItem("serverId").value = settings.serverId || "central";
     settingsForm.elements.namedItem("websocketPath").value = settings.websocketPath || "/baseline";
+    settingsForm.elements.namedItem("webAdminPort").value = String(settings.webAdminPort || 80);
+    settingsForm.elements.namedItem("websocketPort").value = String(settings.websocketPort || 25579);
+    settingsForm.elements.namedItem("webAdminLogo").value = settings.webAdminLogo || "./assets/favicon.png";
     renderEnvironmentManagedFields(settings);
     renderCentralEnvironmentManagedFields(settings);
     tokenStatus.textContent = settings.discordEnvironmentManaged?.discordToken
@@ -141,6 +147,12 @@ export function initializeSettings() {
     if (!event.detail.enabled && window.location.pathname === "/settings") loadSettings();
   });
   document.addEventListener("baseline-admin-action-completed", event => {
-    if (event.detail?.action === "central.settings.save") loadSettings();
+    if (event.detail?.action !== "central.settings.save") return;
+    if (!event.detail.succeeded) {
+      loadSettings();
+      return;
+    }
+    settingsForm.elements.namedItem("discordToken").value = "";
+    tokenStatus.textContent = "A bot token is stored and will not be sent back to this panel.";
   });
 }

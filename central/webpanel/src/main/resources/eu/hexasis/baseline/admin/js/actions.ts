@@ -9,6 +9,7 @@ export async function performAction(action, fields, confirmation, draftKind = nu
     return false;
   }
   if (confirmation && !window.confirm(confirmation)) return false;
+  let succeeded = false;
   try {
     const response = await fetch("/api/action", {
       method: "POST",
@@ -27,6 +28,8 @@ export async function performAction(action, fields, confirmation, draftKind = nu
       : action === "chat.say" ? "Message sent"
       : action === "event.broadcast" ? "Event sent" : "Changes saved";
     showToast(successMessage);
+    succeeded = true;
+    if (action === "central.settings.save") return true;
     await refreshOverview();
     if (action === "server.token") showServerToken(result.message || "");
     return true;
@@ -34,7 +37,7 @@ export async function performAction(action, fields, confirmation, draftKind = nu
     showToast(error.message);
     return false;
   } finally {
-    document.dispatchEvent(new CustomEvent("baseline-admin-action-completed", { detail: { action } }));
+    document.dispatchEvent(new CustomEvent("baseline-admin-action-completed", { detail: { action, succeeded } }));
   }
 }
 

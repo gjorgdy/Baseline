@@ -191,4 +191,12 @@ public interface AdminPanelService {
 			throws Exception {
 		return perform(action, fields, sourceAddress);
 	}
+
+	/**
+	 * Notifies the service that a successful administrative action response has been sent to the client.
+	 *
+	 * @param action successfully completed action identifier
+	 */
+	default void afterActionResponse(String action) {
+	}
 }

@@ -38,6 +38,8 @@ final class BaselineServer implements CentralServerOperations {
 	private volatile Integration discordModule;
 	private AdminPanel adminPanel;
 	private volatile boolean ready;
+	private volatile boolean restartRequested;
+	private volatile Thread centralThread;
 
 	BaselineServer(
 			String host, int port, String adminHost, int adminPort,
@@ -115,7 +117,8 @@ final class BaselineServer implements CentralServerOperations {
 				"Minecraft", metadata.user().displayName());
 	}
 
-	void run() throws IOException, InterruptedException {
+	boolean run() throws IOException, InterruptedException {
+		centralThread = Thread.currentThread();
 		try (PlayerGeolocationService geolocationService =
 				runtimeServices.geolocationServiceFactory().apply(accountService)) {
 			relay = runtimeServices.relayFactory().apply(this, geolocationService::geolocate);
@@ -146,8 +149,19 @@ final class BaselineServer implements CentralServerOperations {
 				ready = true;
 				System.out.println("Type /help to see available console commands.");
 				console.start();
-				new CountDownLatch(1).await();
+				if (!restartRequested) {
+					try {
+						new CountDownLatch(1).await();
+					} catch (InterruptedException exception) {
+						if (!restartRequested) {
+							throw exception;
+						}
+					}
+				}
 			} finally {
+				if (restartRequested) {
+					Thread.interrupted();
+				}
 				ready = false;
 				if (adminPanel != null) {
 					adminPanel.close();
@@ -166,10 +180,20 @@ final class BaselineServer implements CentralServerOperations {
 				} catch (SQLException exception) {
 					System.err.println("Could not close active player sessions: " + exception.getMessage());
 				}
-				if (shutdownInterruption != null) {
+				if (shutdownInterruption != null && !restartRequested) {
 					Thread.currentThread().interrupt();
 				}
 			}
+		}
+		centralThread = null;
+		return restartRequested;
+	}
+
+	void requestRestart() {
+		restartRequested = true;
+		Thread thread = centralThread;
+		if (ready && thread != null) {
+			thread.interrupt();
 		}
 	}
 
