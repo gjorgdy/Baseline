@@ -3,8 +3,9 @@ name: Docker Release
 on:
   push:
     branches: [master]
-  pull_request:
-    branches: [master]
+    paths:
+      - gradle.properties
+  workflow_dispatch:
 
 permissions:
   contents: read
