@@ -282,7 +282,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector(".brand-copy strong").textContent).toBe("Test Central");
     expect(target.querySelector(".brand-copy span").textContent).toBe("Central Server");
     expect(document.title).toBe("Test Central | Overview");
-    expect(target.querySelector("#access-role").textContent.trim()).toBe("LB");
+    expect(target.querySelector("#access-role .access-role-full").textContent).toBe("Loopback");
+    expect(target.querySelector("#access-role .access-role-abbreviation").textContent).toBe("LB");
     expect(target.querySelector("#access-role").getAttribute("aria-label")).toBe("Loopback permission");
     expect(target.querySelector("#logout-button")).toBeNull();
     expect(target.querySelector("#viewer-mode-toggle")).not.toBeNull();
@@ -1182,7 +1183,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     await tick();
     expect(viewerToggle.getAttribute("aria-pressed")).toBe("true");
     expect(target.querySelector("#overview-audit-panel").hidden).toBe(true);
-    expect(target.querySelector("#access-role").textContent).toBe("VWR");
+    expect(target.querySelector("#access-role .access-role-full").textContent).toBe("Viewer");
+    expect(target.querySelector("#access-role .access-role-abbreviation").textContent).toBe("VWR");
     expect(target.querySelector("#access-role").getAttribute("aria-label")).toBe("Viewer permission");
     await vi.waitFor(() => expect(eventSources).toHaveLength(2));
     const actionHeaders = [...target.querySelectorAll("th[data-actions-column]")];
@@ -1237,7 +1239,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     viewerToggle.click();
     await tick();
     expect(viewerToggle.getAttribute("aria-pressed")).toBe("false");
-    expect(target.querySelector("#access-role").textContent).toBe("LB");
+    expect(target.querySelector("#access-role .access-role-full").textContent).toBe("Loopback");
+    expect(target.querySelector("#access-role .access-role-abbreviation").textContent).toBe("LB");
     expect(target.querySelector("#access-role").getAttribute("aria-label")).toBe("Loopback permission");
     await vi.waitFor(() => expect(eventSources).toHaveLength(3));
     expect(actionHeaders.every(header => !header.hidden)).toBe(true);

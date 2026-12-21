@@ -71,6 +71,8 @@
   };
 
   let viewerMode = $state(document.documentElement.dataset.viewerMode === "true");
+  let accessRoleLabel = $derived(viewerMode ? "Viewer" : authMode === "oidc" ? "Administrator" : "Loopback");
+  let accessRoleAbbreviation = $derived(viewerMode ? "VWR" : authMode === "oidc" ? "ADM" : "LB");
   let selectedTheme = $state(initialTheme());
   let currentPage = $state(pageFromLocation());
   let currentUserId = $state(userIdFromLocation());
@@ -462,9 +464,10 @@
     <span id="connection-status" class="connection-status" role="status" aria-live="polite" data-state={connectionState}>{connectionMessage}</span>
     <div class="topbar-actions">
       <span id="access-role" class="access-role"
-            aria-label={viewerMode ? "Viewer permission" : authMode === "oidc" ? "Administrator permission" : "Loopback permission"}
-            title={viewerMode ? "Viewer permission" : authMode === "oidc" ? "Administrator permission" : "Loopback permission"}>
-        {viewerMode ? "VWR" : authMode === "oidc" ? "ADM" : "LB"}
+            aria-label={`${accessRoleLabel} permission`}
+            title={`${accessRoleLabel} permission`}>
+        <span class="access-role-full" aria-hidden="true">{accessRoleLabel}</span>
+        <span class="access-role-abbreviation" aria-hidden="true">{accessRoleAbbreviation}</span>
       </span>
       {#if authMode === "oidc"}
         <button id="logout-button" class="quiet-button icon-button" type="button" aria-label="Sign out" title="Sign out" onclick={signOut}>

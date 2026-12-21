@@ -36,6 +36,7 @@ body::after {
 .topbar-actions { display: flex; align-items: center; gap: 9px; margin-left: auto; }
 .navigation-toggle { display: none; }
 .access-role { padding: 7px 9px; color: var(--accent); border: 1px solid var(--border); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
+.access-role-abbreviation { display: none; }
 .icon-button { display: inline-grid; place-items: center; width: 40px; height: 38px; padding: 8px; }
 .icon-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .theme-picker { position: relative; flex: 0 0 40px; height: 38px; }
@@ -360,6 +361,8 @@ td:last-child:not([colspan]) > .resource-actions, td:last-child:not([colspan]) >
   main { padding-top: 38px; }
   .access-role { display: inline-flex; align-items: center; justify-content: center; height: 30px; padding: 0 7px; }
   .icon-button { width: 30px; height: 30px; padding: 5px; }
+  .access-role-full { display: none; }
+  .access-role-abbreviation { display: inline; }
   .connection-status { min-width: 0; }
   .topbar-actions { flex: 0 0 auto; }
   .navigation-toggle { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 38px; margin-left: auto; }
