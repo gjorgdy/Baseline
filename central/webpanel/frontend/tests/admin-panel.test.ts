@@ -396,9 +396,11 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(overviewServers[1].querySelector(".status.offline").textContent).toBe("Offline");
     expect(overviewServers[1].textContent).toContain("Capacity unavailable · Heartbeat: Unavailable");
     eventSources[0].emit("overview", { ...overviewData, servers: [...overviewData.servers].reverse() });
+    await tick();
     expect([...target.querySelectorAll("#overview-servers .overview-server-row strong")]
       .map(serverName => serverName.textContent)).toEqual(["Survival", "Hytale"]);
     eventSources[0].emit("overview", overviewData);
+    await tick();
     expect(target.querySelectorAll("#overview-players .list-row")).toHaveLength(4);
     expect(target.querySelector("#overview-players").classList.contains("overview-player-list")).toBe(true);
     expect(target.querySelector("#overview-servers").classList.contains("overview-server-list")).toBe(true);
@@ -429,10 +431,12 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const heartbeatRefresh = intervalCalls.find(({ delay }) => delay === 1000).callback;
     const currentTime = vi.spyOn(Date, "now").mockReturnValue(1_700_000_001_000);
     heartbeatRefresh();
+    await tick();
     expect(target.querySelector(".overview-server-capacity time").textContent).toBe("1s ago");
     expect(discordHeartbeat.textContent).toBe("1s ago");
     currentTime.mockReturnValue(1_700_000_002_000);
     heartbeatRefresh();
+    await tick();
     expect(target.querySelector(".overview-server-capacity time").textContent).toBe("2s ago");
     expect(discordHeartbeat.textContent).toBe("2s ago");
     expect(target.querySelector('#overview-discord-panel [data-open-view="status"]')).not.toBeNull();
@@ -444,16 +448,19 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       occurredAt: "2026-10-01T10:01:00Z",
       outcome: "success"
     })));
+    await tick();
     expect(target.querySelectorAll("#overview-audit .overview-audit-entry")).toHaveLength(20);
     expect(target.querySelector("#overview-audit img")).toBeNull();
     expect(target.querySelector("#overview-audit").textContent).toContain("<img src=x onerror=alert(1)>");
     const withoutDiscord = { ...overviewData, discordStatus: undefined, statistics: { ...overviewData.statistics } };
     delete withoutDiscord.statistics.onlineDiscordUsers;
     eventSources[0].emit("overview", withoutDiscord);
+    await tick();
     expect(target.querySelector("#overview-discord-panel").hidden).toBe(true);
     expect([...target.querySelectorAll("#stats .stat-label")].map(label => label.textContent))
       .not.toContain("Online Discord Users");
     eventSources[0].emit("overview", overviewData);
+    await tick();
     expect(target.querySelector("#overview-discord-panel").hidden).toBe(false);
     expect(target.querySelector("#servers").textContent).toContain("Minecraft");
     expect(target.querySelector("#servers").textContent).toContain("Hytale");

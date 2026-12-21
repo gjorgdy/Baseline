@@ -16,21 +16,6 @@ const statsElement = document.querySelector("#stats");
 let eventStream;
 let heartbeatRefreshInterval;
 
-function renderStats(stats) {
-  const values = [
-    ["Online Players", stats.onlinePlayers ?? 0],
-    ...(stats.onlineDiscordUsers === undefined ? [] : [["Online Discord Users", stats.onlineDiscordUsers]]),
-    ["Messages (last hour)", stats.messagesLastHour ?? 0],
-    ["Messages (last day)", stats.messagesLastDay ?? 0],
-    ["Packets (last hour)", stats.packetsLastHour ?? 0],
-    ["Packets (last day)", stats.packetsLastDay ?? 0]
-  ];
-  statsElement.replaceChildren(...values.map(([label, value]) => {
-    const card = node("div", "stat");
-    card.append(node("span", "stat-label", label), node("strong", "stat-value", String(value)));
-    return card;
-  }));
-}
 
 function editableFieldKey(input) {
   const form = input.form;
@@ -308,6 +293,7 @@ export function renderOverview(data) {
   const editableValues = captureEditableValues();
   state.overviewData = data;
   state.accountRows = data.accounts;
+  document.dispatchEvent(new CustomEvent("baseline-admin-overview-updated", { detail: data }));
   document.querySelector("#account-count").textContent = String(data.accounts.length);
   document.querySelector("#account-link-count").textContent = String(data.accounts.reduce(
     (total, account) => total + account.links.length, 0));
@@ -315,7 +301,6 @@ export function renderOverview(data) {
   document.querySelector("#channel-count").textContent = String((data.channels || []).length);
   document.querySelector("#role-count").textContent = String((data.roles || []).length);
   document.querySelector("#discord-mapping-count").textContent = String(data.discordChannels.length + data.discordRoles.length);
-  renderStats(data.statistics);
   renderAccounts();
   renderAccountLinks(data);
   renderActionChoices(data);
@@ -324,17 +309,6 @@ export function renderOverview(data) {
     data.centralServerName || "Central");
   renderRoles(data);
   updateWorldMapServerOptions(data.servers);
-  renderServerCapacity(data.servers);
-  renderList(document.querySelector("#overview-players"), (data.onlinePlayers || []).map(player => {
-    const name = node("span", "overview-player-name");
-    name.append(node("strong", "", player.name),
-      createOverviewGotoButton("statistics", `Go to Player Stats page for ${player.name}`,
-        "playerUserId", player.userId));
-    return [name, `${formatPlatformName(player.platform)} · ${player.serverName}`];
-  }), "No players are online.");
-  renderRecentPlayerActivity(data.recentPlayerActivity || []);
-  renderActivityTrend(data.activityTrend || []);
-  renderDiscordStatus(data.discordStatus);
   renderDiscordMappings(data);
   restoreEditableValues(editableValues);
 }
@@ -360,37 +334,10 @@ function formatPlatformName(platform) {
 }
 
 function renderOverviewAudit(entries) {
-  const auditList = document.querySelector("#overview-audit");
-  if (!auditList || isViewerMode()) return;
-  if (!Array.isArray(entries) || !entries.length) {
-    auditList.replaceChildren(node("p", "muted", "No administrative actions recorded."));
-    return;
-  }
-  auditList.replaceChildren(...entries.slice(0, 20).map(entry => {
-    const row = node("div", "overview-audit-entry");
-    const details = node("div", "overview-audit-details");
-    details.append(node("strong", "", entry.action || "Unknown action"),
-      node("span", "", formatAuditTarget(entry.target)));
-    const meta = node("div", "overview-audit-meta");
-    const occurredAt = new Date(entry.occurredAt);
-    const time = node("time", "", Number.isNaN(occurredAt.getTime()) ? entry.occurredAt || "—"
-      : occurredAt.toLocaleString());
-    if (!Number.isNaN(occurredAt.getTime())) time.dateTime = occurredAt.toISOString();
-    meta.append(time, node("span", entry.outcome === "success" ? "status online" : "status offline",
-      entry.outcome === "success" ? "Succeeded" : "Failed"));
-    row.append(details, meta);
-    return row;
+  if (isViewerMode()) return;
+  document.dispatchEvent(new CustomEvent("baseline-admin-overview-audit-updated", {
+    detail: Array.isArray(entries) ? entries : []
   }));
-}
-
-function formatAuditTarget(target) {
-  if (!target) return "No target details";
-  try {
-    const values = JSON.parse(target);
-    return Object.entries(values).map(([name, value]) => `${name}: ${value}`).join(", ") || "No target details";
-  } catch {
-    return target;
-  }
 }
 
 export async function refreshOverview() {
@@ -405,16 +352,16 @@ export async function refreshOverview() {
 }
 
 export function connectOverviewEvents() {
-  if (heartbeatRefreshInterval === undefined) {
-    heartbeatRefreshInterval = window.setInterval(updateRelativeHeartbeatTimes, 1000);
-  }
-  const connectionStatus = document.querySelector("#connection-status");
+  const publishConnectionStatus = (message, status) => {
+    document.dispatchEvent(new CustomEvent("baseline-admin-connection-status", {
+      detail: { message, status }
+    }));
+  };
   const connect = () => {
     const url = isViewerMode() ? "/api/events?viewer=true" : "/api/events";
     eventStream = new EventSource(url);
     eventStream.addEventListener("open", () => {
-      connectionStatus.textContent = "Live updates connected";
-      connectionStatus.dataset.state = "connected";
+      publishConnectionStatus("Live updates connected", "connected");
     });
     eventStream.addEventListener("server-started", event => {
       reloadForNewServerStartup(event.data);
@@ -422,11 +369,9 @@ export function connectOverviewEvents() {
     eventStream.addEventListener("overview", event => {
       try {
         renderOverview(JSON.parse(event.data));
-        connectionStatus.textContent = "Live updates connected";
-        connectionStatus.dataset.state = "connected";
+        publishConnectionStatus("Live updates connected", "connected");
       } catch {
-        connectionStatus.textContent = "Update data unavailable";
-        connectionStatus.dataset.state = "error";
+        publishConnectionStatus("Update data unavailable", "error");
       }
     });
     eventStream.addEventListener("overview-audit", event => {
@@ -446,12 +391,10 @@ export function connectOverviewEvents() {
       }
     });
     eventStream.addEventListener("admin-error", () => {
-      connectionStatus.textContent = "Update temporarily unavailable";
-      connectionStatus.dataset.state = "error";
+      publishConnectionStatus("Update temporarily unavailable", "error");
     });
     eventStream.addEventListener("error", () => {
-      connectionStatus.textContent = "Reconnecting to live updates";
-      connectionStatus.dataset.state = "reconnecting";
+      publishConnectionStatus("Reconnecting to live updates", "reconnecting");
     });
   };
   connect();

@@ -58,6 +58,21 @@
   let viewerMode = $state(document.documentElement.dataset.viewerMode === "true");
   let currentPage = $state(pageFromLocation());
   let navigationExpanded = $state(false);
+  let overviewData = $state<any>(null);
+  let overviewAuditEntries = $state<any[]>([]);
+  let connectionMessage = $state("Connecting to live updates");
+  let connectionState = $state("connecting");
+
+  function navigationCount(page: PageName) {
+    if (!overviewData) return 0;
+    if (page === "accounts") return overviewData.accounts?.length || 0;
+    if (page === "links") return (overviewData.accounts || []).reduce((total, account) => total + account.links.length, 0);
+    if (page === "roles") return overviewData.roles?.length || 0;
+    if (page === "servers") return overviewData.servers?.length || 0;
+    if (page === "channels") return overviewData.channels?.length || 0;
+    if (page === "discord") return (overviewData.discordChannels?.length || 0) + (overviewData.discordRoles?.length || 0);
+    return 0;
+  }
 
   function pageFromLocation(): PageName {
     const path = window.location.pathname.replace(/\/$/, "") || "/";
@@ -140,6 +155,13 @@
     }));
   }
 
+  function openView(page: string, context: { serverId?: string; playerUserId?: string } = {}) {
+    navigate(page as PageName);
+    document.dispatchEvent(new CustomEvent("baseline-admin-open-view", {
+      detail: { viewName: page, serverId: context.serverId || "", playerUserId: context.playerUserId || "" }
+    }));
+  }
+
   function toggleNavigation() {
     navigationExpanded = !navigationExpanded;
   }
@@ -165,6 +187,15 @@
     window.addEventListener("viewer-mode-changed", onViewerModeChanged);
     const workspaceContent = document.querySelector(".workspace-content");
     workspaceContent?.addEventListener("click", handleWorkspaceClick);
+    const onOverviewUpdated = event => overviewData = event.detail;
+    const onOverviewAuditUpdated = event => overviewAuditEntries = event.detail;
+    const onConnectionStatus = event => {
+      connectionMessage = event.detail.message;
+      connectionState = event.detail.status;
+    };
+    document.addEventListener("baseline-admin-overview-updated", onOverviewUpdated);
+    document.addEventListener("baseline-admin-overview-audit-updated", onOverviewAuditUpdated);
+    document.addEventListener("baseline-admin-connection-status", onConnectionStatus);
 
     const initialPath = pathForPage(currentPage, userIdFromLocation(), userSearchFromLocation());
     navigate(currentPage, `${window.location.pathname}${window.location.search}` === initialPath ? "none" : "replace",
@@ -183,6 +214,9 @@
       window.removeEventListener("popstate", onPopState);
       window.removeEventListener("viewer-mode-changed", onViewerModeChanged);
       workspaceContent?.removeEventListener("click", handleWorkspaceClick);
+      document.removeEventListener("baseline-admin-overview-updated", onOverviewUpdated);
+      document.removeEventListener("baseline-admin-overview-audit-updated", onOverviewAuditUpdated);
+      document.removeEventListener("baseline-admin-connection-status", onConnectionStatus);
     };
   });
 </script>
@@ -200,7 +234,7 @@
     </div>
   </header>
   <div class="topbar-meta">
-    <span id="connection-status" class="connection-status" role="status" aria-live="polite" data-state="connecting">Connecting to live updates</span>
+    <span id="connection-status" class="connection-status" role="status" aria-live="polite" data-state={connectionState}>{connectionMessage}</span>
     <div class="topbar-actions">
       <span id="access-role" class="access-role"
             aria-label={viewerMode ? "Viewer permission" : authMode === "oidc" ? "Administrator permission" : "Loopback permission"}
@@ -246,7 +280,7 @@
                onclick={(event) => handleNavigationClick(event, page)}>
               {pageTitles[page]}
               {#if navigationCountIds[page]}
-                <span id={navigationCountIds[page]} class="nav-count">0</span>
+                <span id={navigationCountIds[page]} class="nav-count">{navigationCount(page)}</span>
               {/if}
             </a>
           {/each}
@@ -254,7 +288,7 @@
       {/each}
     </nav>
     <div class="workspace-content">
-      <OverviewPage active={currentPage === "overview"} />
+      <OverviewPage active={currentPage === "overview"} {overviewData} auditEntries={overviewAuditEntries} {viewerMode} {openView} />
 
       <UsersPage active={currentPage === "accounts"} />
 
