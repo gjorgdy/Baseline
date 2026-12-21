@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.2] - 2026-12-21
+
+### Added
+
+- Configurable container UID/GID and Web Admin host-publish address for bind-mounted storage and authenticated network access; loopback remains the default.
+
+### Fixed
+
+- Embedded the Kotlin standard library in the NeoForge JAR and aligned its version range with Kotlin 2.5+ to avoid conflicts with modpack dependencies.
+
 ## [1.0.0] - 2026-12-21
 
 Initial release.
