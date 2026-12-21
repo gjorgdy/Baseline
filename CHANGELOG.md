@@ -1,8 +1,6 @@
 # Changelog
 
-Notable changes for Baseline releases are listed here. Versions follow the shared SemVer value in the root `gradle.properties`.
-
-## [0.1.0] - 2026-12-21
+## [1.0.0] - 2026-12-21
 
 Initial release.
 
