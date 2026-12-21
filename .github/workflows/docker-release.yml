@@ -1,4 +1,4 @@
-name: Central Docker Build
+name: Docker Release
 
 on:
   push:
