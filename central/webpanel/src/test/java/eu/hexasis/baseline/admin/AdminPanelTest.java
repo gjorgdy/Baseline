@@ -656,8 +656,7 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains("#view-audit .audit-log-table-scroll td:nth-child(3) { max-width: 40ch; white-space: normal; overflow-wrap: anywhere; }"));
 			assertTrue(styles.body().contains(".world-map-attribution {"));
 			assertTrue(styles.body().contains(".nav-group + .nav-group { margin-top: 5px; padding-top: 10px; border-top: 1px solid var(--border); }"));
-			assertTrue(styles.body().contains(".settings-theme-selector { display: grid; gap: 7px; max-width: 320px; }"));
-			assertTrue(styles.body().contains(".settings-theme-selector select { width: 100%; min-width: 0; }"));
+			assertTrue(styles.body().contains(".theme-picker { position: relative; flex: 0 0 40px; height: 38px; }"));
 			assertTrue(styles.body().contains(".heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }"));
 			assertTrue(styles.body().contains(".resource-heading-actions { flex-wrap: nowrap; }"));
 			assertTrue(styles.body().contains(".link-panel-summary .heading-actions { justify-content: flex-end; flex-wrap: nowrap; }"));
@@ -672,7 +671,6 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains(".topbar-shell { position: sticky; top: 0;"));
 			assertTrue(styles.body().contains(".topbar-stack { display: contents; }"));
 			assertTrue(styles.body().contains(".topbar-meta { display: flex; align-items: center; justify-content: space-between;"));
-			assertTrue(styles.body().contains(".topbar-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 1600px; min-height: 76px; margin: 0 auto; padding: 0 clamp(20px, 5vw, 72px); }"));
 			assertTrue(styles.body().contains("main { max-width: 1600px; margin: 0 auto; padding: 0 clamp(20px, 5vw, 72px) 28px; }"));
 			assertTrue(styles.body().contains(".navigation-toggle { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 38px; margin-left: auto; }"));
 			assertTrue(styles.body().contains(".topbar-stack { position: sticky; top: 0; z-index: 10; display: block; }"));

@@ -770,8 +770,18 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     target.querySelector('[data-view-target="settings"]').click();
     expect(target.querySelector("#view-settings").hidden).toBe(false);
     await vi.waitFor(() => expect(target.querySelector("#central-server-name").value).toBe("Central"));
-    const themeSelect = target.querySelector("#view-settings #theme-select");
-    expect(themeSelect).not.toBeNull();
+    const themePicker = target.querySelector("#theme-picker");
+    const themeButton = target.querySelector("#theme-picker-toggle");
+    const themeSelect = target.querySelector("#theme-select");
+    expect(themePicker.parentElement).toBe(target.querySelector(".topbar-actions"));
+    expect(themePicker.previousElementSibling).toBe(target.querySelector("#viewer-mode-toggle"));
+    expect(themeButton.getAttribute("aria-label")).toBe("Choose theme");
+    expect(themeButton.querySelector("svg")).not.toBeNull();
+    expect(themePicker.querySelector("details")).toBeNull();
+    Object.defineProperty(themeSelect, "showPicker", { configurable: true, value: vi.fn() });
+    themeButton.click();
+    expect(themeSelect.showPicker).toHaveBeenCalledOnce();
+    expect(target.querySelector("#view-settings #theme-select")).toBeNull();
     expect([...themeSelect.options].map(option => [option.value, option.textContent.trim()])).toEqual([
       ["blade-runner", "Blade Runner"], ["minecraft", "Minecraft"], ["hytale", "Hytale"],
       ["clean", "Clean Light"], ["clean-dark", "Clean Dark"], ["clean-darker", "Clean Darker"],

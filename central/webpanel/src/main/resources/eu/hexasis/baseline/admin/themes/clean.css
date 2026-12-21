@@ -66,7 +66,7 @@
 body { line-height: 1.5; }
 .brand-copy strong { font-size: 14px; letter-spacing: .04em; }
 .brand-copy span { font-size: 11px; letter-spacing: .03em; }
-.theme-selector, .topbar .connection-status { font-size: 11px; letter-spacing: .02em; }
+.topbar .connection-status { font-size: 11px; letter-spacing: .02em; }
 .connection-status::before { box-shadow: none; }
 h1 { font-weight: 650; letter-spacing: 0; text-transform: none; }
 h2 { font-size: 16px; font-weight: 600; letter-spacing: 0; text-transform: none; }

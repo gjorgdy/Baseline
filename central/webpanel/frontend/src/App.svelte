@@ -6,6 +6,17 @@
   const serverName = document.querySelector('meta[name="baseline-server-name"]')?.content || "Central";
   const logoUrl = document.querySelector('meta[name="baseline-logo-url"]')?.content || "./assets/favicon.png";
 
+  function openThemePicker() {
+    const themeSelect = document.querySelector<HTMLSelectElement>("#theme-select");
+    if (!themeSelect) return;
+    if (typeof themeSelect.showPicker === "function") {
+      themeSelect.showPicker();
+      return;
+    }
+    themeSelect.focus();
+    themeSelect.click();
+  }
+
   onMount(() => {
     import("../../src/main/resources/eu/hexasis/baseline/admin/js/app.js").catch(() => {
       const connectionStatus = document.querySelector("#connection-status");
@@ -44,6 +55,20 @@
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>
         </button>
       {/if}
+      <div id="theme-picker" class="theme-picker">
+        <button id="theme-picker-toggle" class="quiet-button icon-button" type="button" aria-label="Choose theme" title="Choose theme" onclick={openThemePicker}>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m14.5 6.5 3 3M5 21c1.7-1.6 1.1-3.1 2.5-4.5s4.1-1 5.5-2.5l7-7a2.12 2.12 0 0 0-3-3l-7 7C8.5 12.5 9 15 7.5 16.5S3.4 18.4 5 21Z" /></svg>
+        </button>
+        <select id="theme-select" class="theme-select-overlay" aria-label="Select theme" tabindex="-1">
+          <option value="blade-runner">Blade Runner</option>
+          <option value="minecraft">Minecraft</option>
+          <option value="hytale">Hytale</option>
+          <option value="clean">Clean Light</option>
+          <option value="clean-dark">Clean Dark</option>
+          <option value="clean-darker">Clean Darker</option>
+          <option value="liquid-glass">Liquid Glass</option>
+        </select>
+      </div>
     </div>
   </div>
 </div>
@@ -289,20 +314,6 @@
 
       <section id="view-settings" class="view" aria-label="Settings" hidden>
         <div class="settings-layout">
-          <section class="card" aria-labelledby="settings-theme-title">
-            <div class="card-heading"><div><h2 id="settings-theme-title">Appearance</h2></div></div>
-            <label class="theme-selector settings-theme-selector" for="theme-select">Theme
-              <select id="theme-select" aria-label="Select theme">
-                <option value="blade-runner">Blade Runner</option>
-                <option value="minecraft">Minecraft</option>
-                <option value="hytale">Hytale</option>
-                <option value="clean">Clean Light</option>
-                <option value="clean-dark">Clean Dark</option>
-                <option value="clean-darker">Clean Darker</option>
-                <option value="liquid-glass">Liquid Glass</option>
-              </select>
-            </label>
-          </section>
           <form id="central-settings-form" class="action-form settings-form" data-action="central.settings.save" data-viewer-hide>
             <p id="central-settings-status" class="muted" role="status" aria-live="polite"></p>
             <section class="card settings-panel" aria-labelledby="central-server-settings-title">
