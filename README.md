@@ -108,6 +108,6 @@ Fabric and NeoForge are alternative Minecraft integrations. Central's SQLite, Di
 - [Protocol reference](.docs/PROTOCOL.md)
 - [Minecraft mod API](.docs/API.md)
 - [Vanilla-client compatibility checklist](.docs/modules/minecraft/COMPATIBILITY.md)
-- [Game-server integration development](DEVELOPMENT.md)
-- [Standalone C++ and C# integrations](DEVELOPMENT-CPP-CSHARP.md)
+- [Game-server integration development](COMPAT-DEVELOPMENT-JAVA.md)
+- [Standalone C++ and C# integrations](COMPAT-DEVELOPMENT.md)
 - [Release changelog](CHANGELOG.md)

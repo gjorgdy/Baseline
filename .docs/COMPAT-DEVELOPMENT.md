@@ -2,7 +2,7 @@
 
 This guide covers building a Baseline integration for a game server implemented in C++ or C#. Unlike the Java/Gradle adapters in this repository, a native or .NET plugin cannot directly depend on `:common:protocol`, `:common:networking`, or `:common:gameserver`. Implement the integration in the target game's supported language and use the documented Baseline WebSocket protocol as the interoperability boundary; do not introduce a JVM bridge just to reuse those modules.
 
-For a Java adapter that can use the shared runtime, see [DEVELOPMENT.md](DEVELOPMENT.md). For exact wire fields and message behavior, treat the [protocol reference](.docs/PROTOCOL.md) as authoritative.
+For a Java adapter that can use the shared runtime, see [DEVELOPMENT.md](COMPAT-DEVELOPMENT-JAVA.md). For exact wire fields and message behavior, treat the [protocol reference](.docs/PROTOCOL.md) as authoritative.
 
 ## Architecture
 
