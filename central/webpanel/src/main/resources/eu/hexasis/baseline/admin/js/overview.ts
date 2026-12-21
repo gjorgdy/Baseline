@@ -1,5 +1,5 @@
 import { state } from "./state.js";
-import { node, showToast } from "./dom.js";
+import { node, notifyRequestFailure } from "./dom.js";
 import { appendRelayTraffic, clearRelayTraffic } from "./relay_traffic.js";
 import { reloadForNewServerStartup } from "./server-startup.js";
 import { isViewerMode } from "./viewer-mode.js";
@@ -322,7 +322,7 @@ export async function refreshOverview() {
     if (!response.ok) throw new Error(data.error || "Could not load overview");
     renderOverview(data);
   } catch (error) {
-    showToast(error.message);
+    notifyRequestFailure(error, "Overview data is unavailable. Try again shortly.");
   }
 }
 

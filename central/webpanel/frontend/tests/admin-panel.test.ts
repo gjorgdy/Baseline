@@ -333,6 +333,10 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector(".workspace").classList.contains("navigation-open")).toBe(true);
     target.querySelector('[data-view-target="servers"]').click();
     await tick();
+    expect(target.querySelector("#view-servers").getAttribute("aria-hidden")).toBe("false");
+    expect(target.querySelector("#view-overview").getAttribute("aria-hidden")).toBe("true");
+    expect(target.querySelector<HTMLElement>("#view-overview").inert).toBe(true);
+    expect(target.querySelector("#view-overview").hidden).toBe(false);
     expect(window.location.pathname).toBe("/servers");
     expect(document.title).toBe("Test Central | Servers");
     expect(navigationToggle.getAttribute("aria-expanded")).toBe("false");

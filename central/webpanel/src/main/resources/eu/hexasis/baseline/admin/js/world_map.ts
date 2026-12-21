@@ -1,4 +1,5 @@
 import { initializeDateRangeFilter } from "./date-range-filter.js";
+import { notifyRequestFailure } from "./dom.js";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const MAP_TILE_ORIGIN = "https://tile.openstreetmap.org/1";
@@ -125,13 +126,14 @@ export function initializeWorldMap() {
         ? `${data.locations.reduce((total, location) => total + location.sessionCount, 0)} sessions across ${data.locations.length} locations.`
         : "No geolocated player sessions are available for this period yet.");
     } catch (error) {
-      if (requestId === requestNumber) publish(null, error.message);
+      if (requestId === requestNumber) publish(null, notifyRequestFailure(error,
+        "Session locations are unavailable. Check your connection and try again."));
     }
   };
   document.addEventListener("baseline-admin-world-map-filter-change", event => loadLocations(event.detail));
   document.addEventListener("baseline-admin-world-map-refresh", () => loadLocations(currentFilters));
   document.addEventListener("baseline-admin-action-completed", () => {
-    if (!view.hidden) loadLocations(currentFilters);
+    if (view.classList.contains("active")) loadLocations(currentFilters);
   });
-  if (!view.hidden) loadLocations(currentFilters);
+  if (view.classList.contains("active")) loadLocations(currentFilters);
 }

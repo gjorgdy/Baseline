@@ -653,7 +653,7 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains(".overview-player-activity-details strong { font-size: 12px; font-weight: 500; }"));
 			assertTrue(styles.body().contains(".overview-audit-list { display: grid; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }"));
 			assertTrue(styles.body().contains(".overview-audit-details strong { font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }"));
-			assertTrue(styles.body().contains(".link-user-filter-control { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; width: min(100%, 360px); margin: 0; }"));
+			assertTrue(normalizedStyles.contains(".link-user-filter-control { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; width: 100%; max-width: none; min-width: 0; margin: 0; }"));
 			assertTrue(styles.body().contains("#view-operations .management-grid { margin-top: 0; }"));
 			assertTrue(styles.body().contains(".activity-line-players { stroke: var(--accent); }"));
 			assertTrue(styles.body().contains("#view-audit .audit-log-card { display: flex; flex-direction: column; max-height: 80vh; }"));

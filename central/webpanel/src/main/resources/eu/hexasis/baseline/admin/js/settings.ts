@@ -1,4 +1,5 @@
 import { isViewerMode } from "./viewer-mode.js";
+import { notifyRequestFailure } from "./dom.js";
 
 async function loadSettings() {
   if (isViewerMode()) return;
@@ -13,8 +14,9 @@ async function loadSettings() {
       detail: { settings, status: "" }
     }));
   } catch (error) {
+    const status = notifyRequestFailure(error, "Settings are unavailable. Check your connection and try again.");
     document.dispatchEvent(new CustomEvent("baseline-admin-settings-state", {
-      detail: { settings: null, status: error.message }
+      detail: { settings: null, status }
     }));
   }
 }
@@ -38,8 +40,10 @@ async function loadDiscordDiagnostics() {
         status: `Showing ${deliveries.length} recent delivery record${deliveries.length === 1 ? "" : "s"}.` }
     }));
   } catch (error) {
+    const status = notifyRequestFailure(error,
+      "Discord delivery history is unavailable. Check your connection and try again.");
     document.dispatchEvent(new CustomEvent("baseline-admin-discord-status-state", {
-      detail: { diagnostics: [], deliveries: [], status: error.message }
+      detail: { diagnostics: [], deliveries: [], status }
     }));
   }
 }

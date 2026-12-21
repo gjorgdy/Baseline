@@ -5,6 +5,8 @@
   import Page from "../components/Page.svelte";
   import ResourceTableActions from "../components/ResourceTableActions.svelte";
   import ActionForm from "../components/ActionForm.svelte";
+  import AccountLinkActions from "../components/AccountLinkActions.svelte";
+  import LinkAccountCell from "../components/LinkAccountCell.svelte";
 
   const platforms = ["discord", "minecraft", "hytale"] as const;
   const platformLabels = { discord: "Discord", minecraft: "Minecraft", hytale: "Hytale" };
@@ -87,26 +89,6 @@
         .join(" ").toLowerCase().includes(query));
   }
 
-  function linkUserLabel(account: any) {
-    return account.nickname || "—";
-  }
-
-  function filterUser(event: MouseEvent, account: any) {
-    event.stopPropagation();
-    onFilterUser(account.id);
-  }
-
-  function gotoUser(event: MouseEvent, account: any) {
-    event.stopPropagation();
-    openView("accounts", { accountId: account.id, accountSearch: account.nickname || account.id });
-  }
-
-  function unlink(event: MouseEvent, account: any, link: any) {
-    event.stopPropagation();
-    onRecordAction("account.unlink", { accountId: account.id, platform: link.platform, externalId: link.externalId },
-      `Remove ${link.platform} identity ${link.externalId} from account ${account.id}?`);
-  }
-
   function emptyLinkMessage(platform: string) {
     const label = platform === "unofficial" ? "unofficial platform" : platformLabels[platform];
     return selectedAccountId ? `No ${label} links for the selected user.` : `No ${label} links configured.`;
@@ -157,27 +139,10 @@
           <tbody id="discord-account-links">
             {#each visibleRows("discord") as { account, link } (`${account.id}-${link.externalId}`)}
               <tr data-account-id={account.id}>
-                <td class="link-user-cell">
-                  <span class="link-account-nickname" title={account.id}>{linkUserLabel(account)}</span>
-                  <span class="link-account-actions">
-                    <button class="link-account-action-button" type="button" data-link-filter-account-id={account.id}
-                            aria-label={`Filter links for ${linkUserLabel(account)}`} title={`Filter links for ${linkUserLabel(account)}`}
-                            onclick={(event) => filterUser(event, account)}>
-                      <svg aria-hidden="true" viewBox="0 0 24 24" width="10" height="10"><path d="M4 5h16l-6.5 7.5v5L10.5 20v-7.5L4 5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                    </button>
-                    <button class="link-account-action-button" type="button" data-account-view="accounts" data-account-id={account.id} data-account-search={account.nickname || account.id}
-                            aria-label={`Go to user ${linkUserLabel(account)}`} title={`Go to user ${linkUserLabel(account)}`}
-                            onclick={(event) => gotoUser(event, account)}>
-                      <svg aria-hidden="true" viewBox="0 0 24 24" width="10" height="10"><path d="M14 4h6v6M20 4 11 13M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                    </button>
-                  </span>
-                </td>
+                <LinkAccountCell {account} {onFilterUser} {openView} />
                 <td class={link.username ? "" : "muted"}>{link.username || "—"}</td>
                 <td class="account-link-id-cell"><span class="identity">{link.externalId}</span></td>
-                <td hidden={viewerMode}><div class="resource-actions"><button class="quiet-button small-button record-action" type="button"
-                    data-action="account.unlink" data-fields={JSON.stringify({ accountId: account.id, platform: link.platform, externalId: link.externalId })}
-                    data-confirm={`Remove Discord identity ${link.externalId} from account ${account.id}?`} disabled={viewerMode} hidden={viewerMode}
-                    onclick={(event) => unlink(event, account, link)}>Unlink</button></div></td>
+                <AccountLinkActions {account} {link} {viewerMode} {onRecordAction} />
               </tr>
             {:else}
               <tr data-link-empty data-platform-name="Discord"><td colspan="4" class="muted">{emptyLinkMessage("discord")}</td></tr>
@@ -204,12 +169,9 @@
           <tbody id="minecraft-account-links">
             {#each visibleRows("minecraft") as { account, link } (`${account.id}-${link.externalId}`)}
               <tr data-account-id={account.id}>
-                <td class="link-user-cell"><span class="link-account-nickname" title={account.id}>{linkUserLabel(account)}</span><span class="link-account-actions">
-                  <button class="link-account-action-button" type="button" data-link-filter-account-id={account.id} aria-label={`Filter links for ${linkUserLabel(account)}`} title={`Filter links for ${linkUserLabel(account)}`} onclick={(event) => filterUser(event, account)}><svg aria-hidden="true" viewBox="0 0 24 24" width="10" height="10"><path d="M4 5h16l-6.5 7.5v5L10.5 20v-7.5L4 5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
-                  <button class="link-account-action-button" type="button" data-account-view="accounts" data-account-id={account.id} data-account-search={account.nickname || account.id} aria-label={`Go to user ${linkUserLabel(account)}`} title={`Go to user ${linkUserLabel(account)}`} onclick={(event) => gotoUser(event, account)}><svg aria-hidden="true" viewBox="0 0 24 24" width="10" height="10"><path d="M14 4h6v6M20 4 11 13M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
-                </span></td>
+                <LinkAccountCell {account} {onFilterUser} {openView} />
                 <td class={link.username ? "" : "muted"}>{link.username || "—"}</td><td class="account-link-id-cell"><span class="identity">{link.externalId}</span></td>
-                <td hidden={viewerMode}><div class="resource-actions"><button class="quiet-button small-button record-action" type="button" data-action="account.unlink" data-fields={JSON.stringify({ accountId: account.id, platform: link.platform, externalId: link.externalId })} data-confirm={`Remove Minecraft identity ${link.externalId} from account ${account.id}?`} disabled={viewerMode} hidden={viewerMode} onclick={(event) => unlink(event, account, link)}>Unlink</button></div></td>
+                <AccountLinkActions {account} {link} {viewerMode} {onRecordAction} />
               </tr>
             {:else}<tr data-link-empty data-platform-name="Minecraft"><td colspan="4" class="muted">{emptyLinkMessage("minecraft")}</td></tr>{/each}
             {#if draftPlatforms.includes("minecraft") && !viewerMode}
@@ -233,11 +195,9 @@
           {/snippet}
           <tbody id="hytale-account-links">
             {#each visibleRows("hytale") as { account, link } (`${account.id}-${link.externalId}`)}
-              <tr data-account-id={account.id}><td class="link-user-cell"><span class="link-account-nickname" title={account.id}>{linkUserLabel(account)}</span><span class="link-account-actions">
-                <button class="link-account-action-button" type="button" data-link-filter-account-id={account.id} aria-label={`Filter links for ${linkUserLabel(account)}`} title={`Filter links for ${linkUserLabel(account)}`} onclick={(event) => filterUser(event, account)}><svg aria-hidden="true" viewBox="0 0 24 24" width="10" height="10"><path d="M4 5h16l-6.5 7.5v5L10.5 20v-7.5L4 5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
-                <button class="link-account-action-button" type="button" data-account-view="accounts" data-account-id={account.id} data-account-search={account.nickname || account.id} aria-label={`Go to user ${linkUserLabel(account)}`} title={`Go to user ${linkUserLabel(account)}`} onclick={(event) => gotoUser(event, account)}><svg aria-hidden="true" viewBox="0 0 24 24" width="10" height="10"><path d="M14 4h6v6M20 4 11 13M18 13v6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
-              </span></td><td class={link.username ? "" : "muted"}>{link.username || "—"}</td><td class="account-link-id-cell"><span class="identity">{link.externalId}</span></td>
-                <td hidden={viewerMode}><div class="resource-actions"><button class="quiet-button small-button record-action" type="button" data-action="account.unlink" data-fields={JSON.stringify({ accountId: account.id, platform: link.platform, externalId: link.externalId })} data-confirm={`Remove Hytale identity ${link.externalId} from account ${account.id}?`} disabled={viewerMode} hidden={viewerMode} onclick={(event) => unlink(event, account, link)}>Unlink</button></div></td>
+              <tr data-account-id={account.id}><LinkAccountCell {account} {onFilterUser} {openView} />
+                <td class={link.username ? "" : "muted"}>{link.username || "—"}</td><td class="account-link-id-cell"><span class="identity">{link.externalId}</span></td>
+                <AccountLinkActions {account} {link} {viewerMode} {onRecordAction} />
               </tr>
             {:else}<tr data-link-empty data-platform-name="Hytale"><td colspan="4" class="muted">{emptyLinkMessage("hytale")}</td></tr>{/each}
             {#if draftPlatforms.includes("hytale") && !viewerMode}
@@ -261,11 +221,9 @@
           {/snippet}
           <tbody id="other-platform-account-links">
             {#each visibleRows("unofficial") as { account, link } (`${account.id}-${link.platform}-${link.externalId}`)}
-              <tr data-account-id={account.id}><td class="link-user-cell"><span class="link-account-nickname" title={account.id}>{linkUserLabel(account)}</span><span class="link-account-actions">
-                <button class="link-account-action-button" type="button" data-link-filter-account-id={account.id} aria-label={`Filter links for ${linkUserLabel(account)}`} title={`Filter links for ${linkUserLabel(account)}`} onclick={(event) => filterUser(event, account)}><svg aria-hidden="true" viewBox="0 0 24 24" width="10" height="10"><path d="M4 5h16l-6.5 7.5v5L10.5 20v-7.5L4 5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
-                <button class="link-account-action-button" type="button" data-account-view="accounts" data-account-id={account.id} data-account-search={account.nickname || account.id} aria-label={`Go to user ${linkUserLabel(account)}`} title={`Go to user ${linkUserLabel(account)}`} onclick={(event) => gotoUser(event, account)}><svg aria-hidden="true" viewBox="0 0 24 24" width="10" height="10"><path d="M14 4h6v6M20 4 11 13M18 13v6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
-              </span></td><td>{link.platform}</td><td class="account-link-id-cell"><span class="identity">{link.externalId}</span></td>
-                <td hidden={viewerMode}><div class="resource-actions"><button class="quiet-button small-button record-action" type="button" data-action="account.unlink" data-fields={JSON.stringify({ accountId: account.id, platform: link.platform, externalId: link.externalId })} data-confirm={`Remove ${link.platform} identity ${link.externalId} from account ${account.id}?`} disabled={viewerMode} hidden={viewerMode} onclick={(event) => unlink(event, account, link)}>Unlink</button></div></td>
+              <tr data-account-id={account.id}><LinkAccountCell {account} {onFilterUser} {openView} />
+                <td>{link.platform}</td><td class="account-link-id-cell"><span class="identity">{link.externalId}</span></td>
+                <AccountLinkActions {account} {link} {viewerMode} {onRecordAction} />
               </tr>
             {:else}<tr data-link-empty data-platform-name="unofficial platform"><td colspan="4" class="muted">{emptyLinkMessage("unofficial")}</td></tr>{/each}
             {#if draftPlatforms.includes("unofficial") && !viewerMode}

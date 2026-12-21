@@ -1,4 +1,4 @@
-import { node } from "./dom.js";
+import { node, notifyRequestFailure } from "./dom.js";
 
 const statisticsView = document.querySelector("#view-statistics");
 const statisticsForm = document.querySelector("#statistics-filter");
@@ -276,7 +276,8 @@ async function refreshStatistics(filters = currentFilters) {
     publishStatisticsState(statistics, status);
   } catch (error) {
     if (requestId !== latestRequest) return;
-    publishStatisticsState(null, error.message);
+    publishStatisticsState(null, notifyRequestFailure(error,
+      "Player statistics are unavailable. Check your connection and try again."));
   }
 }
 
@@ -295,6 +296,6 @@ document.addEventListener("baseline-admin-statistics-filter-change", event => {
 });
 document.addEventListener("baseline-admin-statistics-refresh", () => refreshStatistics());
 document.addEventListener("baseline-admin-action-completed", () => {
-  if (!statisticsView?.hidden) refreshStatistics();
+  if (statisticsView?.classList.contains("active")) refreshStatistics();
 });
-if (statisticsView && !statisticsView.hidden) refreshStatistics();
+if (statisticsView?.classList.contains("active")) refreshStatistics();

@@ -128,12 +128,12 @@
                           onclick={(event) => runAction(event, "server.token", { serverId: server.id }, `Reset the connection token for ${server.name}?`)}>Reset token</button>
                   <button class="quiet-button small-button destructive-button" type="button" data-action="server.delete" hidden={viewerMode}
                           data-fields={JSON.stringify({ serverId: server.id })}
-                          data-confirm={`Permanently delete server ${server.name}? Its server-scoped roles and assignments will also be removed.`}
+                          data-confirm={`Permanently delete server ${server.name}? This removes its scoped roles, assignments, player sessions, and relay-volume history.`}
                           disabled={viewerMode || server.online}
                           title={server.online ? "Disconnect this server before deleting it" : undefined}
                           aria-label={server.online ? `Delete ${server.name} after disconnecting it` : undefined}
                           onclick={(event) => runAction(event, "server.delete", { serverId: server.id },
-                            `Permanently delete server ${server.name}? Its server-scoped roles and assignments will also be removed.`)}>Delete</button>
+                            `Permanently delete server ${server.name}? This removes its scoped roles, assignments, player sessions, and relay-volume history.`)}>Delete</button>
                 </div>
               </td>
             </tr>

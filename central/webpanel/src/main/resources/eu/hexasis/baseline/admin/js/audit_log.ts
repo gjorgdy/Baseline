@@ -1,3 +1,5 @@
+import { notifyRequestFailure } from "./dom.js";
+
 function publishAuditState(entries, status) {
   document.dispatchEvent(new CustomEvent("baseline-admin-audit-state", {
     detail: { entries, status }
@@ -13,7 +15,7 @@ async function refreshAuditLog() {
     if (!Array.isArray(entries)) throw new Error("Audit history response was invalid");
     publishAuditState(entries, `Showing ${entries.length} recent actions; records are retained for 180 days.`);
   } catch (error) {
-    publishAuditState([], "Audit history is unavailable.");
+    publishAuditState([], notifyRequestFailure(error, "Audit history is unavailable. Try again shortly."));
   }
 }
 

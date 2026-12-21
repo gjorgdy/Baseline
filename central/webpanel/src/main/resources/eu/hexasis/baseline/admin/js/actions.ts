@@ -1,5 +1,5 @@
 import { state } from "./state.js";
-import { showToast } from "./dom.js";
+import { notifyRequestFailure, showToast } from "./dom.js";
 import { refreshOverview } from "./overview.js";
 import { isViewerMode } from "./viewer-mode.js";
 
@@ -42,7 +42,7 @@ export async function performAction(action, fields, confirmation, draftKind = nu
     }));
     return true;
   } catch (error) {
-    showToast(error.message);
+    notifyRequestFailure(error, "The action could not be completed. Try again.");
     return false;
   } finally {
     document.dispatchEvent(new CustomEvent("baseline-admin-action-completed", {

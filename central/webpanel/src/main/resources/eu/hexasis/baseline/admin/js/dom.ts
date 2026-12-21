@@ -163,3 +163,15 @@ export function createActionForm(action: string, title: string, definitions: Act
 export function showToast(message: string): void {
   document.dispatchEvent(new CustomEvent("baseline-admin-toast", { detail: { message } }));
 }
+
+export function notifyRequestFailure(error: unknown, fallbackMessage: string): string {
+  const message = error instanceof TypeError
+    ? "The Central server could not be reached. Check your connection and try again."
+    : error instanceof SyntaxError
+      ? fallbackMessage
+      : error instanceof Error && error.message.trim()
+        ? error.message
+        : fallbackMessage;
+  showToast(message);
+  return message;
+}

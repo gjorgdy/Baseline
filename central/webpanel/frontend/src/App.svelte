@@ -245,7 +245,9 @@
       if (!response.ok) throw new Error("Sign out failed");
       window.location.assign("/auth/login");
     } catch (error) {
-      publishToast(error.message);
+      publishToast(error instanceof TypeError
+        ? "The Central server could not be reached. Check your connection and try again."
+        : error instanceof Error ? error.message : "Sign out failed. Try again.");
     }
   }
 
@@ -411,6 +413,7 @@
     import("../../src/main/resources/eu/hexasis/baseline/admin/js/app.js").then(() => {
       publishRouteChange(currentPage, userIdFromLocation(), userSearchFromLocation());
     }).catch(() => {
+      publishToast("Admin panel scripts could not be loaded. Refresh the page to try again.");
       document.dispatchEvent(new CustomEvent("baseline-admin-connection-status", {
         detail: { message: "Admin panel scripts could not be loaded", status: "error" }
       }));
