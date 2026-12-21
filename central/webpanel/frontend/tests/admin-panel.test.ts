@@ -488,10 +488,12 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(serverGoto.classList.contains("small-button")).toBe(false);
     expect(target.querySelectorAll("#overview-servers .overview-goto-button")).toHaveLength(2);
     serverGoto.click();
+    await tick();
     expect(window.location.pathname).toBe("/servers");
     expect(target.querySelector(".server-details-panel").hidden).toBe(false);
     expect(target.querySelector("#server-details-title").textContent).toBe("Survival");
     target.querySelector("[data-close-server-details]").click();
+    await tick();
     expect(target.querySelector(".server-details-panel").hidden).toBe(true);
     target.querySelector('[data-view-target="links"]').click();
     expect(target.querySelector("#hytale-account-links").textContent).toContain("HytaleAlex");
@@ -560,7 +562,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const discordSearch = target.querySelector('[data-table-search="#discord-account-links"]');
     discordSearch.value = "missing user";
     discordSearch.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(target.querySelector(`#discord-account-links tr[data-account-id="${samAccountId}"]`).hidden).toBe(true);
+    await tick();
+    expect(target.querySelector(`#discord-account-links tr[data-account-id="${samAccountId}"]`)).toBeNull();
     discordSearch.parentElement.querySelector(".filter-clear-button").click();
     await tick();
     expect(discordSearch.value).toBe("");
@@ -602,6 +605,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(channelRows.find(row => row.cells[1]?.textContent === "chat").cells[0].textContent)
       .toBe("Survival (survival)");
     target.querySelector('[data-create-resource="channel"]').click();
+    await tick();
     const channelScopeOptions = [...target.querySelector('#channels select[name="serverId"]').options];
     expect(channelScopeOptions.map(option => [option.value, option.textContent])).toEqual([
       ["central", "Test Central (central)"],
@@ -753,24 +757,29 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const selectSurvivalServer = () => target.querySelector('#servers [data-server-id="survival"]');
     expect(selectSurvivalServer().getAttribute("aria-pressed")).toBe("false");
     selectSurvivalServer().click();
+    await tick();
     expect(target.querySelector(".server-details-panel").hidden).toBe(false);
     expect(target.querySelector("#server-details-title").textContent).toBe("Survival");
     expect(target.querySelector("#server-details-content").hidden).toBe(false);
     expect(target.querySelector("#server-online-players").textContent).toContain("Baseline Alex");
     expect(selectSurvivalServer().getAttribute("aria-pressed")).toBe("true");
     selectSurvivalServer().click();
+    await tick();
     expect(target.querySelector(".server-details-panel").hidden).toBe(true);
     expect(target.querySelector("#server-details-empty").hidden).toBe(false);
     expect(target.querySelector("#server-details-content").hidden).toBe(true);
     expect(selectSurvivalServer().getAttribute("aria-pressed")).toBe("false");
     selectSurvivalServer().click();
+    await tick();
     const closeServerDetails = target.querySelector("[data-close-server-details]");
     expect(closeServerDetails.hidden).toBe(false);
     closeServerDetails.click();
+    await tick();
     expect(target.querySelector(".server-details-panel").hidden).toBe(true);
     expect(target.querySelector("#server-details-empty").hidden).toBe(false);
     expect(selectSurvivalServer().getAttribute("aria-pressed")).toBe("false");
     selectSurvivalServer().click();
+    await tick();
     const serverNameInput = target.querySelector('#servers input[name="displayName"]');
     serverNameInput.focus();
     serverNameInput.value = "Unsaved display name";
@@ -985,6 +994,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     relayServerFilter.dispatchEvent(new Event("change", { bubbles: true }));
     relayPlayerFilter.value = "Alex";
     relayPlayerFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
     expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(1);
     const eventTimestamp = Date.parse("2026-10-01T10:02:01Z");
     const asLocalDateTime = milliseconds => {
@@ -994,9 +1004,11 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     target.querySelector("#relay-traffic-start-filter").value = asLocalDateTime(eventTimestamp - 60_000);
     target.querySelector("#relay-traffic-end-filter").value = asLocalDateTime(eventTimestamp + 60_000);
     target.querySelector("#relay-traffic-end-filter").dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
     expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(1);
     relayPlayerFilter.value = "Bob";
     relayPlayerFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
     expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(1);
     relayFilter.reset();
     await vi.waitFor(() => expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(2));
@@ -1004,6 +1016,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(relayServerFilter.value).toBe("");
     expect(target.querySelector("#relay-traffic-type-filter").value).toBe("");
     target.querySelector("#relay-traffic-list button").click();
+    await tick();
     expect(target.querySelector("#relay-traffic-details").textContent).toContain('"message": "hello relay"');
     expect(target.querySelector("#relay-traffic-detail-meta").textContent).toContain("2 consecutive similar messages");
     const trafficAccessibility = await axe.run(trafficView, {
@@ -1037,7 +1050,9 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const worldMapRange = target.querySelector("#world-map-range");
     worldMapRange.value = "custom";
     worldMapRange.dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
     target.querySelector("#world-map-start-date").value = "2026-11-01";
+    target.querySelector("#world-map-start-date").dispatchEvent(new Event("change", { bubbles: true }));
     target.querySelector("#world-map-end-date").value = "2026-11-07";
     target.querySelector("#world-map-end-date").dispatchEvent(new Event("change", { bubbles: true }));
     await vi.waitFor(() => expect(requests.some(request => request.url.startsWith("/api/geography?")
@@ -1077,13 +1092,9 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     });
     expect(accessibility.violations).toEqual([]);
 
-    const actionButton = document.createElement("button");
-    actionButton.type = "button";
-    actionButton.className = "record-action";
-    actionButton.dataset.action = "server.register";
-    actionButton.dataset.fields = JSON.stringify({ serverId: "lobby" });
-    target.append(actionButton);
-    actionButton.click();
+    document.dispatchEvent(new CustomEvent("baseline-admin-record-action", {
+      detail: { action: "server.register", fields: { serverId: "lobby" } }
+    }));
 
     await vi.waitFor(() => expect(target.querySelector("#audit-entries").textContent)
       .toContain("server.register"));
@@ -1122,15 +1133,18 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const statisticsUser = target.querySelector("#statistics-user");
     statisticsRange.value = "custom";
     statisticsRange.dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
     target.querySelector("#statistics-start-date").value = "2026-11-01";
+    target.querySelector("#statistics-start-date").dispatchEvent(new Event("change", { bubbles: true }));
     target.querySelector("#statistics-end-date").value = "2026-11-07";
     target.querySelector("#statistics-end-date").dispatchEvent(new Event("change", { bubbles: true }));
     statisticsServer.value = "survival";
     statisticsServer.dispatchEvent(new Event("change", { bubbles: true }));
     statisticsUser.value = "123e4567-e89b-12d3-a456-426614174000";
     statisticsUser.dispatchEvent(new Event("change", { bubbles: true }));
-    await vi.waitFor(() => expect(requests.filter(request => request.url.startsWith("/api/statistics?")).length)
-      .toBeGreaterThanOrEqual(2));
+    await vi.waitFor(() => expect(requests.some(request => request.url.startsWith("/api/statistics?")
+      && request.url.includes("startDate=2026-11-01") && request.url.includes("endDate=2026-11-07")
+      && request.url.includes("serverId=survival") && request.url.includes("userId=123e4567-e89b-12d3-a456-426614174000"))).toBe(true));
     const statisticsRequest = requests.filter(request => request.url.startsWith("/api/statistics?")).at(-1);
     expect(statisticsRequest.url).toContain("range=custom");
     expect(statisticsRequest.url).toContain("startDate=2026-11-01");
@@ -1221,6 +1235,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     await vi.waitFor(() => expect(target.querySelector("#discord-diagnostics").textContent)
       .toContain("Manage Webhooks"));
     viewerToggle.click();
+    await tick();
     expect(viewerToggle.getAttribute("aria-pressed")).toBe("false");
     expect(target.querySelector("#access-role").textContent).toBe("LB");
     expect(target.querySelector("#access-role").getAttribute("aria-label")).toBe("Loopback permission");

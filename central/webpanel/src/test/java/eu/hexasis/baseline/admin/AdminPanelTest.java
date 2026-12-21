@@ -580,7 +580,8 @@ final class AdminPanelTest {
 			assertTrue(scripts.get("server-scopes.js").contains("formatServerScope"));
 			assertTrue(scripts.get("roles.js").contains("row.append(scopeCell, roleIdCell, nameCell, colorCell, priorityCell, parentCell, actionCell);"));
 			assertTrue(scripts.get("mappings.js").contains("discord.channel.link"));
-			assertTrue(scripts.get("overview.js").contains("data.discordChannels.length + data.discordRoles.length"));
+			assertTrue(scripts.get("overview.js").contains("baseline-admin-overview-updated"));
+			assertTrue(appBundle.body().contains("discordChannels"));
 			assertTrue(scripts.get("overview.js").contains("eventStream.addEventListener(\"overview-audit\""));
 			assertTrue(scripts.get("overview.js").contains("new EventSource(url)"));
 			assertTrue(scripts.get("overview.js").contains("/api/events?viewer=true"));
@@ -592,8 +593,8 @@ final class AdminPanelTest {
 			assertTrue(scripts.get("theme.js").contains("const themeCookieName = \"baseline-admin-theme\";"));
 			assertTrue(scripts.get("theme.js").contains("/themes/${selectedTheme}.css"));
 			assertTrue(scripts.get("theme.js").contains("Max-Age=31536000; Path=/; SameSite=Lax"));
-			assertTrue(scripts.get("player_stats.js").contains("initializeDateRangeFilter"));
-			assertTrue(scripts.get("date-range-filter.js").contains("Start date must not be after end date."));
+			assertTrue(scripts.get("player_stats.js").contains("Start date must not be after end date."));
+			assertTrue(scripts.get("world_map.js").contains("baseline-admin-world-map-filter-change"));
 			assertTrue(scripts.get("world_map.js").contains("https://tile.openstreetmap.org/1"));
 			assertTrue(scripts.get("table-search.js").contains("Array.from(row.cells, getCellSearchText)"));
 			assertTrue(scripts.get("table-search.js").contains("cell.querySelectorAll(\"input, select, textarea, button, time\")"));

@@ -14,6 +14,9 @@ it("[Trait ('TestID', 'VCS-UT-THM-001')] migrates the saved AMOLED theme to Clea
   themeStylesheet.id = "theme-stylesheet";
   document.body.append(themeSelect, themeStylesheet);
   document.cookie = "baseline-admin-theme=amoled; Path=/";
+  document.addEventListener("baseline-admin-theme-state", event => {
+    themeSelect.value = event.detail.theme;
+  });
 
   const { initializeTheme } = await import("../../src/main/resources/eu/hexasis/baseline/admin/js/theme.js");
   initializeTheme();

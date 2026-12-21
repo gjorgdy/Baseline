@@ -4,6 +4,7 @@
   import Panel from "../components/Panel.svelte";
   import DataTable from "../components/DataTable.svelte";
   import ResourceTableActions from "../components/ResourceTableActions.svelte";
+  import ActionForm from "../components/ActionForm.svelte";
 
   let {
     active,
@@ -98,9 +99,9 @@
   <div class="resource-grid single-resource-grid">
     <Panel title="Users">
       {#snippet actions()}
-        <ResourceTableActions searchTarget="#accounts" searchId="account-filter" clearQueryParams="user search" searchPlaceholder="Search users" searchLabel="Search users" createResource="account" createLabel="Create user" searchValue={accountSearch} onSearch={onSearch} onCreate={createAccountDraft} createDisabled={viewerMode} />
+        <ResourceTableActions searchTarget="#accounts" searchId="account-filter" clearQueryParams="user search" searchPlaceholder="Search users" searchLabel="Search users" createResource="account" createLabel="Create user" searchValue={accountSearch} onSearch={onSearch} onCreate={createAccountDraft} createDisabled={viewerMode} createHidden={viewerMode} />
       {/snippet}
-      <DataTable tableClass="account-identity-table">
+      <DataTable tableClass={`account-identity-table${viewerMode ? " viewer-mode-actions-hidden" : ""}`}>
         {#snippet header()}
           <tr><th>Account ID</th><th>Nickname</th><th>Links</th><th>Roles</th><th>Created</th><th data-actions-column hidden={viewerMode}>Actions</th></tr>
         {/snippet}
@@ -112,13 +113,13 @@
             <tr data-account-id={account.id}>
               <td class="account-id">{account.id}</td>
               <td>
-                <form class="resource-edit-form" data-action="account.nickname" data-empty-action="account.clearNickname">
+                <ActionForm className="resource-edit-form" action="account.nickname" emptyAction="account.clearNickname">
                   <input type="hidden" name="accountId" value={account.id}>
                   <input class="resource-edit-input" type="text" name="nickname" value={nickname}
                          data-initial-value={account.nickname || ""} aria-label="Nickname" maxlength="32"
-                         oninput={(event) => nicknameDrafts = { ...nicknameDrafts, [account.id]: event.currentTarget.value }}>
-                  <button class="small-button" type="submit">Save</button>
-                </form>
+                         disabled={viewerMode} oninput={(event) => nicknameDrafts = { ...nicknameDrafts, [account.id]: event.currentTarget.value }}>
+                  <button class="small-button" type="submit" hidden={viewerMode}>Save</button>
+                </ActionForm>
               </td>
               <td class="account-links-cell">
                 <span class="account-link-count">{account.links.length}</span>
@@ -142,7 +143,7 @@
                         {:else}
                           {@const label = roleLabel(role)}
                           {@const fields = { accountId: account.id, scope: role.scope, roleId: role.roleId }}
-                          <button class="role-chip association-chip record-action" type="button" data-action="role.revoke"
+                          <button class="role-chip association-chip" type="button" data-action="role.revoke"
                                   data-fields={JSON.stringify(fields)} data-confirm={`Remove ${label} from this account?`}
                                   aria-label={`Remove ${label}`} disabled={viewerMode}
                                   onclick={(event) => runRecordAction(event, "role.revoke", fields, `Remove ${label} from this account?`)}>{label}</button>
@@ -160,11 +161,11 @@
               </td>
               <td hidden={viewerMode}>
                 <div class="resource-actions">
-                  <button class="quiet-button small-button" type="button" data-merge-account-id={account.id}
+                  <button class="quiet-button small-button" type="button" data-merge-account-id={account.id} hidden={viewerMode}
                           disabled={viewerMode || accounts.length < 2}
                           title={accounts.length < 2 ? "At least two users are required to merge." : undefined}
                           onclick={(event) => { event.stopPropagation(); onMergeAccount(account.id); }}>Merge</button>
-                  <button class="quiet-button small-button destructive-button record-action" type="button"
+                  <button class="quiet-button small-button destructive-button record-action" type="button" hidden={viewerMode}
                           data-action="account.delete" data-fields={JSON.stringify({ accountId: account.id })}
                           data-confirm={`Permanently delete account ${account.nickname || account.id}? Its linked identities and roles will be removed.`}
                           disabled={viewerMode}
@@ -183,11 +184,11 @@
             <tr class="draft-row">
               <td class="muted">New user</td>
               <td>
-                <form class="resource-edit-form" data-action="account.create" data-draft-kind="account">
+                <ActionForm className="resource-edit-form" action="account.create" draftKind="account">
                   <input class="resource-edit-input" type="text" name="nickname" aria-label="Nickname" maxlength="32">
                   <button class="small-button" type="submit">Create</button>
                   <button class="quiet-button small-button" type="button" data-cancel-draft="account" onclick={cancelAccountDraft}>Cancel</button>
-                </form>
+                </ActionForm>
               </td>
               <td class="muted">0</td>
               <td class="muted">Add after creating</td>

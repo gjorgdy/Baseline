@@ -1,5 +1,4 @@
 import { node } from "./dom.js";
-import { initializeDateRangeFilter } from "./date-range-filter.js";
 
 const statisticsView = document.querySelector("#view-statistics");
 const statisticsForm = document.querySelector("#statistics-filter");
@@ -11,15 +10,8 @@ const statisticsUser = document.querySelector("#statistics-user");
 const statisticsStatus = document.querySelector("#statistics-status");
 const statisticsSummary = document.querySelector("#statistics-summary");
 const activityList = document.querySelector("#statistics-activity");
-const dateRangeFilter = initializeDateRangeFilter({
-  range: statisticsRange,
-  startDate: statisticsStartDate,
-  endDate: statisticsEndDate,
-  startDateField: document.querySelector("#statistics-start-date-field"),
-  endDateField: document.querySelector("#statistics-end-date-field")
-});
 let latestRequest = 0;
-let requestedPlayerId = "";
+let currentFilters = { range: "7d", startDate: "", endDate: "", serverId: "", userId: "" };
 
 function formatNumber(value) {
   return new Intl.NumberFormat().format(value || 0);
@@ -255,90 +247,54 @@ function emptyRow(message, columns = 1) {
   return node("p", "empty-state", message);
 }
 
-async function refreshStatistics() {
-  if (!statisticsView || !statisticsStatus) return;
+async function refreshStatistics(filters = currentFilters) {
+  currentFilters = { ...filters };
   const requestId = ++latestRequest;
-  statisticsStatus.textContent = "Loading player statistics…";
-  const query = new URLSearchParams({ range: statisticsRange.value });
-  const dateRangeError = dateRangeFilter.appendTo(query);
-  if (dateRangeError) {
-    statisticsStatus.textContent = dateRangeError;
+  publishStatisticsState(null, "Loading player statistics…", true);
+  if (filters.range === "custom" && (!filters.startDate || !filters.endDate || filters.startDate > filters.endDate)) {
+    publishStatisticsState(null, !filters.startDate || !filters.endDate
+      ? "Choose both a start and end date."
+      : "Start date must not be after end date.");
     return;
   }
-  if (statisticsServer.value) query.set("serverId", statisticsServer.value);
-  if (statisticsUser.value) query.set("userId", statisticsUser.value);
+  const query = new URLSearchParams({ range: filters.range });
+  if (filters.range === "custom") {
+    query.set("startDate", filters.startDate);
+    query.set("endDate", filters.endDate);
+  }
+  if (filters.serverId) query.set("serverId", filters.serverId);
+  if (filters.userId) query.set("userId", filters.userId);
   try {
     const response = await fetch(`/api/statistics?${query}`, { headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error("Player statistics could not be loaded");
     const statistics = await response.json();
     if (requestId !== latestRequest) return;
-    const hasUserFilter = Boolean(statisticsUser.value);
-    updateServerOptions(statistics.serverOptions);
-    updateUserOptions(statistics.userOptions);
-    if (requestedPlayerId) {
-      const selectedPlayer = [...statisticsUser.options]
-        .find(option => option.value === requestedPlayerId);
-      const playerId = requestedPlayerId;
-      requestedPlayerId = "";
-      if (selectedPlayer) {
-        statisticsUser.value = playerId;
-        refreshStatistics();
-        return;
-      }
-    }
-    renderSummary(statistics, hasUserFilter);
-    renderActivity(statistics.activity);
-    renderServerEngagement(statistics.serverEngagement, hasUserFilter);
-    renderLiveServers(statistics.live, hasUserFilter);
-    renderActivePlayerState(statistics.activePlayerState, hasUserFilter);
-    renderChatVolume(statistics.chatRelayVolume, hasUserFilter);
-    const period = dateRangeFilter.periodLabel();
-    statisticsStatus.textContent = hasUserFilter
+    const period = filters.range === "custom" ? `${filters.startDate} through ${filters.endDate} UTC` : filters.range;
+    const status = filters.userId
       ? `Showing ${period} for the selected player; general player counts and aggregate chat/relay volume are hidden.`
       : `Showing ${period} of aggregate activity; times are UTC.`;
+    publishStatisticsState(statistics, status);
   } catch (error) {
     if (requestId !== latestRequest) return;
-    statisticsStatus.textContent = error.message;
+    publishStatisticsState(null, error.message);
   }
 }
 
 export function openPlayerStatistics(playerId = "") {
-  requestedPlayerId = playerId;
-  if (playerId) {
-    const playerOption = [...statisticsUser.options].find(option => option.value === playerId);
-    if (playerOption) {
-      requestedPlayerId = "";
-      statisticsUser.value = playerId;
-    } else {
-      statisticsUser.value = "";
-    }
-  } else {
-    statisticsUser.value = "";
-  }
-  refreshStatistics();
+  document.dispatchEvent(new CustomEvent("baseline-admin-statistics-open-player", { detail: { playerId } }));
 }
 
-statisticsForm?.addEventListener("submit", event => {
-  event.preventDefault();
-  refreshStatistics();
+function publishStatisticsState(statistics, status, loading = false) {
+  document.dispatchEvent(new CustomEvent("baseline-admin-statistics-state", {
+    detail: { statistics, status, loading }
+  }));
+}
+
+document.addEventListener("baseline-admin-statistics-filter-change", event => {
+  refreshStatistics(event.detail);
 });
-statisticsRange?.addEventListener("change", refreshStatistics);
-statisticsServer?.addEventListener("change", refreshStatistics);
-statisticsUser?.addEventListener("change", refreshStatistics);
-statisticsStartDate?.addEventListener("change", () => {
-  if (statisticsRange.value === "custom") refreshStatistics();
-});
-statisticsEndDate?.addEventListener("change", () => {
-  if (statisticsRange.value === "custom") refreshStatistics();
-});
-statisticsForm?.querySelector("[data-clear-filters]")?.addEventListener("click", () => {
-  dateRangeFilter.reset();
-  statisticsServer.value = "";
-  statisticsUser.value = "";
-  refreshStatistics();
-});
-document.querySelector("#refresh-statistics")?.addEventListener("click", refreshStatistics);
-document.querySelector('[data-view-target="statistics"]')?.addEventListener("click", refreshStatistics);
+document.addEventListener("baseline-admin-statistics-refresh", () => refreshStatistics());
 document.addEventListener("baseline-admin-action-completed", () => {
-  if (statisticsView && !statisticsView.hidden) refreshStatistics();
+  if (!statisticsView?.hidden) refreshStatistics();
 });
+if (statisticsView && !statisticsView.hidden) refreshStatistics();

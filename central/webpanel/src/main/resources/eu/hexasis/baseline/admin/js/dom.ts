@@ -161,9 +161,5 @@ export function createActionForm(action: string, title: string, definitions: Act
 }
 
 export function showToast(message: string): void {
-  const toast = document.querySelector<HTMLElement>("#toast");
-  if (!toast) return;
-  toast.textContent = message;
-  toast.classList.add("visible");
-  window.setTimeout(() => toast.classList.remove("visible"), 2800);
+  document.dispatchEvent(new CustomEvent("baseline-admin-toast", { detail: { message } }));
 }

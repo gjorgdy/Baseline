@@ -98,7 +98,7 @@
   <div class="overview-grid">
     <Panel title="Online Players" titleId="overview-players-title">
       {#snippet actions()}
-        <button class="quiet-button" type="button" data-open-view="statistics">Go to Player Stats page</button>
+        <button class="quiet-button" type="button" data-open-view="statistics" onclick={(event) => openPage(event, "statistics")}>Go to Player Stats page</button>
       {/snippet}
       <div id="overview-players" class="item-list overview-list-scroll overview-player-list" aria-live="polite">
         {#if overviewData?.onlinePlayers?.length}

@@ -2,20 +2,14 @@ import { state } from "./state.js";
 import { updateMinecraftLinkRequirements } from "./links.js";
 import { isSettingsAction, openAssociationDialog, openMergeDialog, performAction } from "./actions.js";
 import "./audit_log.js";
-import { showToast } from "./dom.js";
 import { connectOverviewEvents } from "./overview.js";
 import { openPlayerStatistics } from "./player_stats.js";
-import { cancelResourceDraft, addResourceDraft } from "./resource-drafts.js";
-import { renderServers } from "./servers.js";
-import { initializeTableSearch } from "./table-search.js";
-import { initializeFilterClearButtons } from "./filter-clear.js";
 import { initializeTheme } from "./theme.js";
 import { initializeSettings } from "./settings.js";
 import { initializeScrollFade } from "./scroll-fade.js";
 import { initializeWorldMap } from "./world_map.js";
 import { initializeViewerMode, isViewerMode } from "./viewer-mode.js";
 
-const serversElement = document.querySelector("#servers");
 
 function linkReplacementConfirmation(action, fields) {
   if (!["account.link", "account.linkUsername"].includes(action)) return null;
@@ -32,62 +26,13 @@ function linkReplacementConfirmation(action, fields) {
 initializeViewerMode();
 initializeTheme();
 initializeSettings();
-initializeTableSearch();
-initializeFilterClearButtons();
 initializeScrollFade();
 connectOverviewEvents();
 document.addEventListener("baseline-admin-open-view", event => {
-  const { viewName, serverId = "", playerUserId = "" } = event.detail;
-  if (viewName === "servers" && serverId && state.overviewData) {
-    state.selectedServerId = serverId;
-    renderServers(state.overviewData.servers);
-  }
+  const { viewName, playerUserId = "" } = event.detail;
   if (viewName === "statistics") openPlayerStatistics(playerUserId);
 });
 initializeWorldMap();
-serversElement.addEventListener("click", event => {
-  const button = event.target.closest("[data-server-id]");
-  if (!button) return;
-  state.selectedServerId = state.selectedServerId === button.dataset.serverId ? null : button.dataset.serverId;
-  renderServers(state.overviewData.servers);
-});
-document.addEventListener("filter-clear", event => {
-  if (event.target.id === "account-filter") delete accountsElement.dataset.accountFilterId;
-});
-document.addEventListener("click", event => {
-  const closeServerDetails = event.target.closest("[data-close-server-details]");
-  if (closeServerDetails) {
-    state.selectedServerId = null;
-    renderServers(state.overviewData.servers);
-    return;
-  }
-  const createButton = event.target.closest("[data-create-resource]");
-  if (createButton) {
-    if (isViewerMode()) return;
-    addResourceDraft(createButton.dataset.createResource);
-    return;
-  }
-  const cancelDraft = event.target.closest("[data-cancel-draft]");
-  if (cancelDraft) {
-    if (isViewerMode()) return;
-    cancelResourceDraft(cancelDraft.dataset.cancelDraft);
-    return;
-  }
-  const closeDialog = event.target.closest("[data-close-dialog]");
-  if (closeDialog) {
-    closeDialog.closest("dialog").close();
-    return;
-  }
-  const mergeButton = event.target.closest("[data-merge-account-id]");
-  if (mergeButton) {
-    if (isViewerMode()) return;
-    openMergeDialog(mergeButton.dataset.mergeAccountId);
-    return;
-  }
-  const button = event.target.closest(".record-action");
-  if (!button || isViewerMode()) return;
-  performAction(button.dataset.action, JSON.parse(button.dataset.fields), button.dataset.confirm);
-});
 document.addEventListener("baseline-admin-record-action", event => {
   if (!isViewerMode()) performAction(event.detail.action, event.detail.fields, event.detail.confirmation);
 });
@@ -97,35 +42,7 @@ document.addEventListener("baseline-admin-merge-account", event => {
 document.addEventListener("baseline-admin-add-association", event => {
   if (!isViewerMode()) openAssociationDialog(event.detail.association, event.detail.accountId);
 });
-document.querySelector("#copy-server-token").addEventListener("click", async () => {
-  const tokenInput = document.querySelector("#server-token-value");
-  tokenInput.select();
-  try {
-    await navigator.clipboard.writeText(tokenInput.value);
-    showToast("Token copied");
-  } catch {
-    showToast("Select and copy the token manually");
-  }
-});
-document.querySelector("#logout-button")?.addEventListener("click", async () => {
-  try {
-    const response = await fetch("/auth/logout", {
-      method: "POST",
-      headers: { "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content }
-    });
-    if (!response.ok) throw new Error("Sign out failed");
-    window.location.assign("/auth/login");
-  } catch (error) {
-    showToast(error.message);
-  }
-});
-document.querySelector("#server-token-dialog").addEventListener("close", () => {
-  document.querySelector("#server-token-value").value = "";
-});
-document.addEventListener("submit", async event => {
-  const form = event.target.closest(".action-form, .resource-edit-form");
-  if (!form) return;
-  event.preventDefault();
+async function submitAction(form) {
   if (isViewerMode()) return;
   const submitButton = form.querySelector("button[type=submit]");
   const fields = Object.fromEntries(new FormData(form).entries());
@@ -188,4 +105,6 @@ document.addEventListener("submit", async event => {
   } finally {
     submitButton.disabled = false;
   }
-});
+}
+
+document.addEventListener("baseline-admin-submit-action", event => submitAction(event.detail.form));

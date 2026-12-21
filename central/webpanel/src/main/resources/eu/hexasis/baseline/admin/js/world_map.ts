@@ -93,76 +93,45 @@ function renderWorldMap(data) {
     : "No geolocated player sessions are available for this period yet.";
 }
 
-export function updateWorldMapServerOptions(servers) {
-  const select = document.querySelector("#world-map-server");
-  if (!select) return;
-  const selectedServer = select.value;
-  const options = [new Option("All servers", ""), ...servers.map(server => new Option(server.name, server.id))];
-  select.replaceChildren(...options);
-  select.value = servers.some(server => server.id === selectedServer) ? selectedServer : "";
-}
-
 export function initializeWorldMap() {
   const view = document.querySelector("#view-world-map");
   if (!view) return;
-  const svg = document.querySelector("#world-map-svg");
-  const form = document.querySelector("#world-map-filter");
-  const range = document.querySelector("#world-map-range");
-  const startDate = document.querySelector("#world-map-start-date");
-  const endDate = document.querySelector("#world-map-end-date");
-  const dateRangeFilter = initializeDateRangeFilter({
-    range,
-    startDate,
-    endDate,
-    startDateField: document.querySelector("#world-map-start-date-field"),
-    endDateField: document.querySelector("#world-map-end-date-field")
-  });
-  const server = document.querySelector("#world-map-server");
-  const status = document.querySelector("#world-map-status");
-  const clearFiltersButton = form.querySelector("[data-clear-filters]");
-
   let requestNumber = 0;
-  let backgroundLoaded = false;
-  const loadLocations = async () => {
-    const currentRequest = ++requestNumber;
-    status.textContent = "Loading session locations…";
-    if (!backgroundLoaded) {
-      buildMapBackground(svg);
-      backgroundLoaded = true;
-    }
-    const parameters = new URLSearchParams({ range: range.value });
-    const dateRangeError = dateRangeFilter.appendTo(parameters);
-    if (dateRangeError) {
-      status.textContent = dateRangeError;
+  let currentFilters = { range: "7d", startDate: "", endDate: "", serverId: "" };
+  const loadLocations = async filters => {
+    currentFilters = { ...filters };
+    const requestId = ++requestNumber;
+    const publish = (data, status) => document.dispatchEvent(new CustomEvent("baseline-admin-world-map-state", {
+      detail: { data, status }
+    }));
+    publish(null, "Loading session locations…");
+    if (filters.range === "custom" && (!filters.startDate || !filters.endDate || filters.startDate > filters.endDate)) {
+      publish(null, !filters.startDate || !filters.endDate
+        ? "Choose both a start and end date."
+        : "Start date must not be after end date.");
       return;
     }
-    if (server.value) parameters.set("serverId", server.value);
+    const parameters = new URLSearchParams({ range: filters.range });
+    if (filters.range === "custom") {
+      parameters.set("startDate", filters.startDate);
+      parameters.set("endDate", filters.endDate);
+    }
+    if (filters.serverId) parameters.set("serverId", filters.serverId);
     try {
       const response = await fetch(`/api/geography?${parameters}`, { headers: { Accept: "application/json" } });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load session locations");
-      if (currentRequest === requestNumber) renderWorldMap(data);
+      if (requestId === requestNumber) publish(data, data.locations?.length
+        ? `${data.locations.reduce((total, location) => total + location.sessionCount, 0)} sessions across ${data.locations.length} locations.`
+        : "No geolocated player sessions are available for this period yet.");
     } catch (error) {
-      if (currentRequest === requestNumber) status.textContent = error.message;
+      if (requestId === requestNumber) publish(null, error.message);
     }
   };
-
-  form.addEventListener("submit", event => {
-    event.preventDefault();
-    loadLocations();
+  document.addEventListener("baseline-admin-world-map-filter-change", event => loadLocations(event.detail));
+  document.addEventListener("baseline-admin-world-map-refresh", () => loadLocations(currentFilters));
+  document.addEventListener("baseline-admin-action-completed", () => {
+    if (!view.hidden) loadLocations(currentFilters);
   });
-  range.addEventListener("change", loadLocations);
-  startDate.addEventListener("change", () => {
-    if (range.value === "custom") loadLocations();
-  });
-  endDate.addEventListener("change", () => {
-    if (range.value === "custom") loadLocations();
-  });
-  server.addEventListener("change", loadLocations);
-  clearFiltersButton.addEventListener("click", () => {
-    dateRangeFilter.reset();
-    server.value = "";
-    loadLocations();
-  });
-  document.querySelector('[data-view-target="world-map"]').addEventListener("click", loadLocations);
+  if (!view.hidden) loadLocations(currentFilters);
 }

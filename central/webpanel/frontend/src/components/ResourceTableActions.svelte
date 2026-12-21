@@ -9,10 +9,11 @@
     clearQueryParams,
     actionsClass = "heading-actions resource-heading-actions",
     element = "div",
-    searchValue,
+    searchValue = $bindable(""),
     onSearch,
     onCreate,
-    createDisabled = false
+    createDisabled = false,
+    createHidden = false
   } = $props<{
     searchTarget: string;
     searchPlaceholder: string;
@@ -27,6 +28,7 @@
     onSearch?: (value: string) => void;
     onCreate?: () => void;
     createDisabled?: boolean;
+    createHidden?: boolean;
   }>();
 
   function handleSearchInput(event: Event) {
@@ -42,6 +44,7 @@
   function clearSearch(event: MouseEvent) {
     event.stopPropagation();
     const input = (event.currentTarget as HTMLElement).parentElement?.querySelector("input");
+    searchValue = "";
     if (input) {
       input.value = "";
       input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -58,25 +61,21 @@
       type="search"
       data-table-search={searchTarget}
       data-clear-query-params={clearQueryParams}
-      data-svelte-filter-control={onSearch ? "" : undefined}
-      value={searchValue}
+      data-svelte-filter-control=""
+      bind:value={searchValue}
       placeholder={searchPlaceholder}
       aria-label={searchLabel}
       oninput={onSearch ? handleSearchInput : undefined}
     >
   {/snippet}
-  {#if onSearch}
-    <div class="filter-control-with-clear">
-      {@render searchField()}
-      <button class="quiet-button filter-clear-button" type="button" data-filter-clear-button
-              aria-label={`Clear ${searchLabel}`} title={`Clear ${searchLabel}`}
-              onclick={clearSearch}>
-        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
-      </button>
-    </div>
-  {:else}
+  <div class="filter-control-with-clear">
     {@render searchField()}
-  {/if}
+    <button class="quiet-button filter-clear-button" type="button" data-filter-clear-button
+            aria-label={`Clear ${searchLabel}`} title={`Clear ${searchLabel}`}
+            onclick={clearSearch}>
+      <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+    </button>
+  </div>
   <button class="quiet-button" type="button" data-create-resource={createResource}
-          disabled={createDisabled} onclick={handleCreateClick}>{createLabel}</button>
+          disabled={createDisabled} hidden={createHidden} onclick={handleCreateClick}>{createLabel}</button>
 </svelte:element>

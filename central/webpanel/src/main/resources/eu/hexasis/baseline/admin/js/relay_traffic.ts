@@ -187,25 +187,9 @@ function renderEvents() {
 
 export function appendRelayTraffic(event) {
   if (!event || typeof event !== "object") return;
-  events = [event, ...events].slice(0, MAX_VISIBLE_EVENTS);
-  if (selectedEventId !== null && !events.some(entry => eventId(entry) === selectedEventId)) {
-    selectedEventId = null;
-    detailMeta.textContent = "Select a message to inspect its data.";
-    detailData.textContent = "";
-    detailData.hidden = true;
-  }
-  renderEvents();
+  document.dispatchEvent(new CustomEvent("baseline-admin-relay-traffic-event", { detail: event }));
 }
 
 export function clearRelayTraffic() {
-  events = [];
-  selectedEventId = null;
-  detailMeta.textContent = "Select a message to inspect its data.";
-  detailData.textContent = "";
-  detailData.hidden = true;
-  renderEvents();
+  document.dispatchEvent(new Event("baseline-admin-relay-traffic-clear"));
 }
-
-filterForm.addEventListener("input", renderEvents);
-filterForm.addEventListener("change", renderEvents);
-filterForm.addEventListener("reset", () => setTimeout(renderEvents, 0));

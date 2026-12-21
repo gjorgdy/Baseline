@@ -1,13 +1,7 @@
 import { state } from "./state.js";
-import { renderAccounts } from "./users.js";
-import { renderChannels } from "./channels.js";
-import { renderDiscordMappings } from "./mappings.js";
 import { node, showToast } from "./dom.js";
-import { renderRoles } from "./roles.js";
-import { renderServers } from "./servers.js";
 import { appendRelayTraffic, clearRelayTraffic } from "./relay_traffic.js";
 import { reloadForNewServerStartup } from "./server-startup.js";
-import { updateWorldMapServerOptions } from "./world_map.js";
 import { isViewerMode } from "./viewer-mode.js";
 import { formatServerScope } from "./server-scopes.js";
 
@@ -289,25 +283,9 @@ function renderActionChoices(data) {
 }
 
 export function renderOverview(data) {
-  const editableValues = captureEditableValues();
   state.overviewData = data;
   state.accountRows = data.accounts;
   document.dispatchEvent(new CustomEvent("baseline-admin-overview-updated", { detail: data }));
-  document.querySelector("#account-count").textContent = String(data.accounts.length);
-  document.querySelector("#account-link-count").textContent = String(data.accounts.reduce(
-    (total, account) => total + account.links.length, 0));
-  document.querySelector("#server-count").textContent = String(data.servers.length);
-  document.querySelector("#channel-count").textContent = String((data.channels || []).length);
-  document.querySelector("#role-count").textContent = String((data.roles || []).length);
-  document.querySelector("#discord-mapping-count").textContent = String(data.discordChannels.length + data.discordRoles.length);
-  renderActionChoices(data);
-  renderServers(data.servers);
-  renderChannels(data.channels || [], data.servers, data.centralServerId || "central",
-    data.centralServerName || "Central");
-  renderRoles(data);
-  updateWorldMapServerOptions(data.servers);
-  renderDiscordMappings(data);
-  restoreEditableValues(editableValues);
 }
 
 function renderDiscordStatus(discordStatus) {

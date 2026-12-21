@@ -1,4 +1,3 @@
-const themeSelectElement = document.querySelector("#theme-select");
 const themeStylesheetElement = document.querySelector("#theme-stylesheet");
 const themeCookieName = "baseline-admin-theme";
 const defaultTheme = "clean-dark";
@@ -8,7 +7,7 @@ const renamedThemes = new Map([["amoled", "clean-darker"]]);
 function setTheme(theme, persist = false) {
   const selectedTheme = supportedThemes.has(theme) ? theme : defaultTheme;
   themeStylesheetElement.href = `/themes/${selectedTheme}.css`;
-  themeSelectElement.value = selectedTheme;
+  document.dispatchEvent(new CustomEvent("baseline-admin-theme-state", { detail: { theme: selectedTheme } }));
   if (!persist) return;
   try {
     document.cookie = `${themeCookieName}=${encodeURIComponent(selectedTheme)}; Max-Age=31536000; Path=/; SameSite=Lax`;
@@ -36,5 +35,5 @@ export function initializeTheme() {
     selectedTheme = defaultTheme;
   }
   setTheme(selectedTheme, persistRenamedTheme);
-  themeSelectElement.addEventListener("change", () => setTheme(themeSelectElement.value, true));
+  document.addEventListener("baseline-admin-theme-selected", event => setTheme(event.detail.theme, true));
 }

@@ -3,6 +3,7 @@
   import InfoTooltip from "../components/InfoTooltip.svelte";
   import Page from "../components/Page.svelte";
   import Panel from "../components/Panel.svelte";
+  import ActionForm from "../components/ActionForm.svelte";
 
   const tokenMask = "********************";
   const centralEnvironmentFields = [
@@ -15,11 +16,12 @@
     ["discordGuildId", "DISCORD_GUILD_ID"], ["discordAdminUserIds", "DISCORD_ADMIN_USER_IDS"],
     ["discordLogChannelId", "DISCORD_LOG_CHANNEL_ID"], ["discordStatusCategoryId", "DISCORD_STATUS_CATEGORY_ID"]
   ];
-  let { active, settings, loadStatus, saveStatus } = $props<{
+  let { active, settings, loadStatus, saveStatus, viewerMode } = $props<{
     active: boolean;
     settings: any;
     loadStatus: string;
     saveStatus: { central: string; discord: string };
+    viewerMode: boolean;
   }>();
   let central = $state({ serverName: "Baseline", serverId: "baseline", websocketPath: "/baseline",
     webAdminPort: "80", websocketPort: "25579", webAdminLogo: "./assets/favicon.png" });
@@ -81,7 +83,7 @@
 
 <Page viewId="view-settings" title="Settings" {active}>
   <div class="settings-layout">
-    <form id="central-settings-form" class="action-form settings-form" data-action="central.settings.save" data-viewer-hide>
+    <ActionForm id="central-settings-form" className="action-form settings-form" action="central.settings.save" viewerHide hidden={viewerMode}>
       <Panel title="Central Server" titleId="central-server-settings-title" panelClass="settings-panel">
         {#snippet actions()}
           <InfoTooltip wrapperClass="filter-info settings-info" label="Central Server settings information" tooltipId="central-settings-tooltip">
@@ -112,8 +114,8 @@
         <button type="submit">Save settings</button>
         <p id="central-settings-status" class="settings-save-status" role="status" aria-live="polite" hidden={!loadStatus && !saveStatus.central}>{saveStatus.central || loadStatus}</p>
       </Panel>
-    </form>
-    <form id="discord-settings-form" class="action-form settings-form" data-action="discord.settings.save" data-viewer-hide>
+    </ActionForm>
+    <ActionForm id="discord-settings-form" className="action-form settings-form" action="discord.settings.save" viewerHide hidden={viewerMode}>
       <Panel title="Discord" titleId="discord-settings-title" panelClass="settings-panel">
         {#snippet actions()}
           <InfoTooltip wrapperClass="filter-info settings-info" label="Discord settings information" tooltipId="discord-settings-tooltip">
@@ -154,6 +156,6 @@
         <button type="submit">Save settings</button>
         <p id="discord-settings-status" class="settings-save-status" role="status" aria-live="polite" hidden={!loadStatus && !saveStatus.discord}>{saveStatus.discord || loadStatus}</p>
       </Panel>
-    </form>
+    </ActionForm>
   </div>
 </Page>

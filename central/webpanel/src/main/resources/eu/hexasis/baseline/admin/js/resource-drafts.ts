@@ -1,10 +1,5 @@
 import { state } from "./state.js";
-import { renderAccounts } from "./users.js";
-import { renderChannels } from "./channels.js";
-import { renderDiscordMappings } from "./mappings.js";
 import { showToast } from "./dom.js";
-import { renderRoles } from "./roles.js";
-import { renderServers } from "./servers.js";
 
 export function addResourceDraft(kind) {
   if (!state.overviewData) {
@@ -16,29 +11,16 @@ export function addResourceDraft(kind) {
     return;
   }
   state.resourceDrafts.add(kind);
-  if (kind === "account") renderAccounts();
-  if (kind.startsWith("account-link-")) document.dispatchEvent(new CustomEvent("baseline-admin-link-draft-change", {
+  document.dispatchEvent(new CustomEvent(kind.startsWith("account-link-")
+    ? "baseline-admin-link-draft-change" : "baseline-admin-resource-draft-change", {
     detail: { kind, visible: true }
   }));
-  if (kind === "server") renderServers(state.overviewData.servers);
-  if (kind === "channel") renderChannels(
-    state.overviewData.channels, state.overviewData.servers, state.overviewData.centralServerId,
-    state.overviewData.centralServerName);
-  if (kind === "role") renderRoles(state.overviewData);
-  if (kind === "channel-mapping" || kind === "role-mapping") renderDiscordMappings(state.overviewData);
-  document.querySelector(`[data-draft-kind="${kind}"] input:not([type=hidden]), [data-draft-kind="${kind}"] select`)?.focus();
 }
 
 export function cancelResourceDraft(kind) {
   state.resourceDrafts.delete(kind);
-  if (kind === "account") renderAccounts();
-  if (kind.startsWith("account-link-")) document.dispatchEvent(new CustomEvent("baseline-admin-link-draft-change", {
+  document.dispatchEvent(new CustomEvent(kind.startsWith("account-link-")
+    ? "baseline-admin-link-draft-change" : "baseline-admin-resource-draft-change", {
     detail: { kind, visible: false }
   }));
-  if (kind === "server") renderServers(state.overviewData.servers);
-  if (kind === "channel") renderChannels(
-    state.overviewData.channels, state.overviewData.servers, state.overviewData.centralServerId,
-    state.overviewData.centralServerName);
-  if (kind === "role") renderRoles(state.overviewData);
-  if (kind === "channel-mapping" || kind === "role-mapping") renderDiscordMappings(state.overviewData);
 }

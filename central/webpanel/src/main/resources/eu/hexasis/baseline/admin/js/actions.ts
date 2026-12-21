@@ -1,5 +1,5 @@
 import { state } from "./state.js";
-import { createActionForm, node, showToast } from "./dom.js";
+import { showToast } from "./dom.js";
 import { refreshOverview } from "./overview.js";
 import { isViewerMode } from "./viewer-mode.js";
 
@@ -37,7 +37,9 @@ export async function performAction(action, fields, confirmation, draftKind = nu
     succeeded = true;
     if (isSettingsAction(action)) return true;
     await refreshOverview();
-    if (action === "server.token") showServerToken(result.message || "");
+    if (action === "server.token") document.dispatchEvent(new CustomEvent("baseline-admin-server-token", {
+      detail: { message: result.message || "" }
+    }));
     return true;
   } catch (error) {
     showToast(error.message);
@@ -59,45 +61,14 @@ export function openMergeDialog(accountId) {
       value: candidate.id,
       label: candidate.nickname ? `${candidate.nickname} (${candidate.id})` : candidate.id
     }));
-  const dialog = document.querySelector("#account-merge-dialog");
-  const form = createActionForm("account.merge", "Merge user", [
-    { name: "otherAccountId", label: "Merge with", type: "select", options, placeholder: "Select a user", required: true }
-  ], "Merge users", { accountId });
-  form.querySelector("h3").id = "account-merge-title";
-  const cancel = node("button", "quiet-button", "Cancel");
-  cancel.type = "button";
-  cancel.dataset.closeDialog = "true";
-  form.append(cancel);
-  dialog.replaceChildren(form);
-  dialog.showModal();
-  form.querySelector("select")?.focus();
+  document.dispatchEvent(new CustomEvent("baseline-admin-open-merge-dialog", {
+    detail: { accountId, options }
+  }));
 }
 
 export function openAssociationDialog(kind, accountId) {
   if (isViewerMode()) return;
-  const dialog = document.querySelector("#association-dialog");
-  const form = kind === "identity"
-    ? createActionForm("account.link", "Add identity mapping", [
-      { name: "platform", label: "Platform", type: "select", options: ["minecraft", "discord"] },
-      { name: "externalId", label: "External ID", required: true }
-    ], "Add mapping", { accountId })
-    : createActionForm("role.grant", "Add role", [
-      { name: "roleReference", label: "Role", type: "select", options: state.overviewData.roles || [],
-        placeholder: "Select a role", required: true }
-    ], "Add role", { accountId });
-  if (kind === "role") form.dataset.roleSelection = "true";
-  const cancel = node("button", "quiet-button", "Cancel");
-  cancel.type = "button";
-  cancel.dataset.closeDialog = "true";
-  form.append(cancel);
-  dialog.replaceChildren(form);
-  dialog.showModal();
-  form.querySelector("input:not([type=hidden]), select")?.focus();
-}
-
-function showServerToken(message) {
-  const token = message.match(/:\s*([A-Za-z0-9_-]+)\s*$/)?.[1];
-  if (!token) return;
-  document.querySelector("#server-token-value").value = token;
-  document.querySelector("#server-token-dialog").showModal();
+  document.dispatchEvent(new CustomEvent("baseline-admin-open-association-dialog", {
+    detail: { kind, accountId, roles: state.overviewData?.roles || [] }
+  }));
 }
