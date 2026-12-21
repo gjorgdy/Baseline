@@ -23,6 +23,10 @@ From the repository root, run:
 .\gradlew.bat build
 ```
 
+### Releases
+
+The root `gradle.properties` `version` is the shared SemVer value for all modules and release artifacts. To publish a release, increment it, update [`CHANGELOG.md`](CHANGELOG.md), and push the change to `master`; the release workflow runs the module tests and builds the standalone Central, Fabric, NeoForge, and Hytale JARs before publishing GitHub Release `v<version>` and the Central image to `ghcr.io/<owner>/<repository>:<version>` and `:latest`. Releases include the initial changelog as their release notes. To build the Central standalone JAR locally, run `.\gradlew.bat :central:bootstrap:releaseJar`; the output is `central/bootstrap/build/libs/baseline-central-<version>.jar`.
+
 ### Set up the network
 
 1. **Start Central.** If `.env` does not exist, create it with `Copy-Item example.env .env`. Then start the services:
@@ -33,7 +37,7 @@ From the repository root, run:
 
    The relay is available at `ws://<central-host>:25579/baseline` by default. Set `WEBSOCKET_PATH`, `CENTRAL_SERVER_NAME`, or `CENTRAL_SERVER_ID` in `.env` to override the corresponding settings-panel values; omit an individual variable to manage that setting in the panel. The Central Server ID is the namespace used to identify global roles and channels. Without OIDC, the admin panel accepts loopback connections only; in Compose, it is not reachable through the published host port. Configure OIDC for non-loopback panel access, or set `WEB_ADMIN_ENABLED=false` to disable the panel. See [Central's Docker Compose guide](.docs/modules/central/README.md#docker-compose) and [OIDC setup](.docs/modules/central/README.md#pocket-id-oidc).
 
-2. **Install the integration.** For Minecraft, install the matching Fabric or NeoForge mod. For Hytale, place `baseline-hytale-server-0.1.0.jar` in the server's mods directory. Start each game server once to create its configuration.
+2. **Install the integration.** For Minecraft, install the matching Fabric or NeoForge mod. For Hytale, place the released `baseline-hytale-server-<version>.jar` in the server's mods directory. Start each game server once to create its configuration.
 
 3. **Register the game server.** In the Central console, run `account server register <server-id> <display-name>`, for example `account server register survival Survival`, or register it in the admin panel. Save the generated access token.
 
@@ -106,3 +110,4 @@ Fabric and NeoForge are alternative Minecraft integrations. Central's SQLite, Di
 - [Vanilla-client compatibility checklist](.docs/modules/minecraft/COMPATIBILITY.md)
 - [Game-server integration development](DEVELOPMENT.md)
 - [Standalone C++ and C# integrations](DEVELOPMENT-CPP-CSHARP.md)
+- [Release changelog](CHANGELOG.md)

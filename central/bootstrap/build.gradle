@@ -37,6 +37,23 @@ tasks.named('run', JavaExec) {
 	standardInput = System.in
 }
 
+tasks.register('releaseJar', Jar) {
+	group = 'distribution'
+	description = 'Builds a standalone, versioned Central server JAR for GitHub releases.'
+	dependsOn configurations.runtimeClasspath.buildDependencies
+	archiveBaseName = 'baseline-central'
+	archiveVersion = project.version.toString()
+	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+	manifest {
+		attributes('Main-Class': application.mainClass.get())
+	}
+	from sourceSets.main.output
+	from {
+		configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+	}
+	exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+}
+
 tasks.named('test') {
 	useJUnitPlatform()
 	jvmArgs '--enable-native-access=ALL-UNNAMED'

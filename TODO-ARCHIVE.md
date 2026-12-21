@@ -118,3 +118,28 @@ Completed items moved from `TODO.md` on 2026-12-12.
 - [x] Add static analysis checks for dependency vulnerabilities, formatting, and common Java mistakes. Automated checks could catch preventable quality and security issues before code review.
 - [x] Add performance benchmarks for chat rendering, image decoding, and high-volume relay message handling. Baseline measurements would reveal regressions that functional tests do not detect.
 - [x] Remove the `:central:bootstrap` -> `:common:gameserver` dependency.
+
+## Completed items moved from TODO.md on 2026-12-21 (v0.1.0)
+
+### Web panel
+
+- [x] Refactor the web panel to use a consistent, reusable styling approach. Kept shared CSS custom properties and theme-specific styles; Tailwind was not practical because it would add a parallel styling system.
+- [x] Refactor repeated account-link rows into reusable Svelte components and centralize request-failure notifications.
+- [x] Make the Links page filter panel fill the available width.
+- [x] Show friendly network errors as notifications.
+- [x] Add page crossfades with reduced-motion support and accessible inactive-page handling.
+
+### Database integrity and retention
+
+- [x] Enforce global role and channel referential integrity with surrogate keys and cascading foreign keys, including assignments, hierarchy links, and Discord mappings; preserve global scope when the central server ID changes.
+- [x] Remove the redundant `user_links_by_user` index and verify lookups use `user_links_by_user_platform` after migration.
+- [x] Define server deletion and statistics retention: remove the deleted server's sessions and relay metrics, reserve the synthetic `-image-share` suffix, and preserve ambiguous aggregates owned by a legacy server using that suffix.
+- [x] Add ordered, transactional SQLite migrations tracked by `PRAGMA user_version`, including identity/server platform upgrades and legacy row repair.
+- [x] Enforce monotonic player-session timestamps and normalize older data and out-of-order observations.
+
+### Release
+
+- [x] Add a validated shared SemVer version in `gradle.properties` and propagate it to all modules.
+- [x] Automatically create versioned GitHub Releases when the version changes on `master`.
+- [x] Build and publish versioned and `latest` Central images to GitHub Container Registry.
+- [x] Build Central, Fabric, NeoForge, and Hytale JAR release assets and use `CHANGELOG.md` for release notes.

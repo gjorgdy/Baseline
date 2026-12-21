@@ -1,4 +1,4 @@
-FROM node:22.22-bookworm AS frontend-tools
+FROM node:22.22.2-bookworm AS frontend-tools
 RUN npm install --global npm@12
 
 FROM eclipse-temurin:25-jdk AS build
@@ -9,7 +9,8 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
 
 WORKDIR /workspace
 COPY . .
-RUN sed -i 's/\r$//' gradlew && sh gradlew --no-daemon :central:bootstrap:installDist
+ARG BASELINE_VERSION
+RUN sed -i 's/\r$//' gradlew && if [ -n "$BASELINE_VERSION" ]; then sh gradlew --no-daemon "-Pversion=$BASELINE_VERSION" :central:bootstrap:installDist; else sh gradlew --no-daemon :central:bootstrap:installDist; fi
 
 FROM eclipse-temurin:25-jre
 

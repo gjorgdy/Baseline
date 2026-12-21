@@ -2,7 +2,9 @@ name: Central Docker Build
 
 on:
   push:
+    branches: [master]
   pull_request:
+    branches: [master]
 
 permissions:
   contents: read
@@ -19,6 +21,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.2'
+          cache: npm
+          cache-dependency-path: central/webpanel/frontend/package-lock.json
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4

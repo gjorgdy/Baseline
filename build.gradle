@@ -4,9 +4,15 @@ plugins {
 	alias(libs.plugins.dependency.updates)
 }
 
+def baselineVersion = providers.gradleProperty('version').get()
+def semanticVersionPattern = ~/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
+if (!(baselineVersion ==~ semanticVersionPattern)) {
+	throw new GradleException("The shared version must follow Semantic Versioning 2.0.0: ${baselineVersion}")
+}
+
 allprojects {
 	group = 'eu.hexasis.baseline'
-	version = '0.1.0'
+	version = baselineVersion
 }
 
 subprojects {
