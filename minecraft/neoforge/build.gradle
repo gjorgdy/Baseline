@@ -12,6 +12,8 @@ sourceSets.main.java.srcDir rootProject.file('minecraft/shared/src/main/java')
 sourceSets.main.java.exclude 'eu/hexasis/baseline/shared/runtime/**'
 sourceSets.main.java.exclude 'eu/hexasis/baseline/shared/config/MinecraftGameServerConfigDefaults.java'
 
+def kotlinStdlibVersion = libs.versions.kotlin.stdlib.get()
+
 dependencies {
 	runtimeOnly libs.dev.auth.neoforge
 	implementation project(':common:protocol')
@@ -19,6 +21,13 @@ dependencies {
 	implementation project(':common:client')
 	implementation project(':common:gameserver')
 	implementation project(':minecraft:shared')
+	implementation libs.kotlin.stdlib
+	jarJar(libs.kotlin.stdlib) {
+		version {
+			strictly '[2.4,2.5)'
+			prefer kotlinStdlibVersion
+		}
+	}
 	compileOnly libs.mixin
 	testImplementation libs.junit.jupiter
 	testImplementation libs.mixin
@@ -71,6 +80,10 @@ neoForge {
 	}
 }
 
+dependencies {
+	additionalRuntimeClasspath "org.jetbrains.kotlin:kotlin-stdlib:${kotlinStdlibVersion}"
+}
+
 jar {
 	from project(':common:protocol').sourceSets.main.output
 	from project(':common:networking').sourceSets.main.output
@@ -80,7 +93,6 @@ jar {
 	from {
 		configurations.runtimeClasspath.findAll {
 			it.name.startsWith('jcodec-') || it.name.startsWith('webp-imageio-')
-					|| it.name.startsWith('kotlin-stdlib-')
 		}
 				.collect { zipTree(it) }
 	}
