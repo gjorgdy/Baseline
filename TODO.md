@@ -41,3 +41,10 @@
 - [ ] Strengthen player-session timestamp constraints.
   - Add or check `last_seen_at >= started_at` and define and enforce the intended `ended_at`/`last_seen_at` relationship.
   - Validate existing data and handle out-of-order server observations before enabling the constraints.
+
+### Release
+- [ ] Implement a central semver system in gradle.properties and propagate it to all modules.
+- [ ] Auto release on pushing a new version number to the master branch.
+- [ ] Update the Github actions to build a Docker image and push it to the Github registry.
+- [ ] Update the Github actions to build and release the central server and the game mods as jar files.
+  - Use CHANGELOG.md for the changelog.
