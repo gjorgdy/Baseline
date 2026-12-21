@@ -473,7 +473,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 
 	@Override
 	public void afterActionResponse(String action) {
-		if ("central.settings.save".equals(action)) {
+		if ("central.settings.save".equals(action) || "discord.settings.save".equals(action)) {
 			restartCentral.run();
 		}
 	}
@@ -484,7 +484,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 		}
 		return switch (action) {
 			case "stats", "account.stats" -> BaselineStatisticsFormatter.summary(accounts.statistics());
-			case "central.settings.save" -> saveCentralSettings(fields);
+			case "central.settings.save", "discord.settings.save" -> saveSettings(action, fields);
 			case "chat.say" -> server.executeAdminSay(
 					requiredField(fields, "channel"), requiredField(fields, "message"));
 			case "event.broadcast" -> server.executeAdminEvent(
@@ -520,31 +520,31 @@ final class CentralAdminPanelService implements AdminPanelService {
 		};
 	}
 
-	private String saveCentralSettings(JsonObject fields) throws SQLException {
+	private String saveSettings(String action, JsonObject fields) throws SQLException {
 		CentralSettings current = centralEnvironmentSettings.applyTo(
 				CentralSettings.fromStoredValuesOrDefaults(accounts.applicationSettings()));
 		Configuration currentDiscord = current.discordConfiguration();
-		boolean enabled = discordEnvironmentSettings.isConfigured("DISCORD_ENABLED")
-				? currentDiscord.enabled() : parseBooleanField(requiredField(fields, "discordEnabled"), "Discord enabled");
-		String clearTokenValue = optionalField(fields, "clearDiscordToken");
-		if (clearTokenValue != null && !clearTokenValue.equals("true") && !clearTokenValue.equals("false")) {
-			throw new IllegalArgumentException("Clear Discord token must be true or false");
+		boolean saveDiscordSettings = "discord.settings.save".equals(action) || hasDiscordSettingsFields(fields);
+		boolean saveCentralSettings = !"discord.settings.save".equals(action);
+		boolean enabled = currentDiscord.enabled();
+		if (saveDiscordSettings && !discordEnvironmentSettings.isConfigured("DISCORD_ENABLED")
+				&& fields.has("discordEnabled")) {
+			enabled = parseBooleanField(requiredField(fields, "discordEnabled"), "Discord enabled");
 		}
-		boolean clearToken = "true".equals(clearTokenValue);
-		String token = optionalField(fields, "discordToken");
-		if (discordEnvironmentSettings.isConfigured("DISCORD_TOKEN")) {
-			token = currentDiscord.token();
-		} else if (clearToken) {
-			token = null;
-		} else if (token == null) {
-			token = currentDiscord.token();
-		} else {
-			token = token.strip();
+		String token = currentDiscord.token();
+		if (saveDiscordSettings && !discordEnvironmentSettings.isConfigured("DISCORD_TOKEN")
+				&& fields.has("discordToken")) {
+			String submittedToken = optionalField(fields, "discordToken");
+			if (submittedToken == null || submittedToken.isBlank()) {
+				token = null;
+			} else if (!submittedToken.strip().matches("\\*+")) {
+				token = submittedToken.strip();
+			}
 		}
-		Set<String> adminUserIds = new LinkedHashSet<>();
-		if (discordEnvironmentSettings.isConfigured("DISCORD_ADMIN_USER_IDS")) {
-			adminUserIds.addAll(currentDiscord.adminUserIds());
-		} else {
+		Set<String> adminUserIds = new LinkedHashSet<>(currentDiscord.adminUserIds());
+		if (saveDiscordSettings && !discordEnvironmentSettings.isConfigured("DISCORD_ADMIN_USER_IDS")
+				&& fields.has("discordAdminUserIds")) {
+			adminUserIds.clear();
 			String configuredAdminUserIds = optionalField(fields, "discordAdminUserIds");
 			if (configuredAdminUserIds != null) {
 				for (String userId : configuredAdminUserIds.split(",")) {
@@ -556,30 +556,33 @@ final class CentralAdminPanelService implements AdminPanelService {
 		}
 		Configuration discord = new Configuration(
 				enabled, token,
-				discordEnvironmentSettings.isConfigured("DISCORD_GUILD_ID")
+				!saveDiscordSettings || discordEnvironmentSettings.isConfigured("DISCORD_GUILD_ID")
+						|| !fields.has("discordGuildId")
 						? currentDiscord.guildId() : emptyToNull(optionalField(fields, "discordGuildId")),
 				adminUserIds,
-				discordEnvironmentSettings.isConfigured("DISCORD_LOG_CHANNEL_ID")
+				!saveDiscordSettings || discordEnvironmentSettings.isConfigured("DISCORD_LOG_CHANNEL_ID")
+						|| !fields.has("discordLogChannelId")
 						? currentDiscord.logChannelId() : emptyToNull(optionalField(fields, "discordLogChannelId")),
-				discordEnvironmentSettings.isConfigured("DISCORD_STATUS_CATEGORY_ID")
+				!saveDiscordSettings || discordEnvironmentSettings.isConfigured("DISCORD_STATUS_CATEGORY_ID")
+						|| !fields.has("discordStatusCategoryId")
 						? currentDiscord.statusCategoryId() : emptyToNull(optionalField(fields, "discordStatusCategoryId")));
 		discordEnvironmentSettings.applyTo(discord).validate();
 		String serverName = centralEnvironmentSettings.isConfigured(CentralEnvironmentSettings.SERVER_NAME)
+				|| !saveCentralSettings || !fields.has("serverName")
 				? current.serverName() : defaultIfNull(optionalField(fields, "serverName"), current.serverName());
 		String serverId = centralEnvironmentSettings.isConfigured(CentralEnvironmentSettings.SERVER_ID)
+				|| !saveCentralSettings || !fields.has("serverId")
 				? current.serverId() : defaultIfNull(optionalField(fields, "serverId"), current.serverId());
 		String submittedPath = centralEnvironmentSettings.isConfigured(CentralEnvironmentSettings.WEBSOCKET_PATH)
-				? current.websocketPath()
-				: fields.has("websocketPath") ? optionalField(fields, "websocketPath") : current.websocketPath();
-		int webAdminPort = configuredPort(fields, current.webAdminPort(),
-				CentralEnvironmentSettings.WEB_ADMIN_PORT, "webAdminPort", "WEB_ADMIN_PORT");
-		int websocketPort = configuredPort(fields, current.websocketPort(),
-				CentralEnvironmentSettings.WEBSOCKET_PORT, "websocketPort", "WEBSOCKET_PORT");
+				|| !saveCentralSettings || !fields.has("websocketPath") ? current.websocketPath()
+				: optionalField(fields, "websocketPath");
+		int webAdminPort = saveCentralSettings ? configuredPort(fields, current.webAdminPort(),
+				CentralEnvironmentSettings.WEB_ADMIN_PORT, "webAdminPort", "WEB_ADMIN_PORT") : current.webAdminPort();
+		int websocketPort = saveCentralSettings ? configuredPort(fields, current.websocketPort(),
+				CentralEnvironmentSettings.WEBSOCKET_PORT, "websocketPort", "WEBSOCKET_PORT") : current.websocketPort();
 		String webAdminLogo = centralEnvironmentSettings.isConfigured(CentralEnvironmentSettings.WEB_ADMIN_LOGO)
-				? current.webAdminLogo()
-				: fields.has("webAdminLogo")
-						? AdminBrandingImage.normalizeUrl(optionalField(fields, "webAdminLogo"))
-						: current.webAdminLogo();
+				|| !saveCentralSettings || !fields.has("webAdminLogo") ? current.webAdminLogo()
+				: AdminBrandingImage.normalizeUrl(optionalField(fields, "webAdminLogo"));
 		CentralSettings updated = new CentralSettings(
 				discord, submittedPath, webAdminPort, websocketPort, webAdminLogo, serverName, serverId);
 		ensureCentralServerIdAvailable(updated.serverId());
@@ -587,6 +590,12 @@ final class CentralAdminPanelService implements AdminPanelService {
 		centralServerName = updated.serverName();
 		webAdminLogo = updated.webAdminLogo();
 		return "Settings saved. Central Server is restarting to apply changes.";
+	}
+
+	private static boolean hasDiscordSettingsFields(JsonObject fields) {
+		return fields.has("discordEnabled") || fields.has("discordToken") || fields.has("discordGuildId")
+				|| fields.has("discordAdminUserIds") || fields.has("discordLogChannelId")
+				|| fields.has("discordStatusCategoryId");
 	}
 
 	private int configuredPort(JsonObject fields, int current, String environmentVariable,

@@ -102,6 +102,42 @@ final class CentralAdminPanelServiceTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-CFG-006")
+	void savesCentralAndDiscordSettingsIndependentlyAndAppliesTokenMaskRules() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("independent-central-settings.sqlite"))) {
+			Configuration discord = new Configuration(false, "stored-token", "123456789012345678",
+					Set.of("234567890123456789"), "345678901234567890", "456789012345678901");
+			accounts.saveApplicationSettings(new CentralSettings(
+					discord, "/baseline", "Original Central", "original-central").toStoredValues());
+			CentralAdminPanelService service = createService(accounts);
+
+			JsonObject centralFields = new JsonObject();
+			centralFields.addProperty("serverName", "Updated Central");
+			service.perform("central.settings.save", centralFields);
+			CentralSettings centralSaved = CentralSettings.fromStoredValuesOrDefaults(accounts.applicationSettings());
+			assertEquals("Updated Central", centralSaved.serverName());
+			assertEquals("stored-token", centralSaved.discordConfiguration().token());
+
+			JsonObject discordFields = new JsonObject();
+			discordFields.addProperty("discordToken", "********************");
+			service.perform("discord.settings.save", discordFields);
+			CentralSettings maskedTokenSaved = CentralSettings.fromStoredValuesOrDefaults(accounts.applicationSettings());
+			assertEquals("stored-token", maskedTokenSaved.discordConfiguration().token());
+			assertEquals("Updated Central", maskedTokenSaved.serverName());
+
+			discordFields.addProperty("discordToken", "replacement-token");
+			service.perform("discord.settings.save", discordFields);
+			assertEquals("replacement-token", CentralSettings
+					.fromStoredValuesOrDefaults(accounts.applicationSettings()).discordConfiguration().token());
+
+			discordFields.addProperty("discordToken", "");
+			service.perform("discord.settings.save", discordFields);
+			assertNull(CentralSettings.fromStoredValuesOrDefaults(accounts.applicationSettings())
+					.discordConfiguration().token());
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-CFG-002")
 	void rejectsInvalidEnabledDiscordSettingsBeforePersisting() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("invalid-central-settings.sqlite"))) {

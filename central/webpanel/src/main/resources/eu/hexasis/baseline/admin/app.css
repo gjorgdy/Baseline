@@ -193,7 +193,16 @@ summary { color: var(--summary-color); font-size: 11px; cursor: pointer; }
 .view { min-width: 0; }
 .settings-layout { display: grid; gap: 12px; }
 .settings-form { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; background: transparent; }
-.settings-form > .muted { margin: 0; }
+.settings-panel .card-heading { align-items: flex-start; }
+.settings-info { flex: 0 0 auto; }
+.settings-info .filter-info-tooltip > span { display: block; }
+.settings-info .filter-info-tooltip > span + span { margin-top: 8px; }
+.settings-save-status { margin: 0; color: var(--muted); }
+#discord-optional-settings { display: grid; gap: 9px; }
+.discord-token-field { display: flex; align-items: stretch; gap: 5px; }
+.discord-token-field input { flex: 1 1 auto; }
+.discord-token-clear { display: inline-grid; flex: 0 0 38px; place-items: center; width: 38px; min-height: 38px; padding: 8px; }
+.discord-token-clear svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 input:disabled, select:disabled, textarea:disabled { opacity: .55; cursor: not-allowed; }
 .overview-grid, .management-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
 .overview-grid { grid-auto-rows: 1fr; }

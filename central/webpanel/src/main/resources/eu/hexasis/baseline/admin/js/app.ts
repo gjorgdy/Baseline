@@ -1,7 +1,7 @@
 import { state } from "./state.js";
 import { updateMinecraftLinkRequirements } from "./links.js";
 import { renderAccounts } from "./users.js";
-import { openAssociationDialog, openMergeDialog, performAction } from "./actions.js";
+import { isSettingsAction, openAssociationDialog, openMergeDialog, performAction } from "./actions.js";
 import "./audit_log.js";
 import { showToast } from "./dom.js";
 import { connectOverviewEvents } from "./overview.js";
@@ -290,7 +290,7 @@ document.addEventListener("submit", async event => {
   submitButton.disabled = true;
   try {
     const completed = await performAction(action, fields, confirmation, form.dataset.draftKind);
-    if (completed && form.classList.contains("action-form") && action !== "central.settings.save") {
+    if (completed && form.classList.contains("action-form") && !isSettingsAction(action)) {
       const channelSelect = ["chat.say", "event.broadcast"].includes(action)
         ? form.elements.namedItem("channel") : null;
       const selectedChannel = channelSelect?.value;

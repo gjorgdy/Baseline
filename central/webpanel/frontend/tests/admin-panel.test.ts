@@ -788,9 +788,15 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       ["liquid-glass", "Liquid Glass"]
     ]);
     const settingsForm = target.querySelector("#central-settings-form");
+    const discordSettingsForm = target.querySelector("#discord-settings-form");
     const centralServerPanel = settingsForm.querySelector('[aria-labelledby="central-server-settings-title"]');
-    const discordPanel = settingsForm.querySelector('[aria-labelledby="discord-settings-title"]');
-    expect(settingsForm.querySelectorAll(".settings-panel")).toHaveLength(2);
+    const discordPanel = discordSettingsForm.querySelector('[aria-labelledby="discord-settings-title"]');
+    expect(target.querySelectorAll("#view-settings .settings-panel")).toHaveLength(2);
+    expect(target.querySelectorAll("#view-settings button[type=submit]")).toHaveLength(2);
+    expect(settingsForm.querySelector("#central-settings-status").hidden).toBe(true);
+    expect(discordSettingsForm.querySelector("#discord-settings-status").hidden).toBe(true);
+    expect(centralServerPanel.querySelectorAll(".muted")).toHaveLength(0);
+    expect(discordPanel.querySelectorAll(".muted")).toHaveLength(0);
     expect(settingsForm.elements.namedItem("serverName").value).toBe("Central");
     expect(settingsForm.elements.namedItem("serverId").value).toBe("central");
     expect(settingsForm.elements.namedItem("webAdminPort").value).toBe("80");
@@ -800,6 +806,17 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(settingsForm.elements.namedItem("serverId").disabled).toBe(false);
     expect(centralServerPanel.querySelector("#websocket-path")).not.toBeNull();
     expect(discordPanel.querySelector("#discord-enabled")).not.toBeNull();
+    expect(discordPanel.querySelector("#discord-optional-settings").hidden).toBe(true);
+    expect(discordSettingsForm.elements.namedItem("discordToken").value).toBe("********************");
+    expect(discordSettingsForm.elements.namedItem("discordToken").type).toBe("text");
+    expect(discordPanel.querySelector("#clear-discord-token").getAttribute("aria-label"))
+      .toBe("Clear Discord bot token");
+    expect(centralServerPanel.querySelector('[aria-label="Central Server settings information"]')).not.toBeNull();
+    expect(discordPanel.querySelector('[aria-label="Discord settings information"]')).not.toBeNull();
+    expect(centralServerPanel.querySelector("#central-settings-tooltip").textContent)
+      .toContain("restarts the server to apply listener changes");
+    expect(discordPanel.querySelector("#discord-settings-tooltip").textContent)
+      .toContain("Saving the unchanged mask keeps it");
     expect(target.querySelector("#view-settings #discord-deliveries")).toBeNull();
     expect(target.querySelector("#view-settings #discord-diagnostics")).toBeNull();
     expect(target.querySelector("#view-settings").textContent).not.toContain("Clients connect to");
@@ -814,17 +831,18 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector("#discord-diagnostics").textContent).toContain("Manage Webhooks");
     expect(target.querySelector("#discord-deliveries").textContent).not.toContain("message body");
     expect(target.querySelector("#view-status #central-settings-form")).toBeNull();
-    expect(settingsForm.elements.namedItem("discordGuildId").value).toBe("123456789012345678");
-    expect(settingsForm.elements.namedItem("discordGuildId").disabled).toBe(true);
-    expect(settingsForm.elements.namedItem("discordEnabled").disabled).toBe(false);
+    expect(discordSettingsForm.elements.namedItem("discordGuildId").value).toBe("123456789012345678");
+    expect(discordSettingsForm.elements.namedItem("discordGuildId").disabled).toBe(true);
+    expect(discordSettingsForm.elements.namedItem("discordEnabled").disabled).toBe(false);
     expect(target.querySelector("#discord-environment-notice").textContent)
       .toContain("DISCORD_GUILD_ID");
     expect(target.querySelector("#central-environment-notice").textContent)
       .toContain("CENTRAL_SERVER_ID");
-    expect(settingsForm.elements.namedItem("discordToken").value).toBe("");
-    expect(target.querySelector("#discord-token-status").textContent).toContain("A bot token is stored");
-    settingsForm.elements.namedItem("discordEnabled").value = "true";
-    settingsForm.elements.namedItem("discordToken").value = "secret-discord-token";
+    expect(discordSettingsForm.elements.namedItem("discordToken").value).toBe("********************");
+    discordSettingsForm.elements.namedItem("discordEnabled").value = "true";
+    discordSettingsForm.elements.namedItem("discordEnabled").dispatchEvent(new Event("change", { bubbles: true }));
+    expect(discordPanel.querySelector("#discord-optional-settings").hidden).toBe(false);
+    settingsForm.elements.namedItem("serverName").value = "Updated Central";
     settingsForm.elements.namedItem("websocketPath").value = "/";
     settingsForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(requests.some(request => request.url === "/api/action"
@@ -832,20 +850,51 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const settingsAction = requests.find(request => request.url === "/api/action"
       && JSON.parse(request.options.body).action === "central.settings.save");
     expect(JSON.parse(settingsAction.options.body).fields).toMatchObject({
-      serverName: "Central",
+      serverName: "Updated Central",
       serverId: "central",
-      discordEnabled: "true",
-      discordToken: "secret-discord-token",
       websocketPath: "/",
       webAdminPort: "80",
       websocketPort: "25579",
-      webAdminLogo: "./assets/favicon.png",
-      clearDiscordToken: "false"
+      webAdminLogo: "./assets/favicon.png"
     });
-    expect(JSON.parse(settingsAction.options.body).fields).not.toHaveProperty("discordGuildId");
+    expect(JSON.parse(settingsAction.options.body).fields).not.toHaveProperty("discordEnabled");
+    expect(JSON.parse(settingsAction.options.body).fields).not.toHaveProperty("discordToken");
     expect(settingsAction.options.headers["X-CSRF-Token"]).toBe("test-csrf-token");
-    await vi.waitFor(() => expect(settingsForm.elements.namedItem("discordToken").value).toBe(""));
-    expect(target.querySelector("#view-settings").textContent).not.toContain("secret-discord-token");
+    await vi.waitFor(() => expect(settingsForm.querySelector("#central-settings-status").hidden).toBe(false));
+
+    discordSettingsForm.elements.namedItem("discordToken").value = "********************";
+    discordSettingsForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(requests.some(request => request.url === "/api/action"
+      && JSON.parse(request.options.body).action === "discord.settings.save")).toBe(true));
+    const discordSettingsAction = requests.find(request => request.url === "/api/action"
+      && JSON.parse(request.options.body).action === "discord.settings.save");
+    expect(JSON.parse(discordSettingsAction.options.body).fields).toMatchObject({
+      discordEnabled: "true",
+      discordToken: "********************",
+      discordAdminUserIds: "234567890123456789"
+    });
+    expect(JSON.parse(discordSettingsAction.options.body).fields).not.toHaveProperty("serverName");
+    expect(JSON.parse(discordSettingsAction.options.body).fields).not.toHaveProperty("discordGuildId");
+    expect(discordSettingsForm.elements.namedItem("discordToken").value).toBe("********************");
+
+    target.querySelector("#clear-discord-token").click();
+    expect(discordSettingsForm.elements.namedItem("discordToken").value).toBe("");
+    discordSettingsForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(requests.filter(request => request.url === "/api/action"
+      && JSON.parse(request.options.body).action === "discord.settings.save")).toHaveLength(2));
+    const tokenRemovalAction = requests.filter(request => request.url === "/api/action"
+      && JSON.parse(request.options.body).action === "discord.settings.save")[1];
+    expect(JSON.parse(tokenRemovalAction.options.body).fields.discordToken).toBe("");
+
+    discordSettingsForm.elements.namedItem("discordToken").value = "replacement-token";
+    discordSettingsForm.elements.namedItem("discordToken").dispatchEvent(new Event("input", { bubbles: true }));
+    expect(discordSettingsForm.elements.namedItem("discordToken").type).toBe("password");
+    discordSettingsForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(requests.filter(request => request.url === "/api/action"
+      && JSON.parse(request.options.body).action === "discord.settings.save")).toHaveLength(3));
+    expect(discordSettingsForm.elements.namedItem("discordToken").value).toBe("********************");
+    expect(discordSettingsForm.elements.namedItem("discordToken").type).toBe("text");
+    expect(target.querySelector("#view-settings").textContent).not.toContain("replacement-token");
 
     target.querySelector('[data-view-target="traffic"]').click();
     const trafficView = target.querySelector("#view-traffic");

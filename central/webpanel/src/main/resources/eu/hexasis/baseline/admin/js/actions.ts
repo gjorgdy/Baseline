@@ -3,6 +3,12 @@ import { createActionForm, node, showToast } from "./dom.js";
 import { refreshOverview } from "./overview.js";
 import { isViewerMode } from "./viewer-mode.js";
 
+const settingsActions = new Set(["central.settings.save", "discord.settings.save"]);
+
+export function isSettingsAction(action) {
+  return settingsActions.has(action);
+}
+
 export async function performAction(action, fields, confirmation, draftKind = null) {
   if (isViewerMode()) {
     showToast("Viewer access is read-only");
@@ -24,12 +30,12 @@ export async function performAction(action, fields, confirmation, draftKind = nu
     if (!response.ok) throw new Error(result.error || "Operation failed");
     if (action === "server.register") state.selectedServerId = fields.serverId;
     if (draftKind) state.resourceDrafts.delete(draftKind);
-    const successMessage = action === "central.settings.save" ? result.message
+    const successMessage = isSettingsAction(action) ? result.message
       : action === "chat.say" ? "Message sent"
       : action === "event.broadcast" ? "Event sent" : "Changes saved";
     showToast(successMessage);
     succeeded = true;
-    if (action === "central.settings.save") return true;
+    if (isSettingsAction(action)) return true;
     await refreshOverview();
     if (action === "server.token") showServerToken(result.message || "");
     return true;

@@ -1,9 +1,11 @@
 import { node } from "./dom.js";
 import { isViewerMode } from "./viewer-mode.js";
 
-const settingsForm = document.querySelector("#central-settings-form");
-const settingsStatus = document.querySelector("#central-settings-status");
-const tokenStatus = document.querySelector("#discord-token-status");
+const discordTokenMask = "********************";
+const centralSettingsForm = document.querySelector("#central-settings-form");
+const discordSettingsForm = document.querySelector("#discord-settings-form");
+const centralSettingsStatus = document.querySelector("#central-settings-status");
+const discordSettingsStatus = document.querySelector("#discord-settings-status");
 const discordEnvironmentNotice = document.querySelector("#discord-environment-notice");
 const centralEnvironmentNotice = document.querySelector("#central-environment-notice");
 const deliveryList = document.querySelector("#discord-deliveries");
@@ -30,7 +32,7 @@ function renderCentralEnvironmentManagedFields(settings) {
   const managedVariables = [];
   for (const [fieldName, variableName] of centralEnvironmentFields) {
     const managed = settings.centralEnvironmentManaged?.[fieldName] === true;
-    settingsForm.elements.namedItem(fieldName).disabled = managed;
+    centralSettingsForm.elements.namedItem(fieldName).disabled = managed;
     if (managed) managedVariables.push(variableName);
   }
   centralEnvironmentNotice.textContent = managedVariables.length
@@ -42,10 +44,10 @@ function renderEnvironmentManagedFields(settings) {
   const managedVariables = [];
   for (const [fieldName, variableName] of discordEnvironmentFields) {
     const managed = settings.discordEnvironmentManaged?.[fieldName] === true;
-    settingsForm.elements.namedItem(fieldName).disabled = managed;
+    discordSettingsForm.elements.namedItem(fieldName).disabled = managed;
     if (managed) managedVariables.push(variableName);
   }
-  settingsForm.elements.namedItem("clearDiscordToken").disabled =
+  document.querySelector("#clear-discord-token").disabled =
     settings.discordEnvironmentManaged?.discordToken === true;
   if (managedVariables.length) {
     discordEnvironmentNotice.textContent = `The following fields are disabled because they are assigned in the environment: ${managedVariables.join(", ")}. Environment values take precedence over settings saved here; edit the corresponding values in .env to change them.`;
@@ -55,33 +57,41 @@ function renderEnvironmentManagedFields(settings) {
 }
 
 async function loadSettings() {
-  if (!settingsForm || isViewerMode()) return;
-  settingsStatus.textContent = "Loading settings…";
+  if (!centralSettingsForm || !discordSettingsForm || isViewerMode()) return;
+  centralSettingsStatus.textContent = "Loading settings…";
+  centralSettingsStatus.hidden = false;
+  discordSettingsStatus.textContent = "Loading settings…";
+  discordSettingsStatus.hidden = false;
   try {
     const response = await fetch("/api/settings", { headers: { Accept: "application/json" } });
     const settings = await response.json();
     if (!response.ok) throw new Error(settings.error || "Settings could not be loaded");
-    settingsForm.elements.namedItem("discordEnabled").value = String(settings.discordEnabled);
-    settingsForm.elements.namedItem("discordToken").value = "";
-    settingsForm.elements.namedItem("clearDiscordToken").value = "false";
-    settingsForm.elements.namedItem("discordGuildId").value = settings.discordGuildId || "";
-    settingsForm.elements.namedItem("discordAdminUserIds").value = settings.discordAdminUserIds || "";
-    settingsForm.elements.namedItem("discordLogChannelId").value = settings.discordLogChannelId || "";
-    settingsForm.elements.namedItem("discordStatusCategoryId").value = settings.discordStatusCategoryId || "";
-    settingsForm.elements.namedItem("serverName").value = settings.serverName || "Central";
-    settingsForm.elements.namedItem("serverId").value = settings.serverId || "central";
-    settingsForm.elements.namedItem("websocketPath").value = settings.websocketPath || "/baseline";
-    settingsForm.elements.namedItem("webAdminPort").value = String(settings.webAdminPort || 80);
-    settingsForm.elements.namedItem("websocketPort").value = String(settings.websocketPort || 25579);
-    settingsForm.elements.namedItem("webAdminLogo").value = settings.webAdminLogo || "./assets/favicon.png";
+    discordSettingsForm.elements.namedItem("discordEnabled").value = String(settings.discordEnabled);
+    const tokenInput = discordSettingsForm.elements.namedItem("discordToken");
+    tokenInput.value = settings.discordTokenConfigured ? discordTokenMask : "";
+    tokenInput.type = settings.discordTokenConfigured ? "text" : "password";
+    discordSettingsForm.elements.namedItem("discordGuildId").value = settings.discordGuildId || "";
+    discordSettingsForm.elements.namedItem("discordAdminUserIds").value = settings.discordAdminUserIds || "";
+    discordSettingsForm.elements.namedItem("discordLogChannelId").value = settings.discordLogChannelId || "";
+    discordSettingsForm.elements.namedItem("discordStatusCategoryId").value = settings.discordStatusCategoryId || "";
+    centralSettingsForm.elements.namedItem("serverName").value = settings.serverName || "Central";
+    centralSettingsForm.elements.namedItem("serverId").value = settings.serverId || "central";
+    centralSettingsForm.elements.namedItem("websocketPath").value = settings.websocketPath || "/baseline";
+    centralSettingsForm.elements.namedItem("webAdminPort").value = String(settings.webAdminPort || 80);
+    centralSettingsForm.elements.namedItem("websocketPort").value = String(settings.websocketPort || 25579);
+    centralSettingsForm.elements.namedItem("webAdminLogo").value = settings.webAdminLogo || "./assets/favicon.png";
     renderEnvironmentManagedFields(settings);
     renderCentralEnvironmentManagedFields(settings);
-    tokenStatus.textContent = settings.discordEnvironmentManaged?.discordToken
-      ? "A bot token is assigned through DISCORD_TOKEN and is not shown here."
-      : settings.discordTokenConfigured ? "A bot token is stored." : "No bot token is stored.";
-    settingsStatus.textContent = "";
+    document.querySelector("#discord-optional-settings").hidden = !settings.discordEnabled;
+    centralSettingsStatus.textContent = "";
+    centralSettingsStatus.hidden = true;
+    discordSettingsStatus.textContent = "";
+    discordSettingsStatus.hidden = true;
   } catch (error) {
-    settingsStatus.textContent = error.message;
+    centralSettingsStatus.textContent = error.message;
+    centralSettingsStatus.hidden = false;
+    discordSettingsStatus.textContent = error.message;
+    discordSettingsStatus.hidden = false;
   }
 }
 
@@ -142,17 +152,38 @@ export function initializeSettings() {
     if (event.detail?.viewName === "settings") loadSettings();
     if (event.detail?.viewName === "status") loadDiscordDiagnostics();
   });
+  discordSettingsForm?.elements.namedItem("discordEnabled").addEventListener("change", event => {
+    document.querySelector("#discord-optional-settings").hidden = event.currentTarget.value !== "true";
+  });
+  discordSettingsForm?.elements.namedItem("discordToken").addEventListener("input", event => {
+    if (event.currentTarget.value !== discordTokenMask) event.currentTarget.type = "password";
+  });
+  document.querySelector("#clear-discord-token")?.addEventListener("click", () => {
+    const tokenInput = discordSettingsForm.elements.namedItem("discordToken");
+    tokenInput.value = "";
+    tokenInput.type = "password";
+    tokenInput.focus();
+  });
   document.querySelector("#refresh-discord-deliveries")?.addEventListener("click", loadDiscordDiagnostics);
   window.addEventListener("viewer-mode-changed", event => {
     if (!event.detail.enabled && window.location.pathname === "/settings") loadSettings();
   });
   document.addEventListener("baseline-admin-action-completed", event => {
-    if (event.detail?.action !== "central.settings.save") return;
+    const action = event.detail?.action;
+    if (!["central.settings.save", "discord.settings.save"].includes(action)) return;
     if (!event.detail.succeeded) {
       loadSettings();
       return;
     }
-    settingsForm.elements.namedItem("discordToken").value = "";
-    tokenStatus.textContent = "A bot token is stored and will not be sent back to this panel.";
+    const status = action === "central.settings.save" ? centralSettingsStatus : discordSettingsStatus;
+    status.textContent = "Settings saved. Central Server is restarting to apply changes.";
+    status.hidden = false;
+    if (action === "discord.settings.save") {
+      const tokenInput = discordSettingsForm.elements.namedItem("discordToken");
+      if (tokenInput.value.trim()) {
+        tokenInput.value = discordTokenMask;
+        tokenInput.type = "text";
+      }
+    }
   });
 }
