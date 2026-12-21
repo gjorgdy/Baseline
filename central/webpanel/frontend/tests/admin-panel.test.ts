@@ -541,6 +541,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     ]));
     userFilter.value = "423e4567-e89b-12d3-a456-426614174000";
     userFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
     for (const tableId of ["discord-account-links", "minecraft-account-links", "hytale-account-links",
       "other-platform-account-links"]) {
       const visibleAccountRows = [...target.querySelectorAll(`#${tableId} tr`)]
@@ -549,6 +550,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       expect(visibleAccountRows[0].dataset.accountId).toBe("423e4567-e89b-12d3-a456-426614174000");
     }
     clearUserFilter.click();
+    await tick();
     expect(userFilter.value).toBe("");
     for (const tableId of ["discord-account-links", "minecraft-account-links", "hytale-account-links",
       "other-platform-account-links"]) {
@@ -560,6 +562,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     discordSearch.dispatchEvent(new Event("input", { bubbles: true }));
     expect(target.querySelector(`#discord-account-links tr[data-account-id="${samAccountId}"]`).hidden).toBe(true);
     discordSearch.parentElement.querySelector(".filter-clear-button").click();
+    await tick();
     expect(discordSearch.value).toBe("");
     expect([...target.querySelectorAll("#discord-account-links tr[data-account-id]:not([hidden])")])
       .toHaveLength(linkRowCounts["discord-account-links"]);
@@ -570,6 +573,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(samNickname.title).toBe(samAccountId);
     expect(samUserCell.querySelector("a")).toBeNull();
     samUserCell.querySelector("[data-link-filter-account-id]").click();
+    await tick();
     expect(userFilter.value).toBe(samAccountId);
     for (const tableId of Object.keys(linkTableHeaders)) {
       const visibleAccountRows = [...target.querySelectorAll(`#${tableId} tr`)]
@@ -579,6 +583,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     }
     userFilter.value = "";
     userFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
     expect([...target.querySelectorAll("#view-accounts thead th")].map(header => header.textContent.trim()))
       .toEqual(["Account ID", "Nickname", "Links", "Roles", "Created", "Actions"]);
     const samUserRow = target.querySelector(`#accounts tr[data-account-id="${samAccountId}"]`);
@@ -619,6 +624,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const associationRows = [...samUserRow.cells[3].querySelectorAll(".association-row")];
     expect(associationRows.map(row => row.children.length)).toEqual([4, 2]);
     samUserCell.querySelector("[data-account-view='accounts']").click();
+    await tick();
     expect(window.location.pathname).toBe("/users");
     expect(window.location.search).toBe(`?user=${samAccountId}&search=Sam`);
     expect(target.querySelector("#account-filter").value).toBe("Sam");
@@ -626,13 +632,16 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       .filter(row => !row.hidden);
     expect(visibleUserRows().map(row => row.dataset.accountId)).toEqual([samAccountId]);
     target.querySelector("#account-filter").parentElement.querySelector(".filter-clear-button").click();
+    await tick();
     expect(window.location.search).toBe("");
     expect(visibleUserRows().map(row => row.dataset.accountId)).toEqual([alexAccountId, samAccountId]);
     target.querySelector(`#accounts tr[data-account-id="${samAccountId}"] [data-account-view="links"]`).click();
+    await tick();
     expect(window.location.pathname).toBe("/links");
     expect(window.location.search).toBe(`?user=${samAccountId}`);
     expect(userFilter.value).toBe(samAccountId);
     clearUserFilter.click();
+    await tick();
     expect(window.location.search).toBe("");
     expect(userFilter.value).toBe("");
     for (const tableId of Object.keys(linkTableHeaders)) {
@@ -641,14 +650,17 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       expect(visibleAccountRows).toHaveLength(linkRowCounts[tableId]);
     }
     target.querySelector(`#hytale-account-links tr[data-account-id="${alexAccountId}"] [data-account-view='accounts']`).click();
+    await tick();
     expect(window.location.pathname).toBe("/users");
     expect(window.location.search).toBe(`?user=${alexAccountId}&search=Alex`);
     expect(target.querySelector("#account-filter").value).toBe("Alex");
     expect(visibleUserRows().map(row => row.dataset.accountId)).toEqual([alexAccountId]);
     target.querySelector(`#accounts tr[data-account-id="${alexAccountId}"] [data-account-view="links"]`).click();
+    await tick();
     expect(window.location.pathname).toBe("/links");
     expect(userFilter.value).toBe(alexAccountId);
     target.querySelector('[data-view-target="links"]').click();
+    await tick();
     expect(window.location.search).toBe("");
     expect(userFilter.value).toBe("");
     const collapsiblePanel = target.querySelector("#view-links details.link-panel");
@@ -661,6 +673,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       && JSON.parse(request.options.body).action === "account.unlink"
       && JSON.parse(request.options.body).fields.platform === "hytale")).toBe(true));
     target.querySelector('[data-create-resource="account-link-hytale"]').click();
+    await tick();
     const hytaleDraft = target.querySelector('#hytale-account-links [data-draft-kind="account-link-hytale"]');
     expect(hytaleDraft.closest("tr").cells).toHaveLength(4);
     hytaleDraft.elements.namedItem("accountId").value = "123e4567-e89b-12d3-a456-426614174000";
@@ -683,6 +696,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       && JSON.parse(request.options.body).action === "account.link");
     expect(JSON.parse(linkRequest.options.body).fields.confirmReplacement).toBe(true);
     target.querySelector('[data-create-resource="account-link-unofficial"]').click();
+    await tick();
     const unofficialDraft = target.querySelector('#other-platform-account-links [data-draft-kind="account-link-unofficial"]');
     expect(unofficialDraft.closest("tr").cells).toHaveLength(4);
     unofficialDraft.elements.namedItem("accountId").value = "423e4567-e89b-12d3-a456-426614174000";
@@ -710,6 +724,9 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       ]);
     }
     messageForm.elements.namedItem("channel").value = "survival/chat";
+    messageForm.elements.namedItem("channel").dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
+    expect(messageForm.elements.namedItem("channel").value).toBe("survival/chat");
     messageForm.elements.namedItem("message").value = "Hello from admin";
     messageForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(messageForm.elements.namedItem("message").value).toBe(""));
@@ -721,6 +738,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       channel: "survival/chat", message: "Hello from admin"
     });
     broadcastForm.elements.namedItem("channel").value = "central/announcements";
+    broadcastForm.elements.namedItem("channel").dispatchEvent(new Event("change", { bubbles: true }));
     broadcastForm.elements.namedItem("details").value = "A player joined";
     broadcastForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(broadcastForm.elements.namedItem("details").value).toBe(""));
@@ -858,6 +876,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(discordSettingsForm.elements.namedItem("discordToken").value).toBe("********************");
     discordSettingsForm.elements.namedItem("discordEnabled").value = "true";
     discordSettingsForm.elements.namedItem("discordEnabled").dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
     expect(discordPanel.querySelector("#discord-optional-settings").hidden).toBe(false);
     settingsForm.elements.namedItem("serverName").value = "Updated Central";
     settingsForm.elements.namedItem("websocketPath").value = "/";
@@ -883,6 +902,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     discordSettingsForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(requests.some(request => request.url === "/api/action"
       && JSON.parse(request.options.body).action === "discord.settings.save")).toBe(true));
+    await vi.waitFor(() => expect(discordSettingsForm.querySelector("button[type=submit]").disabled).toBe(false));
     const discordSettingsAction = requests.find(request => request.url === "/api/action"
       && JSON.parse(request.options.body).action === "discord.settings.save");
     expect(JSON.parse(discordSettingsAction.options.body).fields).toMatchObject({
@@ -895,20 +915,24 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(discordSettingsForm.elements.namedItem("discordToken").value).toBe("********************");
 
     target.querySelector("#clear-discord-token").click();
+    await tick();
     expect(discordSettingsForm.elements.namedItem("discordToken").value).toBe("");
     discordSettingsForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(requests.filter(request => request.url === "/api/action"
       && JSON.parse(request.options.body).action === "discord.settings.save")).toHaveLength(2));
+    await vi.waitFor(() => expect(discordSettingsForm.querySelector("button[type=submit]").disabled).toBe(false));
     const tokenRemovalAction = requests.filter(request => request.url === "/api/action"
       && JSON.parse(request.options.body).action === "discord.settings.save")[1];
     expect(JSON.parse(tokenRemovalAction.options.body).fields.discordToken).toBe("");
 
     discordSettingsForm.elements.namedItem("discordToken").value = "replacement-token";
     discordSettingsForm.elements.namedItem("discordToken").dispatchEvent(new Event("input", { bubbles: true }));
+    await tick();
     expect(discordSettingsForm.elements.namedItem("discordToken").type).toBe("password");
     discordSettingsForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(requests.filter(request => request.url === "/api/action"
       && JSON.parse(request.options.body).action === "discord.settings.save")).toHaveLength(3));
+    await vi.waitFor(() => expect(discordSettingsForm.querySelector("button[type=submit]").disabled).toBe(false));
     expect(discordSettingsForm.elements.namedItem("discordToken").value).toBe("********************");
     expect(discordSettingsForm.elements.namedItem("discordToken").type).toBe("text");
     expect(target.querySelector("#view-settings").textContent).not.toContain("replacement-token");

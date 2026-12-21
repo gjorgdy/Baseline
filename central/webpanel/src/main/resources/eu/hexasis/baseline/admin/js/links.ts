@@ -7,26 +7,8 @@ import {
   resourceEditInput
 } from "./dom.js";
 
-const discordAccountLinksElement = document.querySelector("#discord-account-links");
-const minecraftAccountLinksElement = document.querySelector("#minecraft-account-links");
-const hytaleAccountLinksElement = document.querySelector("#hytale-account-links");
-const otherPlatformAccountLinksElement = document.querySelector("#other-platform-account-links");
-const linkUserFilterElement = document.querySelector("#link-user-filter");
-const linksViewElement = document.querySelector("#view-links");
 const recognizedLinkPlatforms = new Set(["discord", "minecraft", "hytale"]);
 const platformLabels = { discord: "Discord", minecraft: "Minecraft", hytale: "Hytale" };
-
-linkUserFilterElement.addEventListener("change", () => {
-  state.selectedLinkUserId = linkUserFilterElement.value;
-  applyLinkAccountFilter();
-});
-
-linksViewElement.addEventListener("click", event => {
-  const filterButton = event.target.closest("[data-link-filter-account-id]");
-  if (!filterButton) return;
-  linkUserFilterElement.value = filterButton.dataset.linkFilterAccountId;
-  linkUserFilterElement.dispatchEvent(new Event("change", { bubbles: true }));
-});
 
 function createAccountUserCell(account) {
   const cell = node("td", "link-user-cell");
@@ -70,12 +52,7 @@ function createAccountActionButton(account, action) {
 }
 
 export function renderAccountLinks(data) {
-  renderLinkUserFilterOptions(data.accounts);
-  renderPlatformAccountLinks(discordAccountLinksElement, data.accounts, "discord");
-  renderPlatformAccountLinks(minecraftAccountLinksElement, data.accounts, "minecraft");
-  renderPlatformAccountLinks(hytaleAccountLinksElement, data.accounts, "hytale");
-  renderOtherPlatformAccountLinks(data.accounts);
-  applyLinkAccountFilter();
+  document.dispatchEvent(new CustomEvent("baseline-admin-link-data-updated", { detail: data.accounts }));
 }
 
 function renderLinkUserFilterOptions(accounts) {

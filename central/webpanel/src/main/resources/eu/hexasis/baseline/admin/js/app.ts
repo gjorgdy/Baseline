@@ -1,6 +1,5 @@
 import { state } from "./state.js";
 import { updateMinecraftLinkRequirements } from "./links.js";
-import { renderAccounts } from "./users.js";
 import { isSettingsAction, openAssociationDialog, openMergeDialog, performAction } from "./actions.js";
 import "./audit_log.js";
 import { showToast } from "./dom.js";
@@ -16,7 +15,6 @@ import { initializeScrollFade } from "./scroll-fade.js";
 import { initializeWorldMap } from "./world_map.js";
 import { initializeViewerMode, isViewerMode } from "./viewer-mode.js";
 
-const accountsElement = document.querySelector("#accounts");
 const serversElement = document.querySelector("#servers");
 
 function linkReplacementConfirmation(action, fields) {
@@ -38,26 +36,6 @@ initializeTableSearch();
 initializeFilterClearButtons();
 initializeScrollFade();
 connectOverviewEvents();
-document.addEventListener("baseline-admin-route-changed", event => {
-  const { viewName, accountId = "", accountSearch = "" } = event.detail;
-  if (viewName === "links") {
-    state.selectedLinkUserId = accountId;
-    const linkUserFilter = document.querySelector("#link-user-filter");
-    linkUserFilter.value = accountId;
-    if (!accountId || Array.from(linkUserFilter.options, option => option.value).includes(accountId)) {
-      linkUserFilter.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-  } else {
-    state.selectedLinkUserId = "";
-  }
-  if (viewName === "accounts" && accountId) accountsElement.dataset.accountFilterId = accountId;
-  else delete accountsElement.dataset.accountFilterId;
-  if (viewName === "accounts") {
-    const accountSearchInput = document.querySelector("#account-filter");
-    accountSearchInput.value = accountSearch;
-    accountSearchInput.dispatchEvent(new Event("input", { bubbles: true }));
-  }
-});
 document.addEventListener("baseline-admin-open-view", event => {
   const { viewName, serverId = "", playerUserId = "" } = event.detail;
   if (viewName === "servers" && serverId && state.overviewData) {
@@ -67,12 +45,6 @@ document.addEventListener("baseline-admin-open-view", event => {
   if (viewName === "statistics") openPlayerStatistics(playerUserId);
 });
 initializeWorldMap();
-accountsElement.addEventListener("click", event => {
-  const addButton = event.target.closest("[data-add-association]");
-  if (addButton && !isViewerMode()) {
-    openAssociationDialog(addButton.dataset.addAssociation, addButton.dataset.accountId);
-  }
-});
 serversElement.addEventListener("click", event => {
   const button = event.target.closest("[data-server-id]");
   if (!button) return;
@@ -115,6 +87,15 @@ document.addEventListener("click", event => {
   const button = event.target.closest(".record-action");
   if (!button || isViewerMode()) return;
   performAction(button.dataset.action, JSON.parse(button.dataset.fields), button.dataset.confirm);
+});
+document.addEventListener("baseline-admin-record-action", event => {
+  if (!isViewerMode()) performAction(event.detail.action, event.detail.fields, event.detail.confirmation);
+});
+document.addEventListener("baseline-admin-merge-account", event => {
+  if (!isViewerMode()) openMergeDialog(event.detail.accountId);
+});
+document.addEventListener("baseline-admin-add-association", event => {
+  if (!isViewerMode()) openAssociationDialog(event.detail.association, event.detail.accountId);
 });
 document.querySelector("#copy-server-token").addEventListener("click", async () => {
   const tokenInput = document.querySelector("#server-token-value");
@@ -189,13 +170,19 @@ document.addEventListener("submit", async event => {
     || (action === "account.merge" ? "Merge the selected users? The oldest account will be retained. This cannot be undone." : null);
   submitButton.disabled = true;
   try {
+    const operationForm = form.classList.contains("action-form") && !isSettingsAction(action);
+    const channelSelect = operationForm && ["chat.say", "event.broadcast"].includes(action)
+      ? form.elements.namedItem("channel") : null;
+    const selectedChannel = fields.channel || channelSelect?.value;
     const completed = await performAction(action, fields, confirmation, form.dataset.draftKind);
-    if (completed && form.classList.contains("action-form") && !isSettingsAction(action)) {
-      const channelSelect = ["chat.say", "event.broadcast"].includes(action)
-        ? form.elements.namedItem("channel") : null;
-      const selectedChannel = channelSelect?.value;
+    if (completed && operationForm) {
       form.reset();
-      if (channelSelect) channelSelect.value = selectedChannel;
+      if (channelSelect) {
+        channelSelect.value = selectedChannel;
+        document.dispatchEvent(new CustomEvent("baseline-admin-operation-channel-restored", {
+          detail: { action, channel: selectedChannel }
+        }));
+      }
     }
     if (completed && form.closest("dialog")) form.closest("dialog").close();
   } finally {

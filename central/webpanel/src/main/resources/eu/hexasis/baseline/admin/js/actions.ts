@@ -43,7 +43,9 @@ export async function performAction(action, fields, confirmation, draftKind = nu
     showToast(error.message);
     return false;
   } finally {
-    document.dispatchEvent(new CustomEvent("baseline-admin-action-completed", { detail: { action, succeeded } }));
+    document.dispatchEvent(new CustomEvent("baseline-admin-action-completed", {
+      detail: { action, succeeded, draftKind }
+    }));
   }
 }
 

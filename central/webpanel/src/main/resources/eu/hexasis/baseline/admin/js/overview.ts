@@ -1,5 +1,4 @@
 import { state } from "./state.js";
-import { renderAccountLinks } from "./links.js";
 import { renderAccounts } from "./users.js";
 import { renderChannels } from "./channels.js";
 import { renderDiscordMappings } from "./mappings.js";
@@ -301,8 +300,6 @@ export function renderOverview(data) {
   document.querySelector("#channel-count").textContent = String((data.channels || []).length);
   document.querySelector("#role-count").textContent = String((data.roles || []).length);
   document.querySelector("#discord-mapping-count").textContent = String(data.discordChannels.length + data.discordRoles.length);
-  renderAccounts();
-  renderAccountLinks(data);
   renderActionChoices(data);
   renderServers(data.servers);
   renderChannels(data.channels || [], data.servers, data.centralServerId || "central",

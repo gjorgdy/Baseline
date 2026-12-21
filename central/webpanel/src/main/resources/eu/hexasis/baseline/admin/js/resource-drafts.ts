@@ -1,5 +1,4 @@
 import { state } from "./state.js";
-import { renderAccountLinks } from "./links.js";
 import { renderAccounts } from "./users.js";
 import { renderChannels } from "./channels.js";
 import { renderDiscordMappings } from "./mappings.js";
@@ -18,7 +17,9 @@ export function addResourceDraft(kind) {
   }
   state.resourceDrafts.add(kind);
   if (kind === "account") renderAccounts();
-  if (kind.startsWith("account-link-")) renderAccountLinks(state.overviewData);
+  if (kind.startsWith("account-link-")) document.dispatchEvent(new CustomEvent("baseline-admin-link-draft-change", {
+    detail: { kind, visible: true }
+  }));
   if (kind === "server") renderServers(state.overviewData.servers);
   if (kind === "channel") renderChannels(
     state.overviewData.channels, state.overviewData.servers, state.overviewData.centralServerId,
@@ -31,7 +32,9 @@ export function addResourceDraft(kind) {
 export function cancelResourceDraft(kind) {
   state.resourceDrafts.delete(kind);
   if (kind === "account") renderAccounts();
-  if (kind.startsWith("account-link-")) renderAccountLinks(state.overviewData);
+  if (kind.startsWith("account-link-")) document.dispatchEvent(new CustomEvent("baseline-admin-link-draft-change", {
+    detail: { kind, visible: false }
+  }));
   if (kind === "server") renderServers(state.overviewData.servers);
   if (kind === "channel") renderChannels(
     state.overviewData.channels, state.overviewData.servers, state.overviewData.centralServerId,

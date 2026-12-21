@@ -57,9 +57,20 @@
 
   let viewerMode = $state(document.documentElement.dataset.viewerMode === "true");
   let currentPage = $state(pageFromLocation());
+  let currentUserId = $state(userIdFromLocation());
+  let currentUserSearch = $state(userSearchFromLocation());
   let navigationExpanded = $state(false);
   let overviewData = $state<any>(null);
   let overviewAuditEntries = $state<any[]>([]);
+  let operationChannels = $state({ "chat.say": "", "event.broadcast": "" });
+  let auditEntries = $state<any[]>([]);
+  let auditStatus = $state("Select Audit Log to load recent actions.");
+  let settingsData = $state<any>(null);
+  let settingsStatus = $state("");
+  let settingsSaveStatus = $state({ central: "", discord: "" });
+  let discordDiagnostics = $state<any[]>([]);
+  let discordDeliveries = $state<any[]>([]);
+  let discordDeliveryStatus = $state("Select Status to load delivery history.");
   let connectionMessage = $state("Connecting to live updates");
   let connectionState = $state("connecting");
 
@@ -112,6 +123,8 @@
     const safePage = viewerMode && ["traffic", "audit"].includes(page) ? "overview" : page;
     const selectedUserId = ["accounts", "links"].includes(safePage) ? userId : "";
     const selectedUserSearch = safePage === "accounts" ? userSearch : "";
+    currentUserId = selectedUserId;
+    currentUserSearch = selectedUserSearch;
     const path = pathForPage(safePage, selectedUserId, selectedUserSearch);
     currentPage = safePage;
     navigationExpanded = false;
@@ -155,11 +168,40 @@
     }));
   }
 
-  function openView(page: string, context: { serverId?: string; playerUserId?: string } = {}) {
-    navigate(page as PageName);
+  function openView(page: string, context: { serverId?: string; playerUserId?: string; accountId?: string; accountSearch?: string } = {}) {
+    navigate(page as PageName, "push", context.accountId || "", context.accountSearch || "");
     document.dispatchEvent(new CustomEvent("baseline-admin-open-view", {
-      detail: { viewName: page, serverId: context.serverId || "", playerUserId: context.playerUserId || "" }
+      detail: { viewName: page, serverId: context.serverId || "", playerUserId: context.playerUserId || "",
+        accountId: context.accountId || "", accountSearch: context.accountSearch || "" }
     }));
+  }
+
+  function searchAccounts(value: string) {
+    navigate("accounts", "replace", value ? currentUserId : "", value);
+  }
+
+  function filterLinksByUser(accountId: string) {
+    navigate("links", "replace", accountId, "");
+  }
+
+  function dispatchRecordAction(action: string, fields: Record<string, string>, confirmation?: string) {
+    document.dispatchEvent(new CustomEvent("baseline-admin-record-action", {
+      detail: { action, fields, confirmation }
+    }));
+  }
+
+  function dispatchMergeAccount(accountId: string) {
+    document.dispatchEvent(new CustomEvent("baseline-admin-merge-account", { detail: { accountId } }));
+  }
+
+  function dispatchAddAssociation(accountId: string) {
+    document.dispatchEvent(new CustomEvent("baseline-admin-add-association", {
+      detail: { association: "role", accountId }
+    }));
+  }
+
+  function setOperationChannel(action: "chat.say" | "event.broadcast", channel: string) {
+    operationChannels = { ...operationChannels, [action]: channel };
   }
 
   function toggleNavigation() {
@@ -189,13 +231,42 @@
     workspaceContent?.addEventListener("click", handleWorkspaceClick);
     const onOverviewUpdated = event => overviewData = event.detail;
     const onOverviewAuditUpdated = event => overviewAuditEntries = event.detail;
+    const onOperationChannelRestored = event => setOperationChannel(event.detail.action, event.detail.channel);
+    const onAuditState = event => {
+      auditEntries = event.detail.entries;
+      auditStatus = event.detail.status;
+    };
+    const onSettingsState = event => {
+      settingsData = event.detail.settings;
+      settingsStatus = event.detail.status;
+    };
+    const onDiscordStatusState = event => {
+      discordDiagnostics = event.detail.diagnostics;
+      discordDeliveries = event.detail.deliveries;
+      discordDeliveryStatus = event.detail.status;
+    };
+    const onSettingsSaved = event => {
+      const key = event.detail.action === "central.settings.save" ? "central" : "discord";
+      settingsSaveStatus = { ...settingsSaveStatus, [key]: event.detail.message };
+    };
     const onConnectionStatus = event => {
       connectionMessage = event.detail.message;
       connectionState = event.detail.status;
     };
+    const onFilterClear = event => {
+      if (event.target instanceof HTMLInputElement && event.target.id === "account-filter") {
+        navigate("accounts", "replace", "", "");
+      }
+    };
     document.addEventListener("baseline-admin-overview-updated", onOverviewUpdated);
     document.addEventListener("baseline-admin-overview-audit-updated", onOverviewAuditUpdated);
+    document.addEventListener("baseline-admin-operation-channel-restored", onOperationChannelRestored);
     document.addEventListener("baseline-admin-connection-status", onConnectionStatus);
+    document.addEventListener("baseline-admin-audit-state", onAuditState);
+    document.addEventListener("baseline-admin-settings-state", onSettingsState);
+    document.addEventListener("baseline-admin-discord-status-state", onDiscordStatusState);
+    document.addEventListener("baseline-admin-settings-saved", onSettingsSaved);
+    document.addEventListener("filter-clear", onFilterClear);
 
     const initialPath = pathForPage(currentPage, userIdFromLocation(), userSearchFromLocation());
     navigate(currentPage, `${window.location.pathname}${window.location.search}` === initialPath ? "none" : "replace",
@@ -216,7 +287,13 @@
       workspaceContent?.removeEventListener("click", handleWorkspaceClick);
       document.removeEventListener("baseline-admin-overview-updated", onOverviewUpdated);
       document.removeEventListener("baseline-admin-overview-audit-updated", onOverviewAuditUpdated);
+      document.removeEventListener("baseline-admin-operation-channel-restored", onOperationChannelRestored);
       document.removeEventListener("baseline-admin-connection-status", onConnectionStatus);
+      document.removeEventListener("baseline-admin-audit-state", onAuditState);
+      document.removeEventListener("baseline-admin-settings-state", onSettingsState);
+      document.removeEventListener("baseline-admin-discord-status-state", onDiscordStatusState);
+      document.removeEventListener("baseline-admin-settings-saved", onSettingsSaved);
+      document.removeEventListener("filter-clear", onFilterClear);
     };
   });
 </script>
@@ -290,9 +367,14 @@
     <div class="workspace-content">
       <OverviewPage active={currentPage === "overview"} {overviewData} auditEntries={overviewAuditEntries} {viewerMode} {openView} />
 
-      <UsersPage active={currentPage === "accounts"} />
+      <UsersPage active={currentPage === "accounts"} accounts={overviewData?.accounts || []} loaded={Boolean(overviewData)}
+                 viewerMode={viewerMode} accountFilterId={currentUserId} accountSearch={currentUserSearch}
+                 {openView} onSearch={searchAccounts} onRecordAction={dispatchRecordAction}
+                 onMergeAccount={dispatchMergeAccount} onAddAssociation={dispatchAddAssociation} />
 
-      <LinksPage active={currentPage === "links"} />
+      <LinksPage active={currentPage === "links"} accounts={overviewData?.accounts || []}
+                 selectedAccountId={currentUserId} viewerMode={viewerMode} onFilterUser={filterLinksByUser}
+                 {openView} onRecordAction={dispatchRecordAction} />
 
       <ServersPage active={currentPage === "servers"} />
 
@@ -302,15 +384,18 @@
 
       <MappingsPage active={currentPage === "discord"} />
 
-      <OperationsPage active={currentPage === "operations"} />
+      <OperationsPage active={currentPage === "operations"} channels={overviewData?.channels || []}
+                      globalChannel={overviewData?.globalChannel || "baseline/general"}
+                      messageChannel={operationChannels["chat.say"]} eventChannel={operationChannels["event.broadcast"]}
+                      onChannelChange={setOperationChannel} />
 
-      <AuditLogPage active={currentPage === "audit"} />
+      <AuditLogPage active={currentPage === "audit"} {auditEntries} {auditStatus} />
 
-      <StatusPage active={currentPage === "status"} />
+      <StatusPage active={currentPage === "status"} {discordDiagnostics} {discordDeliveries} deliveryStatus={discordDeliveryStatus} />
 
       <RelayTrafficPage active={currentPage === "traffic"} />
 
-      <SettingsPage active={currentPage === "settings"} />
+      <SettingsPage active={currentPage === "settings"} settings={settingsData} loadStatus={settingsStatus} saveStatus={settingsSaveStatus} />
 
       <PlayerStatsPage active={currentPage === "statistics"} />
 

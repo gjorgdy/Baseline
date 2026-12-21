@@ -75,6 +75,7 @@ function initializeFilterClearButton(control) {
 
 export function initializeFilterClearButtons(root = document) {
   root.querySelectorAll('input[type="search"], [data-filter-clear]').forEach(control => {
+    if (control.hasAttribute("data-svelte-filter-control")) return;
     if (!control.parentElement?.matches(".filter-control-with-clear")) initializeFilterClearButton(control);
   });
 }
