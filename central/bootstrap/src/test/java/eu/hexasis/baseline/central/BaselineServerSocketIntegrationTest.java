@@ -128,16 +128,21 @@ final class BaselineServerSocketIntegrationTest {
 		client.send(BaselineProtocol.encodeServerStatus(new BaselineServerStatus(
 				"survival", "Survival", 10, 20, List.of(new BaselineServerStatus.Player(PLAYER_ID, "Alex")))));
 		assertNotNull(client.awaitFrame("PLAYER_PRESENCE", FRAME_TIMEOUT));
+		assertTrue(awaitCondition(() -> {
+			var recentActivity = relay.overviewActivity().getAsJsonArray("recentPlayerActivity");
+			return !recentActivity.isEmpty()
+					&& "join".equals(recentActivity.get(0).getAsJsonObject().get("type").getAsString());
+		}, FRAME_TIMEOUT));
 		var recentActivity = relay.overviewActivity().getAsJsonArray("recentPlayerActivity");
-		assertEquals("join", recentActivity.get(0).getAsJsonObject().get("type").getAsString());
 		assertEquals("Alex", recentActivity.get(0).getAsJsonObject().get("playerName").getAsString());
 		assertNull(accounts.playerSessionHistory(accountId).getFirst().endedAtMillis());
 
 		client.send(BaselineProtocol.encodeServerStatus(
 				new BaselineServerStatus("survival", "Survival", 10, 20, List.of())));
 		assertNotNull(client.awaitFrame("PLAYER_PRESENCE", FRAME_TIMEOUT));
-		assertEquals("leave", relay.overviewActivity().getAsJsonArray("recentPlayerActivity")
-				.get(0).getAsJsonObject().get("type").getAsString());
+		assertTrue(awaitCondition(() -> "leave".equals(relay.overviewActivity()
+				.getAsJsonArray("recentPlayerActivity").get(0).getAsJsonObject().get("type").getAsString()),
+				FRAME_TIMEOUT));
 		assertNotNull(accounts.playerSessionHistory(accountId).getFirst().endedAtMillis());
 
 		client.send(BaselineProtocol.encodeServerStatus(new BaselineServerStatus(
