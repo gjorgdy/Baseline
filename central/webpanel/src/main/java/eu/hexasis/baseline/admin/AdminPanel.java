@@ -37,6 +37,10 @@ public final class AdminPanel implements AutoCloseable {
 	static final int MAX_EVENT_STREAMS = 16;
 	private static final String SESSION_COOKIE_NAME = "baseline-admin-session";
 	private static final String OIDC_STATE_COOKIE_NAME = "baseline-admin-oidc-state";
+	private static final String THEME_COOKIE_NAME = "baseline-admin-theme";
+	private static final String DEFAULT_THEME = "clean-dark";
+	private static final Set<String> SUPPORTED_THEMES = Set.of(
+			"blade-runner", "minecraft", "hytale", "clean", DEFAULT_THEME, "clean-darker", "liquid-glass");
 	private static final long OVERVIEW_POLL_INTERVAL_MILLIS = 1_000;
 	private static final long OVERVIEW_AUDIT_POLL_INTERVAL_MILLIS = 5_000;
 	private static final long STREAM_KEEP_ALIVE_INTERVAL_MILLIS = 15_000;
@@ -957,11 +961,20 @@ public final class AdminPanel implements AutoCloseable {
 				.replace("__BASELINE_ERROR_TITLE__", escapeHtml(title))
 				.replace("__BASELINE_SERVER_NAME__", escapeHtml(serverName.get()))
 				.replace("__BASELINE_LOGO_URL__", escapeHtml(AdminBrandingImage.normalizeUrl(brandingImageUrl.get())))
+				.replace("__BASELINE_THEME_STYLESHEET__", "/themes/" + selectedTheme(exchange) + ".css")
 				.getBytes(StandardCharsets.UTF_8);
 		exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
 		exchange.getResponseHeaders().set("Cache-Control", "no-store");
 		exchange.sendResponseHeaders(status, bytes.length);
 		exchange.getResponseBody().write(bytes);
+	}
+
+	private static String selectedTheme(HttpExchange exchange) {
+		String theme = requestCookie(exchange, THEME_COOKIE_NAME, "[a-z0-9-]{1,32}");
+		if ("amoled".equals(theme)) {
+			return "clean-darker";
+		}
+		return theme != null && SUPPORTED_THEMES.contains(theme) ? theme : DEFAULT_THEME;
 	}
 
 	private static String errorTitle(int status) {
