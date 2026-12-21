@@ -10,7 +10,7 @@
     "svelte": "5.60.2"
   },
   "devDependencies": {
-    "@sveltejs/vite-plugin-svelte": "5.1.1",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
     "axe-core": "^4.10.3",
     "jsdom": "^28.1.0",
     "typescript": "^5.9.3",
