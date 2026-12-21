@@ -283,8 +283,8 @@ final class AccountServiceTest {
 
 	@Test
 	@Tag("TestID:VCS-UT-ROL-001")
-	void roleTablesUseCompositeRoleIdentity() throws Exception {
-		Path database = temporaryDirectory.resolve("composite-role-key.sqlite");
+	void roleTablesUseSurrogateRoleIdentity() throws Exception {
+		Path database = temporaryDirectory.resolve("surrogate-role-key.sqlite");
 		try (AccountService accounts = new AccountService(database)) {
 			accounts.registerServer("survival", "Survival");
 			accounts.registerRole(null, "member", "Global Member", null);
@@ -292,14 +292,33 @@ final class AccountServiceTest {
 		}
 
 		try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database)) {
-			assertFalse(tableColumns(connection, "roles").contains("role_key"));
-			assertFalse(tableColumns(connection, "user_roles").contains("role_key"));
-			assertFalse(tableColumns(connection, "discord_role_mappings").contains("role_key"));
-			assertEquals(Map.of("server_id", 1, "role_id", 2), primaryKeyColumns(connection, "roles"));
+			assertTrue(tableColumns(connection, "roles").contains("role_key"));
+			assertTrue(tableColumns(connection, "user_roles").contains("role_key"));
+			assertTrue(tableColumns(connection, "discord_role_mappings").contains("role_key"));
+			assertEquals(Map.of("role_key", 1), primaryKeyColumns(connection, "roles"));
 			assertEquals(Map.of("user_id", 1, "server_id", 2, "role_id", 3),
 					primaryKeyColumns(connection, "user_roles"));
-			assertEquals(Map.of("server_id", 1, "role_id", 2),
-					primaryKeyColumns(connection, "discord_role_mappings"));
+			assertEquals(Map.of(), primaryKeyColumns(connection, "discord_role_mappings"));
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-SRV-003")
+	void filtersMetricsForRegisteredLegacyImageShareServerButRejectsUnregisteredSources() throws Exception {
+		Path database = temporaryDirectory.resolve("legacy-image-share-filter.sqlite");
+		try (AccountService accounts = new AccountService(database)) {
+			accounts.registerServer("survival", "Survival");
+			try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
+					Statement statement = connection.createStatement()) {
+				statement.executeUpdate("INSERT INTO servers(server_id, display_name, created_at) "
+						+ "VALUES ('survival-image-share', 'Legacy Image Share', 1)");
+			}
+			long now = System.currentTimeMillis();
+			accounts.recordChatRelayVolume("survival-image-share", "Minecraft", now, 1, 0);
+
+			assertEquals(1, accounts.chatRelayVolume(0, now + 60_000, "survival-image-share").size());
+			assertThrows(IllegalArgumentException.class,
+					() -> accounts.chatRelayVolume(0, now + 60_000, "unknown-image-share"));
 		}
 	}
 
@@ -748,6 +767,7 @@ final class AccountServiceTest {
 				insertLink.setString(2, accountId.toString());
 				insertLink.executeUpdate();
 			}
+			statement.execute("PRAGMA user_version = 1");
 		}
 
 		try (AccountService accounts = new AccountService(database)) {
@@ -809,6 +829,7 @@ final class AccountServiceTest {
 			statement.execute("DROP TABLE user_links_with_hytale");
 			statement.execute("CREATE INDEX user_links_by_user ON user_links(user_id)");
 			statement.execute("ALTER TABLE servers DROP COLUMN platform");
+			statement.execute("PRAGMA user_version = 1");
 		}
 
 		try (AccountService accounts = new AccountService(database)) {

@@ -27,6 +27,7 @@ import eu.hexasis.baseline.stats.BaselineStatistics;
 
 import java.sql.SQLException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,6 +42,8 @@ import java.util.function.Consumer;
  * Validates account operations and coordinates access to the account database.
  */
 public final class AccountService implements AutoCloseable {
+	public static final long RETENTION_PERIOD_MILLIS = Duration.ofDays(180).toMillis();
+	public static final String IMAGE_SHARE_SERVER_ID_SUFFIX = "-image-share";
 	private static final Pattern NICKNAME_PATTERN =
 			Pattern.compile("[A-Za-z0-9_](?:[A-Za-z0-9_ ]{0,30}[A-Za-z0-9_])?");
 	private static final Pattern KEBAB_CASE_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
@@ -1189,7 +1192,7 @@ public final class AccountService implements AutoCloseable {
 	/**
 	 * Adds aggregate message and recipient-failure counts without storing chat or private-message content.
 	 *
-	 * @param serverId source server identifier, including the reserved Discord source
+	 * @param serverId source identifier, including reserved Discord and synthetic image-share sources
 	 * @param platform source platform label
 	 * @param recordedAtMillis observation time in epoch milliseconds
 	 * @param messages number of relayed chat messages to add
@@ -1200,7 +1203,7 @@ public final class AccountService implements AutoCloseable {
 	public synchronized void recordChatRelayVolume(
 			String serverId, String platform, long recordedAtMillis, long messages, long fanoutFailures)
 			throws SQLException {
-		validateServerId(serverId);
+		validateRelaySourceServerId(serverId);
 		if (platform == null || !platform.matches("[A-Za-z0-9._-]{1,32}")) {
 			throw new IllegalArgumentException("Chat platform label is invalid");
 		}
@@ -1228,7 +1231,12 @@ public final class AccountService implements AutoCloseable {
 			throw new IllegalArgumentException("Chat relay time range is invalid");
 		}
 		if (serverId != null) {
-			validateServerId(serverId);
+			if (serverId.endsWith(IMAGE_SHARE_SERVER_ID_SUFFIX)
+					&& BaselineProtocol.isValidServerId(serverId) && store.serverExists(serverId)) {
+				validateRelaySourceServerId(serverId);
+			} else {
+				validateServerId(serverId);
+			}
 		}
 		return store.chatRelayVolume(startMillis, endMillis, serverId);
 	}
@@ -1479,6 +1487,23 @@ public final class AccountService implements AutoCloseable {
 	static void validateServerId(String serverId) {
 		if (serverId == null || !BaselineProtocol.isValidServerId(serverId)) {
 			throw new IllegalArgumentException("Server ID must be lowercase kebab case");
+		}
+		if (serverId.endsWith(IMAGE_SHARE_SERVER_ID_SUFFIX)) {
+			throw new IllegalArgumentException("Server IDs ending with " + IMAGE_SHARE_SERVER_ID_SUFFIX
+					+ " are reserved for image-share relay metrics");
+		}
+	}
+
+	private static void validateRelaySourceServerId(String serverId) {
+		if (serverId == null || !BaselineProtocol.isValidServerId(serverId)) {
+			throw new IllegalArgumentException("Relay source ID must be lowercase kebab case");
+		}
+		if (serverId.endsWith(IMAGE_SHARE_SERVER_ID_SUFFIX)) {
+			String baseServerId = serverId.substring(0, serverId.length() - IMAGE_SHARE_SERVER_ID_SUFFIX.length());
+			if (baseServerId.isEmpty() || baseServerId.endsWith(IMAGE_SHARE_SERVER_ID_SUFFIX)
+					|| !BaselineProtocol.isValidServerId(baseServerId)) {
+				throw new IllegalArgumentException("Image-share relay source does not identify a valid server");
+			}
 		}
 	}
 

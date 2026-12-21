@@ -38,10 +38,7 @@ import java.util.Set;
 import java.util.UUID;
 
 public final class SqliteAccountRepository implements AccountRepository {
-	private static final long ADMIN_AUDIT_RETENTION_MILLIS = 180L * 24 * 60 * 60 * 1000;
 	private static final int RECENT_ADMIN_AUDIT_LIMIT = 200;
-	private static final long PLAYER_SESSION_RETENTION_MILLIS = 180L * 24 * 60 * 60 * 1000;
-	private static final long RELAY_VOLUME_RETENTION_MILLIS = 180L * 24 * 60 * 60 * 1000;
 	private static final long RELAY_VOLUME_BUCKET_MILLIS = 60L * 1000;
 	private static final int MAX_PENDING_IP_GEOLOCATIONS = 1_000;
 	private static final Set<PosixFilePermission> PRIVATE_DIRECTORY_PERMISSIONS =
@@ -230,12 +227,12 @@ public final class SqliteAccountRepository implements AccountRepository {
 							SELECT platform FROM user_links WHERE user_id = ?
 						)
 						""");
-					PreparedStatement moveLinks = connection.prepareStatement(
+				PreparedStatement moveLinks = connection.prepareStatement(
 						"UPDATE user_links SET user_id = ? WHERE user_id = ?");
-					PreparedStatement moveRoles = connection.prepareStatement("""
-							INSERT OR IGNORE INTO user_roles(user_id, server_id, role_id, granted_at)
-							SELECT ?, server_id, role_id, granted_at FROM user_roles WHERE user_id = ?
-							""");
+				PreparedStatement moveRoles = connection.prepareStatement("""
+						INSERT OR IGNORE INTO user_roles(user_id, role_key, server_id, role_id, granted_at)
+						SELECT ?, role_key, server_id, role_id, granted_at FROM user_roles WHERE user_id = ?
+						""");
 					PreparedStatement deleteRoles = connection.prepareStatement(
 							"DELETE FROM user_roles WHERE user_id = ?");
 					PreparedStatement transferSessions = connection.prepareStatement(
@@ -476,11 +473,35 @@ public final class SqliteAccountRepository implements AccountRepository {
 		});
 	}
 
-	/** Deletes a registered server and its server-scoped data through foreign-key cascades. */
+	/** Deletes a registered server and purges its retained player sessions and relay-volume history. */
 	public synchronized boolean deleteServer(String serverId) throws SQLException {
-		try (PreparedStatement statement = connection.prepareStatement("DELETE FROM servers WHERE server_id = ?")) {
-			statement.setString(1, serverId);
-			return statement.executeUpdate() != 0;
+		return inTransaction(() -> {
+			try (PreparedStatement statement = connection.prepareStatement("DELETE FROM servers WHERE server_id = ?")) {
+				statement.setString(1, serverId);
+				if (statement.executeUpdate() == 0) {
+					return false;
+				}
+			}
+			purgeDeletedServerHistory(serverId);
+			return true;
+		});
+	}
+
+	private void purgeDeletedServerHistory(String serverId) throws SQLException {
+		try (PreparedStatement sessions = connection.prepareStatement(
+				"DELETE FROM player_sessions WHERE server_id = ?");
+				PreparedStatement relayVolume = connection.prepareStatement("""
+						DELETE FROM relay_volume_minutely
+						WHERE server_id = ? OR (server_id = ? AND NOT EXISTS (
+							SELECT 1 FROM servers WHERE server_id = ?
+						))
+						""")) {
+			sessions.setString(1, serverId);
+			sessions.executeUpdate();
+			relayVolume.setString(1, serverId);
+			relayVolume.setString(2, serverId + AccountService.IMAGE_SHARE_SERVER_ID_SUFFIX);
+			relayVolume.setString(3, serverId + AccountService.IMAGE_SHARE_SERVER_ID_SUFFIX);
+			relayVolume.executeUpdate();
 		}
 	}
 
@@ -801,7 +822,8 @@ public final class SqliteAccountRepository implements AccountRepository {
 					"UPDATE player_sessions SET last_seen_at = MAX(last_seen_at, ?), "
 							+ "ip_address = COALESCE(ip_address, ?) WHERE session_id = ?");
 					PreparedStatement closeSession = connection.prepareStatement(
-							"UPDATE player_sessions SET ended_at = MAX(started_at, ?) WHERE session_id = ? AND ended_at IS NULL");
+							"UPDATE player_sessions SET ended_at = MAX(started_at, last_seen_at, ?) "
+									+ "WHERE session_id = ? AND ended_at IS NULL");
 					PreparedStatement insertSession = connection.prepareStatement("""
 						INSERT INTO player_sessions (user_id, server_id, started_at, last_seen_at, ip_address)
 						VALUES (?, ?, ?, ?, ?)
@@ -841,7 +863,7 @@ public final class SqliteAccountRepository implements AccountRepository {
 	/** Closes active sessions for one disconnected game server. */
 	public synchronized void closePlayerSessions(String serverId, long endedAtMillis) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("""
-				UPDATE player_sessions SET ended_at = MAX(started_at, ?)
+				UPDATE player_sessions SET ended_at = MAX(started_at, last_seen_at, ?)
 				WHERE server_id = ? AND ended_at IS NULL
 				""")) {
 			statement.setLong(1, endedAtMillis);
@@ -854,7 +876,7 @@ public final class SqliteAccountRepository implements AccountRepository {
 	/** Closes every active session during central shutdown. */
 	public synchronized void closeAllPlayerSessions(long endedAtMillis) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement(
-				"UPDATE player_sessions SET ended_at = MAX(started_at, ?) WHERE ended_at IS NULL")) {
+				"UPDATE player_sessions SET ended_at = MAX(started_at, last_seen_at, ?) WHERE ended_at IS NULL")) {
 			statement.setLong(1, endedAtMillis);
 			statement.executeUpdate();
 		}
@@ -1045,7 +1067,7 @@ public final class SqliteAccountRepository implements AccountRepository {
 				DELETE FROM player_sessions
 				WHERE ended_at IS NOT NULL AND ended_at < ?
 				""")) {
-			statement.setLong(1, nowMillis - PLAYER_SESSION_RETENTION_MILLIS);
+			statement.setLong(1, nowMillis - AccountService.RETENTION_PERIOD_MILLIS);
 			statement.executeUpdate();
 		}
 	}
@@ -1111,7 +1133,7 @@ public final class SqliteAccountRepository implements AccountRepository {
 	private void purgeExpiredRelayVolume(long nowMillis) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement(
 				"DELETE FROM relay_volume_minutely WHERE minute_start < ?")) {
-			statement.setLong(1, nowMillis - RELAY_VOLUME_RETENTION_MILLIS);
+			statement.setLong(1, nowMillis - AccountService.RETENTION_PERIOD_MILLIS);
 			statement.executeUpdate();
 		}
 	}
@@ -1167,7 +1189,7 @@ public final class SqliteAccountRepository implements AccountRepository {
 	private void purgeExpiredAdminActions(long now) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement(
 				"DELETE FROM admin_action_audit WHERE occurred_at < ?")) {
-			statement.setLong(1, now - ADMIN_AUDIT_RETENTION_MILLIS);
+			statement.setLong(1, now - AccountService.RETENTION_PERIOD_MILLIS);
 			statement.executeUpdate();
 		}
 	}

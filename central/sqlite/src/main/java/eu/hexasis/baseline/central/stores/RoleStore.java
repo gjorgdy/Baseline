@@ -52,12 +52,15 @@ final class RoleStore {
 				statement.executeUpdate();
 			}
 			try (PreparedStatement statement = connection.prepareStatement("""
-					INSERT INTO discord_role_mappings(server_id, role_id, discord_role_id) VALUES (?, ?, ?)
+					INSERT INTO discord_role_mappings(role_key, server_id, role_id, discord_role_id)
+					SELECT role_key, server_id, role_id, ? FROM roles WHERE server_id IS ? AND role_id = ?
 					""")) {
-				statement.setString(1, serverId);
-				statement.setString(2, roleId);
-				statement.setString(3, discordRoleId);
-				statement.executeUpdate();
+				statement.setString(1, discordRoleId);
+				statement.setString(2, serverId);
+				statement.setString(3, roleId);
+				if (statement.executeUpdate() != 1) {
+					throw new SQLException("The role definition disappeared while linking it to Discord");
+				}
 			}
 			return replaced;
 		});
@@ -78,7 +81,7 @@ final class RoleStore {
 				SELECT CASE WHEN r.server_id IS NULL THEN '*'
 					ELSE r.server_id END || '/' || r.role_id, m.discord_role_id
 				FROM discord_role_mappings m JOIN roles r
-					ON r.server_id IS m.server_id AND r.role_id = m.role_id
+					ON r.role_key = m.role_key
 				""");
 				 ResultSet result = statement.executeQuery()) {
 			while (result.next()) {
@@ -119,14 +122,21 @@ final class RoleStore {
 				statement.executeUpdate();
 			}
 			try (PreparedStatement statement = connection.prepareStatement("""
-					INSERT INTO role_parents(child_server_id, child_role_id, parent_server_id, parent_role_id)
-					VALUES (?, ?, ?, ?)
+					INSERT INTO role_parents(
+						child_role_key, parent_role_key, child_server_id, child_role_id, parent_server_id, parent_role_id)
+					SELECT child.role_key, parent.role_key, child.server_id, child.role_id,
+						parent.server_id, parent.role_id
+					FROM roles child CROSS JOIN roles parent
+					WHERE child.server_id IS ? AND child.role_id = ?
+						AND parent.server_id IS ? AND parent.role_id = ?
 					""")) {
 				statement.setString(1, childServerId);
 				statement.setString(2, childRoleId);
 				statement.setString(3, parentServerId);
 				statement.setString(4, parentRoleId);
-				statement.executeUpdate();
+				if (statement.executeUpdate() != 1) {
+					throw new SQLException("A parent or child role disappeared while linking the hierarchy");
+				}
 			}
 			return true;
 		});
@@ -182,28 +192,8 @@ final class RoleStore {
 
 	boolean deleteRole(String serverId, String roleId) throws SQLException {
 		return database.inTransaction(() -> {
-			try (PreparedStatement assignments = connection.prepareStatement(
-					"DELETE FROM user_roles WHERE server_id IS ? AND role_id = ?");
-					PreparedStatement parents = connection.prepareStatement("""
-							DELETE FROM role_parents
-							WHERE (child_server_id IS ? AND child_role_id = ?)
-								OR (parent_server_id IS ? AND parent_role_id = ?)
-							""");
-					PreparedStatement mappings = connection.prepareStatement(
-							"DELETE FROM discord_role_mappings WHERE server_id IS ? AND role_id = ?");
-					PreparedStatement definition = connection.prepareStatement(
-							"DELETE FROM roles WHERE server_id IS ? AND role_id = ?")) {
-				assignments.setString(1, serverId);
-				assignments.setString(2, roleId);
-				assignments.executeUpdate();
-				parents.setString(1, serverId);
-				parents.setString(2, roleId);
-				parents.setString(3, serverId);
-				parents.setString(4, roleId);
-				parents.executeUpdate();
-				mappings.setString(1, serverId);
-				mappings.setString(2, roleId);
-				mappings.executeUpdate();
+			try (PreparedStatement definition = connection.prepareStatement(
+					"DELETE FROM roles WHERE server_id IS ? AND role_id = ?")) {
 				definition.setString(1, serverId);
 				definition.setString(2, roleId);
 				return definition.executeUpdate() != 0;
@@ -249,8 +239,8 @@ final class RoleStore {
 
 	void grantRole(UUID userId, String serverId, String roleId) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("""
-				INSERT INTO user_roles(user_id, server_id, role_id, granted_at)
-				SELECT ?, server_id, role_id, ? FROM roles WHERE server_id IS ? AND role_id = ?
+				INSERT INTO user_roles(user_id, role_key, server_id, role_id, granted_at)
+				SELECT ?, role_key, server_id, role_id, ? FROM roles WHERE server_id IS ? AND role_id = ?
 				""")) {
 			statement.setString(1, userId.toString());
 			statement.setLong(2, System.currentTimeMillis());

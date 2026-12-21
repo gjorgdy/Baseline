@@ -610,7 +610,7 @@ public interface AccountRepository extends AutoCloseable {
 			String generalChannelId, String generalChannelName) throws SQLException;
 
 	/**
-	 * Deletes a registered server and its server-scoped configuration.
+	 * Deletes a registered server, its server-scoped configuration, and its player-session and relay-volume history.
 	 *
 	 * @param serverId Baseline server identifier
 	 * @return {@code true} if the server was deleted

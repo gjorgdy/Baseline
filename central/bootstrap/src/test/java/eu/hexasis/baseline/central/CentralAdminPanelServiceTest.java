@@ -760,7 +760,8 @@ final class CentralAdminPanelServiceTest {
 
 			JsonObject serverFields = new JsonObject();
 			serverFields.addProperty("serverId", "survival");
-			service.perform("server.delete", serverFields);
+			assertEquals("Deleted server survival and its scoped data, player sessions, and relay-volume history",
+					service.perform("server.delete", serverFields));
 			assertFalse(accounts.serverDisplayNames().containsKey("survival"));
 			assertFalse(accounts.discordStatusChannels().containsKey("survival"));
 			assertFalse(accounts.discordRoleMappings().keySet().stream()

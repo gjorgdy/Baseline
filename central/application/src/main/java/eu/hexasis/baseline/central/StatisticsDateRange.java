@@ -1,5 +1,7 @@
 package eu.hexasis.baseline.central;
 
+import eu.hexasis.baseline.central.stores.AccountService;
+
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -8,7 +10,6 @@ import java.util.Map;
 
 record StatisticsDateRange(String range, long startMillis, long endMillis) {
 	private static final long DAY_MILLIS = 24 * 60 * 60 * 1000L;
-	private static final long RETENTION_MILLIS = 180 * DAY_MILLIS;
 	private static final Map<String, Long> PRESET_RANGES = Map.of(
 			"24h", DAY_MILLIS,
 			"7d", 7 * DAY_MILLIS,
@@ -35,7 +36,7 @@ record StatisticsDateRange(String range, long startMillis, long endMillis) {
 			long startMillis = start.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli();
 			long endMillis = Math.min(nowMillis,
 					end.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli());
-			if (startMillis < 0 || startMillis < Math.max(0, nowMillis - RETENTION_MILLIS)
+			if (startMillis < 0 || startMillis < Math.max(0, nowMillis - AccountService.RETENTION_PERIOD_MILLIS)
 					|| startMillis >= endMillis) {
 				throw new IllegalArgumentException(subject + " date range is invalid");
 			}

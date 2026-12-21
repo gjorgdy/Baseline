@@ -67,19 +67,12 @@ final class ChannelStore {
 	}
 
 	boolean delete(String serverId, String channelId) throws SQLException {
-		return store.inTransaction(() -> {
-			try (PreparedStatement mapping = connection.prepareStatement(
-					"DELETE FROM discord_channel_mappings WHERE server_id IS ? AND channel_id = ?");
-					PreparedStatement channel = connection.prepareStatement(
-							"DELETE FROM channels WHERE server_id IS ? AND channel_id = ?")) {
-				mapping.setString(1, serverId);
-				mapping.setString(2, channelId);
-				mapping.executeUpdate();
-				channel.setString(1, serverId);
-				channel.setString(2, channelId);
-				return channel.executeUpdate() != 0;
-			}
-		});
+		try (PreparedStatement channel = connection.prepareStatement(
+				"DELETE FROM channels WHERE server_id IS ? AND channel_id = ?")) {
+			channel.setString(1, serverId);
+			channel.setString(2, channelId);
+			return channel.executeUpdate() != 0;
+		}
 	}
 
 	boolean linkDiscordChannel(
@@ -112,15 +105,18 @@ final class ChannelStore {
 			}
 			try (PreparedStatement statement = connection.prepareStatement("""
 					INSERT INTO discord_channel_mappings(
-						server_id, channel_id, discord_channel_id, webhook_id, webhook_token)
-					VALUES (?, ?, ?, ?, ?)
+						channel_key, server_id, channel_id, discord_channel_id, webhook_id, webhook_token)
+					SELECT channel_key, server_id, channel_id, ?, ?, ?
+					FROM channels WHERE server_id IS ? AND channel_id = ?
 					""")) {
-				statement.setString(1, serverId);
-				statement.setString(2, channelId);
-				statement.setString(3, discordChannelId);
-				statement.setString(4, webhookId);
-				statement.setString(5, webhookToken);
-				statement.executeUpdate();
+				statement.setString(1, discordChannelId);
+				statement.setString(2, webhookId);
+				statement.setString(3, webhookToken);
+				statement.setString(4, serverId);
+				statement.setString(5, channelId);
+				if (statement.executeUpdate() != 1) {
+					throw new SQLException("The channel definition disappeared while linking it to Discord");
+				}
 			}
 			return replaced;
 		});

@@ -113,7 +113,8 @@ final class BaselineServer implements CentralServerOperations {
 			throw new IllegalArgumentException("Discord media proxy URL exceeds the message limit");
 		}
 		return new BaselineChatMessage(
-				sourceServerId + "-image-share", sourceServerName, metadata.channel(), metadata.user(), message,
+				sourceServerId + AccountService.IMAGE_SHARE_SERVER_ID_SUFFIX,
+				sourceServerName, metadata.channel(), metadata.user(), message,
 				"Minecraft", metadata.user().displayName());
 	}
 

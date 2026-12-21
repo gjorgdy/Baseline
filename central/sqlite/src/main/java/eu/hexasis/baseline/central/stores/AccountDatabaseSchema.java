@@ -3,7 +3,6 @@ package eu.hexasis.baseline.central.stores;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.Locale;
 
 final class AccountDatabaseSchema {
 	private AccountDatabaseSchema() {
@@ -14,6 +13,12 @@ final class AccountDatabaseSchema {
 			statement.execute("PRAGMA foreign_keys = ON");
 			statement.execute("PRAGMA busy_timeout = 5000");
 			statement.execute("PRAGMA journal_mode = WAL");
+		}
+		SqliteSchemaMigrator.migrate(connection);
+	}
+
+	static void createVersionOneSchema(Connection connection) throws SQLException {
+		try (Statement statement = connection.createStatement()) {
 			statement.execute("""
 					CREATE TABLE IF NOT EXISTS users (
 						creation_order INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -31,7 +36,6 @@ final class AccountDatabaseSchema {
 						PRIMARY KEY (platform, external_id)
 					)
 					""");
-			statement.execute("CREATE INDEX IF NOT EXISTS user_links_by_user ON user_links(user_id)");
 			statement.execute("""
 					CREATE TABLE IF NOT EXISTS servers (
 						server_id TEXT PRIMARY KEY NOT NULL,
@@ -214,99 +218,6 @@ final class AccountDatabaseSchema {
 						setting_value TEXT NOT NULL
 					)
 					""");
-		}
-		migrateIdentityPlatformConstraint(connection);
-		migrateSinglePlatformLinks(connection);
-		migrateServerPlatform(connection);
-	}
-
-	private static void migrateSinglePlatformLinks(Connection connection) throws SQLException {
-		boolean originalAutoCommit = connection.getAutoCommit();
-		connection.setAutoCommit(false);
-		try (Statement statement = connection.createStatement()) {
-			statement.execute("""
-					DELETE FROM user_links
-					WHERE rowid <> (
-						SELECT candidate.rowid FROM user_links candidate
-						WHERE candidate.user_id = user_links.user_id
-						AND candidate.platform = user_links.platform
-						ORDER BY candidate.linked_at DESC, candidate.rowid DESC
-						LIMIT 1
-					)
-					""");
-			statement.execute("""
-					CREATE UNIQUE INDEX IF NOT EXISTS user_links_by_user_platform
-					ON user_links(user_id, platform)
-					""");
-			connection.commit();
-		} catch (SQLException failure) {
-			connection.rollback();
-			throw failure;
-		} finally {
-			connection.setAutoCommit(originalAutoCommit);
-		}
-	}
-
-	private static void migrateServerPlatform(Connection connection) throws SQLException {
-		boolean platformColumnExists = false;
-		try (Statement statement = connection.createStatement();
-				var result = statement.executeQuery("PRAGMA table_info(servers)")) {
-			while (result.next()) {
-				if ("platform".equals(result.getString("name"))) {
-					platformColumnExists = true;
-					break;
-				}
-			}
-		}
-		if (!platformColumnExists) {
-			try (Statement statement = connection.createStatement()) {
-				statement.execute("ALTER TABLE servers ADD COLUMN platform TEXT "
-						+ "CHECK (platform IS NULL OR platform IN ('minecraft', 'hytale'))");
-				statement.execute("UPDATE servers SET platform = 'minecraft' WHERE platform IS NULL");
-			}
-		}
-	}
-
-	private static void migrateIdentityPlatformConstraint(Connection connection) throws SQLException {
-		String tableSql;
-		try (Statement statement = connection.createStatement();
-				var result = statement.executeQuery(
-						"SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'user_links'")) {
-			tableSql = result.next() ? result.getString("sql") : null;
-		}
-		if (tableSql == null || !tableSql.toUpperCase(Locale.ROOT).contains("CHECK (PLATFORM IN (")) {
-			return;
-		}
-
-		boolean originalAutoCommit = connection.getAutoCommit();
-		try (Statement statement = connection.createStatement()) {
-			statement.execute("PRAGMA foreign_keys = OFF");
-			connection.setAutoCommit(false);
-			statement.execute("ALTER TABLE user_links RENAME TO user_links_before_platforms");
-			statement.execute("""
-					CREATE TABLE user_links (
-						platform TEXT NOT NULL,
-						external_id TEXT NOT NULL,
-						user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-						linked_at INTEGER NOT NULL,
-						PRIMARY KEY (platform, external_id)
-					)
-					""");
-			statement.execute("""
-					INSERT INTO user_links(platform, external_id, user_id, linked_at)
-					SELECT platform, external_id, user_id, linked_at FROM user_links_before_platforms
-					""");
-			statement.execute("DROP TABLE user_links_before_platforms");
-			statement.execute("CREATE INDEX IF NOT EXISTS user_links_by_user ON user_links(user_id)");
-			connection.commit();
-		} catch (SQLException e) {
-			connection.rollback();
-			throw e;
-		} finally {
-			connection.setAutoCommit(originalAutoCommit);
-			try (Statement statement = connection.createStatement()) {
-				statement.execute("PRAGMA foreign_keys = ON");
-			}
 		}
 	}
 }

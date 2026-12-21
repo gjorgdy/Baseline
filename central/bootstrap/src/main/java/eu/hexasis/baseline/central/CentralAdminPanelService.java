@@ -770,7 +770,8 @@ final class CentralAdminPanelService implements AdminPanelService {
 			throw new IllegalArgumentException("Disconnect server " + serverId + " before deleting it");
 		}
 		accounts.deleteServer(serverId);
-		return "Deleted server " + serverId + " and its server-scoped roles";
+		return "Deleted server " + serverId
+				+ " and its scoped data, player sessions, and relay-volume history";
 	}
 
 	private String deleteRole(JsonObject fields) throws SQLException {

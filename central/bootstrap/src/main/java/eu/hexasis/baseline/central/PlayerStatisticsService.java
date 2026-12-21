@@ -32,7 +32,6 @@ final class PlayerStatisticsService {
 	private static final long HOUR_MILLIS = 60L * 60 * 1000;
 	private static final long DAY_MILLIS = 24 * HOUR_MILLIS;
 	private static final long WEEK_MILLIS = 7 * DAY_MILLIS;
-	private static final long RETENTION_MILLIS = 180 * DAY_MILLIS;
 	private static final DateTimeFormatter HOUR_LABEL = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 			.withZone(ZoneOffset.UTC);
 	private static final DateTimeFormatter DAY_LABEL = DateTimeFormatter.ofPattern("MMM d", Locale.ROOT)
@@ -80,7 +79,7 @@ final class PlayerStatisticsService {
 			userOptions.add(option);
 		}
 
-		long historyStart = Math.max(0, now - RETENTION_MILLIS);
+		long historyStart = Math.max(0, now - AccountService.RETENTION_PERIOD_MILLIS);
 		List<PlayerSession> history = accounts.playerSessionsBetween(historyStart, now + 1, serverId, userId);
 		List<PlayerSession> rangeSessions = history.stream()
 				.filter(session -> overlaps(session, rangeStart, rangeEnd))
@@ -322,8 +321,9 @@ final class PlayerStatisticsService {
 		Map<String, String> configuredServers = accounts.serverDisplayNames();
 		for (ChatRelayVolume row : volume) {
 			String serverId = row.serverId();
-			if (serverId.endsWith("-image-share")) {
-				String baseServerId = serverId.substring(0, serverId.length() - "-image-share".length());
+			if (serverId.endsWith(AccountService.IMAGE_SHARE_SERVER_ID_SUFFIX)) {
+				String baseServerId = serverId.substring(0,
+						serverId.length() - AccountService.IMAGE_SHARE_SERVER_ID_SUFFIX.length());
 				if (!configuredServers.containsKey(serverId) && configuredServers.containsKey(baseServerId)) {
 					serverId = baseServerId;
 				}
