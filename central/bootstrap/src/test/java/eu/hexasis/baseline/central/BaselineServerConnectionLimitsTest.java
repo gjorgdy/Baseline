@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -45,9 +46,13 @@ final class BaselineServerConnectionLimitsTest {
 	void rejectsConnectionsAboveTheLimitAndReleasesCapacityAfterDisconnect() throws Exception {
 		startRelay(1, Duration.ofSeconds(5));
 		TestWebSocketClient firstClient = connectClient();
-		TestWebSocketClient rejectedClient = connectClient();
+		TestWebSocketClient rejectedClient = new TestWebSocketClient(
+				URI.create("ws://127.0.0.1:" + relay.getPort() + "/baseline"));
+		clients.add(rejectedClient);
+		rejectedClient.connectBlocking(2, TimeUnit.SECONDS);
 
 		assertTrue(rejectedClient.awaitClosed(Duration.ofSeconds(3)));
+		assertEquals(1013, rejectedClient.closeCode());
 		assertTrue(firstClient.isOpen());
 
 		firstClient.closeBlocking();

@@ -102,8 +102,9 @@ final class BaselineServerSocketIntegrationTest {
 		TestWebSocketClient wrongPathClient = new TestWebSocketClient(
 				URI.create("ws://127.0.0.1:" + relay.getPort() + "/baseline"));
 		clients.add(wrongPathClient);
-		assertTrue(wrongPathClient.connectBlocking(2, java.util.concurrent.TimeUnit.SECONDS));
+		wrongPathClient.connectBlocking(2, java.util.concurrent.TimeUnit.SECONDS);
 		assertTrue(wrongPathClient.awaitClosed(FRAME_TIMEOUT));
+		assertEquals(RelaySocketServer.REGISTRATION_TIMEOUT_CLOSE_CODE, wrongPathClient.closeCode());
 
 		relay.stop(1000);
 		relay = new RelaySocketServer(new InetSocketAddress("127.0.0.1", 0), "/",
