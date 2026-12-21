@@ -693,7 +693,7 @@ public interface AccountRepository extends AutoCloseable {
 	 *
 	 * @param serverId Baseline server identifier
 	 * @param displayName latest server display name
-	 * @param profilePictureUrl latest profile picture URL, or {@code null} when not configured
+	 * @param profilePictureUrl profile picture URL reported by the connection, or {@code null} to retain the stored URL
 	 * @param platform game-platform identifier associated with this connection
 	 * @return {@code true} if the registered server was eligible for this platform's metadata update
 	 * @throws SQLException if the server metadata cannot be updated

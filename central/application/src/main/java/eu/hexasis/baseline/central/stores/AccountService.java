@@ -603,13 +603,19 @@ public final class AccountService implements AutoCloseable {
 		servers.removeDiscordStatusChannel(serverId);
 	}
 
-	/** Updates the display name and optional profile picture URL received from an authenticated, registered server. */
+	/**
+	 * Updates the display name and optional profile picture URL received from an authenticated, registered server.
+	 * A missing profile picture URL leaves the registered URL unchanged.
+	 */
 	public synchronized void registerConnectedServer(
 			String serverId, String displayName, String profilePictureUrl) throws SQLException {
 		registerConnectedServer(serverId, displayName, profilePictureUrl, "minecraft");
 	}
 
-	/** Updates authenticated server metadata and binds its registered token to one game platform. */
+	/**
+	 * Updates authenticated server metadata and binds its registered token to one game platform.
+	 * A missing profile picture URL leaves the registered URL unchanged.
+	 */
 	public synchronized void registerConnectedServer(
 			String serverId, String displayName, String profilePictureUrl, String platform) throws SQLException {
 		servers.registerConnectedServer(serverId, displayName, profilePictureUrl, platform);

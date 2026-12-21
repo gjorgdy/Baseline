@@ -595,7 +595,8 @@ public final class SqliteAccountRepository implements AccountRepository {
 	public synchronized boolean updateConnectedServerMetadata(
 			String serverId, String displayName, String profilePictureUrl, String platform) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement(
-				"UPDATE servers SET display_name = ?, profile_picture_url = ?, platform = COALESCE(platform, ?) "
+				"UPDATE servers SET display_name = ?, profile_picture_url = COALESCE(?, profile_picture_url), "
+						+ "platform = COALESCE(platform, ?) "
 						+ "WHERE server_id = ? AND (platform IS NULL OR platform = ?)")) {
 			statement.setString(1, displayName);
 			statement.setString(2, profilePictureUrl);

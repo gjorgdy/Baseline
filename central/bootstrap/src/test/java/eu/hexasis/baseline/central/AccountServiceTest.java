@@ -1075,11 +1075,25 @@ final class AccountServiceTest {
 					accounts.serverProfilePictureUrl("fabric-server"));
 			assertThrows(IllegalArgumentException.class,
 					() -> accounts.registerConnectedServer("bad-server", "Bad Server", "javascript:alert(1)"));
-			accounts.registerConnectedServer("fabric-server", "Fabric Server", null);
+			accounts.updateServerProfilePictureUrl("fabric-server", null);
 			assertNull(accounts.serverProfilePictureUrl("fabric-server"));
 		}
 		try (AccountService accounts = new AccountService(database)) {
 			assertNull(accounts.serverProfilePictureUrl("fabric-server"));
+		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-AUT-004")
+	void connectedServerPreservesRegisteredProfilePictureWhenConnectionOmitsOne() throws Exception {
+		try (AccountService accounts = new AccountService(
+				temporaryDirectory.resolve("server-profile-preserved.sqlite"))) {
+			String profilePictureUrl = "https://example.com/registered.png";
+			accounts.registerServer("fabric-server", "Fabric Server", profilePictureUrl);
+
+			accounts.registerConnectedServer("fabric-server", "Fabric Server", null);
+
+			assertEquals(profilePictureUrl, accounts.serverProfilePictureUrl("fabric-server"));
 		}
 	}
 
