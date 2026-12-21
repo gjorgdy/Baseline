@@ -19,6 +19,8 @@ import { initializeViewerMode, isViewerMode } from "./viewer-mode.js";
 const accountsElement = document.querySelector("#accounts");
 const serversElement = document.querySelector("#servers");
 const viewNames = new Set(Array.from(document.querySelectorAll(".view"), view => view.id.slice("view-".length)));
+const routeByView = new Map([["accounts", "users"], ["discord", "mappings"]]);
+const viewByRoute = new Map(Array.from(routeByView, ([viewName, route]) => [route, viewName]));
 
 function updateDocumentTitle(viewName) {
   const serverName = document.querySelector('meta[name="baseline-server-name"]')?.content;
@@ -77,7 +79,7 @@ function pathForView(viewName, accountId, accountSearch) {
   if (["accounts", "links"].includes(viewName) && accountId) query.set("user", accountId);
   if (viewName === "accounts" && accountSearch) query.set("search", accountSearch);
   const queryString = query.toString();
-  return `/${viewName}${queryString ? `?${queryString}` : ""}`;
+  return `/${routeByView.get(viewName) || viewName}${queryString ? `?${queryString}` : ""}`;
 }
 
 function setNavigationExpanded(expanded) {
@@ -91,7 +93,8 @@ function setNavigationExpanded(expanded) {
 
 function viewFromLocation() {
   const path = window.location.pathname.replace(/\/$/, "") || "/";
-  const viewName = path === "/" ? "overview" : path.slice(1);
+  const route = path === "/" ? "overview" : path.slice(1);
+  const viewName = viewByRoute.get(route) || route;
   return viewNames.has(viewName) && !(["traffic", "audit"].includes(viewName) && isViewerMode())
     ? viewName : "overview";
 }
@@ -143,7 +146,7 @@ document.addEventListener("click", event => {
 document.querySelector("#navigation-toggle")?.addEventListener("click", event => {
   setNavigationExpanded(event.currentTarget.getAttribute("aria-expanded") !== "true");
 });
-window.addEventListener("popstate", () => setView(viewFromLocation(), "none", accountIdFromLocation(), accountSearchFromLocation()));
+window.addEventListener("popstate", () => setView(viewFromLocation(), "replace", accountIdFromLocation(), accountSearchFromLocation()));
 window.addEventListener("viewer-mode-changed", event => {
   if (event.detail.enabled && ["/traffic", "/audit"].includes(window.location.pathname)) {
     setView("overview", "replace");

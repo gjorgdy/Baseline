@@ -249,8 +249,8 @@ public final class AdminPanel implements AutoCloseable {
 				return;
 			}
 			switch (path) {
-				case "/", "/overview", "/statistics", "/world-map", "/accounts", "/links", "/roles",
-						"/servers", "/channels", "/discord", "/operations", "/traffic", "/audit", "/status", "/settings" ->
+				case "/", "/overview", "/statistics", "/world-map", "/users", "/accounts", "/links", "/roles",
+						"/servers", "/channels", "/mappings", "/discord", "/operations", "/traffic", "/audit", "/status", "/settings" ->
 					serveAsset(exchange, "index.html", "text/html; charset=utf-8", session.csrfToken(),
 							authenticator == null ? "loopback" : "oidc", session.viewer());
 				case "/assets/favicon.png" -> serveAsset(exchange, "assets/favicon.png", "image/png");

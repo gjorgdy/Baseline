@@ -317,6 +317,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       expect(target.querySelector(`#view-${viewName}`).getAttribute("aria-label")).toBe(title);
       expect(target.querySelector(`#view-${viewName} .view-heading`)).toBeNull();
     });
+    expect(target.querySelector('[data-view-target="accounts"]').getAttribute("href")).toBe("/users");
+    expect(target.querySelector('[data-view-target="discord"]').getAttribute("href")).toBe("/mappings");
     expect([...target.querySelectorAll("#view-overview .overview-grid > .card h2")]
       .map(heading => heading.textContent)).toEqual([
       "Online Players", "Recent Player Joins & Leaves", "Activity Trend", "Server Capacity & Health",
@@ -334,16 +336,32 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector(".workspace").classList.contains("navigation-open")).toBe(false);
     expect([...target.querySelectorAll("table")].every(table => table.parentElement.matches(".table-scroll"))).toBe(true);
     target.querySelector('[data-view-target="accounts"]').click();
-    expect(window.location.pathname).toBe("/accounts");
+    expect(window.location.pathname).toBe("/users");
     expect(document.title).toBe("Test Central | Users");
     window.history.back();
     await vi.waitFor(() => expect(window.location.pathname).toBe("/servers"));
     expect(target.querySelector("#view-servers").hidden).toBe(false);
     expect(document.title).toBe("Test Central | Servers");
     window.history.forward();
-    await vi.waitFor(() => expect(window.location.pathname).toBe("/accounts"));
+    await vi.waitFor(() => expect(window.location.pathname).toBe("/users"));
     expect(target.querySelector("#view-accounts").hidden).toBe(false);
     expect(document.title).toBe("Test Central | Users");
+    target.querySelector('[data-view-target="discord"]').click();
+    expect(window.location.pathname).toBe("/mappings");
+    expect(target.querySelector("#view-discord").hidden).toBe(false);
+    expect(document.title).toBe("Test Central | Mappings");
+    window.history.replaceState({}, "", "/users");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    expect(target.querySelector("#view-accounts").hidden).toBe(false);
+    window.history.replaceState({}, "", "/mappings");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    expect(target.querySelector("#view-discord").hidden).toBe(false);
+    window.history.replaceState({}, "", "/accounts");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    expect(window.location.pathname).toBe("/users");
+    window.history.replaceState({}, "", "/discord");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    expect(window.location.pathname).toBe("/mappings");
     eventSources[0].emit("overview", overviewData);
     await vi.waitFor(() => expect(target.querySelector("#stats").textContent).toContain("Online Players"));
     const overviewStatLabels = [...target.querySelectorAll("#stats .stat-label")].map(label => label.textContent);
@@ -586,7 +604,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     const associationRows = [...samUserRow.cells[3].querySelectorAll(".association-row")];
     expect(associationRows.map(row => row.children.length)).toEqual([4, 2]);
     samUserCell.querySelector("[data-account-view='accounts']").click();
-    expect(window.location.pathname).toBe("/accounts");
+    expect(window.location.pathname).toBe("/users");
     expect(window.location.search).toBe(`?user=${samAccountId}&search=Sam`);
     expect(target.querySelector("#account-filter").value).toBe("Sam");
     const visibleUserRows = () => [...target.querySelectorAll("#accounts tr[data-account-id]")]
@@ -608,7 +626,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       expect(visibleAccountRows).toHaveLength(linkRowCounts[tableId]);
     }
     target.querySelector(`#hytale-account-links tr[data-account-id="${alexAccountId}"] [data-account-view='accounts']`).click();
-    expect(window.location.pathname).toBe("/accounts");
+    expect(window.location.pathname).toBe("/users");
     expect(window.location.search).toBe(`?user=${alexAccountId}&search=Alex`);
     expect(target.querySelector("#account-filter").value).toBe("Alex");
     expect(visibleUserRows().map(row => row.dataset.accountId)).toEqual([alexAccountId]);

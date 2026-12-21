@@ -57,12 +57,12 @@
         <a class="nav-button" href="/world-map" data-view-target="world-map">World Map</a>
       </div>
       <div class="nav-group" role="group" aria-label="Users and integrations">
-        <a class="nav-button" href="/accounts" data-view-target="accounts">Users <span id="account-count" class="nav-count">0</span></a>
+        <a class="nav-button" href="/users" data-view-target="accounts">Users <span id="account-count" class="nav-count">0</span></a>
         <a class="nav-button" href="/links" data-view-target="links">Links <span id="account-link-count" class="nav-count">0</span></a>
         <a class="nav-button" href="/roles" data-view-target="roles">Roles <span id="role-count" class="nav-count">0</span></a>
         <a class="nav-button" href="/servers" data-view-target="servers">Servers <span id="server-count" class="nav-count">0</span></a>
         <a class="nav-button" href="/channels" data-view-target="channels">Channels <span id="channel-count" class="nav-count">0</span></a>
-        <a class="nav-button" href="/discord" data-view-target="discord">Mappings <span id="discord-mapping-count" class="nav-count">0</span></a>
+        <a class="nav-button" href="/mappings" data-view-target="discord">Mappings <span id="discord-mapping-count" class="nav-count">0</span></a>
       </div>
       <div class="nav-group" role="group" aria-label="Operations, relay traffic, status, audit log, and settings">
         <a class="nav-button" href="/operations" data-view-target="operations">Operations</a>
