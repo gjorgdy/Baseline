@@ -20,9 +20,16 @@ const accountsElement = document.querySelector("#accounts");
 const serversElement = document.querySelector("#servers");
 const viewNames = new Set(Array.from(document.querySelectorAll(".view"), view => view.id.slice("view-".length)));
 
+function updateDocumentTitle(viewName) {
+  const serverName = document.querySelector('meta[name="baseline-server-name"]')?.content;
+  const pageTitle = document.querySelector(`#view-${viewName}`)?.getAttribute("aria-label");
+  if (serverName && pageTitle) document.title = `${serverName} | ${pageTitle}`;
+}
+
 function setView(viewName, historyMode = "push", accountId = "", accountSearch = "") {
   if (!viewNames.has(viewName)) return;
   if (["traffic", "audit"].includes(viewName) && isViewerMode()) viewName = "overview";
+  updateDocumentTitle(viewName);
   const selectedAccountId = ["accounts", "links"].includes(viewName) ? accountId : "";
   const selectedAccountSearch = viewName === "accounts" ? accountSearch : "";
   const path = pathForView(viewName, selectedAccountId, selectedAccountSearch);

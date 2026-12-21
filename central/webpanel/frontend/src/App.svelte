@@ -19,7 +19,7 @@
   <header class="topbar-shell">
     <div class="topbar">
       <img class="brand-mark" src="./assets/favicon.png" alt="">
-      <div class="brand-copy"><strong>{serverName}</strong><span>Server administration</span></div>
+      <div class="brand-copy"><strong>{serverName}</strong><span>Central Server</span></div>
       <button id="navigation-toggle" class="quiet-button navigation-toggle" type="button"
               aria-expanded="false" aria-controls="admin-navigation" aria-label="Open navigation">
         <span aria-hidden="true">☰</span>
