@@ -6,79 +6,59 @@ Baseline connects a Discord server with Minecraft and Hytale game servers. It sy
 
 Designed for a single Discord server and a handful of game servers, Baseline targets small to medium-sized communities. It is not intended for large-scale deployments.
 
-## Quick start
+## Quick Start
 
-### Requirements
+The easiest way to get started is by starting the server using Docker Compose. Copy the ``example.env`` file to the same folder, rename it to ``.env`` and edit it as needed.
 
-- **Build:** JDK 25 or newer. Fabric Loom requires JVM 25 even for module-specific builds.
-- **Runtime:** Java 21 for Central, common libraries, Minecraft shared, and NeoForge; Java 25 for Fabric (Minecraft 26.3) and Hytale 0.8.3.
-- **Deployment:** Docker with Compose for the quick-start Central service.
-- Review and accept Minecraft's EULA before running a development server.
+### Docker Compose
 
-### Build
+```yaml
+services:
+  baseline:
+    image: ghcr.io/gjorgdy/baseline:latest
+    container_name: baseline
+    env_file:
+      - .env
+    volumes:
+      - baseline-data:/data
+    ports:
+      - "80:80" # web panel port (for managing the central server)
+      - "25579:25579" # websocket port (which the game servers connect to)
+    command:
+      - --host
+      - 0.0.0.0
+      - --admin-host
+      - 0.0.0.0
+      - --database
+      - /data/baseline.sqlite
+    restart: unless-stopped
+    stdin_open: true
+    tty: true
 
-From the repository root, run:
-
-```powershell
-.\gradlew.bat build
+volumes:
+   baseline-data:
 ```
 
-### Releases
+### Game Servers
 
-The root `gradle.properties` `version` is the shared SemVer value for all modules and release artifacts. To publish a release, increment it, update [`CHANGELOG.md`](CHANGELOG.md), and push the change to `master`; the release workflow runs the module tests and builds the standalone Central, Fabric, NeoForge, and Hytale JARs before publishing GitHub Release `v<version>` and the Central image to `ghcr.io/<owner>/<repository>:<version>` and `:latest`. Releases include the initial changelog as their release notes. To build the Central standalone JAR locally, run `.\gradlew.bat :central:bootstrap:releaseJar`; the output is `central/bootstrap/build/libs/baseline-central-<version>.jar`.
+After having set up the central server, you can start setting up and connecting the game servers.
 
-### Set up the network
+1. Download the mod file for your game version and mod-loader.
+2. Install the mod file in your game server.
+3. Start the game server once to let it generate a config file.
+4. Register the server on the web panel or using the following command in the console; ``account server register <server-id> <display-name>``
+5. Edit the config file to set the `websocket_url` to point to your websocket address and port and the `access_token` to the token received through the web panel or from the command.
+6. Restart the game server and let it connect.
 
-1. **Start Central.** If `.env` does not exist, create it with `Copy-Item example.env .env`. Then start the services:
-
-   ```powershell
-   docker compose up --build -d
-   ```
-
-   The relay is available at `ws://<central-host>:25579/baseline` by default. Set `WEBSOCKET_PATH`, `CENTRAL_SERVER_NAME`, or `CENTRAL_SERVER_ID` in `.env` to override the corresponding settings-panel values; omit an individual variable to manage that setting in the panel. The Central Server ID is the namespace used to identify global roles and channels. Without OIDC, the admin panel accepts loopback connections only. In Compose, its published host port also defaults to loopback; configure OIDC and set `WEB_ADMIN_PUBLISH_ADDRESS=0.0.0.0` in `.env` to allow network access. For internet-facing access, use a trusted HTTPS reverse proxy and firewall the backend port. See [Central's Docker Compose guide](.docs/modules/central/README.md#docker-compose) and [OIDC setup](.docs/modules/central/README.md#pocket-id-oidc).
-
-2. **Install the integration.** For Minecraft, install the matching Fabric or NeoForge mod. For Hytale, place the released `baseline-hytale-server-<version>.jar` in the server's mods directory. Start each game server once to create its configuration.
-
-3. **Register the game server.** In the Central console, run `account server register <server-id> <display-name>`, for example `account server register survival Survival`, or register it in the admin panel. Save the generated access token.
-
-4. **Connect the integration.** In the integration's `config.json5`, set `central_server.url` to a relay URL reachable from the game server and `central_server.access_token` to the saved token. Hytale creates this file in its plugin data directory; Minecraft uses `config/baseline/config.json5`. Restart the game server.
-
-5. **Optionally configure Discord.** Set `DISCORD_*` values in `.env`, or use the admin panel for fields not assigned there. Environment-managed fields are read-only in the panel. Invite the bot to your Discord server, then use `/baseline channel link` or `/server channel link` to map channels and `/baseline role link` to map roles.
-
-### Set up whitelist roles
+### Set up Whitelist Roles
 
 1. In the integration's `config.json5`, leave `whitelist.enabled` set to `true` and `whitelist.role_id` set to `whitelist` (the defaults). When the game server connects, Central creates its whitelist role, such as `survival/whitelist`.
 2. In Discord, run `/baseline role link` to map that Baseline role to the Discord role that should grant access.
 3. Link each player's accounts with `/baseline account link-username` for Minecraft or `/baseline account link-hytale` with the Hytale player's UUID. Give the linked Discord user the mapped role; Baseline syncs it to the matching game's whitelist.
 
-## Development
-
-### Hytale
-
-Build the plugin from the repository root:
-
-```powershell
-.\gradlew.bat :hytale:server:build
-```
-
-For local development, create `hytale/run/.env` with the paths to your installed Hytale server and assets:
-
-```dotenv
-HYTALE_SERVER_JAR=C:\path\to\HytaleServer.jar
-HYTALE_ASSETS_ZIP=C:\path\to\Assets.zip
-```
-
-Then start the development server:
-
-```powershell
-.\gradlew.bat :hytale:server:runHytaleServer
-```
-
-Gradle properties (`-PhytaleServerJar=...` and `-PhytaleAssetsZip=...`) or process environment variables override the `.env` values. See the [Hytale server guide](hytale/server/README.md) for plugin setup and development details.
-
 ## Modules
 
-These are the 13 implementation modules declared in `settings.gradle`. Gradle also creates the grouping projects `:common`, `:central`, `:minecraft`, and `:hytale`; those parents do not contain module implementations.
+To make development easier, Baseline is split into 13 separate modules. Each module has its own README with more details.
 
 | Module | Responsibility |
 | --- | --- |
