@@ -1,4 +1,4 @@
-FROM node:22.22.2-bookworm AS frontend-tools
+FROM node:24.15.0-bookworm AS frontend-tools
 RUN npm install --global npm@12
 
 FROM eclipse-temurin:25-jdk AS build
