@@ -14,6 +14,13 @@
 - [x] Decouple `CentralAdminPanelService` from concrete `BaselineServer` and static CLI argument handling.
 - [x] Add DI wiring tests for repository selection, multiple listeners, and admin/Discord composition; pass central and full repository builds.
 
+### Web Panel
+- [ ] Refactor the web panel to use a more consistent and reusable styling approach. Use a library like Tailwind if deemed practical considering the themes.
+- [ ] Refactor the web panel to follow DRY and avoid code duplication.
+- [ ] Fix the filter panel on the links page not being the full width.
+- [ ] Make network errors more user-friendly - make them show up as notifications.
+- [ ] Add some slight transitions between pages; a simple crossfade effect.
+
 ### Database
 
 - [ ] Enforce referential integrity for global roles and channels.
