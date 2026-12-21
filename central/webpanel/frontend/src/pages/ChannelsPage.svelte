@@ -1,16 +1,24 @@
 <script lang="ts">
+  import DataTable from "../components/DataTable.svelte";
+  import Page from "../components/Page.svelte";
   import Panel from "../components/Panel.svelte";
+  import ResourceTableActions from "../components/ResourceTableActions.svelte";
 
   let { active } = $props<{ active: boolean }>();
 </script>
 
-<section id="view-channels" class="view" class:active aria-label="Channels" hidden={!active}>
+<Page viewId="view-channels" title="Channels" {active}>
   <div class="resource-grid single-resource-grid">
     <Panel title="Channels" titleId="channels-title">
       {#snippet actions()}
-        <div class="heading-actions resource-heading-actions"><input type="search" data-table-search="#channels" placeholder="Search channels" aria-label="Search channels"><button class="quiet-button" type="button" data-create-resource="channel">Create channel</button></div>
+        <ResourceTableActions searchTarget="#channels" searchPlaceholder="Search channels" searchLabel="Search channels" createResource="channel" createLabel="Create channel" />
       {/snippet}
-      <div class="table-scroll"><table class="scope-resource-table"><thead><tr><th>Scope</th><th>Channel ID</th><th>Display name</th><th data-actions-column>Actions</th></tr></thead><tbody id="channels"><tr><td colspan="4" class="muted">Loading channels…</td></tr></tbody></table></div>
+      <DataTable tableClass="scope-resource-table">
+        {#snippet header()}
+          <tr><th>Scope</th><th>Channel ID</th><th>Display name</th><th data-actions-column>Actions</th></tr>
+        {/snippet}
+        <tbody id="channels"><tr><td colspan="4" class="muted">Loading channels…</td></tr></tbody>
+      </DataTable>
     </Panel>
   </div>
-</section>
+</Page>

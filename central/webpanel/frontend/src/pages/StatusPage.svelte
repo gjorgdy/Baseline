@@ -1,10 +1,11 @@
 <script lang="ts">
+  import Page from "../components/Page.svelte";
   import Panel from "../components/Panel.svelte";
 
   let { active } = $props<{ active: boolean }>();
 </script>
 
-<section id="view-status" class="view" class:active aria-label="Status" hidden={!active}>
+<Page viewId="view-status" title="Status" {active}>
   <div class="settings-layout">
     <Panel title="Webhook delivery status" titleId="discord-deliveries-title" panelClass="status-panel">
       {#snippet headingDetails()}
@@ -23,4 +24,4 @@
       <div id="discord-diagnostics" class="discord-diagnostic-list" aria-live="polite"></div>
     </Panel>
   </div>
-</section>
+</Page>

@@ -1,10 +1,11 @@
 <script lang="ts">
+  import Page from "../components/Page.svelte";
   import Panel from "../components/Panel.svelte";
 
   let { active } = $props<{ active: boolean }>();
 </script>
 
-<section id="view-overview" class="view" class:active aria-label="Overview" hidden={!active}>
+<Page viewId="view-overview" title="Overview" {active}>
   <section id="stats" class="stats-grid" aria-label="Live activity statistics"></section>
   <p class="muted overview-live-note">Traffic totals include activity observed since this central server started.</p>
   <div class="overview-grid">
@@ -45,4 +46,4 @@
       <div id="overview-audit" class="overview-audit-list" aria-live="polite"><p class="muted">Waiting for audit entries…</p></div>
     </Panel>
   </div>
-</section>
+</Page>

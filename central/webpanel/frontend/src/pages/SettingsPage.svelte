@@ -1,23 +1,20 @@
 <script lang="ts">
+  import InfoTooltip from "../components/InfoTooltip.svelte";
+  import Page from "../components/Page.svelte";
   import Panel from "../components/Panel.svelte";
 
   let { active } = $props<{ active: boolean }>();
 </script>
 
-<section id="view-settings" class="view" class:active aria-label="Settings" hidden={!active}>
+<Page viewId="view-settings" title="Settings" {active}>
   <div class="settings-layout">
     <form id="central-settings-form" class="action-form settings-form" data-action="central.settings.save" data-viewer-hide>
       <Panel title="Central Server" titleId="central-server-settings-title" panelClass="settings-panel">
         {#snippet actions()}
-          <div class="filter-info settings-info">
-            <button type="button" class="filter-info-button" aria-label="Central Server settings information" aria-describedby="central-settings-tooltip">
-              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16v-4m0-4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z" /></svg>
-            </button>
-            <span id="central-settings-tooltip" class="filter-info-tooltip" role="tooltip">
-              <span id="central-environment-notice"></span>
-              <span>Saving Central Server settings restarts the server to apply listener changes. Update game-server URLs after changing the WebSocket port. In Docker Compose, update the published mapping and recreate the container after changing a port.</span>
-            </span>
-          </div>
+          <InfoTooltip wrapperClass="filter-info settings-info" label="Central Server settings information" tooltipId="central-settings-tooltip">
+            <span id="central-environment-notice"></span>
+            <span>Saving Central Server settings restarts the server to apply listener changes. Update game-server URLs after changing the WebSocket port. In Docker Compose, update the published mapping and recreate the container after changing a port.</span>
+          </InfoTooltip>
         {/snippet}
         <label for="central-server-name">Server Name
           <input id="central-server-name" name="serverName" maxlength="64" autocomplete="off" required>
@@ -44,15 +41,10 @@
     <form id="discord-settings-form" class="action-form settings-form" data-action="discord.settings.save" data-viewer-hide>
       <Panel title="Discord" titleId="discord-settings-title" panelClass="settings-panel">
         {#snippet actions()}
-          <div class="filter-info settings-info">
-            <button type="button" class="filter-info-button" aria-label="Discord settings information" aria-describedby="discord-settings-tooltip">
-              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16v-4m0-4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z" /></svg>
-            </button>
-            <span id="discord-settings-tooltip" class="filter-info-tooltip" role="tooltip">
-              <span id="discord-environment-notice"></span>
-              <span>A stored bot token is represented by 20 asterisks. Saving the unchanged mask keeps it; clear the field to remove the token or enter a replacement. The token is never returned to the browser.</span>
-            </span>
-          </div>
+          <InfoTooltip wrapperClass="filter-info settings-info" label="Discord settings information" tooltipId="discord-settings-tooltip">
+            <span id="discord-environment-notice"></span>
+            <span>A stored bot token is represented by 20 asterisks. Saving the unchanged mask keeps it; clear the field to remove the token or enter a replacement. The token is never returned to the browser.</span>
+          </InfoTooltip>
         {/snippet}
         <label for="discord-enabled">Discord integration
           <select id="discord-enabled" name="discordEnabled" required>
@@ -87,4 +79,4 @@
       </Panel>
     </form>
   </div>
-</section>
+</Page>

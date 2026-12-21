@@ -1,16 +1,24 @@
 <script lang="ts">
+  import DataTable from "../components/DataTable.svelte";
+  import Page from "../components/Page.svelte";
   import Panel from "../components/Panel.svelte";
+  import ResourceTableActions from "../components/ResourceTableActions.svelte";
 
   let { active } = $props<{ active: boolean }>();
 </script>
 
-<section id="view-servers" class="view" class:active aria-label="Servers" hidden={!active}>
+<Page viewId="view-servers" title="Servers" {active}>
   <div class="server-inventory-layout">
     <Panel title="Servers" titleId="servers-title">
       {#snippet actions()}
-        <div class="heading-actions resource-heading-actions"><input type="search" data-table-search="#servers" placeholder="Search servers" aria-label="Search servers"><button class="quiet-button" type="button" data-create-resource="server">Create server</button></div>
+        <ResourceTableActions searchTarget="#servers" searchPlaceholder="Search servers" searchLabel="Search servers" createResource="server" createLabel="Create server" />
       {/snippet}
-      <div class="table-scroll"><table><thead><tr><th>Server ID</th><th>Display Name</th><th>Platform</th><th>Profile picture URL</th><th>Connection</th><th data-actions-column>Actions</th></tr></thead><tbody id="servers"><tr><td colspan="6" class="muted">Loading servers…</td></tr></tbody></table></div>
+      <DataTable>
+        {#snippet header()}
+          <tr><th>Server ID</th><th>Display Name</th><th>Platform</th><th>Profile picture URL</th><th>Connection</th><th data-actions-column>Actions</th></tr>
+        {/snippet}
+        <tbody id="servers"><tr><td colspan="6" class="muted">Loading servers…</td></tr></tbody>
+      </DataTable>
     </Panel>
     <Panel element="aside" title="Selected server" titleId="server-details-title" panelClass="server-details-panel" hidden>
       {#snippet headingDetails()}
@@ -36,4 +44,4 @@
       </div>
     </Panel>
   </div>
-</section>
+</Page>
