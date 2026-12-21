@@ -180,7 +180,6 @@ final class StatusManagerTest {
 					VoiceChannel channel = statusChannelProxy(newChannelId, categoryId,
 							channelName, channelStatus, () -> guildChannels.remove(newChannelId));
 					guildChannels.put(newChannelId, channel);
-					replacementCreated.countDown();
 					return channel;
 				}
 				return action;
@@ -192,6 +191,7 @@ final class StatusManagerTest {
 			case "discordStatusChannels" -> Map.copyOf(statusMappings);
 			case "setDiscordStatusChannel" -> {
 				statusMappings.put((String) arguments[0], (String) arguments[1]);
+				replacementCreated.countDown();
 				yield null;
 			}
 			default -> null;
