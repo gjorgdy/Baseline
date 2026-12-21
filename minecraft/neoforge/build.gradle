@@ -24,7 +24,7 @@ dependencies {
 	implementation libs.kotlin.stdlib
 	jarJar(libs.kotlin.stdlib) {
 		version {
-			strictly '[2.4,2.5)'
+			strictly '[2.5,2.6)'
 			prefer kotlinStdlibVersion
 		}
 	}
