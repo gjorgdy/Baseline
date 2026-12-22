@@ -213,7 +213,8 @@ final class RelaySocketServer extends WebSocketServer {
 			return;
 		}
 		for (Map.Entry<String, String> server : serverHeartbeats.claimOfflineServers(System.currentTimeMillis())) {
-			discord.markServerOffline(server.getKey(), server.getValue());
+			discord.markServerOffline(server.getKey(), server.getValue(),
+					serverHeartbeats.lastHeartbeatAtMillis(server.getKey()));
 			discord.notifyAdminsServerOffline(server.getKey(), server.getValue());
 			logLogicMessage("Server stopped sending status packets for one minute: "
 					+ server.getValue() + " (" + server.getKey() + ")");
@@ -345,7 +346,8 @@ final class RelaySocketServer extends WebSocketServer {
 					sampleOverviewActivity();
 					Integration discord = discordModule.get();
 					if (discord != null) {
-						discord.markServerOffline(client.id, client.name);
+						discord.markServerOffline(client.id, client.name,
+								serverHeartbeats.lastHeartbeatAtMillis(client.id));
 					}
 				}
 				logLogicMessage("Server disconnected: " + client.name + " (" + client.id + ")");

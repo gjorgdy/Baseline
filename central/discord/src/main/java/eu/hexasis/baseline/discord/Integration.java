@@ -4,6 +4,7 @@ import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineDiscordEmoji;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineImageUpload;
+import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.stats.BaselineStatistics;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
@@ -42,6 +43,7 @@ public final class Integration implements AutoCloseable {
 	private Runnable serverChangeListener;
 	private WebhookSender webhookSender;
 	private StatusManager statusManager;
+	private ChatChannelTopicManager chatChannelTopicManager;
 	private BotUptimePresence botUptimePresence;
 	private long cachedOnlineUserCount;
 	private long onlineUserCountUpdatedAtNanos;
@@ -97,6 +99,9 @@ public final class Integration implements AutoCloseable {
 			accounts.addServerChangeListener(serverChangeListener);
 			manager.start();
 		}
+		ChatChannelTopicManager topicManager = new ChatChannelTopicManager(accounts, warnings, guild, globalChannel);
+		chatChannelTopicManager = topicManager;
+		topicManager.start();
 		Context context = createContext(guild);
 		listeners = listenerFactory.create(context, inboundFrames, profileResolver, jda);
 		webhookSender = new WebhookSender(context, jda);
@@ -251,10 +256,13 @@ public final class Integration implements AutoCloseable {
 				? null : activeJda.getGuildById(configuration.guildId());
 	}
 
-	public void updateServerStatus(String serverId, String serverName, long uptimeSeconds, int onlinePlayers,
-			int maxPlayers) {
+	public void updateServerStatus(BaselineServerStatus status) {
 		if (statusManager != null) {
-			statusManager.update(serverId, serverName, uptimeSeconds, onlinePlayers, maxPlayers);
+			statusManager.update(status.serverId(), status.serverName(),
+					status.elapsedUptimeSeconds(System.currentTimeMillis()), status.players().size(), status.maxPlayers());
+		}
+		if (chatChannelTopicManager != null) {
+			chatChannelTopicManager.update(status);
 		}
 	}
 
@@ -353,6 +361,9 @@ public final class Integration implements AutoCloseable {
 		if (statusManager != null) {
 			statusManager.markOnline(serverId, serverName);
 		}
+		if (chatChannelTopicManager != null) {
+			chatChannelTopicManager.markOnline(serverId);
+		}
 		DiscordListenerComponents activeListeners = listeners;
 		if (activeListeners != null) {
 			activeListeners.registerAdminCommands();
@@ -360,8 +371,15 @@ public final class Integration implements AutoCloseable {
 	}
 
 	public void markServerOffline(String serverId, String serverName) {
+		markServerOffline(serverId, serverName, null);
+	}
+
+	public void markServerOffline(String serverId, String serverName, Long lastOnlineAtMillis) {
 		if (statusManager != null) {
 			statusManager.markOffline(serverId, serverName);
+		}
+		if (chatChannelTopicManager != null) {
+			chatChannelTopicManager.markOffline(serverId, lastOnlineAtMillis);
 		}
 	}
 
@@ -379,6 +397,9 @@ public final class Integration implements AutoCloseable {
 		}
 		if (statusManager != null) {
 			statusManager.close();
+		}
+		if (chatChannelTopicManager != null) {
+			chatChannelTopicManager.close();
 		}
 		if (botUptimePresence != null) {
 			botUptimePresence.close();

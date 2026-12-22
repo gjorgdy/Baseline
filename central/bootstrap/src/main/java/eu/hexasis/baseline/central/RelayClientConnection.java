@@ -421,9 +421,7 @@ final class RelayClientConnection {
 		if (discord == null) {
 			return;
 		}
-		discord.updateServerStatus(status.serverId(), status.serverName(),
-				status.elapsedUptimeSeconds(System.currentTimeMillis()),
-				status.players().size(), status.maxPlayers());
+		discord.updateServerStatus(status);
 	}
 
 	private void handleEvent(Frame frame) {
@@ -445,7 +443,7 @@ final class RelayClientConnection {
 				if (event.title().equals("server_started")) {
 					discord.markServerOnline(id, name);
 				} else if (event.title().equals("server_closed")) {
-					discord.markServerOffline(id, name);
+					discord.markServerOffline(id, name, relay.lastHeartbeatAtMillis(id));
 				}
 			}
 			relay.broadcastFrame(BaselineProtocol.encodeEvent(broadcastEvent));
