@@ -3,6 +3,7 @@ package eu.hexasis.baseline.neoforge.mixin.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.llamalad7.mixinextras.sugar.Local;
 import eu.hexasis.baseline.client.chat.ChannelPolicy;
+import eu.hexasis.baseline.client.chat.EmojiRenderLayout;
 import eu.hexasis.baseline.client.chat.EventDisplayPolicy;
 import eu.hexasis.baseline.client.chat.ImagePreview;
 import eu.hexasis.baseline.client.chat.ImagePreviews;
@@ -292,7 +293,7 @@ abstract class ChatComponentMixin {
 					visibleMessage, width, font));
 		}
 		return MediaPreviewLineLayout.appendReservedRows(
-				lines, FormattedCharSequence.EMPTY, baseline$reservedChatLines(0));
+				lines, FormattedCharSequence.EMPTY, baseline$reservedChatLines(message, font));
 	}
 
 	@Inject(method = "render", at = @At("TAIL"))
@@ -361,6 +362,7 @@ abstract class ChatComponentMixin {
 			if (mediaSlots.isEmpty() && linkPreviews.isEmpty()) {
 				continue;
 			}
+			boolean standaloneEmoji = baseline$isStandaloneEmojiMessage(message.content());
 			int x = (int) Math.round(4 * scale);
 			int screenBottom = screenHeight - 40;
 			int clipTop = Math.max(0, screenBottom - (int) Math.ceil(linesPerPage * lineHeight * scale));
@@ -373,21 +375,26 @@ abstract class ChatComponentMixin {
 			graphics.enableScissor(clipLeft, clipTop, clipRight, screenBottom);
 			try {
 				graphics.setColor(1.0F, 1.0F, 1.0F, alpha);
+				int mediaSlotRowOffset = 0;
 				for (int index = 0; index < mediaSlots.size(); index++) {
 					MediaPreviewSlot mediaSlot = mediaSlots.get(index);
+					int slotLines = EmojiRenderLayout.slotChatLines(index, EMBED_CHAT_LINES, standaloneEmoji);
+					int rowTopLine = highestRow - mediaSlotRowOffset;
+					mediaSlotRowOffset += slotLines;
 					if (mediaSlot.loading()) {
-						LinkPreview loadingMedia = LinkPreview.loadingMedia(mediaSlot.url());
-						LinkCardLayout layout = baseline$linkCardLayout(
-								loadingMedia, null, minecraft.font, chat.getWidth(), scale, lineHeight);
-						int rowTopLine = highestRow - index * EMBED_CHAT_LINES;
-						int cardTop = LinkCardLayout.centeredSlotTop(bottom, rowTopLine,
-								EMBED_CHAT_LINES, scroll, lineHeight, scale, layout.height());
-						baseline$renderLinkCard(
-								graphics, minecraft.font, minecraft, null, layout, x, cardTop, alpha);
-						MediaPreviewHitbox urlHitbox = MediaPreviewHitboxes.clippedUrlHitbox(
-								x, cardTop, layout.width(), layout.height(),
-								clipLeft, clipTop, clipRight, screenBottom, mediaSlot.url());
-						if (urlHitbox != null) hitboxes.add(urlHitbox);
+						if (!standaloneEmoji) {
+							LinkPreview loadingMedia = LinkPreview.loadingMedia(mediaSlot.url());
+							LinkCardLayout layout = baseline$linkCardLayout(
+									loadingMedia, null, minecraft.font, chat.getWidth(), scale, lineHeight);
+							int cardTop = LinkCardLayout.centeredSlotTop(bottom, rowTopLine,
+									slotLines, scroll, lineHeight, scale, layout.height());
+							baseline$renderLinkCard(
+									graphics, minecraft.font, minecraft, null, layout, x, cardTop, alpha);
+							MediaPreviewHitbox urlHitbox = MediaPreviewHitboxes.clippedUrlHitbox(
+									x, cardTop, layout.width(), layout.height(),
+									clipLeft, clipTop, clipRight, screenBottom, mediaSlot.url());
+							if (urlHitbox != null) hitboxes.add(urlHitbox);
+						}
 						continue;
 					}
 					ImagePreview preview = mediaSlot.preview();
@@ -395,17 +402,17 @@ abstract class ChatComponentMixin {
 					if (texture == null) {
 						continue;
 					}
-					int rowTopLine = highestRow - index * EMBED_CHAT_LINES;
 					int availableWidth = Math.max(1, (int) Math.ceil(chat.getWidth() / scale) - 8);
 					float imageScale = Math.min((float) availableWidth / preview.width(),
-							(float) MAX_IMAGE_HEIGHT / preview.height());
+							(float) EmojiRenderLayout.maximumImageHeight(lineHeight, MAX_IMAGE_HEIGHT, standaloneEmoji)
+									/ preview.height());
 					int width = Math.max(1, (int) (preview.width() * imageScale));
 					int height = Math.max(1, (int) (preview.height() * imageScale));
 					int scaledWidth = (int) Math.round(width * scale);
 					int scaledHeight = (int) Math.round(height * scale);
 					int imageX = x;
 					int top = LinkCardLayout.centeredSlotTop(
-							bottom, rowTopLine, EMBED_CHAT_LINES, scroll, lineHeight, scale, scaledHeight);
+							bottom, rowTopLine, slotLines, scroll, lineHeight, scale, scaledHeight);
 					graphics.blit(texture, imageX, top, scaledWidth, scaledHeight, 0, 0,
 							preview.width(), preview.height(), preview.width(), preview.height());
 					int hitboxLeft = Math.max(imageX, clipLeft);
@@ -419,7 +426,8 @@ abstract class ChatComponentMixin {
 				}
 				graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
 				int mediaSlotCount = Math.max(baseline$embedCount(message.content()), mediaSlots.size());
-				int cardRowOffset = mediaSlotCount * EMBED_CHAT_LINES;
+				int cardRowOffset = EmojiRenderLayout.reservedChatLines(
+						mediaSlotCount, EMBED_CHAT_LINES, standaloneEmoji);
 				for (int index = 0; index < linkPreviews.size(); index++) {
 					LinkPreview linkPreview = linkPreviews.get(index);
 					int rowTopLine = highestRow - cardRowOffset;
@@ -543,7 +551,8 @@ abstract class ChatComponentMixin {
 	private static int baseline$reservedChatLines(Component component, net.minecraft.client.gui.Font font) {
 		int embedCount = baseline$embedCount(component);
 		int mediaSlots = Math.max(embedCount, baseline$mediaSlotCount(component));
-		int reservedLines = mediaSlots * EMBED_CHAT_LINES;
+		int reservedLines = EmojiRenderLayout.reservedChatLines(
+				mediaSlots, EMBED_CHAT_LINES, baseline$isStandaloneEmojiMessage(component));
 		List<LinkPreview> linkPreviews = baseline$linkPreviews(component);
 		if (!linkPreviews.isEmpty()) {
 			Minecraft minecraft = Minecraft.getInstance();
@@ -560,9 +569,6 @@ abstract class ChatComponentMixin {
 		return reservedLines;
 	}
 
-	private static int baseline$reservedChatLines(int embedCount) {
-		return EMBED_CHAT_LINES * Math.max(1, embedCount);
-	}
 
 	private static String baseline$linkPreviewFingerprint(List<LinkPreview> previews) {
 		List<String> fingerprints = new ArrayList<>(previews.size());
@@ -715,9 +721,15 @@ abstract class ChatComponentMixin {
 		}
 		ClickableLink inlineImage = inlineImageLinks.getFirst();
 		String message = component.getString();
-		return DiscordEmoji.isOnlyEmojiMessage(message, inlineImage.start(), inlineImage.end())
+		return (EmojiRenderLayout.isEmojiImageUrl(inlineImage.url())
+				&& DiscordEmoji.isOnlyEmojiMessage(message, inlineImage.start(), inlineImage.end()))
 				|| DiscordSticker.isOnlyStickerMessage(message, inlineImage.start(), inlineImage.end())
 				? inlineImage : null;
+	}
+
+	private static boolean baseline$isStandaloneEmojiMessage(Component component) {
+		ClickableLink inlineImage = baseline$singleInlineImageLink(component);
+		return inlineImage != null && EmojiRenderLayout.isEmojiImageUrl(inlineImage.url());
 	}
 
 	private static String baseline$inlineImageState(List<ClickableLink> inlineImageLinks) {
@@ -792,7 +804,8 @@ abstract class ChatComponentMixin {
 					ImagePreview preview = ImagePreviews.findOpenGraphImage(url);
 					ResourceLocation texture = preview == null ? null : baseline$texture(minecraft, preview);
 					if (texture != null) {
-						int imageSize = Math.max(1, (int) Math.round(12 * scale));
+						int imageSize = Math.max(1, (int) Math.round(
+								EmojiRenderLayout.inlineImageSize(12, url) * scale));
 						int x = (int) Math.round((4 + textWidth[0]) * scale);
 						int y = LinkCardLayout.centeredSlotTop(
 								bottom, lineIndex, 1, scroll, lineHeight, scale, imageSize);
