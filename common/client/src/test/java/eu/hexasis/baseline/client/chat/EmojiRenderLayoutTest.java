@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class EmojiRenderLayoutTest {
@@ -30,5 +31,20 @@ final class EmojiRenderLayoutTest {
 		assertEquals(12, EmojiRenderLayout.slotChatLines(1, 12, true));
 		assertEquals(27, EmojiRenderLayout.maximumImageHeight(9, 100, true));
 		assertEquals(100, EmojiRenderLayout.maximumImageHeight(9, 100, false));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-EMJ-006")
+	void showsEmojiIdsOnHoverWithoutMakingEmojiImagesInteractive() {
+		String discordEmojiUrl = DiscordEmoji.imageUrl("123456789012345678", false);
+		String unicodeEmojiUrl = UnicodeEmoji.imageUrl("💀");
+		String imageUrl = "https://example.com/image.png";
+
+		assertEquals(":123456789012345678:", EmojiRenderLayout.hoverTextForImageUrl(discordEmojiUrl));
+		assertEquals(":1f480:", EmojiRenderLayout.hoverTextForImageUrl(unicodeEmojiUrl));
+		assertNull(EmojiRenderLayout.hoverTextForImageUrl(imageUrl));
+		assertFalse(EmojiRenderLayout.shouldCreateMediaHitbox(discordEmojiUrl));
+		assertFalse(EmojiRenderLayout.shouldCreateMediaHitbox(unicodeEmojiUrl));
+		assertTrue(EmojiRenderLayout.shouldCreateMediaHitbox(imageUrl));
 	}
 }

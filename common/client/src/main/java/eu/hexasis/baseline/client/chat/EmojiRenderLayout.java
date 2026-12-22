@@ -16,6 +16,20 @@ public final class EmojiRenderLayout {
 		return DiscordEmoji.isImageUrl(url) || UnicodeEmoji.isImageUrl(url);
 	}
 
+	/** Returns the colon-delimited emoji ID shown when emoji artwork is hovered, or null for other images. */
+	public static String hoverTextForImageUrl(String url) {
+		String id = DiscordEmoji.idFromImageUrl(url);
+		if (id == null) {
+			id = UnicodeEmoji.idFromImageUrl(url);
+		}
+		return id == null ? null : ":" + id + ":";
+	}
+
+	/** Returns whether a rendered media image should receive an interactive hitbox. */
+	public static boolean shouldCreateMediaHitbox(String url) {
+		return url != null && !isEmojiImageUrl(url);
+	}
+
 	/** Returns the emoji's inline size at 1.5 times smaller than the normal image size. */
 	public static int inlineImageSize(int normalSize, String url) {
 		return isEmojiImageUrl(url)

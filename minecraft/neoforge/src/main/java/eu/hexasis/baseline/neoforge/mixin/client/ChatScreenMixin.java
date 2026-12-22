@@ -5,6 +5,7 @@ import com.mojang.brigadier.context.StringRange;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.suggestion.Suggestions;
 import eu.hexasis.baseline.client.chat.EmojiCompletionState;
+import eu.hexasis.baseline.client.chat.EmojiRenderLayout;
 import eu.hexasis.baseline.client.chat.ImagePreview;
 import eu.hexasis.baseline.client.chat.MediaPreviewHitboxes;
 import eu.hexasis.baseline.client.chat.MentionCompletionState;
@@ -126,6 +127,16 @@ abstract class ChatScreenMixin {
 		ImagePreview preview = MediaPreviewHitboxes.find(mouseX, mouseY);
 		if (preview != null) {
 			Minecraft.getInstance().setScreen(new MediaViewerScreen((ChatScreen) (Object) this, preview));
+			callback.setReturnValue(true);
+		}
+	}
+
+	@Inject(method = "handleComponentClicked", at = @At("HEAD"), cancellable = true)
+	private void baseline$preventEmojiImageClick(Style style, boolean includeInsertion,
+			CallbackInfoReturnable<Boolean> callback) {
+		ClickEvent clickEvent = style.getClickEvent();
+		if (clickEvent != null && clickEvent.getAction() == ClickEvent.Action.OPEN_URL
+				&& EmojiRenderLayout.isEmojiImageUrl(clickEvent.getValue())) {
 			callback.setReturnValue(true);
 		}
 	}

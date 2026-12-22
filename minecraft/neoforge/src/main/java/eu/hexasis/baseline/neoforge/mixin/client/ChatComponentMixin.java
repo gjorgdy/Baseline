@@ -392,7 +392,8 @@ abstract class ChatComponentMixin {
 									graphics, minecraft.font, minecraft, null, layout, x, cardTop, alpha);
 							MediaPreviewHitbox urlHitbox = MediaPreviewHitboxes.clippedUrlHitbox(
 									x, cardTop, layout.width(), layout.height(),
-									clipLeft, clipTop, clipRight, screenBottom, mediaSlot.url());
+									clipLeft, clipTop, clipRight, screenBottom,
+									EmojiRenderLayout.shouldCreateMediaHitbox(mediaSlot.url()) ? mediaSlot.url() : null);
 							if (urlHitbox != null) hitboxes.add(urlHitbox);
 						}
 						continue;
@@ -419,7 +420,8 @@ abstract class ChatComponentMixin {
 					int hitboxTop = Math.max(top, clipTop);
 					int hitboxRight = Math.min(imageX + scaledWidth, clipRight);
 					int hitboxBottom = Math.min(top + scaledHeight, screenBottom);
-					if (hitboxRight > hitboxLeft && hitboxBottom > hitboxTop) {
+					if (EmojiRenderLayout.shouldCreateMediaHitbox(mediaSlot.url())
+							&& hitboxRight > hitboxLeft && hitboxBottom > hitboxTop) {
 						hitboxes.add(new MediaPreviewHitbox(hitboxLeft, hitboxTop,
 								hitboxRight - hitboxLeft, hitboxBottom - hitboxTop, preview));
 					}
@@ -753,17 +755,27 @@ abstract class ChatComponentMixin {
 		int[] offset = {0};
 		component.visit((style, text) -> {
 			String replacement = text;
+			Style renderedStyle = style;
 			ClickEvent clickEvent = style.getClickEvent();
-			if (clickEvent != null && clickEvent.getAction() == ClickEvent.Action.OPEN_URL
-					&& baseline$isInlineImageLink(text, clickEvent.getValue())
-					&& !ImagePreviews.hasFailed(clickEvent.getValue())
-					&& !FAILED_TEXTURES.contains(clickEvent.getValue())) {
-				boolean isSingleInlineImage = singleInlineImage != null
-						&& singleInlineImage.start() == offset[0]
-						&& singleInlineImage.end() == offset[0] + text.length();
-				replacement = isSingleInlineImage ? "" : placeholder;
+			if (clickEvent != null && clickEvent.getAction() == ClickEvent.Action.OPEN_URL) {
+				String url = clickEvent.getValue();
+				String hoverText = EmojiRenderLayout.hoverTextForImageUrl(url);
+				if (hoverText != null) {
+					renderedStyle = style.withUnderlined(false).withHoverEvent(
+							new net.minecraft.network.chat.HoverEvent(
+									net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT,
+									Component.literal(hoverText)));
+				}
+				if (baseline$isInlineImageLink(text, url)
+						&& !ImagePreviews.hasFailed(url)
+						&& !FAILED_TEXTURES.contains(url)) {
+					boolean isSingleInlineImage = singleInlineImage != null
+							&& singleInlineImage.start() == offset[0]
+							&& singleInlineImage.end() == offset[0] + text.length();
+					replacement = isSingleInlineImage && hoverText == null ? "" : placeholder;
+				}
 			}
-			rendered.append(Component.literal(replacement).withStyle(style));
+			rendered.append(Component.literal(replacement).withStyle(renderedStyle));
 			offset[0] += text.length();
 			return Optional.empty();
 		}, Style.EMPTY);
@@ -910,11 +922,17 @@ abstract class ChatComponentMixin {
 		if (prefix != null && !prefix.isEmpty()) {
 			result.append(baseline$prefixComponent(message, prefix));
 		}
-		result.append(Component.literal("[Media could not be loaded]").withStyle(style -> style
-				.withColor(ChatFormatting.RED)
-				.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url))
-				.withHoverEvent(new net.minecraft.network.chat.HoverEvent(
-						net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT, Component.literal(url)))));
+		String emojiHoverText = EmojiRenderLayout.hoverTextForImageUrl(url);
+		result.append(Component.literal("[Media could not be loaded]").withStyle(style -> {
+			Style errorStyle = style.withColor(ChatFormatting.RED);
+			if (emojiHoverText != null) {
+				return errorStyle.withHoverEvent(new net.minecraft.network.chat.HoverEvent(
+						net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT, Component.literal(emojiHoverText)));
+			}
+			return errorStyle.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url))
+					.withHoverEvent(new net.minecraft.network.chat.HoverEvent(
+							net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT, Component.literal(url)));
+		}));
 		return result;
 	}
 

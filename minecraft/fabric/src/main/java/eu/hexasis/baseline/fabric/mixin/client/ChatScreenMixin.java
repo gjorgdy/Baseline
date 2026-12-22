@@ -5,6 +5,7 @@ import com.mojang.brigadier.context.StringRange;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.suggestion.Suggestions;
 import eu.hexasis.baseline.client.chat.EmojiCompletionState;
+import eu.hexasis.baseline.client.chat.EmojiRenderLayout;
 import eu.hexasis.baseline.client.chat.ImagePreview;
 import eu.hexasis.baseline.client.chat.MediaPreviewHitboxes;
 import eu.hexasis.baseline.client.chat.MentionCompletionState;
@@ -131,6 +132,10 @@ abstract class ChatScreenMixin {
 			return;
 		}
 		URI uri = openUrl.uri();
+		if (EmojiRenderLayout.isEmojiImageUrl(uri.toString())) {
+			callback.setReturnValue(true);
+			return;
+		}
 		if (!"baseline".equals(uri.getScheme()) || !"share".equals(uri.getHost())) {
 			return;
 		}

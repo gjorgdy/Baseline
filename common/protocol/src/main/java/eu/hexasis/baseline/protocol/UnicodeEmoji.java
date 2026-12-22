@@ -96,6 +96,15 @@ public final class UnicodeEmoji {
 		}
 	}
 
+	/** Returns the original hexadecimal code-point ID from a validated Twemoji URL, or null if invalid. */
+	public static String idFromImageUrl(String url) {
+		if (unicodeFromImageUrl(url) == null) {
+			return null;
+		}
+		Matcher fragment = IMAGE_FRAGMENT.matcher(URI.create(url).getRawFragment());
+		return fragment.matches() ? fragment.group(1) : null;
+	}
+
 	private static String assetPath(List<Integer> codePoints) {
 		StringBuilder asset = new StringBuilder();
 		for (int index = 0; index < codePoints.size(); index++) {

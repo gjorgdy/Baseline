@@ -53,6 +53,15 @@ public final class DiscordEmoji {
 		}
 	}
 
+	/** Returns the Discord emoji ID from a validated CDN image URL, or null if the URL is not an emoji image. */
+	public static String idFromImageUrl(String url) {
+		if (!isImageUrl(url)) {
+			return null;
+		}
+		Matcher imagePath = IMAGE_PATH.matcher(URI.create(url).getRawPath());
+		return imagePath.matches() ? imagePath.group(1) : null;
+	}
+
 	/** Returns whether a readable emoji label points to a direct Discord emoji image. */
 	public static boolean isLink(String label, String url) {
 		return label != null && LABEL.matcher(label).matches() && isImageUrl(url);
