@@ -1,12 +1,15 @@
-# Changelog
+## [1.0.4] - 2026-12-22
 
-## [1.0.3] - 2026-12-22
+### Added
 
-### Fixed
-
-- Retain registered server profile pictures when connections omit them, preserving avatars in Discord server-event webhooks.
-- Keep Hytale and NeoForge artifact package metadata aligned with the shared SemVer version.
+- Report server start timestamps and calculate uptime centrally; alert administrators when a server stops sending status packets for one minute.
+- Display Baseline Discord bot uptime through its activity status.
 
 ### Changed
 
-- Trigger Docker release builds when the shared project version changes on `master`.
+- Group consecutive relay messages by type and source, and show scope IDs and configured role colors in the web panel.
+
+### Fixed
+
+- Use the source server's registered profile picture for event webhook avatars while retaining player icons for chat messages.
+- Prevent Central-only Docker builds from resolving unrelated Fabric dependencies, avoiding Maven Central rate limits.
