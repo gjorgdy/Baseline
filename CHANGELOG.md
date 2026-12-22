@@ -1,15 +1,19 @@
-## [1.0.4] - 2026-12-22
+## [1.0.5] - 2026-12-22
 
 ### Added
 
-- Report server start timestamps and calculate uptime centrally; alert administrators when a server stops sending status packets for one minute.
-- Display Baseline Discord bot uptime through its activity status.
+- Show scoped game server player and availability status in mapped Discord channel topics.
+- Add Minecraft chat shortcode suggestions and artwork for Unicode and Discord guild emojis, with click-to-insert support.
 
 ### Changed
 
-- Group consecutive relay messages by type and source, and show scope IDs and configured role colors in the web panel.
+- Send Minecraft status heartbeats independently of server ticks; newer status frames omit `uptime_seconds` while Central retains legacy support.
+- Include target loader and game versions in the exported Minecraft and Hytale JAR filenames.
 
 ### Fixed
 
-- Use the source server's registered profile picture for event webhook avatars while retaining player icons for chat messages.
-- Prevent Central-only Docker builds from resolving unrelated Fabric dependencies, avoiding Maven Central rate limits.
+- Include required emoji dependencies in the Hytale runtime and client libraries in the NeoForge development runtime.
+- Reconcile delayed Discord topic edits and report missing channel-topic permissions.
+- Preserve relay protocol and WebSocket error details in diagnostics.
+- Prevent invalid NeoForge emoji-click mixins and render media previews above the blurred background.
+- Avoid resolving unrelated Fabric dependencies during Central-only Docker packaging.
