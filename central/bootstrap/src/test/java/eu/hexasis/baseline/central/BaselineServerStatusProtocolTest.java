@@ -23,8 +23,15 @@ final class BaselineServerStatusProtocolTest {
 				List.of(new BaselineServerStatus.Player(
 						UUID.fromString("00000000-0000-0000-0000-000000000001"), "Alex", "203.0.113.42")));
 
-		assertEquals(status, BaselineProtocol.decodeServerStatus(
-				BaselineProtocol.parseFrame(BaselineProtocol.encodeServerStatus(status))));
+		BaselineServerStatus decoded = BaselineProtocol.decodeServerStatus(
+				BaselineProtocol.parseFrame(BaselineProtocol.encodeServerStatus(status)));
+
+		assertEquals(status.serverId(), decoded.serverId());
+		assertEquals(status.serverName(), decoded.serverName());
+		assertEquals(status.serverStartedAtMillis(), decoded.serverStartedAtMillis());
+		assertEquals(status.maxPlayers(), decoded.maxPlayers());
+		assertEquals(status.players(), decoded.players());
+		assertEquals(status.platform(), decoded.platform());
 	}
 
 	@Test
@@ -37,10 +44,41 @@ final class BaselineServerStatusProtocolTest {
 
 		var data = BaselineProtocol.parseFrame(BaselineProtocol.encodeServerStatus(status)).data();
 
-		assertEquals(Set.of("server_id", "server_name", "platform", "uptime_seconds",
+		assertEquals(Set.of("server_id", "server_name", "platform",
 				"server_started_at_millis", "max_players", "players"),
 				data.keySet());
 		assertEquals(Set.of("id", "username"), data.getAsJsonArray("players").get(0).getAsJsonObject().keySet());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-STS-009")
+	void decodesLegacyStatusWithUptimeButNoStartTimestamp() {
+		String frame = BaselineProtocol.frame("STATUS", Map.of(
+				"server_id", "survival",
+				"server_name", "Survival",
+				"platform", "minecraft",
+				"uptime_seconds", 3_661,
+				"max_players", 20,
+				"players", List.of()));
+
+		BaselineServerStatus status = BaselineProtocol.decodeServerStatus(BaselineProtocol.parseFrame(frame));
+
+		assertEquals(3_661, status.uptimeSeconds());
+		assertTrue(status.serverStartedAtMillis() > 0);
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-STS-010")
+	void rejectsStatusWithoutStartTimestampOrLegacyUptime() {
+		String frame = BaselineProtocol.frame("STATUS", Map.of(
+				"server_id", "survival",
+				"server_name", "Survival",
+				"platform", "minecraft",
+				"max_players", 20,
+				"players", List.of()));
+
+		assertThrows(IllegalArgumentException.class,
+				() -> BaselineProtocol.decodeServerStatus(BaselineProtocol.parseFrame(frame)));
 	}
 
 	@Test

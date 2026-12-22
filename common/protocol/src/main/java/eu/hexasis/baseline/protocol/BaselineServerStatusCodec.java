@@ -18,7 +18,6 @@ final class BaselineServerStatusCodec {
 		data.addProperty("server_id", status.serverId());
 		data.addProperty("server_name", status.serverName());
 		data.addProperty("platform", status.platform());
-		data.addProperty("uptime_seconds", status.uptimeSeconds());
 		data.addProperty("server_started_at_millis", status.serverStartedAtMillis());
 		data.addProperty("max_players", status.maxPlayers());
 		JsonArray players = new JsonArray();
@@ -43,10 +42,21 @@ final class BaselineServerStatusCodec {
 		String serverId = BaselineProtocol.requireString(data, "server_id");
 		String serverName = BaselineProtocol.requireString(data, "server_name");
 		String platform = BaselineProtocol.requireString(data, "platform");
-		long uptimeSeconds = BaselineProtocol.requireLong(data, "uptime_seconds");
 		boolean hasServerStartedAtMillis = data.has("server_started_at_millis");
 		long serverStartedAtMillis = hasServerStartedAtMillis
 				? BaselineProtocol.requireLong(data, "server_started_at_millis") : 0;
+		if (hasServerStartedAtMillis && serverStartedAtMillis < 0) {
+			throw new IllegalArgumentException("Status server start timestamp is invalid");
+		}
+		long uptimeSeconds;
+		if (data.has("uptime_seconds")) {
+			uptimeSeconds = BaselineProtocol.requireLong(data, "uptime_seconds");
+		} else if (hasServerStartedAtMillis) {
+			uptimeSeconds = elapsedUptimeSeconds(serverStartedAtMillis);
+		} else {
+			throw new IllegalArgumentException(
+					"Status must include 'server_started_at_millis' or legacy 'uptime_seconds'");
+		}
 		int maxPlayers = BaselineProtocol.requireInt(data, "max_players");
 		JsonElement playersElement = data.get("players");
 		if (playersElement == null || !playersElement.isJsonArray()) {
@@ -101,6 +111,12 @@ final class BaselineServerStatusCodec {
 				throw new IllegalArgumentException("Status player IP address is invalid");
 			}
 		}
+	}
+
+	private static long elapsedUptimeSeconds(long serverStartedAtMillis) {
+		long currentTimeMillis = System.currentTimeMillis();
+		return serverStartedAtMillis >= currentTimeMillis
+				? 0 : (currentTimeMillis - serverStartedAtMillis) / 1_000;
 	}
 
 	private static String optionalString(JsonObject data, String key) {

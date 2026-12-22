@@ -157,7 +157,7 @@ The central server replaces the source identity with the identity registered for
 
 **Direction:** authenticated game server → central server
 
-**Data fields:** `server_id`, `server_name`, `platform`, `uptime_seconds`, `server_started_at_millis`, `max_players`, and `players` are required in current frames. `server_started_at_millis` is the game server's Unix start timestamp in milliseconds; Central calculates elapsed uptime from it. `uptime_seconds` is retained for compatibility with older Central releases and is ignored when the timestamp is present. Central accepts older frames without `server_started_at_millis` and reconstructs an approximate timestamp from `uptime_seconds`. `platform` is `minecraft` or `hytale`. Each `players` entry contains a canonical UUID string `id` and a `username` string, with optional numeric IP literal `ip_address`.
+**Data fields:** `server_id`, `server_name`, `platform`, `server_started_at_millis`, `max_players`, and `players` are required in current frames. `server_started_at_millis` is the game server's Unix start timestamp in milliseconds; Central calculates elapsed uptime from it. Current servers do not send `uptime_seconds`. Central continues to accept legacy frames with `uptime_seconds`; if `server_started_at_millis` is absent, it reconstructs an approximate timestamp from the legacy value. `platform` is `minecraft` or `hytale`. Each `players` entry contains a canonical UUID string `id` and a `username` string, with optional numeric IP literal `ip_address`.
 
 ```json
 {
@@ -167,7 +167,6 @@ The central server replaces the source identity with the identity registered for
     "server_id": "survival",
     "server_name": "Survival",
     "platform": "minecraft",
-    "uptime_seconds": 3661,
     "server_started_at_millis": 1766400000000,
     "max_players": 20,
     "players": [
@@ -181,7 +180,7 @@ The central server replaces the source identity with the identity registered for
 }
 ```
 
-`server_id` and `platform` must match the identity authenticated by `HELLO`. `server_name` and each `username` must be 1–128 non-blank characters. `ip_address`, when present, must be a numeric IPv4 or IPv6 literal and is the peer address observed by the game server runtime; behind a proxy, this may be the proxy address unless the runtime exposes the forwarded client address. `uptime_seconds` and `max_players` are non-negative integers, and `players` must be an array. The central server stores addresses for linked-player sessions and uses the player list for initial `SYNC` snapshots and subsequent `PLAYER_PRESENCE` events; it does not broadcast `STATUS` frames or player IP addresses. All field names must use lower snake case.
+`server_id` and `platform` must match the identity authenticated by `HELLO`. `server_name` and each `username` must be 1–128 non-blank characters. `ip_address`, when present, must be a numeric IPv4 or IPv6 literal and is the peer address observed by the game server runtime; behind a proxy, this may be the proxy address unless the runtime exposes the forwarded client address. `max_players` must be a non-negative integer, and `players` must be an array. The central server stores addresses for linked-player sessions and uses the player list for initial `SYNC` snapshots and subsequent `PLAYER_PRESENCE` events; it does not broadcast `STATUS` frames or player IP addresses. All field names must use lower snake case.
 
 ## Online player presence
 
