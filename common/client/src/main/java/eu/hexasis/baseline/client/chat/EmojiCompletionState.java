@@ -1,0 +1,170 @@
+package eu.hexasis.baseline.client.chat;
+
+import com.vdurmont.emoji.Emoji;
+import com.vdurmont.emoji.EmojiManager;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+
+/** Tracks emoji shortcodes typed in one chat input and provides matching local suggestions. */
+public final class EmojiCompletionState {
+	public static final int MAX_SUGGESTION_COUNT = 20;
+	private static final int MAX_ALIAS_LENGTH = 64;
+	private static final List<EmojiCompletion> ALL_EMOJIS = loadEmojis();
+	private static final Map<String, EmojiCompletion> EMOJIS_BY_ALIAS = indexEmojis(ALL_EMOJIS);
+
+	private int tokenStart = -1;
+	private int tokenEnd = -1;
+	private String tokenPrefix;
+	private List<EmojiCompletion> suggestions = List.of();
+
+	/** Updates the visible suggestions for the shortcode token at the supplied cursor position. */
+	public void update(String text, int cursorPosition) {
+		int[] bounds = activeTokenBounds(text, cursorPosition);
+		if (bounds == null) {
+			clear();
+			return;
+		}
+		int aliasEnd = bounds[1];
+		if (aliasEnd > bounds[0] + 1 && text.charAt(aliasEnd - 1) == ':') {
+			aliasEnd--;
+		}
+		if (cursorPosition > aliasEnd) {
+			clear();
+			return;
+		}
+		String prefix = text.substring(bounds[0] + 1, cursorPosition);
+		if (prefix.length() > MAX_ALIAS_LENGTH) {
+			clear();
+			return;
+		}
+		if (bounds[0] == tokenStart && bounds[1] == tokenEnd && prefix.equals(tokenPrefix)) {
+			return;
+		}
+		tokenStart = bounds[0];
+		tokenEnd = bounds[1];
+		tokenPrefix = prefix;
+		String normalizedPrefix = prefix.toLowerCase(Locale.ROOT);
+		suggestions = ALL_EMOJIS.stream()
+				.filter(emoji -> emoji.alias().toLowerCase(Locale.ROOT).startsWith(normalizedPrefix))
+				.limit(MAX_SUGGESTION_COUNT)
+				.toList();
+		if (suggestions.isEmpty()) {
+			clear();
+		}
+	}
+
+	/** Clears the active token and its suggestions. */
+	public void clear() {
+		tokenStart = -1;
+		tokenEnd = -1;
+		tokenPrefix = null;
+		suggestions = List.of();
+	}
+
+	/** Returns whether the current token has suggestions available. */
+	public boolean isVisible() {
+		return !suggestions.isEmpty() && tokenStart >= 0;
+	}
+
+	/** Returns the immutable emoji suggestions matching the active shortcode prefix. */
+	public List<EmojiCompletion> suggestions() {
+		return suggestions;
+	}
+
+	/** Returns the start offset of the active shortcode, or {@code -1} when none is active. */
+	public int tokenStart() {
+		return tokenStart;
+	}
+
+	/** Returns the end offset of the active shortcode, or {@code -1} when none is active. */
+	public int tokenEnd() {
+		return tokenEnd;
+	}
+
+	/** Replaces a completed known shortcode immediately before the cursor with its Unicode emoji. */
+	public String replaceCompletedEmojiAtCursor(String text, int cursorPosition) {
+		if (text == null || cursorPosition < 3 || cursorPosition > text.length()
+				|| text.charAt(cursorPosition - 1) != ':') {
+			return null;
+		}
+		int start = text.lastIndexOf(':', cursorPosition - 2);
+		if (start < 0 || (start > 0 && isAliasCharacter(text.charAt(start - 1)))) {
+			return null;
+		}
+		String alias = text.substring(start + 1, cursorPosition - 1);
+		if (!isValidAlias(alias)) {
+			return null;
+		}
+		EmojiCompletion completion = EMOJIS_BY_ALIAS.get(alias.toLowerCase(Locale.ROOT));
+		if (completion == null) {
+			return null;
+		}
+		return text.substring(0, start) + completion.unicode() + text.substring(cursorPosition);
+	}
+
+	private static int[] activeTokenBounds(String text, int cursorPosition) {
+		if (text == null || cursorPosition < 0 || cursorPosition > text.length()) {
+			return null;
+		}
+		for (int start = text.lastIndexOf(':', cursorPosition - 1); start >= 0;
+				start = text.lastIndexOf(':', start - 1)) {
+			if (start > 0 && isAliasCharacter(text.charAt(start - 1))) {
+				continue;
+			}
+			int end = start + 1;
+			while (end < text.length() && isAliasCharacter(text.charAt(end))) {
+				end++;
+			}
+			if (end < text.length() && text.charAt(end) == ':') {
+				end++;
+			}
+			if (cursorPosition >= start + 1 && cursorPosition <= end) {
+				return new int[]{start, end};
+			}
+		}
+		return null;
+	}
+
+	private static List<EmojiCompletion> loadEmojis() {
+		Map<String, EmojiCompletion> emojis = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+		for (Emoji emoji : EmojiManager.getAll()) {
+			for (String alias : emoji.getAliases()) {
+				if (isValidAlias(alias)) {
+					emojis.putIfAbsent(alias, new EmojiCompletion(alias, emoji.getUnicode()));
+				}
+			}
+		}
+		return List.copyOf(emojis.values());
+	}
+
+	private static Map<String, EmojiCompletion> indexEmojis(List<EmojiCompletion> emojis) {
+		Map<String, EmojiCompletion> indexed = new HashMap<>();
+		for (EmojiCompletion emoji : emojis) {
+			indexed.put(emoji.alias().toLowerCase(Locale.ROOT), emoji);
+		}
+		return Map.copyOf(indexed);
+	}
+
+	private static boolean isValidAlias(String alias) {
+		if (alias == null || alias.isEmpty() || alias.length() > MAX_ALIAS_LENGTH) {
+			return false;
+		}
+		for (int index = 0; index < alias.length(); index++) {
+			if (!isAliasCharacter(alias.charAt(index))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean isAliasCharacter(char character) {
+		return character >= 'A' && character <= 'Z'
+				|| character >= 'a' && character <= 'z'
+				|| character >= '0' && character <= '9'
+				|| character == '_' || character == '+' || character == '-';
+	}
+}

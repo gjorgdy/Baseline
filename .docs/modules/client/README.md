@@ -1,6 +1,6 @@
 # Common Networking and Client Features
 
-The former `client` module is now split into `:common:networking` and `:common:client`. Networking owns relay connection management, configuration, profile/whitelist caches, and transport-level services; client owns chat presentation, mention completion, image/link previews, and clipboard image preparation.
+The former `client` module is now split into `:common:networking` and `:common:client`. Networking owns relay connection management, configuration, profile/whitelist caches, and transport-level services; client owns chat presentation, mention and emoji completion, image/link previews, and clipboard image preparation.
 
 `:common:networking` depends on `:common:protocol`; `:common:client` depends on `:common:networking` and `:common:protocol`. Neither depends on Fabric, NeoForge, or Minecraft APIs. Client media features use JCodec for MP4 preview decoding, support WebP previews through ImageIO, render Discord emoji images, accept clipboard uploads, and discover direct GIF/video media from providers such as Tenor and Giphy.
 

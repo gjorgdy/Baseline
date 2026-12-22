@@ -116,6 +116,7 @@ jar {
 	from {
 		configurations.runtimeClasspath.findAll {
 			it.name.startsWith('jcodec-') || it.name.startsWith('webp-imageio-')
+					|| it.name.startsWith('emoji-java-') || it.name.startsWith('json-')
 		}
 				.collect { zipTree(it) }
 	}

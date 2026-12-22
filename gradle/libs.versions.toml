@@ -22,6 +22,8 @@ nimbus-oidc = "11.39"
 gson-neoforge-compatible = "2.10.1"
 jda = "5.3.2"
 jcodec = "0.2.5"
+emoji-java = "5.1.1"
+json = "20261213"
 java-websocket = "1.5.7"
 kotlin-stdlib = "2.5.0"
 slf4j = "2.0.6"
@@ -53,6 +55,8 @@ gson-neoforge-compatible = { module = "com.google.code.gson:gson", version.ref =
 jda = { module = "net.dv8tion:JDA", version.ref = "jda" }
 jcodec = { module = "org.jcodec:jcodec", version.ref = "jcodec" }
 jcodec-javase = { module = "org.jcodec:jcodec-javase", version.ref = "jcodec" }
+emoji-java = { module = "com.vdurmont:emoji-java", version.ref = "emoji-java" }
+json = { module = "org.json:json", version.ref = "json" }
 kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin-stdlib" }
 java-websocket = { module = "org.java-websocket:Java-WebSocket", version.ref = "java-websocket" }
 slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }

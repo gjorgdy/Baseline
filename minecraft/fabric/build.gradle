@@ -46,6 +46,8 @@ dependencies {
 	include libs.jcodec
 	include libs.jcodec.javase
 	include libs.webp.imageio
+	include libs.emoji.java
+	include libs.json
 	include libs.kotlin.stdlib
 	testImplementation libs.junit.jupiter
 	testRuntimeOnly libs.junit.platform.launcher

@@ -10,6 +10,8 @@ base {
 dependencies {
 	api project(':common:networking')
 	api project(':common:protocol')
+	implementation libs.emoji.java
+	implementation libs.json
 	implementation libs.jcodec
 	implementation libs.jcodec.javase
 	runtimeOnly libs.webp.imageio
