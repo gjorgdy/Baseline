@@ -143,3 +143,21 @@ Completed items moved from `TODO.md` on 2026-12-12.
 - [x] Automatically create versioned GitHub Releases when the version changes on `master`.
 - [x] Build and publish versioned and `latest` Central images to GitHub Container Registry.
 - [x] Build Central, Fabric, NeoForge, and Hytale JAR release assets and use `CHANGELOG.md` for release notes.
+
+## Completed items moved from TODO.md on 2026-12-22
+
+### Server status and uptime
+
+- [x] Change server uptime reporting to send the server start timestamp and calculate elapsed uptime on Central.
+- [x] Notify all admin users when a server goes offline after sending no status packets for one minute, without requiring a server-closed packet.
+
+### Discord and relay
+
+- [x] Investigate why Discord webhook event avatars still do not use the registered server profile picture correctly. Event webhook avatars use the source server's registered profile picture; chat messages retain platform player avatars.
+- [x] Group consecutive relay traffic messages in the webpanel when they have the same type and source.
+
+### Web admin and OAuth
+
+- [x] Show only the scope ID, not the `<scope name> (<scope id>)` format, in role dropdowns.
+- [x] Display roles in their configured color on the users page and in the role tree, using light gray when no color is set.
+- [x] Advise on a player-facing website where players can sign in to their linked account using OAuth.
