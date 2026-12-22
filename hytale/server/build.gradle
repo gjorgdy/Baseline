@@ -34,6 +34,7 @@ dependencies {
 	implementation(project(':common:client')) {
 		transitive = false
 	}
+	runtimeOnly libs.emoji.java
 	compileOnly "com.hypixel.hytale:Server:${hytaleServerVersion}"
 	testImplementation libs.junit.jupiter
 	testCompileOnly "com.hypixel.hytale:Server:${hytaleServerVersion}"
