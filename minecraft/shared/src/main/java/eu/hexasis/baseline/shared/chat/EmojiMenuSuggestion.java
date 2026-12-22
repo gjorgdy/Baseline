@@ -8,16 +8,22 @@ import eu.hexasis.baseline.client.chat.EmojiCompletion;
 public final class EmojiMenuSuggestion extends Suggestion {
 	private final String replacement;
 	private final String suggestionIcon;
+	private final String imageUrl;
 
 	public EmojiMenuSuggestion(StringRange range, EmojiCompletion completion) {
 		super(range, completion.shortcode());
 		replacement = completion.replacementText();
 		suggestionIcon = completion.suggestionIcon();
+		imageUrl = completion.imageUrl();
 	}
 
 	@Override
 	public String getText() {
-		return suggestionIcon.isEmpty() ? super.getText() : suggestionIcon + " " + super.getText();
+		return imageUrl != null ? "   " + super.getText() : suggestionIcon + " " + super.getText();
+	}
+
+	public String imageUrl() {
+		return imageUrl;
 	}
 
 	@Override
