@@ -114,6 +114,13 @@ abstract class ChatScreenMixin {
 		if (button != 0) {
 			return;
 		}
+		Style clickedStyle = Minecraft.getInstance().gui.getChat().getClickedComponentStyleAt(mouseX, mouseY);
+		ClickEvent clickEvent = clickedStyle == null ? null : clickedStyle.getClickEvent();
+		if (clickEvent != null && clickEvent.getAction() == ClickEvent.Action.OPEN_URL
+				&& EmojiRenderLayout.isEmojiImageUrl(clickEvent.getValue())) {
+			callback.setReturnValue(true);
+			return;
+		}
 		if (baseline$openScreenshotShareAction(mouseX, mouseY)) {
 			callback.setReturnValue(true);
 			return;
@@ -127,16 +134,6 @@ abstract class ChatScreenMixin {
 		ImagePreview preview = MediaPreviewHitboxes.find(mouseX, mouseY);
 		if (preview != null) {
 			Minecraft.getInstance().setScreen(new MediaViewerScreen((ChatScreen) (Object) this, preview));
-			callback.setReturnValue(true);
-		}
-	}
-
-	@Inject(method = "handleComponentClicked", at = @At("HEAD"), cancellable = true)
-	private void baseline$preventEmojiImageClick(Style style, boolean includeInsertion,
-			CallbackInfoReturnable<Boolean> callback) {
-		ClickEvent clickEvent = style.getClickEvent();
-		if (clickEvent != null && clickEvent.getAction() == ClickEvent.Action.OPEN_URL
-				&& EmojiRenderLayout.isEmojiImageUrl(clickEvent.getValue())) {
 			callback.setReturnValue(true);
 		}
 	}
