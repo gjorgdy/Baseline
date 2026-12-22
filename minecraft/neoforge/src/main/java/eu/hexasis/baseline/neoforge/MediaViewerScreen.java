@@ -66,6 +66,7 @@ public final class MediaViewerScreen extends Screen {
 
 	@Override
 	public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+		super.render(graphics, mouseX, mouseY, delta);
 		int panelWidth = panelWidth();
 		int panelLeft = (width - panelWidth) / 2;
 		int panelTop = panelTop();
@@ -86,7 +87,6 @@ public final class MediaViewerScreen extends Screen {
 		}
 
 		graphics.drawString(font, mediaDetails(), panelLeft + 12, detailsY(), 0xFFFFFFFF, true);
-		super.render(graphics, mouseX, mouseY, delta);
 		LegacyCursor.setPointingHand(false);
 	}
 

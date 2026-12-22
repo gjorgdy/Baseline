@@ -64,6 +64,7 @@ public final class MediaViewerScreen extends Screen {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+		super.extractRenderState(graphics, mouseX, mouseY, delta);
 		int panelWidth = panelWidth();
 		int panelLeft = (width - panelWidth) / 2;
 		int panelTop = panelTop();
@@ -86,7 +87,6 @@ public final class MediaViewerScreen extends Screen {
 		}
 
 		graphics.text(font, mediaDetails(), panelLeft + 12, detailsY(), 0xFFFFFFFF, true);
-		super.extractRenderState(graphics, mouseX, mouseY, delta);
 	}
 
 	@Override
