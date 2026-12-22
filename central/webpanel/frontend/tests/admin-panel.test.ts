@@ -1165,7 +1165,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(statisticsInfoButton.getAttribute("aria-label")).toBe("Player Stats privacy information");
     expect(statisticsInfoButton.getAttribute("aria-describedby")).toBe("statistics-privacy-tooltip");
     expect(statisticsFilter.querySelector("#statistics-privacy-tooltip").textContent)
-      .toContain("retained 180-day history");
+      .toContain("All time covers the retained 180-day history");
     expect(statisticsView.querySelector(".statistics-privacy-note")).toBeNull();
     await vi.waitFor(() => expect(target.querySelector("#statistics-summary").textContent)
       .toContain("Players online"));
@@ -1174,6 +1174,11 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelectorAll("#statistics-activity .activity-line")).toHaveLength(2);
     expect(target.querySelector("#statistics-activity-svg-description").textContent).toContain("3 active players, 2 joins");
     expect(target.querySelector("#statistics-player-sessions-panel")).not.toBeNull();
+    const statisticsRange = target.querySelector("#statistics-range");
+    expect(statisticsRange.value).toBe("all");
+    expect([...statisticsRange.options].some(option => option.value === "all" && option.textContent === "All time")).toBe(true);
+    await vi.waitFor(() => expect(requests.some(request => request.url.startsWith("/api/statistics?")
+      && new URL(request.url, window.location.origin).searchParams.get("range") === "all")).toBe(true));
 
     target.querySelector("#statistics-leaderboard-tab").click();
     await tick();
@@ -1202,7 +1207,6 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     target.querySelector("#statistics-overview-tab").click();
     await tick();
 
-    const statisticsRange = target.querySelector("#statistics-range");
     const statisticsServer = target.querySelector("#statistics-server");
     const statisticsUser = target.querySelector("#statistics-user");
     statisticsRange.value = "custom";
@@ -1240,8 +1244,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect([...target.querySelectorAll("#statistics-summary .stat")]
       .find(card => card.textContent.includes("Unique players")).hidden).toBe(true);
     statisticsFilter.querySelector("[data-clear-filters]").click();
-    await vi.waitFor(() => expect(requests.some(request => request.url === "/api/statistics?range=7d")).toBe(true));
-    expect(statisticsRange.value).toBe("7d");
+    await vi.waitFor(() => expect(requests.some(request => request.url === "/api/statistics?range=all")).toBe(true));
+    expect(statisticsRange.value).toBe("all");
     expect(target.querySelector("#statistics-start-date").value).toBe("");
     expect(target.querySelector("#statistics-end-date").value).toBe("");
     expect(statisticsServer.value).toBe("");

@@ -411,6 +411,13 @@ final class CentralAdminPanelServiceTest {
 			accounts.recordChatRelayVolume("discord", "Discord", start + 19_000, 2, 0);
 
 			CentralAdminPanelService service = createService(accounts);
+			long now = System.currentTimeMillis();
+			JsonObject allTimeStatistics = service.playerStatistics("all", null, null);
+			assertEquals("all", allTimeStatistics.get("range").getAsString());
+			assertTrue(allTimeStatistics.get("rangeStart").getAsLong() <= start);
+			assertTrue(allTimeStatistics.get("rangeStart").getAsLong()
+					>= now - AccountService.RETENTION_PERIOD_MILLIS - 1_000L);
+			assertEquals(3, allTimeStatistics.get("sessionCount").getAsLong());
 			JsonObject statistics = service.playerStatistics("7d", null, null);
 			assertEquals(2, statistics.get("uniquePlayers").getAsLong());
 			assertFalse(statistics.has("playerSessions"));

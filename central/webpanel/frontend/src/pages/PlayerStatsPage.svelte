@@ -12,7 +12,7 @@
     statistics: any;
     status: string;
   }>();
-  let range = $state("7d");
+  let range = $state("all");
   let startDate = $state("");
   let endDate = $state("");
   let serverId = $state("");
@@ -147,7 +147,7 @@
   }
 
   function clearFilters() {
-    range = "7d";
+    range = "all";
     startDate = "";
     endDate = "";
     serverId = "";
@@ -171,7 +171,7 @@
     <button type="button" class="quiet-button" data-clear-filters onclick={clearFilters}>Clear filters</button>
     <button id="refresh-statistics" class="quiet-button" type="button" onclick={refresh}>Refresh</button>
     <InfoTooltip label="Player Stats privacy information" tooltipId="statistics-privacy-tooltip">
-      Sessions are keyed by Baseline account; only Minecraft-linked accounts appear in the player filter. First-seen counts use the retained 180-day history. Selecting one player hides general unique-player and chat/relay aggregates. Active-session time is clipped to the selected date range.
+      Sessions are keyed by Baseline account; only Minecraft-linked accounts appear in the player filter. All time covers the retained 180-day history, and first-seen counts use that same history. Selecting one player hides general unique-player and chat/relay aggregates. Active-session time is clipped to the selected date range.
     </InfoTooltip>
   </form>
   <p id="statistics-status" class="muted" role="status" aria-live="polite">{status}</p>

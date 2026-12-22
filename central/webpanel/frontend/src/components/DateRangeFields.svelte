@@ -26,6 +26,7 @@
 
 <FilterField label="Date range" fieldId={`${idPrefix}-range`}>
   <select id={`${idPrefix}-range`} name="range" value={range} onchange={changeRange}>
+    <option value="all">All time</option>
     <option value="24h">Last 24 hours</option>
     <option value="7d">Last 7 days</option>
     <option value="30d">Last 30 days</option>

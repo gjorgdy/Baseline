@@ -11,7 +11,7 @@ const statisticsStatus = document.querySelector("#statistics-status");
 const statisticsSummary = document.querySelector("#statistics-summary");
 const activityList = document.querySelector("#statistics-activity");
 let latestRequest = 0;
-let currentFilters = { range: "7d", startDate: "", endDate: "", serverId: "", userId: "" };
+let currentFilters = { range: "all", startDate: "", endDate: "", serverId: "", userId: "" };
 
 function formatNumber(value) {
   return new Intl.NumberFormat().format(value || 0);

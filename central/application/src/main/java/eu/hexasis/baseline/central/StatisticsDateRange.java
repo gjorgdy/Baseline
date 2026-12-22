@@ -46,9 +46,13 @@ record StatisticsDateRange(String range, long startMillis, long endMillis) {
 		if (startDate != null || endDate != null) {
 			throw new IllegalArgumentException(subject + " startDate and endDate require range=custom");
 		}
+		if ("all".equals(range)) {
+			return new StatisticsDateRange(range,
+					Math.max(0, nowMillis - AccountService.RETENTION_PERIOD_MILLIS), nowMillis);
+		}
 		Long rangeMillis = PRESET_RANGES.get(range);
 		if (rangeMillis == null) {
-			throw new IllegalArgumentException(subject + " range must be 24h, 7d, 30d, 90d, or custom");
+			throw new IllegalArgumentException(subject + " range must be all, 24h, 7d, 30d, 90d, or custom");
 		}
 		return new StatisticsDateRange(range, Math.max(0, nowMillis - rangeMillis), nowMillis);
 	}
