@@ -25,7 +25,7 @@
     if (!events.length) return "Waiting for relay messages…";
     if (!filteredEvents.length) return `Showing 0 of ${events.length} recent relay messages.`;
     if (filteredEvents.length !== events.length) return `Showing ${filteredEvents.length} of ${events.length} recent relay messages in ${groups.length} entries.`;
-    if (groups.length !== filteredEvents.length) return `Showing ${events.length} recent relay messages in ${groups.length} entries; consecutive duplicates are grouped.`;
+    if (groups.length !== filteredEvents.length) return `Showing ${events.length} recent relay messages in ${groups.length} entries; consecutive messages with the same type and source are grouped.`;
     return `Showing ${events.length} recent relay message${events.length === 1 ? "" : "s"}.`;
   });
 
@@ -80,13 +80,17 @@
   function groupEvents(orderedEvents: any[]) {
     const result: any[] = [];
     for (const event of orderedEvents) {
-      const { id, timestamp, baselineRelayId, ...content } = event;
-      const signature = JSON.stringify(content);
+      const signature = JSON.stringify({ type: event.type ?? null, source: event.source ?? null });
       const previousGroup = result.at(-1);
       if (previousGroup?.signature === signature) previousGroup.events.push(event);
       else result.push({ signature, events: [event] });
     }
     return result;
+  }
+
+  function groupDirection(groupEvents: any[]) {
+    const direction = groupEvents[0].direction;
+    return groupEvents.every(event => event.direction === direction) ? direction : "Mixed";
   }
 
   function selectEvent(event: any) {
@@ -126,14 +130,15 @@
           {#each groups as group (group.events[0].baselineRelayId)}
             {@const event = group.events[0]}
             {@const repeatCount = group.events.length}
+            {@const direction = groupDirection(group.events)}
             <div class="traffic-list-item" role="listitem">
               <button class:selected={group.events.some(entry => entry.baselineRelayId === selectedEventId)} class="traffic-entry" type="button"
                       data-traffic-id={event.baselineRelayId}
-                      aria-label={`${event.timestamp}, ${event.type}, ${event.direction}, ${event.source}${repeatCount > 1 ? `, repeated ${repeatCount} consecutive times` : ""}`}
+                      aria-label={`${event.timestamp}, ${event.type}, ${direction}, ${event.source}${repeatCount > 1 ? `, ${repeatCount} consecutive messages with the same type and source` : ""}`}
                       onclick={() => selectEvent(event)}>
                 <time class="traffic-timestamp" datetime={event.timestamp || undefined}>{event.timestamp || "Unknown time"}</time>
                 <span class="traffic-type">{event.type || "Unknown"}</span>
-                <span class="traffic-direction">{event.direction || "Unknown"}</span>
+                <span class="traffic-direction">{direction || "Unknown"}</span>
                 <span class="traffic-source">{event.source || "Unknown source"}{#if repeatCount > 1}<span class="traffic-repeat-count">×{repeatCount}</span>{/if}</span>
               </button>
             </div>
@@ -144,7 +149,7 @@
     <Panel element="aside" title="Message data" titleId="relay-traffic-details-title" panelClass="relay-traffic-details-panel">
       <p id="relay-traffic-detail-meta" class="muted" role="status">
         {#if selectedEvent}
-          {selectedEvent.type} · {selectedEvent.direction} · {selectedEvent.source} · {selectedEvent.timestamp}{#if selectedGroup && selectedGroup.events.length > 1} · {selectedGroup.events.length} consecutive similar messages{/if}
+          {selectedEvent.type} · {selectedEvent.direction} · {selectedEvent.source} · {selectedEvent.timestamp}{#if selectedGroup && selectedGroup.events.length > 1} · {selectedGroup.events.length} consecutive messages with the same type and source{/if}
         {:else}Select a message to inspect its data.{/if}
       </p>
       <pre id="relay-traffic-details" hidden={!selectedEvent}>{selectedEvent ? JSON.stringify(selectedEvent.data, null, 2) : ""}</pre>

@@ -984,8 +984,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       data: { channel: "general", user: { nickname: "Alex" }, message: "hello relay" }
     });
     await vi.waitFor(() => expect(target.querySelector("#relay-traffic-list").textContent)
-      .toContain("×2"));
-    expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(2);
+      .toContain("×3"));
+    expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(1);
     const relayFilter = target.querySelector("#relay-traffic-filter");
     const relayServerFilter = target.querySelector("#relay-traffic-server-filter");
     const relayPlayerFilter = target.querySelector("#relay-traffic-player-filter");
@@ -1020,14 +1020,15 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     await tick();
     expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(1);
     relayFilter.reset();
-    await vi.waitFor(() => expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(2));
+    await vi.waitFor(() => expect(target.querySelectorAll("#relay-traffic-list .traffic-entry")).toHaveLength(1));
     expect(relayPlayerFilter.value).toBe("");
     expect(relayServerFilter.value).toBe("");
     expect(target.querySelector("#relay-traffic-type-filter").value).toBe("");
     target.querySelector("#relay-traffic-list button").click();
     await tick();
     expect(target.querySelector("#relay-traffic-details").textContent).toContain('"message": "hello relay"');
-    expect(target.querySelector("#relay-traffic-detail-meta").textContent).toContain("2 consecutive similar messages");
+    expect(target.querySelector("#relay-traffic-detail-meta").textContent)
+      .toContain("3 consecutive messages with the same type and source");
     const trafficAccessibility = await axe.run(trafficView, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
       rules: { "color-contrast": { enabled: false } }
