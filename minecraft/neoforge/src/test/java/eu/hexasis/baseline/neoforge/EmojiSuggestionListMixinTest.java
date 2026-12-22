@@ -5,10 +5,12 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class EmojiSuggestionListMixinTest {
 	@Test
@@ -23,5 +25,20 @@ class EmojiSuggestionListMixinTest {
 		assertNotNull(injection);
 		assertArrayEquals(new String[]{"render(Lnet/minecraft/client/gui/GuiGraphics;II)V"}, injection.method());
 		assertEquals("TAIL", injection.at()[0].value());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-EMJ-013")
+	void appliesEmojiSuggestionsWhenTheirIconIsClicked() throws ReflectiveOperationException {
+		Class<?> mixin = Class.forName(
+				"eu.hexasis.baseline.neoforge.mixin.client.EmojiSuggestionListMixin", false, getClass().getClassLoader());
+		var clickHook = mixin.getDeclaredMethod("baseline$insertEmojiOnIconClick",
+				int.class, int.class, int.class, CallbackInfoReturnable.class);
+		Inject injection = clickHook.getAnnotation(Inject.class);
+
+		assertNotNull(injection);
+		assertArrayEquals(new String[]{"mouseClicked(III)Z"}, injection.method());
+		assertEquals("HEAD", injection.at()[0].value());
+		assertTrue(injection.cancellable());
 	}
 }
