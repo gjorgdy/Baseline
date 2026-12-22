@@ -34,6 +34,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -49,7 +50,6 @@ abstract class ChatScreenMixin {
 	@Unique private MentionCompletionState baseline$mentionState;
 	@Unique private EmojiCompletionState baseline$emojiState;
 	@Unique private boolean baseline$nativeSuggestionsVisible;
-	@Unique private boolean baseline$replacingCompletedEmoji;
 
 	@Inject(method = "init", at = @At("TAIL"), remap = false)
 	private void baseline$registerMentionSuggestionHandler(CallbackInfo callback) {
@@ -74,10 +74,6 @@ abstract class ChatScreenMixin {
 
 	@Inject(method = "onEdited(Ljava/lang/String;)V", at = @At("TAIL"), remap = false)
 	private void baseline$trackMentionInput(String value, CallbackInfo callback) {
-		if (baseline$replacingCompletedEmoji) {
-			return;
-		}
-		baseline$replaceCompletedEmoji();
 		baseline$refreshCompletionStates();
 		baseline$showNativeSuggestions();
 	}
@@ -96,6 +92,12 @@ abstract class ChatScreenMixin {
 		callback.setReturnValue(true);
 	}
 
+	@ModifyVariable(method = "handleChatInput(Ljava/lang/String;Z)V", at = @At("HEAD"),
+			argsOnly = true, ordinal = 0, remap = false)
+	private String baseline$replaceEmojiShortcodesForSending(String message) {
+		return baseline$emojiState().replaceShortcodesForSending(message);
+	}
+
 	@Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V",
 			at = @At("TAIL"), remap = false)
 	private void baseline$updateMentionSuggestions(
@@ -109,6 +111,12 @@ abstract class ChatScreenMixin {
 			CallbackInfoReturnable<Boolean> callback) {
 		baseline$refreshCompletionStates();
 		if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) {
+			return;
+		}
+		String emojiInputText = MediaPreviewHitboxes.findEmojiInputText(event.x(), event.y());
+		if (emojiInputText != null) {
+			input.insertText(emojiInputText);
+			callback.setReturnValue(true);
 			return;
 		}
 		String url = MediaPreviewHitboxes.findUrl(event.x(), event.y());
@@ -133,6 +141,10 @@ abstract class ChatScreenMixin {
 		}
 		URI uri = openUrl.uri();
 		if (EmojiRenderLayout.isEmojiImageUrl(uri.toString())) {
+			String emojiInputText = style.getInsertion();
+			if (emojiInputText != null) {
+				input.insertText(emojiInputText);
+			}
 			callback.setReturnValue(true);
 			return;
 		}
@@ -174,7 +186,6 @@ abstract class ChatScreenMixin {
 
 	@Unique
 	private void baseline$refreshCompletionStates() {
-		baseline$replaceCompletedEmoji();
 		MentionCompletionState state = baseline$mentionState();
 		EmojiCompletionState emojiState = baseline$emojiState();
 		emojiState.update(input.getValue(), input.getCursorPosition());
@@ -189,25 +200,6 @@ abstract class ChatScreenMixin {
 		}
 	}
 
-	@Unique
-	private void baseline$replaceCompletedEmoji() {
-		if (baseline$replacingCompletedEmoji) {
-			return;
-		}
-		String value = input.getValue();
-		int cursorPosition = input.getCursorPosition();
-		String replacedValue = baseline$emojiState().replaceCompletedEmojiAtCursor(value, cursorPosition);
-		if (replacedValue == null) {
-			return;
-		}
-		baseline$replacingCompletedEmoji = true;
-		try {
-			input.setValue(replacedValue);
-			input.setCursorPosition(cursorPosition + replacedValue.length() - value.length());
-		} finally {
-			baseline$replacingCompletedEmoji = false;
-		}
-	}
 
 	@Unique
 	private void baseline$showNativeSuggestions() {

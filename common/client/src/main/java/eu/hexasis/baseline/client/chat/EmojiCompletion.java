@@ -28,11 +28,12 @@ public record EmojiCompletion(String alias, String unicode, String imageUrl) {
 
 	/** Returns the text shown before the shortcode in the native suggestion list. */
 	public String suggestionIcon() {
-		return unicode == null || unicode.isEmpty() ? "" : unicode;
+		return imageUrl != null || unicode == null || unicode.isEmpty() ? "" : unicode;
 	}
 
 	/** Returns the replacement text, preserving custom emoji as a validated image marker. */
 	public String replacementText() {
-		return imageUrl == null ? unicode : "[" + shortcode() + "](" + imageUrl + ")";
+		return imageUrl == null || UnicodeEmoji.isImageUrl(imageUrl)
+				? unicode : "[" + shortcode() + "](" + imageUrl + ")";
 	}
 }

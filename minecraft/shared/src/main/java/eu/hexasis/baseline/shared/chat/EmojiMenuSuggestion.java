@@ -4,7 +4,7 @@ import com.mojang.brigadier.context.StringRange;
 import com.mojang.brigadier.suggestion.Suggestion;
 import eu.hexasis.baseline.client.chat.EmojiCompletion;
 
-/** Displays an emoji beside its shortcode and applies the emoji's chat representation. */
+/** Displays an emoji beside its shortcode and applies the shortcode to the input. */
 public final class EmojiMenuSuggestion extends Suggestion {
 	private final String replacement;
 	private final String suggestionIcon;
@@ -12,7 +12,7 @@ public final class EmojiMenuSuggestion extends Suggestion {
 
 	public EmojiMenuSuggestion(StringRange range, EmojiCompletion completion) {
 		super(range, completion.shortcode());
-		replacement = completion.replacementText();
+		replacement = completion.shortcode();
 		suggestionIcon = completion.suggestionIcon();
 		imageUrl = completion.imageUrl();
 	}

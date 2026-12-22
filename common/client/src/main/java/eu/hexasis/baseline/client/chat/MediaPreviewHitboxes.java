@@ -4,6 +4,7 @@ import java.util.List;
 
 public final class MediaPreviewHitboxes {
 	private static volatile List<MediaPreviewHitbox> visibleHitboxes = List.of();
+	private static volatile List<EmojiClickTarget> visibleEmojiClickTargets = List.of();
 	private static volatile List<MediaPreviewHoverTarget> visibleHoverTargets = List.of();
 
 	private MediaPreviewHitboxes() {
@@ -15,7 +16,23 @@ public final class MediaPreviewHitboxes {
 
 	public static void clear() {
 		visibleHitboxes = List.of();
+		visibleEmojiClickTargets = List.of();
 		visibleHoverTargets = List.of();
+	}
+
+	public static void replaceEmojiClickTargets(List<EmojiClickTarget> clickTargets) {
+		visibleEmojiClickTargets = List.copyOf(clickTargets);
+	}
+
+	public static String findEmojiInputText(double mouseX, double mouseY) {
+		List<EmojiClickTarget> currentClickTargets = visibleEmojiClickTargets;
+		for (int index = currentClickTargets.size() - 1; index >= 0; index--) {
+			EmojiClickTarget target = currentClickTargets.get(index);
+			if (target.contains(mouseX, mouseY)) {
+				return target.inputText();
+			}
+		}
+		return null;
 	}
 
 	public static void replaceHoverTargets(List<MediaPreviewHoverTarget> hoverTargets) {

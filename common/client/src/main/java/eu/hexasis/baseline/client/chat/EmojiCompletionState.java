@@ -2,6 +2,7 @@ package eu.hexasis.baseline.client.chat;
 
 import com.vdurmont.emoji.Emoji;
 import com.vdurmont.emoji.EmojiManager;
+import eu.hexasis.baseline.protocol.UnicodeEmoji;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -96,29 +97,58 @@ public final class EmojiCompletionState {
 		return tokenEnd;
 	}
 
-	/** Replaces a completed known shortcode immediately before the cursor with its Unicode emoji. */
-	public String replaceCompletedEmojiAtCursor(String text, int cursorPosition) {
-		if (text == null || cursorPosition < 3 || cursorPosition > text.length()
-				|| text.charAt(cursorPosition - 1) != ':') {
-			return null;
+	/** Replaces recognized shortcodes with their chat representation immediately before submission. */
+	public String replaceShortcodesForSending(String text) {
+		if (text == null || text.isEmpty()) {
+			return text;
 		}
-		int start = text.lastIndexOf(':', cursorPosition - 2);
-		if (start < 0 || (start > 0 && isAliasCharacter(text.charAt(start - 1)))) {
-			return null;
+
+		StringBuilder replaced = null;
+		int copiedThrough = 0;
+		for (int start = text.indexOf(':'); start >= 0; start = text.indexOf(':', start + 1)) {
+			int end = text.indexOf(':', start + 1);
+			if (end < 0) {
+				break;
+			}
+			if (start > 0 && isAliasCharacter(text.charAt(start - 1))) {
+				start = end;
+				continue;
+			}
+			if (isMarkdownEmojiLink(text, start, end)) {
+				start = end;
+				continue;
+			}
+			String alias = text.substring(start + 1, end);
+			if (!isValidAlias(alias)) {
+				start = end;
+				continue;
+			}
+			EmojiCompletion completion = completionForAlias(alias);
+			if (completion == null) {
+				start = end;
+				continue;
+			}
+			if (replaced == null) {
+				replaced = new StringBuilder(text.length());
+			}
+			replaced.append(text, copiedThrough, start).append(completion.replacementText());
+			copiedThrough = end + 1;
+			start = end;
 		}
-		String alias = text.substring(start + 1, cursorPosition - 1);
-		if (!isValidAlias(alias)) {
-			return null;
-		}
+		return replaced == null ? text : replaced.append(text, copiedThrough, text.length()).toString();
+	}
+
+	private static EmojiCompletion completionForAlias(String alias) {
 		EmojiCompletion completion = EMOJIS_BY_ALIAS.get(alias.toLowerCase(Locale.ROOT));
 		var guildEmoji = DiscordGuildEmojiRegistry.findByName(alias);
-		if (guildEmoji != null) {
-			completion = new EmojiCompletion(guildEmoji.name(), null, guildEmoji.imageUrl());
-		}
-		if (completion == null) {
-			return null;
-		}
-		return text.substring(0, start) + completion.replacementText() + text.substring(cursorPosition);
+		return guildEmoji == null
+				? completion
+				: new EmojiCompletion(guildEmoji.name(), null, guildEmoji.imageUrl());
+	}
+
+	private static boolean isMarkdownEmojiLink(String text, int start, int end) {
+		return start > 0 && text.charAt(start - 1) == '[' && end + 2 < text.length()
+				&& text.charAt(end + 1) == ']' && text.charAt(end + 2) == '(';
 	}
 
 	/** Returns the longest known Unicode emoji sequence beginning at the supplied UTF-16 offset. */
@@ -164,9 +194,14 @@ public final class EmojiCompletionState {
 	private static List<EmojiCompletion> loadEmojis() {
 		Map<String, EmojiCompletion> emojis = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 		for (Emoji emoji : EmojiManager.getAll()) {
+			String unicode = emoji.getUnicode();
+			if (unicode == null || unicode.isEmpty()) {
+				continue;
+			}
+			String imageUrl = UnicodeEmoji.imageUrl(unicode);
 			for (String alias : emoji.getAliases()) {
 				if (isValidAlias(alias)) {
-					emojis.putIfAbsent(alias, new EmojiCompletion(alias, emoji.getUnicode()));
+					emojis.putIfAbsent(alias, new EmojiCompletion(alias, unicode, imageUrl));
 				}
 			}
 		}

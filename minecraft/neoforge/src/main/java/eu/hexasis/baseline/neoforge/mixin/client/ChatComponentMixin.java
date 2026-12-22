@@ -3,6 +3,7 @@ package eu.hexasis.baseline.neoforge.mixin.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.llamalad7.mixinextras.sugar.Local;
 import eu.hexasis.baseline.client.chat.ChannelPolicy;
+import eu.hexasis.baseline.client.chat.EmojiClickTarget;
 import eu.hexasis.baseline.client.chat.EmojiRenderLayout;
 import eu.hexasis.baseline.client.chat.EventDisplayPolicy;
 import eu.hexasis.baseline.client.chat.ImagePreview;
@@ -326,6 +327,7 @@ abstract class ChatComponentMixin {
 		}
 		Map<Integer, Integer> usedRanges = new HashMap<>();
 		List<MediaPreviewHitbox> hitboxes = new ArrayList<>();
+		List<EmojiClickTarget> emojiClickTargets = new ArrayList<>();
 		List<MediaPreviewHoverTarget> hoverTargets = new ArrayList<>();
 
 		for (GuiMessage message : baseline$getAllMessages()) {
@@ -422,6 +424,11 @@ abstract class ChatComponentMixin {
 					int hitboxTop = Math.max(top, clipTop);
 					int hitboxRight = Math.min(imageX + scaledWidth, clipRight);
 					int hitboxBottom = Math.min(top + scaledHeight, screenBottom);
+					EmojiClickTarget emojiClickTarget = EmojiClickTarget.clipped(
+							imageX, top, scaledWidth, scaledHeight,
+							clipLeft, clipTop, clipRight, screenBottom,
+							baseline$emojiInputText(message.content(), mediaSlot.url()));
+					if (emojiClickTarget != null) emojiClickTargets.add(emojiClickTarget);
 					MediaPreviewHoverTarget hoverTarget = MediaPreviewHoverTarget.clippedEmojiImage(
 							imageX, top, scaledWidth, scaledHeight,
 							clipLeft, clipTop, clipRight, screenBottom, mediaSlot.url());
@@ -482,8 +489,10 @@ abstract class ChatComponentMixin {
 		}
 		if (focused && minecraft.screen instanceof ChatScreen) {
 			MediaPreviewHitboxes.replace(hitboxes);
+			MediaPreviewHitboxes.replaceEmojiClickTargets(emojiClickTargets);
 			MediaPreviewHitboxes.replaceHoverTargets(hoverTargets);
-			LegacyCursor.setPointingHand(MediaPreviewHitboxes.findHitbox(mouseX, mouseY) != null);
+			LegacyCursor.setPointingHand(MediaPreviewHitboxes.findHitbox(mouseX, mouseY) != null
+					|| MediaPreviewHitboxes.findEmojiInputText(mouseX, mouseY) != null);
 		} else {
 			MediaPreviewHitboxes.clear();
 			LegacyCursor.setPointingHand(false);
@@ -496,6 +505,15 @@ abstract class ChatComponentMixin {
 
 	private static List<MediaPreviewSlot> baseline$mediaSlots(Component component) {
 		return ImagePreviews.findSlots(List.of(component.getString()), baseline$additionalMediaUrls(component));
+	}
+
+	private static String baseline$emojiInputText(Component component, String url) {
+		for (ClickableLink inlineImage : baseline$inlineImageLinks(component)) {
+			if (inlineImage.url().equals(url)) {
+				return EmojiRenderLayout.chatInputForImageUrl(url, inlineImage.text());
+			}
+		}
+		return EmojiRenderLayout.chatInputForImageUrl(url, null);
 	}
 
 	private static int baseline$mediaSlotCount(Component component) {
@@ -771,6 +789,10 @@ abstract class ChatComponentMixin {
 			if (clickEvent != null && clickEvent.getAction() == ClickEvent.Action.OPEN_URL) {
 				String url = clickEvent.getValue();
 				String hoverText = EmojiRenderLayout.hoverTextForImageUrl(url);
+				String inputText = EmojiRenderLayout.chatInputForImageUrl(url, text);
+				if (inputText != null) {
+					renderedStyle = renderedStyle.withInsertion(inputText);
+				}
 				if (hoverText != null) {
 					renderedStyle = style.withUnderlined(false).withHoverEvent(
 							new net.minecraft.network.chat.HoverEvent(

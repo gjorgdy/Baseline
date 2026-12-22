@@ -1,6 +1,7 @@
 package eu.hexasis.baseline.client.chat;
 
 import eu.hexasis.baseline.protocol.BaselineDiscordEmoji;
+import eu.hexasis.baseline.protocol.UnicodeEmoji;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -26,13 +27,29 @@ final class EmojiCompletionStateTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-EMJ-017")
+	void providesTwemojiArtworkForUnicodeSuggestions() {
+		EmojiCompletionState state = new EmojiCompletionState();
+		String input = ":watermelon";
+
+		state.update(input, input.length());
+
+		EmojiCompletion watermelon = state.suggestions().stream()
+				.filter(suggestion -> suggestion.alias().equals("watermelon"))
+				.findFirst()
+				.orElseThrow();
+		assertEquals(UnicodeEmoji.imageUrl("\uD83C\uDF49"), watermelon.imageUrl());
+		assertEquals("", watermelon.suggestionIcon());
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-EMJ-002")
-	void replacesCompletedKnownShortcodesAndPreservesSurroundingText() {
+	void replacesKnownShortcodesForSendingAndPreservesSurroundingText() {
 		EmojiCompletionState state = new EmojiCompletionState();
 		String input = "hello :skull:!";
 
-		assertEquals("hello 💀!", state.replaceCompletedEmojiAtCursor(input, input.indexOf('!')));
-		assertNull(state.replaceCompletedEmojiAtCursor("hello :unknown:", "hello :unknown:".length()));
+		assertEquals("hello 💀!", state.replaceShortcodesForSending(input));
+		assertNull(state.replaceShortcodesForSending(null));
 	}
 
 	@Test
@@ -44,7 +61,7 @@ final class EmojiCompletionStateTest {
 		state.update(embeddedToken, embeddedToken.length());
 
 		assertFalse(state.isVisible());
-		assertNull(state.replaceCompletedEmojiAtCursor("hello :skull:!", "hello :skull:!".length()));
+		assertEquals("word:skull: :unknown:", state.replaceShortcodesForSending("word:skull: :unknown:"));
 	}
 
 	@Test
@@ -63,7 +80,7 @@ final class EmojiCompletionStateTest {
 
 			assertTrue(state.suggestions().stream().anyMatch(suggestion -> suggestion.alias().equals("party_wave")));
 			assertEquals("[:party_wave:](https://cdn.discordapp.com/emojis/123456789012345678.gif?size=64)",
-					state.replaceCompletedEmojiAtCursor(":party_wave:", ":party_wave:".length()));
+					state.replaceShortcodesForSending(":party_wave:"));
 		} finally {
 			DiscordGuildEmojiRegistry.clear();
 		}

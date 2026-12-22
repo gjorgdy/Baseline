@@ -11,12 +11,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 final class EmojiMenuSuggestionTest {
 	@Test
 	@Tag("TestID=VCS-UT-EMJ-004")
-	void displaysTheEmojiBesideItsShortcodeAndAppliesOnlyTheUnicodeCharacter() {
+	void displaysTheEmojiBesideItsShortcodeAndKeepsTheShortcodeInInput() {
 		EmojiMenuSuggestion suggestion = new EmojiMenuSuggestion(
 				StringRange.between(2, 9), new EmojiCompletion("skull", "💀"));
 
 		assertEquals("💀 :skull:", suggestion.getText());
-		assertEquals("a 💀 z", suggestion.apply("a :skull: z"));
+		assertEquals("a :skull: z", suggestion.apply("a :skull: z"));
 	}
 
 	@Test
@@ -28,6 +28,6 @@ final class EmojiMenuSuggestionTest {
 
 		assertEquals("   :party:", suggestion.getText());
 		assertEquals(imageUrl, suggestion.imageUrl());
-		assertEquals("[:party:](" + imageUrl + ")", suggestion.apply(":party:"));
+		assertEquals(":party:", suggestion.apply(":party:"));
 	}
 }

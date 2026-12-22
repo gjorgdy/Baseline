@@ -27,6 +27,17 @@ public final class EmojiRenderLayout {
 		return completion != null && completion.unicode().equals(unicode) ? completion.shortcode() : null;
 	}
 
+	/** Returns the shortcode that selecting rendered emoji artwork should insert into the input. */
+	public static String chatInputForImageUrl(String url, String label) {
+		if (DiscordEmoji.isImageUrl(url)) {
+			return DiscordEmoji.isLink(label, url) ? label : null;
+		}
+		if (!UnicodeEmoji.isImageUrl(url)) {
+			return null;
+		}
+		return UnicodeEmoji.isLink(label, url) ? label : hoverTextForImageUrl(url);
+	}
+
 	/** Returns whether a rendered media image should receive an interactive hitbox. */
 	public static boolean shouldCreateMediaHitbox(String url) {
 		return url != null && !isEmojiImageUrl(url);
