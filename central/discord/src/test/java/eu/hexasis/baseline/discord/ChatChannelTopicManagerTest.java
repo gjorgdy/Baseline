@@ -1,7 +1,9 @@
 package eu.hexasis.baseline.discord;
 
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
+import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import net.dv8tion.jda.api.managers.channel.concrete.TextChannelManager;
 import org.junit.jupiter.api.Tag;
@@ -9,10 +11,12 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,7 +40,11 @@ final class ChatChannelTopicManagerTest {
 				otherServerChannelId, textChannel(otherServerChannelId, otherServerTopic),
 				globalChannelId, textChannel(globalChannelId, globalTopic));
 		Guild guild = proxy(Guild.class, (ignored, method, arguments) ->
-				method.getName().equals("getTextChannelById") ? channels.get(arguments[0]) : null);
+				switch (method.getName()) {
+					case "getTextChannelById" -> channels.get(arguments[0]);
+					case "getSelfMember" -> memberWithTopicPermission(true);
+					default -> null;
+				});
 		AccountStore accounts = proxy(AccountStore.class, (ignored, method, arguments) -> switch (method.getName()) {
 			case "globalServerId" -> "baseline";
 			case "serverDisplayNames" -> Map.of("survival", "Survival", "creative", "Creative");
@@ -68,6 +76,45 @@ final class ChatChannelTopicManagerTest {
 		assertEquals("Survival rules ⠀⠀|⠀⠀Server was last online 2 minutes ago", firstTopic.get());
 		assertTrue(otherServerTopic.get().startsWith("Other server ⠀⠀|⠀⠀Server was last online "));
 		manager.close();
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-TOP-004")
+	void reportsMissingManageChannelPermissionInsteadOfAttemptingTopicEdit() {
+		String channelId = "123456789012345678";
+		AtomicReference<String> topic = new AtomicReference<>("Welcome");
+		AtomicBoolean canManageTopic = new AtomicBoolean(false);
+		TextChannel channel = textChannel(channelId, topic);
+		Member botMember = memberWithTopicPermission(canManageTopic);
+		Guild guild = proxy(Guild.class, (ignored, method, arguments) -> switch (method.getName()) {
+			case "getTextChannelById" -> channel;
+			case "getSelfMember" -> botMember;
+			default -> null;
+		});
+		AccountStore accounts = proxy(AccountStore.class, (ignored, method, arguments) -> switch (method.getName()) {
+			case "globalServerId" -> "baseline";
+			case "serverDisplayNames" -> Map.of("survival", "Survival");
+			case "discordChannelMappings" -> Map.of("survival/general",
+					new AccountStore.ChannelMapping(channelId, null, null));
+			default -> null;
+		});
+		Warnings warnings = new Warnings(new Configuration(false, null, null, Set.of(), null, null));
+		ChatChannelTopicManager manager = new ChatChannelTopicManager(accounts, warnings, guild, "baseline/general");
+		manager.synchronize();
+
+		BaselineServerStatus status = new BaselineServerStatus("survival", "Survival", 3_600, 20,
+				List.of(new BaselineServerStatus.Player(new UUID(0, 1), "Alex")));
+		manager.update(status);
+		manager.update(status);
+
+		assertEquals("Welcome", topic.get());
+		assertEquals(1, warnings.recentDiagnostics().size());
+		assertTrue(warnings.recentDiagnostics().getFirst().message().contains("Manage Channels"));
+
+		canManageTopic.set(true);
+		manager.update(status);
+
+		assertEquals("Welcome ⠀⠀|⠀⠀Online: Alex", topic.get());
 	}
 
 	@Test
@@ -112,5 +159,17 @@ final class ChatChannelTopicManagerTest {
 
 	private static <T> T proxy(Class<T> type, InvocationHandler handler) {
 		return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, handler));
+	}
+
+	private static Member memberWithTopicPermission(boolean canManageTopic) {
+		return memberWithTopicPermission(new AtomicBoolean(canManageTopic));
+	}
+
+	private static Member memberWithTopicPermission(AtomicBoolean canManageTopic) {
+		return proxy(Member.class, (ignored, method, arguments) ->
+				method.getName().equals("hasPermission")
+						&& Arrays.stream((Permission[]) arguments[arguments.length - 1])
+								.anyMatch(permission -> permission == Permission.MANAGE_CHANNEL)
+						&& canManageTopic.get());
 	}
 }

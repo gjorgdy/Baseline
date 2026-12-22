@@ -1,16 +1,20 @@
 package eu.hexasis.baseline.discord;
 
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
+import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -28,6 +32,7 @@ final class ChatChannelTopicManager implements AutoCloseable {
 	private final Map<String, Map<String, TextChannel>> channelsByServer = new HashMap<>();
 	private final Map<String, ServerStatus> statuses = new HashMap<>();
 	private final Map<String, TopicState> topicStates = new HashMap<>();
+	private final Set<String> warnedTopicPermissionChannels = new HashSet<>();
 	private ScheduledExecutorService refresher;
 
 	ChatChannelTopicManager(AccountStore accounts, Warnings warnings, Guild guild, String globalChannel) {
@@ -141,6 +146,15 @@ final class ChatChannelTopicManager implements AutoCloseable {
 
 	private void updateTopic(TextChannel channel, String serverId, String status) {
 		String channelId = channel.getId();
+		Member selfMember = guild.getSelfMember();
+		if (selfMember == null || !selfMember.hasPermission(channel, Permission.MANAGE_CHANNEL)) {
+			if (warnedTopicPermissionChannels.add(channelId)) {
+				warnings.warn("Discord bot lacks Manage Channels permission for mapped channel " + channelId
+						+ "; its topic cannot be updated.");
+			}
+			return;
+		}
+		warnedTopicPermissionChannels.remove(channelId);
 		String currentTopic = channel.getTopic();
 		TopicState topicState = topicStates.get(channelId);
 		if (topicState == null) {
