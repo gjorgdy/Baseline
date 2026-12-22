@@ -1,0 +1,8 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Neoforge" type="CompoundRunConfigurationType">
+    <toRun name="neoforge - Client" type="Application" />
+    <toRun name="neoforge - Server" type="Application" />
+    <toRun name="Baseline [:central:bootstrap:run]" type="GradleRunConfiguration" />
+    <method v="2" />
+  </configuration>
+</component>

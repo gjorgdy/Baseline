@@ -1,6 +1,6 @@
 <component name="ProjectRunConfigurationManager">
   <configuration default="false" name="Fabric" type="CompoundRunConfigurationType">
-    <toRun name="Baseline [:central:run]" type="GradleRunConfiguration" />
+    <toRun name="Baseline [:central:bootstrap:run]" type="GradleRunConfiguration" />
     <toRun name="Baseline [:minecraft:fabric:runClient]" type="GradleRunConfiguration" />
     <toRun name="Baseline [:minecraft:fabric:runServer]" type="GradleRunConfiguration" />
     <method v="2" />
