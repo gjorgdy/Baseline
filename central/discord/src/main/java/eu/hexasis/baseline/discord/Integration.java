@@ -40,6 +40,7 @@ public final class Integration implements AutoCloseable {
 	private Runnable serverChangeListener;
 	private WebhookSender webhookSender;
 	private StatusManager statusManager;
+	private BotUptimePresence botUptimePresence;
 	private long cachedOnlineUserCount;
 	private long onlineUserCountUpdatedAtNanos;
 	private boolean onlineUserCountCached;
@@ -66,6 +67,8 @@ public final class Integration implements AutoCloseable {
 				.setMemberCachePolicy(MemberCachePolicy.ALL)
 				.build()
 				.awaitReady();
+		botUptimePresence = new BotUptimePresence(jda, warnings);
+		botUptimePresence.start();
 		Guild guild = jda.getGuildById(configuration.guildId());
 		if (guild == null) {
 			close();
@@ -363,6 +366,9 @@ public final class Integration implements AutoCloseable {
 		}
 		if (statusManager != null) {
 			statusManager.close();
+		}
+		if (botUptimePresence != null) {
+			botUptimePresence.close();
 		}
 		if (listeners != null) {
 			listeners.close();
