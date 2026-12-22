@@ -35,13 +35,15 @@ final class EmojiRenderLayoutTest {
 
 	@Test
 	@Tag("TestID=VCS-UT-EMJ-006")
-	void showsEmojiIdsOnHoverWithoutMakingEmojiImagesInteractive() {
+	void showsEmojiShortcodesOnHoverWithoutMakingEmojiImagesInteractive() {
 		String discordEmojiUrl = DiscordEmoji.imageUrl("123456789012345678", false);
 		String unicodeEmojiUrl = UnicodeEmoji.imageUrl("💀");
+		String watermelonEmojiUrl = UnicodeEmoji.imageUrl("🍉");
 		String imageUrl = "https://example.com/image.png";
 
 		assertEquals(":123456789012345678:", EmojiRenderLayout.hoverTextForImageUrl(discordEmojiUrl));
-		assertEquals(":1f480:", EmojiRenderLayout.hoverTextForImageUrl(unicodeEmojiUrl));
+		assertEquals(":skull:", EmojiRenderLayout.hoverTextForImageUrl(unicodeEmojiUrl));
+		assertEquals(":watermelon:", EmojiRenderLayout.hoverTextForImageUrl(watermelonEmojiUrl));
 		assertNull(EmojiRenderLayout.hoverTextForImageUrl(imageUrl));
 		assertFalse(EmojiRenderLayout.shouldCreateMediaHitbox(discordEmojiUrl));
 		assertFalse(EmojiRenderLayout.shouldCreateMediaHitbox(unicodeEmojiUrl));
