@@ -173,6 +173,7 @@ final class RelayClientConnection {
 					"general_channel_name", chatScopes.generalChannelName())));
 			relay.clients.put(id, this);
 		}
+		relay.recordServerRegistration(id, name, System.currentTimeMillis());
 		relay.syncInitialState(this);
 		if (authenticated) {
 			sendWhitelistSnapshot();

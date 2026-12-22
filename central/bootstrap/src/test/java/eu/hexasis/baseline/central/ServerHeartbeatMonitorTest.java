@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class ServerHeartbeatMonitorTest {
@@ -32,5 +33,16 @@ final class ServerHeartbeatMonitorTest {
 
 		assertTrue(monitor.claimOfflineServers(129_999).isEmpty());
 		assertEquals(List.of(Map.entry("survival", "Survival")), monitor.claimOfflineServers(130_000));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-HBT-003")
+	void monitorsNewServersBeforeTheirFirstStatusPacket() {
+		ServerHeartbeatMonitor monitor = new ServerHeartbeatMonitor();
+		monitor.recordServerRegistration("fabric", "Fabric", 1_000);
+
+		assertNull(monitor.lastHeartbeatAtMillis("fabric"));
+		assertTrue(monitor.claimOfflineServers(60_999).isEmpty());
+		assertEquals(List.of(Map.entry("fabric", "Fabric")), monitor.claimOfflineServers(61_000));
 	}
 }

@@ -202,6 +202,10 @@ final class RelaySocketServer extends WebSocketServer {
 		serverHeartbeats.recordHeartbeat(serverId, serverName, heartbeatAtMillis);
 	}
 
+	void recordServerRegistration(String serverId, String serverName, long registeredAtMillis) {
+		serverHeartbeats.recordServerRegistration(serverId, serverName, registeredAtMillis);
+	}
+
 	private void checkStaleServerHeartbeats() {
 		Integration discord = discordModule.get();
 		if (discord == null || !discord.isConnected()) {
