@@ -4,6 +4,7 @@ import java.util.List;
 
 public final class MediaPreviewHitboxes {
 	private static volatile List<MediaPreviewHitbox> visibleHitboxes = List.of();
+	private static volatile List<MediaPreviewHoverTarget> visibleHoverTargets = List.of();
 
 	private MediaPreviewHitboxes() {
 	}
@@ -14,6 +15,22 @@ public final class MediaPreviewHitboxes {
 
 	public static void clear() {
 		visibleHitboxes = List.of();
+		visibleHoverTargets = List.of();
+	}
+
+	public static void replaceHoverTargets(List<MediaPreviewHoverTarget> hoverTargets) {
+		visibleHoverTargets = List.copyOf(hoverTargets);
+	}
+
+	public static String findHoverText(double mouseX, double mouseY) {
+		List<MediaPreviewHoverTarget> currentHoverTargets = visibleHoverTargets;
+		for (int index = currentHoverTargets.size() - 1; index >= 0; index--) {
+			MediaPreviewHoverTarget target = currentHoverTargets.get(index);
+			if (target.contains(mouseX, mouseY)) {
+				return target.hoverText();
+			}
+		}
+		return null;
 	}
 
 	public static ImagePreview find(double mouseX, double mouseY) {

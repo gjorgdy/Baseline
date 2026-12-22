@@ -9,6 +9,7 @@ import eu.hexasis.baseline.client.chat.ImagePreview;
 import eu.hexasis.baseline.client.chat.ImagePreviews;
 import eu.hexasis.baseline.client.chat.MediaPreviewHitbox;
 import eu.hexasis.baseline.client.chat.MediaPreviewHitboxes;
+import eu.hexasis.baseline.client.chat.MediaPreviewHoverTarget;
 import eu.hexasis.baseline.client.chat.MediaPreviewLineLayout;
 import eu.hexasis.baseline.client.chat.MediaPreviewSlot;
 import eu.hexasis.baseline.client.chat.PreviewRowBounds;
@@ -325,6 +326,7 @@ abstract class ChatComponentMixin {
 		}
 		Map<Integer, Integer> usedRanges = new HashMap<>();
 		List<MediaPreviewHitbox> hitboxes = new ArrayList<>();
+		List<MediaPreviewHoverTarget> hoverTargets = new ArrayList<>();
 
 		for (GuiMessage message : baseline$getAllMessages()) {
 			float alpha = focused
@@ -420,6 +422,10 @@ abstract class ChatComponentMixin {
 					int hitboxTop = Math.max(top, clipTop);
 					int hitboxRight = Math.min(imageX + scaledWidth, clipRight);
 					int hitboxBottom = Math.min(top + scaledHeight, screenBottom);
+					MediaPreviewHoverTarget hoverTarget = MediaPreviewHoverTarget.clippedEmojiImage(
+							imageX, top, scaledWidth, scaledHeight,
+							clipLeft, clipTop, clipRight, screenBottom, mediaSlot.url());
+					if (hoverTarget != null) hoverTargets.add(hoverTarget);
 					if (EmojiRenderLayout.shouldCreateMediaHitbox(mediaSlot.url())
 							&& hitboxRight > hitboxLeft && hitboxBottom > hitboxTop) {
 						hitboxes.add(new MediaPreviewHitbox(hitboxLeft, hitboxTop,
@@ -476,10 +482,15 @@ abstract class ChatComponentMixin {
 		}
 		if (focused && minecraft.screen instanceof ChatScreen) {
 			MediaPreviewHitboxes.replace(hitboxes);
+			MediaPreviewHitboxes.replaceHoverTargets(hoverTargets);
 			LegacyCursor.setPointingHand(MediaPreviewHitboxes.findHitbox(mouseX, mouseY) != null);
 		} else {
 			MediaPreviewHitboxes.clear();
 			LegacyCursor.setPointingHand(false);
+		}
+		String emojiHoverText = MediaPreviewHitboxes.findHoverText(mouseX, mouseY);
+		if (emojiHoverText != null) {
+			graphics.renderTooltip(minecraft.font, Component.literal(emojiHoverText), mouseX, mouseY);
 		}
 	}
 

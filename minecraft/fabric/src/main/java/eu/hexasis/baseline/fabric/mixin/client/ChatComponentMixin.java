@@ -10,6 +10,7 @@ import eu.hexasis.baseline.client.chat.ImagePreview;
 import eu.hexasis.baseline.client.chat.ImagePreviews;
 import eu.hexasis.baseline.client.chat.MediaPreviewHitbox;
 import eu.hexasis.baseline.client.chat.MediaPreviewHitboxes;
+import eu.hexasis.baseline.client.chat.MediaPreviewHoverTarget;
 import eu.hexasis.baseline.client.chat.MediaPreviewLineLayout;
 import eu.hexasis.baseline.client.chat.MediaPreviewSlot;
 import eu.hexasis.baseline.client.chat.PreviewRowBounds;
@@ -269,6 +270,7 @@ abstract class ChatComponentMixin {
 		Set<GuiMessage> rendered = Collections.newSetFromMap(new IdentityHashMap<>());
 		Map<GuiMessage, List<Integer>> messageLines = new IdentityHashMap<>();
 		List<MediaPreviewHitbox> hitboxes = new ArrayList<>();
+		List<MediaPreviewHoverTarget> hoverTargets = new ArrayList<>();
 		for (int index = 0; index < lines.size(); index++) {
 			Line line = lines.get(index);
 			messageLines.computeIfAbsent(line.parent(), ignored -> new ArrayList<>()).add(index);
@@ -362,6 +364,10 @@ abstract class ChatComponentMixin {
 					int hitboxTop = Math.max(top, clipTop);
 					int hitboxRight = Math.min(imageX + scaledWidth, clipRight);
 					int hitboxBottom = Math.min(top + scaledHeight, screenBottom);
+					MediaPreviewHoverTarget hoverTarget = MediaPreviewHoverTarget.clippedEmojiImage(
+							imageX, top, scaledWidth, scaledHeight,
+							clipLeft, clipTop, clipRight, screenBottom, mediaSlot.url());
+					if (hoverTarget != null) hoverTargets.add(hoverTarget);
 					if (EmojiRenderLayout.shouldCreateMediaHitbox(mediaSlot.url())
 							&& hitboxRight > hitboxLeft && hitboxBottom > hitboxTop) {
 						hitboxes.add(new MediaPreviewHitbox(hitboxLeft, hitboxTop,
@@ -413,6 +419,11 @@ abstract class ChatComponentMixin {
 			}
 		}
 		MediaPreviewHitboxes.replace(hitboxes);
+		MediaPreviewHitboxes.replaceHoverTargets(hoverTargets);
+		String emojiHoverText = MediaPreviewHitboxes.findHoverText(mouseX, mouseY);
+		if (emojiHoverText != null) {
+			graphics.setTooltipForNextFrame(Component.literal(emojiHoverText), mouseX, mouseY);
+		}
 		if (chat.isChatFocused()
 				&& MediaPreviewHitboxes.findHitbox(mouseX, mouseY) != null) {
 			graphics.requestCursor(CursorTypes.POINTING_HAND);
