@@ -282,7 +282,20 @@ final class PlayerStatisticsService {
 			}
 		}
 		JsonArray points = new JsonArray();
+		Long firstRecordedBucket = activePlayers.entrySet().stream()
+				.filter(bucket -> !bucket.getValue().isEmpty()
+						|| joins.getOrDefault(bucket.getKey(), 0L) > 0)
+				.map(Map.Entry::getKey)
+				.findFirst()
+				.orElse(null);
+		if (firstRecordedBucket == null) {
+			return points;
+		}
+		long firstDisplayedBucket = Math.max(firstBucket, firstRecordedBucket - bucketMillis);
 		for (Map.Entry<Long, Set<UUID>> bucket : activePlayers.entrySet()) {
+			if (bucket.getKey() < firstDisplayedBucket) {
+				continue;
+			}
 			JsonObject point = new JsonObject();
 			point.addProperty("bucketStart", bucket.getKey());
 			point.addProperty("label", (hourly ? HOUR_LABEL : DAY_LABEL).format(Instant.ofEpochMilli(bucket.getKey())));

@@ -428,7 +428,16 @@ final class CentralAdminPanelServiceTest {
 			assertEquals(2, statistics.get("weeklyPeak").getAsLong());
 			assertFalse(statistics.toString().contains(firstPlayer.toString()));
 			assertFalse(statistics.toString().contains(secondPlayer.toString()));
-			assertTrue(statistics.getAsJsonArray("activity").size() >= 7);
+			long dayMillis = 24 * 60 * 60 * 1000L;
+			JsonArray activity = statistics.getAsJsonArray("activity");
+			long firstRangeBucket = Math.floorDiv(statistics.get("rangeStart").getAsLong(), dayMillis) * dayMillis;
+			long firstRecordedBucket = Math.floorDiv(start, dayMillis) * dayMillis;
+			assertEquals(Math.max(firstRangeBucket, firstRecordedBucket - dayMillis),
+					activity.get(0).getAsJsonObject().get("bucketStart").getAsLong());
+			assertEquals(firstRecordedBucket,
+					activity.get(activity.size() - 1).getAsJsonObject().get("bucketStart").getAsLong());
+			assertEquals(0, activity.get(0).getAsJsonObject().get("activePlayers").getAsInt());
+			assertEquals(0, activity.get(0).getAsJsonObject().get("joins").getAsInt());
 			JsonObject survival = statistics.getAsJsonArray("serverEngagement").asList().stream()
 					.map(element -> element.getAsJsonObject())
 					.filter(server -> server.get("serverId").getAsString().equals("survival"))
@@ -489,7 +498,7 @@ final class CentralAdminPanelServiceTest {
 			JsonObject statistics = service.playerStatistics("custom", null, null, start, end);
 			assertEquals(expectedStart, statistics.get("rangeStart").getAsLong());
 			assertEquals(expectedEnd, statistics.get("rangeEnd").getAsLong());
-			assertEquals(7, statistics.getAsJsonArray("activity").size());
+			assertTrue(statistics.getAsJsonArray("activity").isEmpty());
 
 			JsonObject geography = service.sessionGeography("custom", null, start, end);
 			assertEquals(expectedStart, geography.get("rangeStart").getAsLong());
