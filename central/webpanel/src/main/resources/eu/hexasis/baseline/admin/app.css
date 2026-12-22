@@ -71,7 +71,8 @@ h2 { margin: 0; font-size: 15px; font-weight: 500; letter-spacing: .1em; text-tr
 .error-home-link:focus-visible { outline: 1px solid var(--accent); outline-offset: 3px; }
 .page-filter-panel { padding: 10px; border: 1px solid var(--border); border-left: 2px solid var(--accent); background: var(--surface); }
 .statistics-tabs { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
-.statistics-player-sessions-panel { max-height: 300px; overflow-y: auto; }
+.statistics-player-sessions-panel { display: flex; grid-column: 1 / -1; flex-direction: column; max-height: 300px; }
+.statistics-player-sessions-panel > .table-scroll { min-height: 0; overflow-y: auto; }
 button.statistics-tab { padding: 8px 12px; color: var(--muted); border: 0; border-bottom: 2px solid transparent; background: transparent; box-shadow: none; }
 button.statistics-tab:hover { color: var(--accent); background: transparent; box-shadow: none; }
 button.statistics-tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
