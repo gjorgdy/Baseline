@@ -928,9 +928,11 @@ final class CentralAdminPanelServiceTest {
 	void overviewReportsLiveServerHealthAndCapacity() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("overview-capacity.sqlite"))) {
 			accounts.registerServer("survival", "Survival");
-			BaselineServerStatus status = new BaselineServerStatus("survival", "Survival", 3_600, 20,
+			long serverStartedAtMillis = System.currentTimeMillis() - 3_600_000;
+			BaselineServerStatus status = new BaselineServerStatus(
+					"survival", "Survival", 1, serverStartedAtMillis, 20,
 					List.of(new BaselineServerStatus.Player(
-							UUID.fromString("123e4567-e89b-12d3-a456-426614174001"), "Alex")));
+							UUID.fromString("123e4567-e89b-12d3-a456-426614174001"), "Alex")), "minecraft");
 			CentralServerOperations server = centralServerOperations(
 					Map.of("survival", "Survival"), Map.of("survival", status));
 
@@ -940,7 +942,8 @@ final class CentralAdminPanelServiceTest {
 			assertEquals("healthy", serverJson.get("health").getAsString());
 			assertEquals(1, serverJson.get("playerCount").getAsInt());
 			assertEquals(20, serverJson.get("maxPlayers").getAsInt());
-			assertEquals(3_600, serverJson.get("uptimeSeconds").getAsLong());
+			long elapsedUptimeSeconds = serverJson.get("uptimeSeconds").getAsLong();
+			assertTrue(elapsedUptimeSeconds >= 3_600 && elapsedUptimeSeconds <= 3_601);
 		}
 	}
 

@@ -33,6 +33,7 @@ public class ServerRuntime<S> {
 	private volatile boolean connectedWhitelistLoaded;
 	private boolean startupEventPending;
 	private long lastStatusTick = -STATUS_INTERVAL_TICKS;
+	private long serverStartedAtMillis;
 	private long serverStartedAtNanos;
 
 	/** Prepares platform-independent state before a server starts. */
@@ -43,6 +44,8 @@ public class ServerRuntime<S> {
 		whitelistCache = null;
 		connectedWhitelistPlayers = Set.of();
 		connectedWhitelistLoaded = false;
+		serverStartedAtMillis = 0;
+		serverStartedAtNanos = 0;
 		if (host.isBaselineEnabled(server)) {
 			prepareWhitelist(server);
 		}
@@ -56,6 +59,8 @@ public class ServerRuntime<S> {
 		connection = null;
 		imageUploadReceiver = null;
 		startupEventPending = false;
+		serverStartedAtMillis = System.currentTimeMillis();
+		serverStartedAtNanos = System.nanoTime();
 		if (host.isBaselineEnabled(server)) {
 			startBaseline(server);
 		}
@@ -99,6 +104,8 @@ public class ServerRuntime<S> {
 		startupEventPending = false;
 		config = null;
 		whitelistCache = null;
+		serverStartedAtMillis = 0;
+		serverStartedAtNanos = 0;
 		if (activeRuntime == this) {
 			activeRuntime = null;
 		}
@@ -153,6 +160,7 @@ public class ServerRuntime<S> {
 		var players = host.players(server);
 		RelayConnection.SendResult result = currentConnection.sendStatus(
 				(System.nanoTime() - serverStartedAtNanos) / 1_000_000_000L,
+				serverStartedAtMillis,
 				host.maxPlayers(server), players);
 		if (result == RelayConnection.SendResult.QUEUE_FULL) {
 			host.warn("Could not send server status because the outbound queue is full.");
@@ -318,7 +326,10 @@ public class ServerRuntime<S> {
 		}
 		startupEventPending = true;
 		lastStatusTick = -STATUS_INTERVAL_TICKS;
-		serverStartedAtNanos = System.nanoTime();
+		if (serverStartedAtMillis == 0 || serverStartedAtNanos == 0) {
+			serverStartedAtMillis = System.currentTimeMillis();
+			serverStartedAtNanos = System.nanoTime();
+		}
 		connection.start();
 	}
 

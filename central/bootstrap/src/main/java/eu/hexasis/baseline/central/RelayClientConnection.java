@@ -409,7 +409,8 @@ final class RelayClientConnection {
 		if (discord == null) {
 			return;
 		}
-		discord.updateServerStatus(status.serverId(), status.serverName(), status.uptimeSeconds(),
+		discord.updateServerStatus(status.serverId(), status.serverName(),
+				status.elapsedUptimeSeconds(System.currentTimeMillis()),
 				status.players().size(), status.maxPlayers());
 	}
 

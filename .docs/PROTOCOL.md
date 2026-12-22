@@ -157,7 +157,7 @@ The central server replaces the source identity with the identity registered for
 
 **Direction:** authenticated game server → central server
 
-**Data fields:** `server_id`, `server_name`, `platform`, `uptime_seconds`, `max_players`, and `players` are required. `platform` is `minecraft` or `hytale`. Each `players` entry contains a canonical UUID string `id` and a `username` string, with optional numeric IP literal `ip_address`.
+**Data fields:** `server_id`, `server_name`, `platform`, `uptime_seconds`, `server_started_at_millis`, `max_players`, and `players` are required in current frames. `server_started_at_millis` is the game server's Unix start timestamp in milliseconds; Central calculates elapsed uptime from it. `uptime_seconds` is retained for compatibility with older Central releases and is ignored when the timestamp is present. Central accepts older frames without `server_started_at_millis` and reconstructs an approximate timestamp from `uptime_seconds`. `platform` is `minecraft` or `hytale`. Each `players` entry contains a canonical UUID string `id` and a `username` string, with optional numeric IP literal `ip_address`.
 
 ```json
 {
@@ -168,6 +168,7 @@ The central server replaces the source identity with the identity registered for
     "server_name": "Survival",
     "platform": "minecraft",
     "uptime_seconds": 3661,
+    "server_started_at_millis": 1766400000000,
     "max_players": 20,
     "players": [
       {

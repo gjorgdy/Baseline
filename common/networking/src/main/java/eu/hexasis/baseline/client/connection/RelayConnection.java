@@ -389,14 +389,26 @@ public final class RelayConnection {
 	}
 
 	public SendResult sendStatus(long uptimeSeconds, int maxPlayers, List<BaselineServerStatus.Player> players) {
+		BaselineServerStatus status = new BaselineServerStatus(
+				serverScope, serverName(config), uptimeSeconds, maxPlayers, players, config.platformId());
+		return sendStatus(status, players);
+	}
+
+	public SendResult sendStatus(long uptimeSeconds, long serverStartedAtMillis,
+			int maxPlayers, List<BaselineServerStatus.Player> players) {
+		BaselineServerStatus status = new BaselineServerStatus(
+				serverScope, serverName(config), uptimeSeconds, serverStartedAtMillis,
+				maxPlayers, players, config.platformId());
+		return sendStatus(status, players);
+	}
+
+	private SendResult sendStatus(BaselineServerStatus status, List<BaselineServerStatus.Player> players) {
 		Set<UUID> currentLocalPlayerIds = new HashSet<>();
 		for (BaselineServerStatus.Player player : players) {
 			currentLocalPlayerIds.add(player.id());
 		}
 		localPlayerIds = Set.copyOf(currentLocalPlayerIds);
 		pendingLocalPlayerLogins.removeAll(currentLocalPlayerIds);
-		BaselineServerStatus status = new BaselineServerStatus(
-				serverScope, serverName(config), uptimeSeconds, maxPlayers, players, config.platformId());
 		String frame = BaselineProtocol.encodeServerStatus(status);
 		synchronized (connectionLock) {
 			latestServerStatus = status;
@@ -577,7 +589,8 @@ public final class RelayConnection {
 					if (latestServerStatus != null) {
 						BaselineServerStatus status = new BaselineServerStatus(
 								serverScope, latestServerStatus.serverName(), latestServerStatus.uptimeSeconds(),
-								latestServerStatus.maxPlayers(), latestServerStatus.players());
+								latestServerStatus.serverStartedAtMillis(), latestServerStatus.maxPlayers(),
+								latestServerStatus.players(), latestServerStatus.platform());
 						if (!outbound.offer(BaselineProtocol.encodeServerStatus(status))) {
 							logger.warn("Could not queue the latest server status after connecting to the relay.");
 						}

@@ -228,7 +228,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 			serverJson.add("maxPlayers", liveStatus == null ? JsonNull.INSTANCE
 					: new JsonPrimitive(liveStatus.maxPlayers()));
 			serverJson.add("uptimeSeconds", liveStatus == null ? JsonNull.INSTANCE
-					: new JsonPrimitive(liveStatus.uptimeSeconds()));
+					: new JsonPrimitive(liveStatus.elapsedUptimeSeconds(System.currentTimeMillis())));
 			serverJson.add("liveStatus", liveStatusJsonByPlatform(liveStatus, gameAccounts));
 			serverJson.add("whitelistedPlayers", whitelistedPlayersJson(entry.getKey(), gameAccounts));
 			servers.add(serverJson);
@@ -1027,7 +1027,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 			return JsonNull.INSTANCE;
 		}
 		JsonObject statusJson = new JsonObject();
-		statusJson.addProperty("uptimeSeconds", status.uptimeSeconds());
+		statusJson.addProperty("uptimeSeconds", status.elapsedUptimeSeconds(System.currentTimeMillis()));
 		Set<UUID> onlineUserIds = new LinkedHashSet<>();
 		JsonArray onlineUserDetails = new JsonArray();
 		for (BaselineServerStatus.Player player : status.players()) {

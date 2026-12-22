@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class BaselineServerStatusProtocolTest {
 	@Test
@@ -36,9 +37,32 @@ final class BaselineServerStatusProtocolTest {
 
 		var data = BaselineProtocol.parseFrame(BaselineProtocol.encodeServerStatus(status)).data();
 
-		assertEquals(Set.of("server_id", "server_name", "platform", "uptime_seconds", "max_players", "players"),
+		assertEquals(Set.of("server_id", "server_name", "platform", "uptime_seconds",
+				"server_started_at_millis", "max_players", "players"),
 				data.keySet());
 		assertEquals(Set.of("id", "username"), data.getAsJsonArray("players").get(0).getAsJsonObject().keySet());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-STS-007")
+	void includesServerStartTimestampInStatusFrames() {
+		BaselineServerStatus status = new BaselineServerStatus(
+				"survival", "Survival", 3_661, 20, List.of());
+
+		var data = BaselineProtocol.parseFrame(BaselineProtocol.encodeServerStatus(status)).data();
+
+		assertTrue(data.has("server_started_at_millis"));
+		assertEquals(status.serverStartedAtMillis(), data.get("server_started_at_millis").getAsLong());
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-STS-008")
+	void calculatesElapsedUptimeFromTheServerStartTimestamp() {
+		BaselineServerStatus status = new BaselineServerStatus(
+				"survival", "Survival", 3_661, 1_000, 20, List.of(), "minecraft");
+
+		assertEquals(60, status.elapsedUptimeSeconds(61_999));
+		assertEquals(0, status.elapsedUptimeSeconds(999));
 	}
 
 	@Test

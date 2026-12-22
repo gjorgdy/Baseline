@@ -44,9 +44,10 @@ final class RelayConnectionStatusTest {
 					"ws://127.0.0.1:" + relay.getPort() + "/baseline");
 			connection = new RelayConnection(config, TEST_LOGGER, ignored -> { });
 			BaselineServerStatus.Player player = new BaselineServerStatus.Player(PLAYER_ID, "Alex");
+			long serverStartedAtMillis = 1_700_000_000_000L;
 
 			assertEquals(RelayConnection.SendResult.NOT_CONNECTED,
-					connection.sendStatus(10, 20, List.of(player)));
+					connection.sendStatus(10, serverStartedAtMillis, 20, List.of(player)));
 			connection.start();
 
 			String statusFrame = relay.awaitMessage(Duration.ofSeconds(5));
@@ -54,6 +55,7 @@ final class RelayConnectionStatusTest {
 			BaselineServerStatus status = BaselineProtocol.decodeServerStatus(
 					BaselineProtocol.parseFrame(statusFrame));
 			assertEquals("survival", status.serverId());
+			assertEquals(serverStartedAtMillis, status.serverStartedAtMillis());
 			assertEquals(List.of(player), status.players());
 		} finally {
 			if (connection != null) {
