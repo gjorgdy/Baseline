@@ -11,6 +11,7 @@ import eu.hexasis.baseline.client.whitelist.SnapshotAssembler;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
 import eu.hexasis.baseline.protocol.BaselineProtocol.Frame;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
+import eu.hexasis.baseline.protocol.BaselineDiscordEmoji;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineImageUpload;
 import eu.hexasis.baseline.protocol.BaselineImageUploadChunk;
@@ -83,6 +84,7 @@ public final class RelayConnection {
 	private final Consumer<BaselinePrivateMessageResult> privateMessageResultHandler;
 	private final Consumer<Set<UUID>> whitelistUpdatedHandler;
 	private final Consumer<Optional<Set<UUID>>> whitelistSnapshotHandler;
+	private final Consumer<List<BaselineDiscordEmoji>> discordEmojiSnapshotHandler;
 	private final Map<String, BaselineOnlinePlayer> onlinePlayers = new ConcurrentHashMap<>();
 	private final Set<UUID> pendingLocalPlayerLogins = ConcurrentHashMap.newKeySet();
 	private volatile Set<UUID> localPlayerIds = Set.of();
@@ -104,6 +106,9 @@ public final class RelayConnection {
 	private final BaselineSnapshotChunkAssembler<BaselineOnlinePlayer> syncSnapshotAssembler =
 			new BaselineSnapshotChunkAssembler<>(BaselineProtocol.MAX_SYNC_CHUNKS,
 					BaselineProtocol.SYNC_CHUNK_SIZE, false);
+	private final BaselineSnapshotChunkAssembler<BaselineDiscordEmoji> discordEmojiSnapshotAssembler =
+			new BaselineSnapshotChunkAssembler<>(BaselineProtocol.MAX_DISCORD_EMOJI_CHUNKS,
+					BaselineProtocol.DISCORD_EMOJI_SNAPSHOT_CHUNK_SIZE, false);
 	private final Map<String, BaselinePlayerPresence> pendingPresenceUpdates = new LinkedHashMap<>();
 	private final Object connectionLock = new Object();
 	private final CountDownLatch gracefulStopComplete = new CountDownLatch(1);
@@ -189,6 +194,23 @@ public final class RelayConnection {
 			Consumer<BaselinePrivateMessageResult> privateMessageResultHandler,
 			Consumer<Set<UUID>> whitelistUpdatedHandler,
 			Consumer<Optional<Set<UUID>>> whitelistSnapshotHandler) {
+		this(config, logger, chatHandler, nicknameUpdateHandler, eventHandler, whitelistCache,
+				privateMessageHandler, privateMessageResultHandler, whitelistUpdatedHandler,
+				whitelistSnapshotHandler, ignored -> { });
+	}
+
+	public RelayConnection(
+			ClientConfig config,
+			Logger logger,
+			Consumer<BaselineChatMessage> chatHandler,
+			Consumer<UUID> nicknameUpdateHandler,
+			Consumer<BaselineEvent> eventHandler,
+			Cache whitelistCache,
+			Consumer<BaselinePrivateMessage> privateMessageHandler,
+			Consumer<BaselinePrivateMessageResult> privateMessageResultHandler,
+			Consumer<Set<UUID>> whitelistUpdatedHandler,
+			Consumer<Optional<Set<UUID>>> whitelistSnapshotHandler,
+			Consumer<List<BaselineDiscordEmoji>> discordEmojiSnapshotHandler) {
 		this.config = config;
 		this.logger = logger;
 		this.chatHandler = chatHandler;
@@ -199,6 +221,7 @@ public final class RelayConnection {
 		this.privateMessageResultHandler = privateMessageResultHandler;
 		this.whitelistUpdatedHandler = whitelistUpdatedHandler;
 		this.whitelistSnapshotHandler = whitelistSnapshotHandler;
+		this.discordEmojiSnapshotHandler = discordEmojiSnapshotHandler;
 		this.serverScope = serverId(config);
 	}
 
@@ -735,6 +758,7 @@ public final class RelayConnection {
 			case "WHITELIST_SYNC" -> handleWhitelistSnapshot(frame);
 			case "PLAYER_LOGIN_RESULT" -> handlePlayerLoginResult(frame);
 			case "MENTION_SUGGESTIONS" -> handleMentionSuggestions(frame);
+			case "DISCORD_EMOJI_SNAPSHOT" -> handleDiscordEmojiSnapshot(frame);
 			case "PLAYER_PRESENCE" -> handlePlayerPresence(frame);
 			case "USER_UPDATE" -> handleUserUpdate(frame);
 			case "PRIVATE_MESSAGE_DELIVER" -> handlePrivateMessage(frame);
@@ -895,6 +919,22 @@ public final class RelayConnection {
 			}
 		} catch (IllegalArgumentException e) {
 			logger.warn("Ignoring malformed mention suggestions from the relay.", e);
+		}
+	}
+
+	private void handleDiscordEmojiSnapshot(Frame frame) {
+		try {
+			var snapshot = BaselineProtocol.decodeDiscordEmojiSnapshotChunk(frame);
+			List<BaselineDiscordEmoji> completeSnapshot = discordEmojiSnapshotAssembler.accept(
+					snapshot.snapshotId(), snapshot.chunkIndex(), snapshot.chunkCount(), snapshot.emojis());
+			if (completeSnapshot != null) {
+				if (completeSnapshot.size() > BaselineProtocol.MAX_DISCORD_EMOJI_COUNT) {
+					throw new IllegalArgumentException("Discord emoji snapshot exceeds the supported size");
+				}
+				discordEmojiSnapshotHandler.accept(completeSnapshot);
+			}
+		} catch (IllegalArgumentException e) {
+			logger.warn("Ignoring malformed Discord emoji snapshot from the relay.", e);
 		}
 	}
 

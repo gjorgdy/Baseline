@@ -1,5 +1,6 @@
 package eu.hexasis.baseline.discord;
 
+import eu.hexasis.baseline.protocol.UnicodeEmoji;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -46,5 +47,13 @@ final class DiscordMediaFormatterTest {
 		String message = "\\" + emojiMarker + " `" + emojiMarker + "`";
 
 		assertEquals(message, DiscordMediaFormatter.toDiscordChatContent(message));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-DMF-005")
+	void convertsPinnedTwemojiMarkersBackToTheirOriginalUnicodeSequence() {
+		String imageUrl = UnicodeEmoji.imageUrl("❤️");
+
+		assertEquals("❤️", DiscordMediaFormatter.toDiscordChatContent("[:heart:](" + imageUrl + ")"));
 	}
 }

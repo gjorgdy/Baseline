@@ -2,6 +2,7 @@ package eu.hexasis.baseline.discord;
 
 import eu.hexasis.baseline.protocol.DiscordEmoji;
 import eu.hexasis.baseline.protocol.DiscordSticker;
+import eu.hexasis.baseline.protocol.UnicodeEmoji;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -9,7 +10,7 @@ import java.util.regex.Pattern;
 /** Converts validated Baseline emoji and sticker markers into Discord-friendly message content. */
 final class DiscordMediaFormatter {
 	private static final Pattern MEDIA_LINK = Pattern.compile(
-			"(?<label>\\[:[A-Za-z0-9_]{2,32}:\\]|\\[\\[sticker_[a-z0-9]+(?:_[a-z0-9]+)*\\]\\])"
+			"(?<label>\\[:[A-Za-z0-9_+-]{1,64}:\\]|\\[\\[sticker_[a-z0-9]+(?:_[a-z0-9]+)*\\]\\])"
 					+ "\\(<?(?<url>https://[^\\s)>]+)>?\\)");
 
 	private DiscordMediaFormatter() {
@@ -28,6 +29,9 @@ final class DiscordMediaFormatter {
 			String label = markerLabel.substring(1, markerLabel.length() - 1);
 			String url = markers.group("url");
 			String replacement = DiscordEmoji.discordMention(label, url);
+			if (replacement == null) {
+				replacement = UnicodeEmoji.unicodeFromImageLink(label, url);
+			}
 			if (replacement == null) {
 				replacement = DiscordSticker.discordImageLink(label, url);
 			}

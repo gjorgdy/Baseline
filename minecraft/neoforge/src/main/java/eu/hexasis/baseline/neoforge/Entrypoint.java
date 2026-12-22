@@ -12,6 +12,7 @@ import eu.hexasis.baseline.client.chat.PrivateMessageNameColor;
 import eu.hexasis.baseline.client.config.LanguageConfig;
 import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.client.connection.MentionSuggestionsReceiver;
+import eu.hexasis.baseline.client.chat.DiscordGuildEmojiRegistry;
 import eu.hexasis.baseline.client.image.UploadReceiver;
 import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
@@ -25,6 +26,7 @@ import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineImageUploadChunk;
 import eu.hexasis.baseline.protocol.BaselineMentionSuggestion;
+import eu.hexasis.baseline.protocol.BaselineDiscordEmoji;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
@@ -97,6 +99,10 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		registrar.playToClient(MentionSuggestionsPayload.TYPE, MentionSuggestionsPayload.STREAM_CODEC,
 				(payload, context) -> context.enqueueWork(
 						() -> MentionSuggestionsReceiver.receive(payload.result())));
+		event.registrar("1").optional().playToClient(
+				DiscordEmojiSnapshotPayload.TYPE, DiscordEmojiSnapshotPayload.STREAM_CODEC,
+				(payload, context) -> context.enqueueWork(
+						() -> DiscordGuildEmojiRegistry.replaceSnapshot(payload.emojis())));
 		registrar.playToServer(ImageUploadChunkPayload.TYPE, ImageUploadChunkPayload.STREAM_CODEC,
 				(payload, context) -> context.enqueueWork(() -> {
 					if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) {
@@ -136,6 +142,7 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 			if (!isBaselineEnabled(player.level().getServer())) {
 				return;
 			}
+			deliverDiscordEmojiSnapshot(player, runtime.discordEmojis());
 			replayRecentMessages(player, runtime.config());
 			publishJoinEvent(player);
 		}
@@ -322,6 +329,19 @@ public final class Entrypoint implements MinecraftServerRuntimeHost<MinecraftSer
 		net.minecraft.server.level.ServerPlayer player = server.getPlayerList().getPlayer(playerId);
 		if (player != null) {
 			PacketDistributor.sendToPlayer(player, new MentionSuggestionsPayload(requestId, suggestions));
+		}
+	}
+
+	@Override
+	public void deliverDiscordEmojiSnapshot(MinecraftServer server, List<BaselineDiscordEmoji> emojis) {
+		server.getPlayerList().getPlayers().forEach(player -> deliverDiscordEmojiSnapshot(player, emojis));
+	}
+
+	private static void deliverDiscordEmojiSnapshot(
+			net.minecraft.server.level.ServerPlayer player, List<BaselineDiscordEmoji> emojis) {
+		DiscordEmojiSnapshotPayload payload = new DiscordEmojiSnapshotPayload(emojis);
+		if (player.connection.hasChannel(payload)) {
+			PacketDistributor.sendToPlayer(player, payload);
 		}
 	}
 

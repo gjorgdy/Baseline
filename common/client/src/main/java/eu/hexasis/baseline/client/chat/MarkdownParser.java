@@ -2,6 +2,7 @@ package eu.hexasis.baseline.client.chat;
 
 import eu.hexasis.baseline.protocol.BaselineMentionTags;
 import eu.hexasis.baseline.protocol.BaselineProtocol;
+import eu.hexasis.baseline.protocol.UnicodeEmoji;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -175,6 +176,13 @@ public final class MarkdownParser {
 				int mentionEnd = index + mention.getKey().length() + 1;
 				add(result, text.substring(index, mentionEnd), flags, mention.getValue(), null, spoiler);
 				index = mentionEnd;
+				continue;
+			}
+			EmojiCompletion emoji = EmojiCompletionState.matchUnicodeAt(text, index);
+			if (emoji != null) {
+				flush(result, plain, flags, color, spoiler);
+				add(result, emoji.shortcode(), flags, color, UnicodeEmoji.imageUrl(emoji.unicode()), spoiler);
+				index += emoji.unicode().length();
 				continue;
 			}
 			plain.append(text.charAt(index++));

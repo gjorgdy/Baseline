@@ -4,6 +4,7 @@ import eu.hexasis.baseline.client.logging.Logger;
 import eu.hexasis.baseline.client.whitelist.Cache;
 import eu.hexasis.baseline.server.config.GameServerConfig;
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
+import eu.hexasis.baseline.protocol.BaselineDiscordEmoji;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineMentionSuggestion;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
@@ -116,6 +117,15 @@ public interface ServerRuntimeHost<S> {
 	 */
 	void deliverMentionSuggestions(
 			S server, UUID playerId, UUID requestId, List<BaselineMentionSuggestion> suggestions);
+
+	/**
+	 * Delivers the latest Discord guild emoji snapshot to connected clients that advertise Baseline's optional payload.
+	 *
+	 * @param server platform server whose compatible clients should receive the snapshot
+	 * @param emojis validated guild emoji descriptors received from Central
+	 */
+	default void deliverDiscordEmojiSnapshot(S server, List<BaselineDiscordEmoji> emojis) {
+	}
 
 	/**
 	 * Returns the current online players in the protocol representation used for status updates.

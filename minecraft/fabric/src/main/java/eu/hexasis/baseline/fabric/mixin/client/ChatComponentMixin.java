@@ -21,6 +21,7 @@ import eu.hexasis.baseline.client.chat.PreviewScrollAnchor;
 import eu.hexasis.baseline.client.image.ScreenshotShareState;
 import eu.hexasis.baseline.protocol.DiscordEmoji;
 import eu.hexasis.baseline.protocol.DiscordSticker;
+import eu.hexasis.baseline.protocol.UnicodeEmoji;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -635,7 +636,7 @@ abstract class ChatComponentMixin {
 	}
 
 	private static boolean baseline$isInlineImageLink(String label, String url) {
-		return DiscordEmoji.isLink(label, url) || DiscordSticker.isLink(label, url);
+		return DiscordEmoji.isLink(label, url) || UnicodeEmoji.isLink(label, url) || DiscordSticker.isLink(label, url);
 	}
 
 	private static ClickableLink baseline$singleInlineImageLink(Component component) {
@@ -745,6 +746,7 @@ abstract class ChatComponentMixin {
 	private static String baseline$inlineImageUrl(Style style) {
 		if (style.getClickEvent() instanceof ClickEvent.OpenUrl openUrl
 				&& (DiscordEmoji.isImageUrl(openUrl.uri().toString())
+						|| UnicodeEmoji.isImageUrl(openUrl.uri().toString())
 						|| DiscordSticker.isImageUrl(openUrl.uri().toString()))) {
 			return openUrl.uri().toString();
 		}

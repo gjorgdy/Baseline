@@ -1,6 +1,8 @@
 # Common Client Features
 
-Gradle module `:common:client` contains loader-independent client presentation and media features: chat rendering policies, mention completion helpers, image/link previews, and clipboard image preparation. It contains no Fabric, NeoForge, Minecraft, or Hytale APIs.
+Gradle module `:common:client` contains loader-independent client presentation and media features: chat rendering policies, mention and emoji completion helpers, image/link previews, and clipboard image preparation. It contains no Fabric, NeoForge, Minecraft, or Hytale APIs.
+
+Unicode emojis are rendered with pinned Twemoji artwork. Minecraft servers can optionally supply their Discord guild emoji snapshot to Baseline clients; clients without the mod continue to work normally.
 
 **Direct project dependencies:** `:common:networking` and `:common:protocol`.
 

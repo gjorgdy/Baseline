@@ -6,6 +6,7 @@ import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.client.image.UploadReceiver;
 import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
+import eu.hexasis.baseline.protocol.BaselineDiscordEmoji;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.server.config.GameServerConfig;
 
@@ -32,6 +33,7 @@ public class ServerRuntime<S> {
 	private volatile GameServerConfig config;
 	private volatile Cache whitelistCache;
 	private volatile Set<UUID> connectedWhitelistPlayers = Set.of();
+	private volatile List<BaselineDiscordEmoji> discordEmojis = List.of();
 	private volatile boolean connectedWhitelistLoaded;
 	private final Object statusSnapshotLock = new Object();
 	private List<BaselineServerStatus.Player> statusPlayers = List.of();
@@ -49,6 +51,7 @@ public class ServerRuntime<S> {
 		config = null;
 		whitelistCache = null;
 		connectedWhitelistPlayers = Set.of();
+		discordEmojis = List.of();
 		connectedWhitelistLoaded = false;
 		clearServerStatusSnapshot();
 		lastServerTickAtNanos = 0;
@@ -65,6 +68,7 @@ public class ServerRuntime<S> {
 		host = runtimeHost;
 		messageHistory.clear();
 		connection = null;
+		discordEmojis = List.of();
 		imageUploadReceiver = null;
 		startupEventPending = false;
 		serverStartedAtMillis = System.currentTimeMillis();
@@ -119,6 +123,7 @@ public class ServerRuntime<S> {
 			connection = null;
 		}
 		connectedWhitelistPlayers = Set.of();
+		discordEmojis = List.of();
 		connectedWhitelistLoaded = false;
 		clearServerStatusSnapshot();
 		lastServerTickAtNanos = 0;
@@ -139,6 +144,11 @@ public class ServerRuntime<S> {
 			return;
 		}
 		publishServerStatus(server, currentConnection);
+	}
+
+	/** Returns the latest complete Discord guild emoji snapshot received from Central. */
+	public List<BaselineDiscordEmoji> discordEmojis() {
+		return discordEmojis;
 	}
 
 	/** Captures the current server-owned status fields without publishing a relay frame. */
@@ -382,6 +392,7 @@ public class ServerRuntime<S> {
 	private void startBaseline(S server) {
 		prepareWhitelist(server);
 		connectedWhitelistPlayers = Set.of();
+		discordEmojis = List.of();
 		connectedWhitelistLoaded = false;
 		connection = createConnection(server);
 		if (host.supportsImageUploads(server)) {
@@ -420,7 +431,14 @@ public class ServerRuntime<S> {
 				result -> host.execute(server, () -> host.displayPrivateMessageResult(server, result)),
 				revokedPlayerIds -> host.execute(server, () -> revokedPlayerIds.forEach(
 						playerId -> host.kickPlayer(server, playerId, currentConfig.language().whitelistAccessRevoked()))),
-				this::updateConnectedWhitelist);
+				this::updateConnectedWhitelist,
+				emojis -> host.execute(server, () -> {
+					if (!host.isBaselineEnabled(server)) {
+						return;
+					}
+					discordEmojis = List.copyOf(emojis);
+					host.deliverDiscordEmojiSnapshot(server, discordEmojis);
+				}));
 	}
 
 	private boolean applyCachedLoginProfile(GameServerConfig currentConfig, UUID playerId, String username) {

@@ -6,13 +6,13 @@ Every frame uses this envelope:
 
 ```json
 {
-  "version": 8,
+  "version": 9,
   "type": "MESSAGE",
   "data": {}
 }
 ```
 
-- `version` is the protocol version. The current version is `8`; older protocol versions are rejected.
+- `version` is the protocol version. The current version is `9`; older protocol versions are rejected.
 - `type` is the frame type.
 - `data` is an object containing the frame data.
 
@@ -29,7 +29,7 @@ Game-server authentication is required for every connection. Register each serve
 
 ```json
 {
-  "version": 8,
+  "version": 9,
   "type": "HELLO",
   "data": {
     "server_name": "Survival",
@@ -66,6 +66,13 @@ The central server sends `WELCOME` after registration, followed by a chunked `SY
 **Data fields:** `snapshot_id`, `chunk_index`, `chunk_count`, and `online_players`
 
 Each chunk carries up to 40 online-player entries (`server_id`, `platform`, canonical `player_uuid`, and `username`). The chunks share a UUID `snapshot_id`, use zero-based indices, and have a `chunk_count` from 1 to 1,000. Empty lists are represented by empty arrays; an empty initial state is sent as one chunk. Clients apply the complete snapshot only after receiving every chunk. `online_players` is derived from the latest status reported by connected game servers. Later changes are delivered separately as `PLAYER_PRESENCE` deltas.
+
+### `DISCORD_EMOJI_SNAPSHOT`
+
+**Direction:** central server → authenticated Minecraft game server<br>
+**Data fields:** `snapshot_id`, `chunk_index`, `chunk_count`, and `emojis`
+
+Each chunk carries up to 64 emoji entries with a Discord `name`, snowflake `id`, and `animated` boolean. The full snapshot is capped at 1,000 entries and 16 chunks. The Minecraft server assembles all chunks before forwarding the complete snapshot to clients that advertise Baseline's optional `baseline:discord_emoji_snapshot` play payload. The server sends the cached snapshot to clients as they join; vanilla clients and clients without Baseline do not need to register or handle this payload. An empty snapshot clears stale guild emoji data.
 
 ### `QUIT`
 
@@ -136,7 +143,7 @@ The `:common:protocol` module defines the shared `BaselineChatMessage` record an
 
 ```json
 {
-  "version": 8,
+  "version": 9,
   "type": "EVENT",
   "data": {
     "source_server_id": "survival",
@@ -161,7 +168,7 @@ The central server replaces the source identity with the identity registered for
 
 ```json
 {
-  "version": 8,
+  "version": 9,
   "type": "STATUS",
   "data": {
     "server_id": "survival",

@@ -64,7 +64,7 @@ To make development easier, Baseline is split into 13 separate modules. Each mod
 | --- | --- |
 | [`:common:protocol`](common/protocol/README.md) | Platform-neutral protocol models, codecs, and validation. |
 | [`:common:networking`](common/networking/README.md) | Relay connection, configuration, profile/whitelist caches, and transport services. |
-| [`:common:client`](common/client/README.md) | Client chat presentation, mentions, image/link previews, and clipboard image preparation. |
+| [`:common:client`](common/client/README.md) | Client chat presentation, emoji/mention completion, image/link previews, and clipboard image preparation. |
 | [`:common:gameserver`](common/gameserver/README.md) | Game-neutral server lifecycle, relay orchestration, profiles, and whitelists. |
 | [`:central:application`](central/application/README.md) | Central use cases, domain services, and application-owned ports. |
 | [`:central:sqlite`](central/sqlite/README.md) | SQLite schema and persistence adapters. |

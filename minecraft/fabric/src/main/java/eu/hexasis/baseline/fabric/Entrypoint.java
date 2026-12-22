@@ -24,6 +24,7 @@ import eu.hexasis.baseline.protocol.BaselineChatMessage;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineImageUploadChunk;
 import eu.hexasis.baseline.protocol.BaselineMentionSuggestion;
+import eu.hexasis.baseline.protocol.BaselineDiscordEmoji;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessage;
 import eu.hexasis.baseline.protocol.BaselinePrivateMessageResult;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
@@ -72,6 +73,8 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 		PayloadTypeRegistry.serverboundPlay().register(MentionQueryPayload.TYPE, MentionQueryPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(
 				MentionSuggestionsPayload.TYPE, MentionSuggestionsPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(
+				DiscordEmojiSnapshotPayload.TYPE, DiscordEmojiSnapshotPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(
 				ImageUploadChunkPayload.TYPE, ImageUploadChunkPayload.STREAM_CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(MentionQueryPayload.TYPE,
@@ -87,6 +90,7 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 			}
 			BookNicknameUpdater.refreshInventory(handler.player);
 			ServerPlayer player = handler.player;
+			deliverDiscordEmojiSnapshot(player, RUNTIME.discordEmojis());
 			refreshPlayerList(server, player.getUUID());
 			RUNTIME.publishServerStatus(server);
 			replayRecentMessages(player, RUNTIME.config());
@@ -284,6 +288,17 @@ public final class Entrypoint implements ModInitializer, MinecraftServerRuntimeH
 		ServerPlayer player = server.getPlayerList().getPlayer(playerId);
 		if (player != null) {
 			ServerPlayNetworking.send(player, new MentionSuggestionsPayload(requestId, suggestions));
+		}
+	}
+
+	@Override
+	public void deliverDiscordEmojiSnapshot(MinecraftServer server, List<BaselineDiscordEmoji> emojis) {
+		server.getPlayerList().getPlayers().forEach(player -> deliverDiscordEmojiSnapshot(player, emojis));
+	}
+
+	private static void deliverDiscordEmojiSnapshot(ServerPlayer player, List<BaselineDiscordEmoji> emojis) {
+		if (ServerPlayNetworking.canSend(player, DiscordEmojiSnapshotPayload.TYPE)) {
+			ServerPlayNetworking.send(player, new DiscordEmojiSnapshotPayload(emojis));
 		}
 	}
 

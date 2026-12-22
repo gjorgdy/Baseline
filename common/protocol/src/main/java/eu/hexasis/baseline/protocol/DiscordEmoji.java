@@ -21,8 +21,16 @@ public final class DiscordEmoji {
 		if (name == null || !NAME.matcher(name).matches() || id == null || !ID.matcher(id).matches()) {
 			throw new IllegalArgumentException("Discord emoji name or ID is invalid");
 		}
+		return "[:" + name + ":](" + imageUrl(id, animated) + ")";
+	}
+
+	/** Returns a CDN image URL for a validated Discord emoji ID. */
+	public static String imageUrl(String id, boolean animated) {
+		if (id == null || !ID.matcher(id).matches()) {
+			throw new IllegalArgumentException("Discord emoji ID is invalid");
+		}
 		String extension = animated ? "gif" : "png";
-		return "[:" + name + ":](https://cdn.discordapp.com/emojis/" + id + "." + extension + "?size=64)";
+		return "https://cdn.discordapp.com/emojis/" + id + "." + extension + "?size=64";
 	}
 
 	/** Returns whether the URL is a direct image from Discord's custom emoji CDN. */

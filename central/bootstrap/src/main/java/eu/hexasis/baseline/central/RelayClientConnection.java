@@ -16,6 +16,7 @@ import eu.hexasis.baseline.protocol.BaselinePrivateMessageRequest;
 import eu.hexasis.baseline.protocol.BaselinePlayerLoginRequest;
 import eu.hexasis.baseline.protocol.BaselinePlayerLoginResult;
 import eu.hexasis.baseline.protocol.BaselinePlayerProfile;
+import eu.hexasis.baseline.protocol.BaselineDiscordEmoji;
 import eu.hexasis.baseline.protocol.BaselinePlatform;
 import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.protocol.BaselineUser;
@@ -178,6 +179,7 @@ final class RelayClientConnection {
 		if (authenticated) {
 			sendWhitelistSnapshot();
 		}
+		relay.sendDiscordEmojiSnapshot(this);
 		relay.logLogicMessage("Server connected: " + name + " (" + id + ")");
 		Integration discord = discordIntegration.get();
 		if (discord != null) {
@@ -299,6 +301,15 @@ final class RelayClientConnection {
 	void refreshWhitelistSnapshot() throws IOException {
 		if (authenticated) {
 			sendWhitelistSnapshot();
+		}
+	}
+
+	void sendDiscordEmojiSnapshot(List<BaselineDiscordEmoji> emojis) {
+		if (!BaselinePlatform.MINECRAFT.id().equals(platform)) {
+			return;
+		}
+		for (String frame : BaselineProtocol.encodeDiscordEmojiSnapshot(emojis)) {
+			send(frame);
 		}
 	}
 

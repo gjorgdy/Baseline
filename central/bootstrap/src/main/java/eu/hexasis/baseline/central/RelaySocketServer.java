@@ -2,6 +2,7 @@ package eu.hexasis.baseline.central;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import eu.hexasis.baseline.protocol.BaselineDiscordEmoji;
 import eu.hexasis.baseline.central.stores.AccountService;
 import eu.hexasis.baseline.central.objects.Account;
 import eu.hexasis.baseline.discord.Integration;
@@ -222,6 +223,19 @@ final class RelaySocketServer extends WebSocketServer {
 	void refreshWhitelists() throws IOException {
 		for (RelayClientConnection client : List.copyOf(clients.values())) {
 			client.refreshWhitelistSnapshot();
+		}
+	}
+
+	void refreshDiscordEmojiSnapshots(List<BaselineDiscordEmoji> emojis) {
+		for (RelayClientConnection client : List.copyOf(clients.values())) {
+			client.sendDiscordEmojiSnapshot(emojis);
+		}
+	}
+
+	void sendDiscordEmojiSnapshot(RelayClientConnection client) {
+		Integration discord = discordModule.get();
+		if (discord != null) {
+			client.sendDiscordEmojiSnapshot(discord.discordEmojis());
 		}
 	}
 

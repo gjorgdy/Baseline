@@ -1,7 +1,10 @@
 package eu.hexasis.baseline.client.chat;
 
+import eu.hexasis.baseline.protocol.BaselineDiscordEmoji;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -42,5 +45,27 @@ final class EmojiCompletionStateTest {
 
 		assertFalse(state.isVisible());
 		assertNull(state.replaceCompletedEmojiAtCursor("hello :skull:!", "hello :skull:!".length()));
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-GDE-003")
+	void offersAndReplacesGuildEmojiShortcodesWhenARegistrySnapshotIsPresent() {
+		BaselineDiscordEmoji emoji = new BaselineDiscordEmoji("party_wave", "123456789012345678", true);
+		EmojiCompletionState state = new EmojiCompletionState();
+		String input = ":party_w";
+
+		try {
+			state.update(input, input.length());
+			assertFalse(state.suggestions().stream().anyMatch(suggestion -> suggestion.alias().equals("party_wave")));
+
+			DiscordGuildEmojiRegistry.replaceSnapshot(List.of(emoji));
+			state.update(input, input.length());
+
+			assertTrue(state.suggestions().stream().anyMatch(suggestion -> suggestion.alias().equals("party_wave")));
+			assertEquals("[:party_wave:](https://cdn.discordapp.com/emojis/123456789012345678.gif?size=64)",
+					state.replaceCompletedEmojiAtCursor(":party_wave:", ":party_wave:".length()));
+		} finally {
+			DiscordGuildEmojiRegistry.clear();
+		}
 	}
 }

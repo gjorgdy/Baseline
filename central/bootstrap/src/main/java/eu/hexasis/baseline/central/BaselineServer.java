@@ -133,6 +133,7 @@ final class BaselineServer implements CentralServerOperations {
 				if (discordConfiguration.enabled()) {
 					discordModule = runtimeServices.discordIntegrationFactory().apply(this, relay);
 					discordModule.start();
+					relay.refreshDiscordEmojiSnapshots(discordModule.discordEmojis());
 					relay.publishConnectedStatuses();
 				} else {
 					System.out.println("Discord integration is disabled (enable it in DISCORD_ENABLED or admin settings).");

@@ -1,6 +1,7 @@
 package eu.hexasis.baseline.discord;
 
 import eu.hexasis.baseline.protocol.BaselineChatMessage;
+import eu.hexasis.baseline.protocol.BaselineDiscordEmoji;
 import eu.hexasis.baseline.protocol.BaselineEvent;
 import eu.hexasis.baseline.protocol.BaselineImageUpload;
 import eu.hexasis.baseline.stats.BaselineStatistics;
@@ -35,6 +36,7 @@ public final class Integration implements AutoCloseable {
 	private final GatewayHeartbeatListener gatewayHeartbeatListener = new GatewayHeartbeatListener();
 	private volatile JDA jda;
 	private volatile DiscordListenerComponents listeners;
+	private volatile List<BaselineDiscordEmoji> discordEmojis = List.of();
 	private Consumer<UUID> accountChangeListener;
 	private Consumer<String> discordAccountUnlinkListener;
 	private Runnable serverChangeListener;
@@ -76,6 +78,11 @@ public final class Integration implements AutoCloseable {
 					+ configuration.guildId());
 		}
 		warnings.setGuild(guild);
+		discordEmojis = guild.getEmojis().stream()
+				.map(emoji -> new BaselineDiscordEmoji(emoji.getName(), emoji.getId(), emoji.isAnimated()))
+				.sorted(java.util.Comparator.comparing(BaselineDiscordEmoji::name, String.CASE_INSENSITIVE_ORDER)
+						.thenComparing(BaselineDiscordEmoji::id))
+				.toList();
 		if (configuration.statusCategoryId() != null) {
 			Category category = guild.getCategoryById(configuration.statusCategoryId());
 			if (category == null) {
@@ -178,6 +185,11 @@ public final class Integration implements AutoCloseable {
 	public boolean isConnected() {
 		JDA activeJda = jda;
 		return activeJda != null && activeJda.getStatus() == JDA.Status.CONNECTED;
+	}
+
+	/** Returns the current configured guild emoji list for relay synchronization. */
+	public List<BaselineDiscordEmoji> discordEmojis() {
+		return discordEmojis;
 	}
 
 	/** Returns the time of the most recently acknowledged Discord gateway heartbeat, or null before the first one. */
@@ -355,6 +367,7 @@ public final class Integration implements AutoCloseable {
 
 	@Override
 	public void close() {
+		discordEmojis = List.of();
 		if (accountChangeListener != null) {
 			accounts.removeAccountChangeListener(accountChangeListener);
 		}

@@ -3,6 +3,8 @@ package eu.hexasis.baseline.client.chat;
 import com.vdurmont.emoji.Emoji;
 import com.vdurmont.emoji.EmojiManager;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -15,10 +17,12 @@ public final class EmojiCompletionState {
 	private static final int MAX_ALIAS_LENGTH = 64;
 	private static final List<EmojiCompletion> ALL_EMOJIS = loadEmojis();
 	private static final Map<String, EmojiCompletion> EMOJIS_BY_ALIAS = indexEmojis(ALL_EMOJIS);
+	private static final Map<Integer, List<EmojiCompletion>> EMOJIS_BY_FIRST_CODEPOINT = indexUnicodeEmojis(ALL_EMOJIS);
 
 	private int tokenStart = -1;
 	private int tokenEnd = -1;
 	private String tokenPrefix;
+	private long emojiRegistryRevision = -1;
 	private List<EmojiCompletion> suggestions = List.of();
 
 	/** Updates the visible suggestions for the shortcode token at the supplied cursor position. */
@@ -41,14 +45,20 @@ public final class EmojiCompletionState {
 			clear();
 			return;
 		}
-		if (bounds[0] == tokenStart && bounds[1] == tokenEnd && prefix.equals(tokenPrefix)) {
+		long currentRegistryRevision = DiscordGuildEmojiRegistry.revision();
+		if (bounds[0] == tokenStart && bounds[1] == tokenEnd && prefix.equals(tokenPrefix)
+				&& currentRegistryRevision == emojiRegistryRevision) {
 			return;
 		}
 		tokenStart = bounds[0];
 		tokenEnd = bounds[1];
 		tokenPrefix = prefix;
+		emojiRegistryRevision = currentRegistryRevision;
 		String normalizedPrefix = prefix.toLowerCase(Locale.ROOT);
-		suggestions = ALL_EMOJIS.stream()
+		Map<String, EmojiCompletion> candidates = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+		DiscordGuildEmojiRegistry.completions().forEach(emoji -> candidates.putIfAbsent(emoji.alias(), emoji));
+		ALL_EMOJIS.forEach(emoji -> candidates.putIfAbsent(emoji.alias(), emoji));
+		suggestions = candidates.values().stream()
 				.filter(emoji -> emoji.alias().toLowerCase(Locale.ROOT).startsWith(normalizedPrefix))
 				.limit(MAX_SUGGESTION_COUNT)
 				.toList();
@@ -62,6 +72,7 @@ public final class EmojiCompletionState {
 		tokenStart = -1;
 		tokenEnd = -1;
 		tokenPrefix = null;
+		emojiRegistryRevision = -1;
 		suggestions = List.of();
 	}
 
@@ -100,10 +111,31 @@ public final class EmojiCompletionState {
 			return null;
 		}
 		EmojiCompletion completion = EMOJIS_BY_ALIAS.get(alias.toLowerCase(Locale.ROOT));
+		var guildEmoji = DiscordGuildEmojiRegistry.findByName(alias);
+		if (guildEmoji != null) {
+			completion = new EmojiCompletion(guildEmoji.name(), null, guildEmoji.imageUrl());
+		}
 		if (completion == null) {
 			return null;
 		}
-		return text.substring(0, start) + completion.unicode() + text.substring(cursorPosition);
+		return text.substring(0, start) + completion.replacementText() + text.substring(cursorPosition);
+	}
+
+	/** Returns the longest known Unicode emoji sequence beginning at the supplied UTF-16 offset. */
+	public static EmojiCompletion matchUnicodeAt(String text, int start) {
+		if (text == null || start < 0 || start >= text.length()) {
+			return null;
+		}
+		List<EmojiCompletion> candidates = EMOJIS_BY_FIRST_CODEPOINT.get(text.codePointAt(start));
+		if (candidates == null) {
+			return null;
+		}
+		for (EmojiCompletion emoji : candidates) {
+			if (text.startsWith(emoji.unicode(), start)) {
+				return emoji;
+			}
+		}
+		return null;
 	}
 
 	private static int[] activeTokenBounds(String text, int cursorPosition) {
@@ -146,6 +178,22 @@ public final class EmojiCompletionState {
 		for (EmojiCompletion emoji : emojis) {
 			indexed.put(emoji.alias().toLowerCase(Locale.ROOT), emoji);
 		}
+		return Map.copyOf(indexed);
+	}
+
+	private static Map<Integer, List<EmojiCompletion>> indexUnicodeEmojis(List<EmojiCompletion> emojis) {
+		Map<Integer, Map<String, EmojiCompletion>> grouped = new HashMap<>();
+		for (EmojiCompletion emoji : emojis) {
+			int firstCodePoint = emoji.unicode().codePointAt(0);
+			grouped.computeIfAbsent(firstCodePoint, ignored -> new HashMap<>())
+					.putIfAbsent(emoji.unicode(), emoji);
+		}
+		Map<Integer, List<EmojiCompletion>> indexed = new HashMap<>();
+		grouped.forEach((codePoint, byUnicode) -> {
+			List<EmojiCompletion> matches = new ArrayList<>(byUnicode.values());
+			matches.sort(Comparator.comparingInt((EmojiCompletion emoji) -> emoji.unicode().length()).reversed());
+			indexed.put(codePoint, List.copyOf(matches));
+		});
 		return Map.copyOf(indexed);
 	}
 

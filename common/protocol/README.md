@@ -1,6 +1,6 @@
 # Common Protocol
 
-Gradle module `:common:protocol` owns Baseline's platform-neutral wire models, JSON codecs, validation, and protocol versioning. It contains no game, transport, persistence, or user-interface APIs.
+Gradle module `:common:protocol` owns Baseline's platform-neutral wire models, JSON codecs, validation, and protocol versioning. It contains no game, transport, persistence, or user-interface APIs. The module defines bounded Discord guild emoji snapshot frames and the validated Twemoji URL mapping used for rendering and Discord chat round-trips.
 
 **Dependencies:** none between project modules; Gson is exposed for JSON protocol values.
 

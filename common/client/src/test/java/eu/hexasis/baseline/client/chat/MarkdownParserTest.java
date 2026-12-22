@@ -56,4 +56,14 @@ final class MarkdownParserTest {
 		assertEquals("[image.png]", segments.getFirst().text());
 		assertEquals(imageUrl, segments.getFirst().link());
 	}
+
+	@Test
+	@Tag("TestID=VCS-UT-MD-005")
+	void rendersUnicodeEmojiAsTwemojiLinksButLeavesCodeSpansUntouched() {
+		List<MarkdownParser.Segment> segments = MarkdownParser.parse("Good 💀 and `💀`");
+
+		assertTrue(segments.stream().anyMatch(segment -> segment.text().equals(":skull:")
+				&& segment.link() != null && segment.link().contains("/1f480.png#baseline-emoji=1f480")));
+		assertTrue(segments.stream().anyMatch(segment -> segment.text().equals("💀") && segment.link() == null));
+	}
 }

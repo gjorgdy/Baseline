@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 
 public final class BaselineProtocol {
 	private static final int MAX_ROLE_COUNT = 32;
-	public static final int VERSION = 8;
+	public static final int VERSION = 9;
 	public static final String GLOBAL_CHANNEL = "baseline/general";
 	public static final String GLOBAL_COLOR_HEX = "#55FFFF";
 	public static final String OFFLINE_COLOR_HEX = "#FF5555";
@@ -32,6 +32,11 @@ public final class BaselineProtocol {
 	public static final int MAX_MENTION_PREFIX_LENGTH = 128;
 	public static final int MAX_MENTION_DISPLAY_NAME_LENGTH = 128;
 	public static final int MAX_MENTION_SUGGESTION_COUNT = 20;
+	public static final int DISCORD_EMOJI_SNAPSHOT_CHUNK_SIZE = 64;
+	public static final int MAX_DISCORD_EMOJI_COUNT = 1_000;
+	public static final int MAX_DISCORD_EMOJI_CHUNKS =
+			(MAX_DISCORD_EMOJI_COUNT + DISCORD_EMOJI_SNAPSHOT_CHUNK_SIZE - 1)
+					/ DISCORD_EMOJI_SNAPSHOT_CHUNK_SIZE;
 	private static final Pattern SERVER_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
 
 	private BaselineProtocol() {
@@ -171,6 +176,75 @@ public final class BaselineProtocol {
 
 	public static BaselineSyncChunk decodeSyncChunk(Frame frame) {
 		return BaselineSnapshotCodec.decodeSyncChunk(frame);
+	}
+
+	/** Encodes a complete guild emoji snapshot as bounded relay frames. */
+	public static List<String> encodeDiscordEmojiSnapshot(List<BaselineDiscordEmoji> emojis) {
+		if (emojis == null || emojis.size() > MAX_DISCORD_EMOJI_COUNT
+				|| emojis.stream().anyMatch(java.util.Objects::isNull)) {
+			throw new IllegalArgumentException("Discord emoji snapshot exceeds the supported size");
+		}
+		int chunkCount = Math.max(1,
+				(emojis.size() + DISCORD_EMOJI_SNAPSHOT_CHUNK_SIZE - 1) / DISCORD_EMOJI_SNAPSHOT_CHUNK_SIZE);
+		String snapshotId = UUID.randomUUID().toString();
+		List<String> frames = new ArrayList<>(chunkCount);
+		for (int chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++) {
+			int start = chunkIndex * DISCORD_EMOJI_SNAPSHOT_CHUNK_SIZE;
+			int end = Math.min(start + DISCORD_EMOJI_SNAPSHOT_CHUNK_SIZE, emojis.size());
+			frames.add(encodeDiscordEmojiSnapshotChunk(new BaselineDiscordEmojiSnapshotChunk(
+					snapshotId, chunkIndex, chunkCount, emojis.subList(start, end))));
+		}
+		return List.copyOf(frames);
+	}
+
+	/** Encodes one bounded guild emoji snapshot chunk. */
+	public static String encodeDiscordEmojiSnapshotChunk(BaselineDiscordEmojiSnapshotChunk chunk) {
+		if (chunk == null) {
+			throw new IllegalArgumentException("Discord emoji snapshot chunk must not be null");
+		}
+		JsonObject data = new JsonObject();
+		data.addProperty("snapshot_id", chunk.snapshotId());
+		data.addProperty("chunk_index", chunk.chunkIndex());
+		data.addProperty("chunk_count", chunk.chunkCount());
+		JsonArray emojis = new JsonArray();
+		for (BaselineDiscordEmoji emoji : chunk.emojis()) {
+			JsonObject encodedEmoji = new JsonObject();
+			encodedEmoji.addProperty("name", emoji.name());
+			encodedEmoji.addProperty("id", emoji.id());
+			encodedEmoji.addProperty("animated", emoji.animated());
+			emojis.add(encodedEmoji);
+		}
+		data.add("emojis", emojis);
+		return frame("DISCORD_EMOJI_SNAPSHOT", data);
+	}
+
+	/** Decodes and validates one guild emoji snapshot chunk from Central. */
+	public static BaselineDiscordEmojiSnapshotChunk decodeDiscordEmojiSnapshotChunk(Frame frame) {
+		if (!frame.type().equals("DISCORD_EMOJI_SNAPSHOT")) {
+			throw new IllegalArgumentException("Expected a DISCORD_EMOJI_SNAPSHOT frame");
+		}
+		JsonObject data = frame.data();
+		JsonElement emojiData = data.get("emojis");
+		if (emojiData == null || !emojiData.isJsonArray()
+				|| emojiData.getAsJsonArray().size() > DISCORD_EMOJI_SNAPSHOT_CHUNK_SIZE) {
+			throw new IllegalArgumentException("Frame field 'emojis' must be a bounded array");
+		}
+		List<BaselineDiscordEmoji> emojis = new ArrayList<>();
+		for (JsonElement element : emojiData.getAsJsonArray()) {
+			if (!element.isJsonObject()) {
+				throw new IllegalArgumentException("Discord emoji entries must be objects");
+			}
+			JsonObject emoji = element.getAsJsonObject();
+			JsonElement animated = emoji.get("animated");
+			if (animated == null || !animated.isJsonPrimitive() || !animated.getAsJsonPrimitive().isBoolean()) {
+				throw new IllegalArgumentException("Discord emoji field 'animated' must be a boolean");
+			}
+			emojis.add(new BaselineDiscordEmoji(
+					requireString(emoji, "name"), requireString(emoji, "id"), animated.getAsBoolean()));
+		}
+		return new BaselineDiscordEmojiSnapshotChunk(
+				requireString(data, "snapshot_id"), requireInt(data, "chunk_index"),
+				requireInt(data, "chunk_count"), emojis);
 	}
 
 	public static String encodeUserSubscription(String type, UUID playerId, String platform) {
