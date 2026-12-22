@@ -30,10 +30,12 @@ final class BaselineFrameCodec {
 				throw new IllegalArgumentException("Frame must be a JSON object");
 			}
 			JsonObject envelope = parsed.getAsJsonObject();
+			JsonElement protocolVersion = envelope.get("version");
 			if (!envelope.has("version") || !envelope.get("version").isJsonPrimitive()
 					|| !envelope.getAsJsonPrimitive("version").isNumber()
-					|| envelope.get("version").getAsInt() != BaselineProtocol.VERSION) {
-				throw new IllegalArgumentException("Unsupported or missing protocol version");
+					|| protocolVersion.getAsInt() != BaselineProtocol.VERSION) {
+				throw new IllegalArgumentException("Unsupported or missing protocol version (expected "
+						+ BaselineProtocol.VERSION + ", received " + describeVersion(protocolVersion) + ")");
 			}
 			String type = BaselineProtocol.requireString(envelope, "type");
 			if (!envelope.has("data") || !envelope.get("data").isJsonObject()) {
@@ -43,5 +45,18 @@ final class BaselineFrameCodec {
 		} catch (JsonParseException | NumberFormatException e) {
 			throw new IllegalArgumentException("Malformed JSON frame", e);
 		}
+	}
+
+	private static String describeVersion(JsonElement version) {
+		if (version == null) {
+			return "missing";
+		}
+		if (version.isJsonNull()) {
+			return "null";
+		}
+		if (version.isJsonPrimitive() && version.getAsJsonPrimitive().isNumber()) {
+			return version.getAsString();
+		}
+		return "non-numeric value";
 	}
 }

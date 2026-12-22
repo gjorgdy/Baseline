@@ -73,7 +73,7 @@ Use the stable game UUID as the platform identity, not a display name. Preserve 
 
 ### 6. Add Central and protocol support for a new platform
 
-An adapter alone is not sufficient for a new game identity. **Protocol v8 currently validates `platform` as `minecraft` or `hytale`.** Before claiming end-to-end support for another game, update the protocol model/validation and reference documentation, then trace platform handling through `:central:application`, `:central:sqlite`, `:central:discord`, `:central:webpanel`, and `:central:bootstrap`.
+An adapter alone is not sufficient for a new game identity. **Protocol v9 currently validates `platform` as `minecraft` or `hytale`.** Before claiming end-to-end support for another game, update the protocol model/validation and reference documentation, then trace platform handling through `:central:application`, `:central:sqlite`, `:central:discord`, `:central:webpanel`, and `:central:bootstrap`.
 
 Cover authenticated server registration and token-to-platform binding, persisted account identity lookup/linking, login/profile and whitelist decisions, and any platform-specific account-linking or administrative UI. Add or migrate storage only if the existing identity model cannot represent the new platform. Preserve the credential trust boundary: server tokens are secrets, and public deployments must use `wss://`. Coordinate protocol changes with Central and every connected integration; older protocol versions are rejected.
 

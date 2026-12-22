@@ -22,7 +22,7 @@ Keep the code in separable responsibilities, even if the target game packages th
 - **Relay client:** authenticated WebSocket lifecycle, protocol-version checks, message parsing/validation, reconnect behavior, and request correlation.
 - **Platform policy:** account identity and access decisions supported by Central; do not silently substitute another game's identity namespace.
 
-The protocol is UTF-8 JSON text over WebSocket. Each text message is one JSON object with the documented `version`, `type`, and `data` envelope; it is not newline-delimited. The current protocol is version 8, and Central rejects older versions. `HELLO.platform` currently accepts only `minecraft` and `hytale`, so a new game requires coordinated protocol and Central changes before its integration can authenticate as that platform.
+The protocol is UTF-8 JSON text over WebSocket. Each text message is one JSON object with the documented `version`, `type`, and `data` envelope; it is not newline-delimited. The current protocol is version 9, and Central rejects other versions. `HELLO.platform` currently accepts only `minecraft` and `hytale`, so a new game requires coordinated protocol and Central changes before its integration can authenticate as that platform.
 
 ## Language-specific starting points
 

@@ -97,7 +97,8 @@ final class RelaySocketListener implements WebSocket.Listener {
 					connection.handleServerFrame(frame);
 				}
 			} catch (IllegalArgumentException | IOException e) {
-				fail(e instanceof IOException io ? io : new IOException("Malformed frame from the relay", e));
+				fail(e instanceof IOException io ? io
+						: new IOException("Malformed frame from the relay: " + e.getMessage(), e));
 				webSocket.abort();
 			}
 		}
