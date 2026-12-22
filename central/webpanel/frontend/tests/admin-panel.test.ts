@@ -116,7 +116,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
         { platform: "secondary-platform", externalId: "secondary-player-id", username: null }
       ],
       roles: [
-        { scope: "global", roleId: "moderator" },
+        { scope: "global", roleId: "moderator", color: "#ff00ff" },
         { scope: "global", roleId: "builder" },
         { scope: "global", roleId: "support" },
         { scope: "global", roleId: "event-manager" },
@@ -160,8 +160,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     ],
     roles: ["*/moderator", "survival/builder"],
     roleDetails: [
-      { scope: "*", roleId: "moderator", displayName: "Moderator", color: "#ffffff", priority: 10 },
-      { scope: "survival", roleId: "builder", displayName: "Builder", color: "#00ff00", priority: 5 }
+      { scope: "*", roleId: "moderator", displayName: "Moderator", color: "#ff00ff", priority: 10 },
+      { scope: "survival", roleId: "builder", displayName: "Builder", color: null, priority: 5 }
     ],
     roleParents: [{ childRole: "survival/builder", parentRole: "*/moderator" }],
     discordChannels: [],
@@ -622,16 +622,31 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       ["hytale", "Hytale (hytale)"]
     ]);
     target.querySelector('[data-cancel-draft="channel"]').click();
+    target.querySelector('[data-create-resource="role"]').click();
+    await tick();
+    expect([...target.querySelectorAll("#scope-options option")].map(option => [option.value, option.label])).toEqual([
+      ["central", "central"], ["survival", "survival"], ["hytale", "hytale"]
+    ]);
+    target.querySelector('[data-cancel-draft="role"]').click();
+    await tick();
     const roleRows = [...target.querySelectorAll("#roles tr")];
     expect(roleRows.map(row => row.cells[0].textContent)).toEqual([
       "Test Central (central)", "Survival (survival)"
     ]);
     expect(roleRows[1].querySelector('select[name="parentRole"] option[value="*/moderator"]').textContent)
-      .toBe("Test Central (central)/moderator");
+      .toBe("*/moderator");
     expect(target.querySelector("#role-hierarchy").textContent)
       .toContain("Test Central (central)/moderator");
     expect(target.querySelector("#role-hierarchy").textContent)
       .toContain("Survival (survival)/builder");
+    const roleTreeNames = [...target.querySelectorAll(".role-tree-name")];
+    expect(roleTreeNames.find(name => name.textContent === "Moderator").style.color)
+      .toBe("rgb(255, 0, 255)");
+    expect(roleTreeNames.find(name => name.textContent === "Builder").style.color)
+      .toBe("rgb(211, 211, 211)");
+    const roleChips = [...samUserRow.querySelectorAll(".role-chip")];
+    expect(roleChips[0].style.color).toBe("rgb(255, 0, 255)");
+    expect(roleChips[1].style.color).toBe("rgb(211, 211, 211)");
     expect(samUserRow.cells[3].textContent).toContain("global/moderator");
     expect(samUserRow.cells[3].querySelectorAll(".association-chip")).toHaveLength(5);
     const associationRows = [...samUserRow.cells[3].querySelectorAll(".association-row")];

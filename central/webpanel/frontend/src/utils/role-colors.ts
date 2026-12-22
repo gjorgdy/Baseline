@@ -1,0 +1,1 @@
+export { roleColorForDisplay } from "../../../src/main/resources/eu/hexasis/baseline/admin/js/role-colors.js";

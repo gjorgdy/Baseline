@@ -5,6 +5,7 @@
   import Panel from "../components/Panel.svelte";
   import ResourceTableActions from "../components/ResourceTableActions.svelte";
   import ActionForm from "../components/ActionForm.svelte";
+  import { roleColorForDisplay } from "../utils/role-colors";
 
   let { active, data, viewerMode, draftOpen, onRecordAction, onStartDraft, onCancelDraft } = $props<{
     active: boolean;
@@ -155,7 +156,7 @@
               <td><select class="resource-edit-input" name="parentRole" form={editId} value={valueFor(`${role.reference}:parentRole`, parent)}
                           data-initial-value={parent} aria-label="Parent role" disabled={viewerMode} onchange={(event) => updateEditValue(`${role.reference}:parentRole`, event)}>
                 <option value="">None</option>
-                {#each parentOptions(role) as candidate (candidate.reference)}<option value={candidate.reference}>{roleReferenceLabel(candidate.reference)}</option>{/each}
+                {#each parentOptions(role) as candidate (candidate.reference)}<option value={candidate.reference}>{candidate.reference}</option>{/each}
               </select></td>
               <td hidden={viewerMode}><div class="resource-actions">
                 <ActionForm id={editId} className="resource-edit-form" action="role.update">
@@ -195,7 +196,9 @@
           {#snippet renderBranch(role)}
             <li class="role-tree-item">
               <div class="role-tree-node">
-                <strong class="role-tree-name">{role.details.displayName || roleReferenceLabel(role.reference)}</strong>
+                <strong class="role-tree-name" style={`color: ${roleColorForDisplay(role.details.color)}`}>
+                  {role.details.displayName || roleReferenceLabel(role.reference)}
+                </strong>
                 <span class="role-tree-reference">{roleReferenceLabel(role.reference)}</span>
                 <span class="role-tree-assignment-count">{role.assignmentCount} assigned</span>
               </div>

@@ -5,6 +5,7 @@
   import DataTable from "../components/DataTable.svelte";
   import ResourceTableActions from "../components/ResourceTableActions.svelte";
   import ActionForm from "../components/ActionForm.svelte";
+  import { roleColorForDisplay } from "../utils/role-colors";
 
   let {
     active,
@@ -142,7 +143,9 @@
                           {@const fields = { accountId: account.id, scope: role.scope, roleId: role.roleId }}
                           <button class="role-chip association-chip" type="button" data-action="role.revoke"
                                   data-fields={JSON.stringify(fields)} data-confirm={`Remove ${label} from this account?`}
-                                  aria-label={`Remove ${label}`} disabled={viewerMode}
+                                  aria-label={`Remove ${label}`}
+                                  style={`color: ${roleColorForDisplay(role.color)}; border-color: ${roleColorForDisplay(role.color)}`}
+                                  disabled={viewerMode}
                                   onclick={(event) => runRecordAction(event, "role.revoke", fields, `Remove ${label} from this account?`)}>{label}</button>
                         {/if}
                       {/each}

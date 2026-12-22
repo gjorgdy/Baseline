@@ -1,6 +1,7 @@
 import { state } from "./state.js";
 import { draftCancelButton, node, recordActionButton, resourceEditForm, resourceEditInput, resourceEditSelect } from "./dom.js";
 import { formatRoleReference, formatServerScope } from "./server-scopes.js";
+import { roleColorForDisplay } from "./role-colors.js";
 
 const rolesElement = document.querySelector("#roles");
 
@@ -54,7 +55,7 @@ export function renderRoles(data) {
         && (candidateScope === centralServerId || candidateScope === "*" || candidateScope === parentScope);
     }).map(candidate => ({
       value: candidate.reference,
-      label: formatRoleReference(candidate.reference, data.servers, centralServerName, centralServerId)
+      label: candidate.reference
     }));
     const parentCell = node("td");
     parentCell.append(resourceEditSelect(editForm.id, "parentRole", parentByChild.get(role.reference),
@@ -106,9 +107,11 @@ function renderRoleHierarchy(roles, relations, servers, centralServerName, centr
       const item = node("li", "role-tree-item");
       const details = role.details || {};
       const roleNode = node("div", "role-tree-node");
+      const roleName = node("strong", "role-tree-name",
+        details.displayName || formatRoleReference(reference, servers, centralServerName, centralServerId));
+      roleName.style.color = roleColorForDisplay(details.color);
       roleNode.append(
-        node("strong", "role-tree-name",
-          details.displayName || formatRoleReference(reference, servers, centralServerName, centralServerId)),
+        roleName,
         node("span", "role-tree-reference",
           formatRoleReference(reference, servers, centralServerName, centralServerId)),
         node("span", "role-tree-assignment-count", `${role.assignmentCount} assigned`)

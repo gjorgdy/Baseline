@@ -121,14 +121,6 @@
     return 0;
   }
 
-  function formatServerScopeOption(serverId: string) {
-    const centralServerId = overviewData?.centralServerId || "baseline";
-    const centralServerName = overviewData?.centralServerName || "Baseline";
-    if (serverId === centralServerId || serverId === "*") return `${centralServerName} (${centralServerId})`;
-    const server = overviewData?.servers?.find(candidate => candidate.id === serverId);
-    return server ? `${server.name} (${server.id})` : `${serverId} (${serverId})`;
-  }
-
   function pageFromLocation(): PageName {
     const path = window.location.pathname.replace(/\/$/, "") || "/";
     const route = path === "/" ? "overview" : path.slice(1);
@@ -579,8 +571,8 @@
     {#each overviewData?.servers || [] as server (server.id)}<option value={server.id} label={server.name}></option>{/each}
   </datalist>
   <datalist id="scope-options">
-    <option value={overviewData?.centralServerId || "baseline"} label={formatServerScopeOption(overviewData?.centralServerId || "baseline")}></option>
-    {#each overviewData?.servers || [] as server (server.id)}<option value={server.id} label={formatServerScopeOption(server.id)}></option>{/each}
+    <option value={overviewData?.centralServerId || "baseline"} label={overviewData?.centralServerId || "baseline"}></option>
+    {#each overviewData?.servers || [] as server (server.id)}<option value={server.id} label={server.id}></option>{/each}
   </datalist>
   <datalist id="channel-options">
     {#each overviewData?.channels || [] as channel (channel.reference)}<option value={channel.reference}></option>{/each}

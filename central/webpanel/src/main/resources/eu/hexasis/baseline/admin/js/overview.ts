@@ -263,17 +263,15 @@ function populateSelectOptions(selector, values, defaultValue, placeholder = nul
 }
 
 function renderActionChoices(data) {
-  const centralServerName = data.centralServerName || "Central";
   const centralServerId = data.centralServerId || "central";
   const serverIds = data.servers.map(server => server.id);
   const globalChannel = data.globalChannel || `${centralServerId}/general`;
   populateDatalist("server-options", serverIds);
   populateDatalist("scope-options", [
-    { value: centralServerId, label: formatServerScope(centralServerId, data.servers,
-      centralServerName, centralServerId) },
+    { value: centralServerId, label: centralServerId },
     ...data.servers.map(server => ({
       value: server.id,
-      label: formatServerScope(server.id, data.servers, centralServerName, centralServerId)
+      label: server.id
     }))
   ]);
   populateSelectOptions("#view-operations select[name=channel]", [globalChannel,

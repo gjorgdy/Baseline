@@ -6,6 +6,7 @@ import {
   resourceEditForm,
   resourceEditInput
 } from "./dom.js";
+import { roleColorForDisplay } from "./role-colors.js";
 
 const accountsElement = document.querySelector("#accounts");
 
@@ -66,6 +67,9 @@ function renderAccountAssociations(container, associations, accountId) {
     const fields = { accountId, scope: association.scope, roleId: association.roleId };
     const removeButton = recordActionButton(label, "role.revoke", fields, `Remove ${label} from this account?`,
       "role-chip association-chip");
+    const color = roleColorForDisplay(association.color);
+    removeButton.style.color = color;
+    removeButton.style.borderColor = color;
     removeButton.setAttribute("aria-label", `Remove ${label}`);
     row.append(removeButton);
   });
