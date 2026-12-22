@@ -59,7 +59,7 @@ final class RelaySocketServer extends WebSocketServer {
 	final Map<String, RelayClientConnection> clients = new ConcurrentHashMap<>();
 	final Map<WebSocket, RelayClientConnection> connections = new ConcurrentHashMap<>();
 
-	private final Map<String, Long> serverHeartbeatAtMillis = new ConcurrentHashMap<>();
+	private final ServerHeartbeatMonitor serverHeartbeats = new ServerHeartbeatMonitor();
 	private final ChatScopeConfiguration chatScopes;
 	private final AccountService accountService;
 	private final Consumer<String> roleAssignmentChangeListener = this::refreshWhitelistsForRoleScope;
@@ -171,6 +171,8 @@ final class RelaySocketServer extends WebSocketServer {
 				1, 1, TimeUnit.MINUTES);
 		registrationTimeoutExecutor.scheduleAtFixedRate(this::sampleOverviewActivity,
 				1, 1, TimeUnit.MINUTES);
+		registrationTimeoutExecutor.scheduleAtFixedRate(this::checkStaleServerHeartbeats,
+				10, 10, TimeUnit.SECONDS);
 		if (accountService != null) {
 			accountService.addRoleAssignmentChangeListener(roleAssignmentChangeListener);
 			accountService.addAccountChangeListener(accountChangeListener);
@@ -193,11 +195,24 @@ final class RelaySocketServer extends WebSocketServer {
 	}
 
 	Long lastHeartbeatAtMillis(String serverId) {
-		return serverHeartbeatAtMillis.get(serverId);
+		return serverHeartbeats.lastHeartbeatAtMillis(serverId);
 	}
 
-	void recordHeartbeat(String serverId, long heartbeatAtMillis) {
-		serverHeartbeatAtMillis.merge(serverId, heartbeatAtMillis, Math::max);
+	void recordHeartbeat(String serverId, String serverName, long heartbeatAtMillis) {
+		serverHeartbeats.recordHeartbeat(serverId, serverName, heartbeatAtMillis);
+	}
+
+	private void checkStaleServerHeartbeats() {
+		Integration discord = discordModule.get();
+		if (discord == null || !discord.isConnected()) {
+			return;
+		}
+		for (Map.Entry<String, String> server : serverHeartbeats.claimOfflineServers(System.currentTimeMillis())) {
+			discord.markServerOffline(server.getKey(), server.getValue());
+			discord.notifyAdminsServerOffline(server.getKey(), server.getValue());
+			logLogicMessage("Server stopped sending status packets for one minute: "
+					+ server.getValue() + " (" + server.getKey() + ")");
+		}
 	}
 
 	void refreshWhitelists() throws IOException {

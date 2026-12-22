@@ -182,6 +182,26 @@ public final class Integration implements AutoCloseable {
 		return gatewayHeartbeatListener.lastHeartbeatAtMillis();
 	}
 
+	/** Sends a direct offline alert to every configured Discord administrator. */
+	public void notifyAdminsServerOffline(String serverId, String serverName) {
+		JDA activeJda = jda;
+		if (activeJda == null) {
+			return;
+		}
+		String message = "Server " + serverName + " (" + serverId
+				+ ") has not sent a status packet for at least one minute.";
+		for (String adminUserId : configuration.adminUserIds()) {
+			activeJda.retrieveUserById(adminUserId).queue(user -> user.openPrivateChannel().queue(
+				channel -> channel.sendMessage(message).queue(
+						ignored -> { }, failure -> warnings.warnDiscordFailure(
+								"send an offline alert to administrator " + adminUserId, failure)),
+				failure -> warnings.warnDiscordFailure(
+						"open a direct message with administrator " + adminUserId, failure)),
+				failure -> warnings.warnDiscordFailure(
+						"retrieve configured administrator " + adminUserId, failure));
+		}
+	}
+
 	/** Returns online human guild members plus the connected bot itself. */
 	public synchronized long onlineUserCount() {
 		Guild guild = connectedGuild();
