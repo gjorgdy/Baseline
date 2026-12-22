@@ -10,7 +10,7 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
 WORKDIR /workspace
 COPY . .
 ARG BASELINE_VERSION
-RUN sed -i 's/\r$//' gradlew && if [ -n "$BASELINE_VERSION" ]; then sh gradlew --no-daemon "-Pversion=$BASELINE_VERSION" :central:bootstrap:installDist; else sh gradlew --no-daemon :central:bootstrap:installDist; fi
+RUN sed -i 's/\r$//' gradlew && if [ -n "$BASELINE_VERSION" ]; then sh gradlew --no-daemon --configure-on-demand "-Pversion=$BASELINE_VERSION" :central:bootstrap:installDist; else sh gradlew --no-daemon --configure-on-demand :central:bootstrap:installDist; fi
 
 FROM eclipse-temurin:25-jre
 
