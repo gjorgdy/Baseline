@@ -175,7 +175,8 @@ final class ChatChannelTopicManager implements AutoCloseable {
 		TopicState requestedState = new TopicState(topicState.baseTopic(), updatedTopic);
 		topicStates.put(channelId, requestedState);
 		try {
-			channel.getManager().setTopic(updatedTopic).queue(ignored -> { }, failure -> {
+			channel.getManager().setTopic(updatedTopic).queue(
+					ignored -> handleTopicUpdateSuccess(channel, serverId, updatedTopic), failure -> {
 				synchronized (ChatChannelTopicManager.this) {
 					TopicState latestState = topicStates.get(channelId);
 					if (latestState != null && updatedTopic.equals(latestState.lastRequestedTopic())) {
@@ -187,6 +188,21 @@ final class ChatChannelTopicManager implements AutoCloseable {
 		} catch (RuntimeException failure) {
 			topicStates.put(channelId, new TopicState(requestedState.baseTopic(), null));
 			warnings.warnDiscordFailure("update the chat topic for server " + serverId, failure);
+		}
+	}
+
+	private void handleTopicUpdateSuccess(TextChannel channel, String serverId, String completedTopic) {
+		synchronized (this) {
+			String channelId = channel.getId();
+			TopicState latestState = topicStates.get(channelId);
+			ServerStatus latestStatus = statuses.get(serverId);
+			if (latestState == null || latestStatus == null
+					|| !channelsByServer.getOrDefault(serverId, Map.of()).containsKey(channelId)
+					|| completedTopic.equals(latestState.lastRequestedTopic())) {
+				return;
+			}
+			topicStates.put(channelId, new TopicState(latestState.baseTopic(), null));
+			updateTopic(channel, serverId, topicStatus(latestStatus, System.currentTimeMillis()));
 		}
 	}
 

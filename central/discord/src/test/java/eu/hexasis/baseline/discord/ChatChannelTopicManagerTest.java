@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -75,6 +77,43 @@ final class ChatChannelTopicManagerTest {
 		manager.markOffline("survival", System.currentTimeMillis() - 120_000);
 		assertEquals("Survival rules ⠀⠀|⠀⠀Server was last online 2 minutes ago", firstTopic.get());
 		assertTrue(otherServerTopic.get().startsWith("Other server ⠀⠀|⠀⠀Server was last online "));
+		manager.close();
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-TOP-005")
+	void repairsTheTopicWhenAnOlderDiscordEditCompletesAfterANewerPlayerStatus() {
+		String channelId = "123456789012345678";
+		AtomicReference<String> topic = new AtomicReference<>("Welcome ⠀⠀|⠀⠀The server is sleeping");
+		List<Runnable> queuedTopicUpdates = new ArrayList<>();
+		TextChannel channel = deferredTextChannel(channelId, topic, queuedTopicUpdates);
+		Guild guild = proxy(Guild.class, (ignored, method, arguments) -> switch (method.getName()) {
+			case "getTextChannelById" -> channel;
+			case "getSelfMember" -> memberWithTopicPermission(true);
+			default -> null;
+		});
+		AccountStore accounts = proxy(AccountStore.class, (ignored, method, arguments) -> switch (method.getName()) {
+			case "globalServerId" -> "baseline";
+			case "serverDisplayNames" -> Map.of("survival", "Survival");
+			case "discordChannelMappings" -> Map.of("survival/general",
+					new AccountStore.ChannelMapping(channelId, null, null));
+			default -> null;
+		});
+		ChatChannelTopicManager manager = new ChatChannelTopicManager(accounts,
+				new Warnings(new Configuration(false, null, null, Set.of(), null, null)), guild, "baseline/general");
+		manager.synchronize();
+		queuedTopicUpdates.removeFirst().run();
+		manager.markOnline("survival");
+		manager.update(new BaselineServerStatus("survival", "Survival", 3_600, 20,
+				List.of(new BaselineServerStatus.Player(new UUID(0, 1), "Alex"))));
+
+		queuedTopicUpdates.remove(1).run();
+		queuedTopicUpdates.removeFirst().run();
+		assertEquals("Welcome ⠀⠀|⠀⠀The server is sleeping", topic.get());
+		assertEquals(1, queuedTopicUpdates.size());
+		queuedTopicUpdates.removeFirst().run();
+
+		assertEquals("Welcome ⠀⠀|⠀⠀Online: Alex", topic.get());
 		manager.close();
 	}
 
@@ -146,6 +185,33 @@ final class ChatChannelTopicManagerTest {
 			}
 			if (method.getName().equals("queue")) {
 				topic.set(requestedTopic.get());
+			}
+			return null;
+		});
+		return proxy(TextChannel.class, (ignored, method, arguments) -> switch (method.getName()) {
+			case "getId" -> channelId;
+			case "getTopic" -> topic.get();
+			case "getManager" -> manager;
+			default -> null;
+		});
+	}
+
+	private static TextChannel deferredTextChannel(
+			String channelId, AtomicReference<String> topic, List<Runnable> queuedTopicUpdates) {
+		AtomicReference<String> requestedTopic = new AtomicReference<>();
+		TextChannelManager manager = proxy(TextChannelManager.class, (channelManager, method, arguments) -> {
+			if (method.getName().equals("setTopic")) {
+				requestedTopic.set((String) arguments[0]);
+				return channelManager;
+			}
+			if (method.getName().equals("queue")) {
+				String topicToSet = requestedTopic.get();
+				@SuppressWarnings("unchecked")
+				Consumer<Object> successCallback = (Consumer<Object>) arguments[0];
+				queuedTopicUpdates.add(() -> {
+					topic.set(topicToSet);
+					successCallback.accept(null);
+				});
 			}
 			return null;
 		});
