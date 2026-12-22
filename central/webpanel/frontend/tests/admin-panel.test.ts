@@ -1066,8 +1066,9 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(worldMapView.querySelector(".world-map-privacy-note")).toBeNull();
     await vi.waitFor(() => expect(target.querySelector("#world-map-locations").textContent).toContain("San Jose"));
     expect(target.querySelectorAll("#world-map-markers circle")).toHaveLength(1);
-    expect(target.querySelectorAll("#world-map-svg image")).toHaveLength(4);
-    expect(target.querySelector("#world-map-svg image").getAttribute("href")).toContain("https://tile.openstreetmap.org/1/");
+    expect(target.querySelectorAll("#world-map-svg image").length).toBeGreaterThan(0);
+    expect(target.querySelector("#world-map-svg image").getAttribute("href"))
+      .toMatch(/^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/);
     expect(target.querySelector(".world-map-attribution a").textContent).toContain("OpenStreetMap contributors");
     expect(target.querySelector("#world-map-locations").textContent).toContain("3 sessions");
     const geographyRequest = requests.find(request => request.url.startsWith("/api/geography?"));

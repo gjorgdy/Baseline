@@ -262,10 +262,15 @@ input:disabled, select:disabled, textarea:disabled { opacity: .55; cursor: not-a
   border: 1px solid var(--border);
   background: var(--surface);
 }
-.world-map-svg { display: block; width: 100%; height: auto; }
+.world-map-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; border-bottom: 1px solid var(--border); }
+.world-map-controls button { min-height: 30px; padding: 4px 8px; }
+.world-map-zoom-level { min-width: 44px; color: var(--muted); font-size: 10px; text-align: center; }
+.world-map-svg { display: block; width: 100%; height: auto; cursor: grab; touch-action: none; user-select: none; }
+.world-map-svg.dragging, .world-map-svg.dragging .world-map-marker { cursor: grabbing; }
+.world-map-tiles { pointer-events: none; }
 .world-map-attribution { margin: 8px 0 0; color: var(--muted); font-size: 9px; text-align: right; }
 .world-map-attribution a { color: inherit; }
-.world-map-marker { fill: var(--accent); fill-opacity: .5; stroke: var(--accent); stroke-width: 2; cursor: help; }
+.world-map-marker { fill: var(--accent); fill-opacity: .5; stroke: var(--accent); stroke-width: 2; cursor: grab; }
 .world-map-marker:focus { stroke: var(--text); stroke-width: 3; outline: none; }
 .world-map-location-list { display: grid; gap: 7px; max-height: calc(100vh - 280px); margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .world-map-location { display: grid; gap: 4px; padding: 9px; }
