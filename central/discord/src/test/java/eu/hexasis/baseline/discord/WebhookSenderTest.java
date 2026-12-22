@@ -16,11 +16,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 final class WebhookSenderTest {
 	@Test
 	@Tag("TestID=VCS-UT-DIS-019")
-	void prefersConfiguredServerAvatarAndFallsBackWhenMissing() {
+	void usesConfiguredServerProfilePictureForEventWebhookWithoutFallback() {
 		assertEquals("https://example.com/vanilla.png",
-				WebhookSender.resolveEventAvatarUrl("https://example.com/vanilla.png", "https://example.com/bot.png"));
-		assertEquals("https://example.com/bot.png",
-				WebhookSender.resolveEventAvatarUrl(null, "https://example.com/bot.png"));
+				WebhookSender.resolveServerWebhookAvatarUrl("https://example.com/vanilla.png"));
+		assertNull(WebhookSender.resolveServerWebhookAvatarUrl(null));
+		assertNull(WebhookSender.resolveServerWebhookAvatarUrl(" "));
 	}
 
 	@Test
@@ -81,7 +81,7 @@ final class WebhookSenderTest {
 				"survival", "Survival", "global", 0x55FF55, "Advancement earned",
 				null, null, "Alex earned Stone Age");
 		assertEquals("Alex has made the advancement",
-				WebhookSender.createEventEmbed(legacyEvent, "https://example.com/avatar.png").getTitle());
+				WebhookSender.createEventEmbed(legacyEvent).getTitle());
 	}
 
 	@Test
@@ -100,7 +100,7 @@ final class WebhookSenderTest {
 				"survival", "Survival", "global", 0xADFF2F, "Dimension changed",
 				null, null, "Alex changed dimension to Orbis", "Alex", 0x33CC77);
 
-		var embed = WebhookSender.createEventEmbed(event, "https://example.com/avatar.png");
+		var embed = WebhookSender.createEventEmbed(event);
 		assertEquals("Alex changed dimension to Orbis", embed.getAuthor().getName());
 		assertEquals(0xADFF2F, embed.getColor().getRGB() & 0xFFFFFF);
 		assertNull(embed.getTitle());
@@ -109,13 +109,16 @@ final class WebhookSenderTest {
 
 	@Test
 	@Tag("TestID=VCS-UT-AVA-002")
-	void usesHytaleHeadshotAsPlayerEventAuthorAvatar() {
+	void usesPlayerHeadshotForEventAuthorAndServerPictureForWebhook() {
 		String hytaleAvatarUrl = "https://api.hytl.skin/headshot/00000000-0000-0000-0000-000000000001";
+		String serverProfilePictureUrl = "https://example.com/survival.png";
 		BaselineEvent event = new BaselineEvent(
 				"hytale", "Hytale", "global", 0x55FF55, "Player died",
 				hytaleAvatarUrl, null, "Alex died", "Alex", 0x33CC77);
 
-		var embed = WebhookSender.createEventEmbed(event, "https://example.com/avatar.png");
+		assertEquals(serverProfilePictureUrl,
+				WebhookSender.resolveServerWebhookAvatarUrl(serverProfilePictureUrl));
+		var embed = WebhookSender.createEventEmbed(event);
 		assertEquals(hytaleAvatarUrl, embed.getAuthor().getIconUrl());
 	}
 
@@ -139,7 +142,7 @@ final class WebhookSenderTest {
 				"survival", "Survival", "global", 0x55FF55, advancementType,
 				null, null, "## A New Beginning\nDescription", "Alex");
 
-		var embed = WebhookSender.createEventEmbed(event, "https://example.com/avatar.png");
+		var embed = WebhookSender.createEventEmbed(event);
 		assertEquals(expectedTitle, embed.getTitle());
 		assertEquals("## A New Beginning\nDescription", embed.getDescription());
 	}
@@ -150,7 +153,7 @@ final class WebhookSenderTest {
 				"survival", "Survival", "global", 0x55FF55, eventTitle,
 				null, null, content, author, 0x33CC77);
 
-		var embed = WebhookSender.createEventEmbed(event, "https://example.com/avatar.png");
+		var embed = WebhookSender.createEventEmbed(event);
 		assertEquals(expectedAuthor, embed.getAuthor().getName());
 		assertNull(embed.getTitle());
 		assertNull(embed.getDescription());

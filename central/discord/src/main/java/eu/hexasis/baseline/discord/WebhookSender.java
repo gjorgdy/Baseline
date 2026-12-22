@@ -236,12 +236,11 @@ final class WebhookSender {
 				return;
 			}
 			String serverProfilePictureUrl = serverProfilePictureUrl(event.sourceServerId());
-			MessageEmbed embed = createEventEmbed(
-					event, resolveEventAvatarUrl(serverProfilePictureUrl, botAvatarUrl()));
+			MessageEmbed embed = createEventEmbed(event);
 			var action = webhook.sendMessageEmbeds(embed)
 					.setUsername(event.sourceServerName())
 					.setAllowedMentions(EnumSet.noneOf(Message.MentionType.class));
-			String avatarUrl = resolveEventAvatarUrl(serverProfilePictureUrl, null);
+			String avatarUrl = resolveServerWebhookAvatarUrl(serverProfilePictureUrl);
 			if (avatarUrl != null) {
 				action.setAvatarUrl(avatarUrl);
 			}
@@ -359,12 +358,12 @@ final class WebhookSender {
 		}
 	}
 
-	static String resolveEventAvatarUrl(String serverProfilePictureUrl, String fallbackAvatarUrl) {
+	static String resolveServerWebhookAvatarUrl(String serverProfilePictureUrl) {
 		return serverProfilePictureUrl == null || serverProfilePictureUrl.isBlank()
-				? fallbackAvatarUrl : serverProfilePictureUrl;
+				? null : serverProfilePictureUrl;
 	}
 
-	static MessageEmbed createEventEmbed(BaselineEvent event, String defaultAvatarUrl) {
+	static MessageEmbed createEventEmbed(BaselineEvent event) {
 		boolean playerLifecycleEvent = isPlayerLifecycleEvent(event.title());
 		boolean playerJoinOrLeaveEvent = isPlayerJoinOrLeaveEvent(event.title());
 		boolean dimensionChangeEvent = event.title().equals("Dimension changed");
@@ -395,7 +394,7 @@ final class WebhookSender {
 		EmbedBuilder embed = new EmbedBuilder()
 				.setColor(new Color(event.color()));
 		if (!serverLifecycleEvent) {
-			embed.setAuthor(author, null, event.icon() == null ? defaultAvatarUrl : event.icon());
+			embed.setAuthor(author, null, event.icon());
 		}
 		if (!serverLifecycleEvent && !playerLifecycleEvent) {
 			embed.setTitle(advancementEmbedTitle(event.title(), advancementPlayer));
@@ -461,10 +460,6 @@ final class WebhookSender {
 			return null;
 		}
 		return content.substring(0, earnedIndex);
-	}
-
-	private String botAvatarUrl() {
-		return jda.getSelfUser().getEffectiveAvatarUrl();
 	}
 
 	private String serverProfilePictureUrl(String serverId) {
