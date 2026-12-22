@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -524,7 +525,8 @@ final class CentralAdminPanelServiceTest {
 			accounts.updatePlayerSessions("creative", Map.of(samPlayer, "203.0.113.2"), firstSamSession);
 			accounts.updatePlayerSessions("creative", Map.of(), firstSamSession + 20 * 60 * 1000L);
 
-			JsonObject statistics = createService(accounts).playerStatistics("7d", "survival", null);
+			CentralAdminPanelService service = createService(accounts);
+			JsonObject statistics = service.playerStatistics("7d", null, null);
 			JsonArray leaderboard = statistics.getAsJsonArray("leaderboard");
 			assertEquals(2, leaderboard.size());
 			JsonObject alex = leaderboard.get(0).getAsJsonObject();
@@ -539,6 +541,23 @@ final class CentralAdminPanelServiceTest {
 			assertEquals("Sam", sam.get("nickname").getAsString());
 			assertEquals(20 * 60 * 1000L, sam.get("totalPlaytimeMillis").getAsLong());
 			assertEquals(1, sam.get("sessionCount").getAsLong());
+
+			JsonArray serverFilteredLeaderboard = service.playerStatistics("7d", "survival", null)
+					.getAsJsonArray("leaderboard");
+			assertEquals(1, serverFilteredLeaderboard.size());
+			assertEquals("Alex", serverFilteredLeaderboard.get(0).getAsJsonObject().get("nickname").getAsString());
+			JsonArray playerFilteredLeaderboard = service.playerStatistics("7d", null, samUser.toString())
+					.getAsJsonArray("leaderboard");
+			assertEquals(1, playerFilteredLeaderboard.size());
+			assertEquals("Sam", playerFilteredLeaderboard.get(0).getAsJsonObject().get("nickname").getAsString());
+
+			String firstSessionDate = Instant.ofEpochMilli(firstAlexSession).atZone(ZoneOffset.UTC).toLocalDate().toString();
+			JsonArray dateFilteredLeaderboard = service.playerStatistics(
+					"custom", null, null, firstSessionDate, firstSessionDate).getAsJsonArray("leaderboard");
+			assertEquals(1, dateFilteredLeaderboard.size());
+			JsonObject dateFilteredAlex = dateFilteredLeaderboard.get(0).getAsJsonObject();
+			assertEquals("Alex", dateFilteredAlex.get("nickname").getAsString());
+			assertEquals(1, dateFilteredAlex.get("sessionCount").getAsLong());
 		}
 	}
 

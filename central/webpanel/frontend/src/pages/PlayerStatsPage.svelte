@@ -160,19 +160,7 @@
 </script>
 
 <Page viewId="view-statistics" title="Player Stats" {active}>
-  <div class="statistics-tabs" role="tablist" aria-label="Player Stats views">
-    <button id="statistics-overview-tab" class="statistics-tab" type="button" role="tab"
-            aria-selected={activeTab === "overview"} aria-controls="statistics-overview"
-            tabindex={activeTab === "overview" ? 0 : -1} onclick={() => selectTab("overview")}
-            onkeydown={(event) => handleTabKeydown(event, "overview")}>Overview</button>
-    <button id="statistics-leaderboard-tab" class="statistics-tab" type="button" role="tab"
-            aria-selected={activeTab === "leaderboard"} aria-controls="statistics-leaderboard"
-            tabindex={activeTab === "leaderboard" ? 0 : -1} onclick={() => selectTab("leaderboard")}
-            onkeydown={(event) => handleTabKeydown(event, "leaderboard")}>Leaderboard</button>
-  </div>
-  <div id="statistics-overview" role="tabpanel" aria-labelledby="statistics-overview-tab"
-       tabindex="0" hidden={activeTab !== "overview"}>
-    <form id="statistics-filter" class="statistics-filter page-filter-panel" onsubmit={(event) => event.preventDefault()}>
+  <form id="statistics-filter" class="statistics-filter page-filter-panel" onsubmit={(event) => event.preventDefault()}>
     <DateRangeFields idPrefix="statistics" {range} {startDate} {endDate} onChange={updateDateRange} />
     <FilterField label="Server" fieldId="statistics-server"><select id="statistics-server" name="serverId" value={serverId} onchange={(event) => serverId = event.currentTarget.value}>
       <option value="">All servers</option>{#each statistics?.serverOptions || [] as server (server.serverId)}<option value={server.serverId}>{server.name}</option>{/each}
@@ -187,6 +175,18 @@
     </InfoTooltip>
   </form>
   <p id="statistics-status" class="muted" role="status" aria-live="polite">{status}</p>
+  <div class="statistics-tabs" role="tablist" aria-label="Player Stats views">
+    <button id="statistics-overview-tab" class="statistics-tab" type="button" role="tab"
+            aria-selected={activeTab === "overview"} aria-controls="statistics-overview"
+            tabindex={activeTab === "overview" ? 0 : -1} onclick={() => selectTab("overview")}
+            onkeydown={(event) => handleTabKeydown(event, "overview")}>Overview</button>
+    <button id="statistics-leaderboard-tab" class="statistics-tab" type="button" role="tab"
+            aria-selected={activeTab === "leaderboard"} aria-controls="statistics-leaderboard"
+            tabindex={activeTab === "leaderboard" ? 0 : -1} onclick={() => selectTab("leaderboard")}
+            onkeydown={(event) => handleTabKeydown(event, "leaderboard")}>Leaderboard</button>
+  </div>
+  <div id="statistics-overview" role="tabpanel" aria-labelledby="statistics-overview-tab"
+       tabindex="0" hidden={activeTab !== "overview"}>
   <div id="statistics-summary" class="stats-grid" aria-live="polite">
     {#each summaryCards as card (card[0])}
       <div class="stat" hidden={card[2] || false}><span class="stat-label">{card[0]}</span><strong class="stat-value">{card[1]}</strong></div>
@@ -313,7 +313,7 @@
        tabindex="0" hidden={activeTab !== "leaderboard"}>
     <Panel title="Leaderboard" titleId="statistics-leaderboard-title">
       {#snippet headingDetails()}
-        <p class="muted">Metrics use retained session history (up to 180 days); daily averages and dedication start at each player's earliest retained session.</p>
+        <p class="muted">Metrics use the selected filters and date range; daily averages and dedication start at each player's earliest matching session in that range.</p>
       {/snippet}
       <DataTable tableClass="statistics-leaderboard-table">
         {#snippet header()}
@@ -342,7 +342,7 @@
               </tr>
             {/each}
           {:else if statistics}
-            <tr><td colspan="5" class="muted">No player sessions are available in retained history.</td></tr>
+            <tr><td colspan="5" class="muted">No player sessions match the selected filters and date range.</td></tr>
           {/if}
         </tbody>
       </DataTable>

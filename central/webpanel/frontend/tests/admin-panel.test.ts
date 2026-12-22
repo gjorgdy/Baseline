@@ -1182,6 +1182,8 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(leaderboardTab.getAttribute("aria-selected")).toBe("true");
     expect(target.querySelector("#statistics-overview").hidden).toBe(true);
     expect(target.querySelector("#statistics-leaderboard").hidden).toBe(false);
+    expect(target.querySelector("#statistics-overview").contains(statisticsFilter)).toBe(false);
+    expect(statisticsFilter.hidden).toBe(false);
     expect([...target.querySelectorAll(".statistics-leaderboard-table th")].map(header => header.textContent.trim()))
       .toEqual(["User", "Total Playtime↓", "Amount of Sessions", "Daily Average", "Dedication"]);
     expect(leaderboardRows().map(row => row.cells[0].textContent)).toEqual(["Sam", "Alex"]);

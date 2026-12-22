@@ -82,8 +82,6 @@ final class PlayerStatisticsService {
 
 		long historyStart = Math.max(0, now - AccountService.RETENTION_PERIOD_MILLIS);
 		List<PlayerSession> history = accounts.playerSessionsBetween(historyStart, now + 1, serverId, userId);
-		List<PlayerSession> leaderboardSessions = serverId == null && userId == null
-				? history : accounts.playerSessionsBetween(historyStart, now + 1, null, null);
 		List<PlayerSession> rangeSessions = history.stream()
 				.filter(session -> overlaps(session, rangeStart, rangeEnd))
 				.toList();
@@ -137,7 +135,7 @@ final class PlayerStatisticsService {
 		response.add("activePlayerState", userId == null ? JsonNull.INSTANCE : activePlayerState(userId, now));
 		response.add("serverOptions", serverOptions());
 		response.add("userOptions", userOptions);
-		response.add("leaderboard", leaderboard(leaderboardSessions, allUsers, historyStart, now));
+		response.add("leaderboard", leaderboard(history, allUsers, rangeStart, rangeEnd, now));
 		if (userId != null) {
 			response.add("playerSessions", playerSessions(rangeSessions, rangeStart, rangeEnd, now));
 		}
@@ -323,17 +321,19 @@ final class PlayerStatisticsService {
 		return engagement;
 	}
 
-	private JsonArray leaderboard(List<PlayerSession> sessions, List<Account> accounts, long historyStart, long now) {
+	private JsonArray leaderboard(
+			List<PlayerSession> sessions, List<Account> accounts, long rangeStart, long rangeEnd, long now) {
 		Map<UUID, long[]> totalsByUser = new HashMap<>();
+		long effectiveEnd = Math.min(rangeEnd, now);
 		for (PlayerSession session : sessions) {
-			long playtimeMillis = durationInRange(session, historyStart, now, now);
+			long playtimeMillis = durationInRange(session, rangeStart, effectiveEnd, now);
 			if (playtimeMillis <= 0) {
 				continue;
 			}
 			long[] totals = totalsByUser.computeIfAbsent(session.userId(), ignored -> new long[] { 0, 0, Long.MAX_VALUE });
 			totals[0] += playtimeMillis;
 			totals[1]++;
-			totals[2] = Math.min(totals[2], session.startedAtMillis());
+			totals[2] = Math.min(totals[2], Math.max(rangeStart, session.startedAtMillis()));
 		}
 
 		Map<UUID, Account> accountsById = new HashMap<>();
@@ -353,7 +353,7 @@ final class PlayerStatisticsService {
 				continue;
 			}
 			long totalPlaytimeMillis = entry.getValue()[0];
-			long elapsedMillis = Math.max(1, now - entry.getValue()[2]);
+			long elapsedMillis = Math.max(1, effectiveEnd - entry.getValue()[2]);
 			JsonObject player = new JsonObject();
 			player.addProperty("nickname", userLabel(account));
 			player.addProperty("totalPlaytimeMillis", totalPlaytimeMillis);
