@@ -27,6 +27,8 @@ import org.java_websocket.handshake.ClientHandshake;
 import org.java_websocket.server.WebSocketServer;
 
 import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.sql.SQLException;
@@ -436,7 +438,15 @@ final class RelaySocketServer extends WebSocketServer {
 
 	@Override
 	public void onError(WebSocket socket, Exception error) {
-		logLogicMessage("WebSocket error: " + error.getMessage());
+		if (error == null) {
+			logLogicMessage("WebSocket error: no exception details provided");
+			return;
+		}
+		StringWriter details = new StringWriter();
+		try (PrintWriter writer = new PrintWriter(details)) {
+			error.printStackTrace(writer);
+		}
+		logLogicMessage("WebSocket error: " + details);
 	}
 
 	@Override

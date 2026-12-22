@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -218,6 +219,24 @@ final class BaselineServerSocketIntegrationTest {
 		} finally {
 			System.setOut(originalOutput);
 		}
+	}
+
+	@Test
+	@Tag("TestID=VCS-UT-WSP-012")
+	void logsWebSocketExceptionDetailsWhenTheExceptionHasNoMessage() {
+		PrintStream originalOutput = System.out;
+		ByteArrayOutputStream capturedOutput = new ByteArrayOutputStream();
+		try (PrintStream testOutput = new PrintStream(capturedOutput, true, StandardCharsets.UTF_8)) {
+			System.setOut(testOutput);
+			relay.onError(null, new IOException(null, new ClassFormatError("Truncated class file")));
+		} finally {
+			System.setOut(originalOutput);
+		}
+
+		String consoleOutput = capturedOutput.toString(StandardCharsets.UTF_8);
+		assertAll(
+				() -> assertTrue(consoleOutput.contains("WebSocket error: java.io.IOException"), consoleOutput),
+				() -> assertTrue(consoleOutput.contains("java.lang.ClassFormatError: Truncated class file"), consoleOutput));
 	}
 
 	@Test
