@@ -32,6 +32,10 @@ It should always be VCS-UT-. in this case GLB is a example abbreviation of the f
 tested, and 001 is
 the number / id of the test within this functionality.
 
+**PUSH REQUESTS**
+
+When the user asks to push without selecting a release or a plain push, first inspect the current branch, upstream, working-tree status, and local commits not present on the upstream. Summarize the unpushed commits and give evidence-based advice on whether `release-patch`, `release-update`, or pushing the local commits is the best fit. Then ask which option the user wants and wait for their answer before taking action. If they have already explicitly selected one of these options, do not ask again. Never include uncommitted changes in a plain push; explain if there are no local commits to push or if the destination is unclear.
+
 **COMMITTING**
 
 If the user requests a change on a recently made commit, do not make a new commit, amend the previous one.
