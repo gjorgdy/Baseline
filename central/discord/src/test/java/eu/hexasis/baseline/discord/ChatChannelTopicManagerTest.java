@@ -68,15 +68,15 @@ final class ChatChannelTopicManagerTest {
 
 		assertEquals("Survival rules ⠀⠀|⠀⠀Online: Alex, Sam", firstTopic.get());
 		assertEquals("Welcome ⠀⠀|⠀⠀Online: Alex, Sam", secondTopic.get());
-		assertTrue(otherServerTopic.get().startsWith("Other server ⠀⠀|⠀⠀Server was last online "));
+		assertEquals("Other server ⠀⠀|⠀⠀Server is offline", otherServerTopic.get());
 		assertEquals("Network", globalTopic.get());
 
 		manager.update(new BaselineServerStatus("survival", "Survival", 3_600, 20, List.of()));
-		assertEquals("Survival rules ⠀⠀|⠀⠀The server is sleeping", firstTopic.get());
+		assertEquals("Survival rules ⠀⠀|⠀⠀Online: -", firstTopic.get());
 
-		manager.markOffline("survival", System.currentTimeMillis() - 120_000);
-		assertEquals("Survival rules ⠀⠀|⠀⠀Server was last online 2 minutes ago", firstTopic.get());
-		assertTrue(otherServerTopic.get().startsWith("Other server ⠀⠀|⠀⠀Server was last online "));
+		manager.markOffline("survival", 1_700_000_000_123L);
+		assertEquals("Survival rules ⠀⠀|⠀⠀Server was last online <t:1700000000:R>", firstTopic.get());
+		assertEquals("Other server ⠀⠀|⠀⠀Server is offline", otherServerTopic.get());
 		manager.close();
 	}
 
@@ -109,7 +109,7 @@ final class ChatChannelTopicManagerTest {
 
 		queuedTopicUpdates.remove(1).run();
 		queuedTopicUpdates.removeFirst().run();
-		assertEquals("Welcome ⠀⠀|⠀⠀The server is sleeping", topic.get());
+		assertEquals("Welcome ⠀⠀|⠀⠀Online: -", topic.get());
 		assertEquals(1, queuedTopicUpdates.size());
 		queuedTopicUpdates.removeFirst().run();
 
@@ -161,19 +161,16 @@ final class ChatChannelTopicManagerTest {
 	void replacesTheTopicSuffixAndHonorsDiscordTopicLength() {
 		assertEquals("Server info ⠀⠀|⠀⠀Online: Alex",
 				ChatChannelTopicManager.formatTopic("Server info ⠀⠀|⠀⠀Old status", "Online: Alex"));
-		assertEquals("Server info ⠀⠀|⠀⠀The server is sleeping",
-				ChatChannelTopicManager.formatTopic("Server info", "The server is sleeping"));
-		assertTrue(ChatChannelTopicManager.formatTopic("x".repeat(1_024), "The server is sleeping").length() <= 1_024);
+		assertEquals("Server info ⠀⠀|⠀⠀Online: -",
+				ChatChannelTopicManager.formatTopic("Server info", "Online: -"));
+		assertTrue(ChatChannelTopicManager.formatTopic("x".repeat(1_024), "Online: -").length() <= 1_024);
 	}
 
 	@Test
 	@Tag("TestID=VCS-UT-TOP-003")
-	void formatsElapsedOfflineTimeInHumanReadableUnits() {
-		long now = 10_000_000;
-		assertEquals("less than a minute ago", ChatChannelTopicManager.formatTimespanAgo(now - 30_000, now));
-		assertEquals("2 minutes ago", ChatChannelTopicManager.formatTimespanAgo(now - 120_000, now));
-		assertEquals("3 hours ago", ChatChannelTopicManager.formatTimespanAgo(now - 3 * 3_600_000, now));
-		assertEquals("2 days ago", ChatChannelTopicManager.formatTimespanAgo(now - 2 * 86_400_000, now));
+	void formatsDiscordRelativeTimestampsInWholeUnixSeconds() {
+		assertEquals("<t:1700000000:R>",
+				ChatChannelTopicManager.formatDiscordRelativeTimestamp(1_700_000_000_999L));
 	}
 
 	private static TextChannel textChannel(String channelId, AtomicReference<String> topic) {

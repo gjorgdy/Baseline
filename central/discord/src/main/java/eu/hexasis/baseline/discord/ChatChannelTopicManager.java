@@ -80,9 +80,8 @@ final class ChatChannelTopicManager implements AutoCloseable {
 			Map<String, String> registeredServerNames = accounts.serverDisplayNames();
 			Map<String, AccountStore.ChannelMapping> discordMappings = accounts.discordChannelMappings();
 			statuses.keySet().retainAll(registeredServerNames.keySet());
-			long offlineSinceMillis = System.currentTimeMillis();
 			registeredServerNames.keySet().forEach(serverId ->
-					statuses.putIfAbsent(serverId, ServerStatus.offline(offlineSinceMillis)));
+					statuses.putIfAbsent(serverId, ServerStatus.offline(null)));
 
 			Map<String, Map<String, TextChannel>> refreshedChannels = new HashMap<>();
 			for (var mapping : discordMappings.entrySet()) {
@@ -132,7 +131,7 @@ final class ChatChannelTopicManager implements AutoCloseable {
 		ServerStatus previous = statuses.get(serverId);
 		long offlineTimestamp = lastOnlineAtMillis != null
 				? lastOnlineAtMillis
-				: previous == null ? System.currentTimeMillis() : previous.lastOnlineAtMillis();
+				: previous == null ? null : previous.lastOnlineAtMillis();
 		ServerStatus status = ServerStatus.offline(offlineTimestamp);
 		statuses.put(serverId, status);
 		updateMappedChannels(serverId, status);
@@ -140,7 +139,7 @@ final class ChatChannelTopicManager implements AutoCloseable {
 
 	private void updateMappedChannels(String serverId, ServerStatus status) {
 		for (TextChannel channel : channelsByServer.getOrDefault(serverId, Map.of()).values()) {
-			updateTopic(channel, serverId, topicStatus(status, System.currentTimeMillis()));
+			updateTopic(channel, serverId, topicStatus(status));
 		}
 	}
 
@@ -202,17 +201,23 @@ final class ChatChannelTopicManager implements AutoCloseable {
 				return;
 			}
 			topicStates.put(channelId, new TopicState(latestState.baseTopic(), null));
-			updateTopic(channel, serverId, topicStatus(latestStatus, System.currentTimeMillis()));
+			updateTopic(channel, serverId, topicStatus(latestStatus));
 		}
 	}
 
-	private static String topicStatus(ServerStatus status, long nowMillis) {
+	private static String topicStatus(ServerStatus status) {
 		if (!status.online()) {
-			return "Server was last online " + formatTimespanAgo(status.lastOnlineAtMillis(), nowMillis);
+			return status.lastOnlineAtMillis() == null
+					? "Server is offline"
+					: "Server was last online " + formatDiscordRelativeTimestamp(status.lastOnlineAtMillis());
 		}
 		return status.playerNames().isEmpty()
-				? "The server is sleeping"
+				? "Online: -"
 				: "Online: " + String.join(", ", status.playerNames());
+	}
+
+	static String formatDiscordRelativeTimestamp(long timestampMillis) {
+		return "<t:" + Math.floorDiv(timestampMillis, 1_000L) + ":R>";
 	}
 
 	static String formatTopic(String currentTopic, String status) {
@@ -231,23 +236,6 @@ final class ChatChannelTopicManager implements AutoCloseable {
 				? status
 				: status.substring(0, Math.max(0, availableStatusLength - 1)) + "…";
 		return baseTopic + divider + shortenedStatus;
-	}
-
-	static String formatTimespanAgo(long lastOnlineAtMillis, long nowMillis) {
-		long elapsedMillis = nowMillis <= lastOnlineAtMillis ? 0 : nowMillis - lastOnlineAtMillis;
-		long elapsedMinutes = TimeUnit.MILLISECONDS.toMinutes(elapsedMillis);
-		if (elapsedMinutes < 1) {
-			return "less than a minute ago";
-		}
-		if (elapsedMinutes < 60) {
-			return elapsedMinutes + " minute" + (elapsedMinutes == 1 ? "" : "s") + " ago";
-		}
-		long elapsedHours = elapsedMinutes / 60;
-		if (elapsedHours < 24) {
-			return elapsedHours + " hour" + (elapsedHours == 1 ? "" : "s") + " ago";
-		}
-		long elapsedDays = elapsedHours / 24;
-		return elapsedDays + " day" + (elapsedDays == 1 ? "" : "s") + " ago";
 	}
 
 	private static String topicBase(String topic) {
@@ -275,7 +263,7 @@ final class ChatChannelTopicManager implements AutoCloseable {
 		}
 	}
 
-	private record ServerStatus(boolean online, List<String> playerNames, long lastOnlineAtMillis) {
+	private record ServerStatus(boolean online, List<String> playerNames, Long lastOnlineAtMillis) {
 		private ServerStatus {
 			playerNames = List.copyOf(playerNames);
 		}
@@ -284,7 +272,7 @@ final class ChatChannelTopicManager implements AutoCloseable {
 			return new ServerStatus(true, playerNames, lastOnlineAtMillis);
 		}
 
-		private static ServerStatus offline(long lastOnlineAtMillis) {
+		private static ServerStatus offline(Long lastOnlineAtMillis) {
 			return new ServerStatus(false, List.of(), lastOnlineAtMillis);
 		}
 	}
