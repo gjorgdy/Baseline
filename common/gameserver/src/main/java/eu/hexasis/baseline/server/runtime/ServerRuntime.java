@@ -6,8 +6,10 @@ import eu.hexasis.baseline.client.connection.RelayConnection;
 import eu.hexasis.baseline.client.image.UploadReceiver;
 import eu.hexasis.baseline.client.nickname.Registry;
 import eu.hexasis.baseline.client.whitelist.Cache;
+import eu.hexasis.baseline.protocol.BaselineServerStatus;
 import eu.hexasis.baseline.server.config.GameServerConfig;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -31,8 +33,12 @@ public class ServerRuntime<S> {
 	private volatile Cache whitelistCache;
 	private volatile Set<UUID> connectedWhitelistPlayers = Set.of();
 	private volatile boolean connectedWhitelistLoaded;
+	private final Object statusSnapshotLock = new Object();
+	private List<BaselineServerStatus.Player> statusPlayers = List.of();
+	private int statusMaxPlayers;
 	private boolean startupEventPending;
 	private long lastStatusTick = -STATUS_INTERVAL_TICKS;
+	private volatile long lastServerTickAtNanos;
 	private long serverStartedAtMillis;
 	private long serverStartedAtNanos;
 
@@ -44,6 +50,8 @@ public class ServerRuntime<S> {
 		whitelistCache = null;
 		connectedWhitelistPlayers = Set.of();
 		connectedWhitelistLoaded = false;
+		clearServerStatusSnapshot();
+		lastServerTickAtNanos = 0;
 		serverStartedAtMillis = 0;
 		serverStartedAtNanos = 0;
 		if (host.isBaselineEnabled(server)) {
@@ -61,6 +69,8 @@ public class ServerRuntime<S> {
 		startupEventPending = false;
 		serverStartedAtMillis = System.currentTimeMillis();
 		serverStartedAtNanos = System.nanoTime();
+		lastServerTickAtNanos = 0;
+		clearServerStatusSnapshot();
 		if (host.isBaselineEnabled(server)) {
 			startBaseline(server);
 		}
@@ -68,6 +78,7 @@ public class ServerRuntime<S> {
 
 	/** Performs shared connection startup, announcement, and periodic status work for one server tick. */
 	public void onServerTick(S server, ServerRuntimeHost<S> runtimeHost, long serverTick) {
+		lastServerTickAtNanos = System.nanoTime();
 		host = runtimeHost;
 		if (connection == null && host.isBaselineEnabled(server)) {
 			startBaseline(server);
@@ -79,8 +90,16 @@ public class ServerRuntime<S> {
 		}
 		if (connection != null && serverTick - lastStatusTick >= STATUS_INTERVAL_TICKS) {
 			lastStatusTick = serverTick;
-			publishServerStatus(server);
+			refreshServerStatusSnapshot(server);
+			publishServerStatusSnapshot();
 		}
+	}
+
+	/** Returns whether the server tick callback has run within the supplied interval. */
+	protected boolean hasRecentServerTick(long intervalMillis) {
+		long lastTickAtNanos = lastServerTickAtNanos;
+		return lastTickAtNanos != 0
+				&& System.nanoTime() - lastTickAtNanos <= TimeUnit.MILLISECONDS.toNanos(intervalMillis);
 	}
 
 	/** Closes upload and relay resources and clears state for the next server lifecycle. */
@@ -101,6 +120,8 @@ public class ServerRuntime<S> {
 		}
 		connectedWhitelistPlayers = Set.of();
 		connectedWhitelistLoaded = false;
+		clearServerStatusSnapshot();
+		lastServerTickAtNanos = 0;
 		startupEventPending = false;
 		config = null;
 		whitelistCache = null;
@@ -118,6 +139,28 @@ public class ServerRuntime<S> {
 			return;
 		}
 		publishServerStatus(server, currentConnection);
+	}
+
+	/** Captures the current server-owned status fields without publishing a relay frame. */
+	public void refreshServerStatusSnapshot(S server) {
+		ServerRuntimeHost<S> currentHost = host;
+		if (currentHost == null) {
+			return;
+		}
+		List<BaselineServerStatus.Player> players = List.copyOf(currentHost.players(server));
+		int maxPlayers = currentHost.maxPlayers(server);
+		synchronized (statusSnapshotLock) {
+			statusPlayers = players;
+			statusMaxPlayers = maxPlayers;
+		}
+	}
+
+	/** Publishes the last captured server status snapshot without accessing live server state. */
+	public void publishServerStatusSnapshot() {
+		RelayConnection currentConnection = connection;
+		if (currentConnection != null) {
+			publishServerStatusSnapshot(currentConnection);
+		}
 	}
 
 	/** Publishes a current player snapshot before routing a private message. */
@@ -157,15 +200,35 @@ public class ServerRuntime<S> {
 	}
 
 	private RelayConnection.SendResult publishServerStatus(S server, RelayConnection currentConnection) {
-		var players = host.players(server);
+		refreshServerStatusSnapshot(server);
+		return publishServerStatusSnapshot(currentConnection);
+	}
+
+	private RelayConnection.SendResult publishServerStatusSnapshot(RelayConnection currentConnection) {
+		List<BaselineServerStatus.Player> players;
+		int maxPlayers;
+		synchronized (statusSnapshotLock) {
+			players = statusPlayers;
+			maxPlayers = statusMaxPlayers;
+		}
 		RelayConnection.SendResult result = currentConnection.sendStatus(
 				(System.nanoTime() - serverStartedAtNanos) / 1_000_000_000L,
 				serverStartedAtMillis,
-				host.maxPlayers(server), players);
+				maxPlayers, players);
 		if (result == RelayConnection.SendResult.QUEUE_FULL) {
-			host.warn("Could not send server status because the outbound queue is full.");
+			ServerRuntimeHost<S> currentHost = host;
+			if (currentHost != null) {
+				currentHost.warn("Could not send server status because the outbound queue is full.");
+			}
 		}
 		return result;
+	}
+
+	private void clearServerStatusSnapshot() {
+		synchronized (statusSnapshotLock) {
+			statusPlayers = List.of();
+			statusMaxPlayers = 0;
+		}
 	}
 
 	/** Returns the relay connection currently owned by this runtime, if any. */

@@ -178,6 +178,33 @@ final class MinecraftServerRuntimeTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-MST-001")
+	void sendsStatusWithoutServerTicks() throws Exception {
+		Object server = new Object();
+		TestRelayServer relay = new TestRelayServer();
+		relay.start();
+		assertTrue(relay.awaitStarted());
+		MinecraftServerRuntime<Object> runtime = new MinecraftServerRuntime<>(50);
+		TestHost host = new TestHost(temporaryDirectory.resolve("player_cache.json"), false,
+				URI.create("ws://127.0.0.1:" + relay.getPort() + "/baseline"));
+		host.players = List.of(new BaselineServerStatus.Player(PLAYER_ID, "Alex"));
+		runtime.onServerStarting(server, host);
+
+		try {
+			runtime.onServerStarted(server, host);
+			String statusFrame = relay.awaitMessage(Duration.ofSeconds(5));
+			assertNotNull(statusFrame);
+			assertEquals("STATUS", BaselineProtocol.parseFrame(statusFrame).type());
+			assertEquals(List.of("Alex"), BaselineProtocol.decodeServerStatus(
+					BaselineProtocol.parseFrame(statusFrame)).players().stream()
+						.map(BaselineServerStatus.Player::username).toList());
+		} finally {
+			runtime.onServerStopping(server, host);
+			relay.stop(1_000);
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-MEN-007")
 	void proxiesMentionQueriesAndReturnsCorrelatedResultsToTheRequestingPlayer() throws Exception {
 		Object server = new Object();
