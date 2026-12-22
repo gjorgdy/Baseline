@@ -498,6 +498,46 @@ final class CentralAdminPanelServiceTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-STA-005")
+	void summarizesLeaderboardMetricsAcrossRetainedSessions() throws Exception {
+		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("player-leaderboard.sqlite"))) {
+			accounts.registerServer("survival", "Survival");
+			accounts.registerServer("creative", "Creative");
+			UUID alexPlayer = UUID.randomUUID();
+			UUID samPlayer = UUID.randomUUID();
+			UUID alexUser = accounts.create("Alex");
+			UUID samUser = accounts.create("Sam");
+			accounts.link(alexUser, "minecraft", alexPlayer.toString());
+			accounts.link(samUser, "minecraft", samPlayer.toString());
+			long now = System.currentTimeMillis();
+			long firstAlexSession = now - 3 * 24 * 60 * 60 * 1000L;
+			accounts.updatePlayerSessions("survival", Map.of(alexPlayer, "203.0.113.1"), firstAlexSession);
+			accounts.updatePlayerSessions("survival", Map.of(), firstAlexSession + 30 * 60 * 1000L);
+			accounts.updatePlayerSessions("survival", Map.of(alexPlayer, "203.0.113.1"), firstAlexSession + 24 * 60 * 60 * 1000L);
+			accounts.updatePlayerSessions("survival", Map.of(), firstAlexSession + 24 * 60 * 60 * 1000L + 60 * 60 * 1000L);
+			long firstSamSession = now - 24 * 60 * 60 * 1000L;
+			accounts.updatePlayerSessions("creative", Map.of(samPlayer, "203.0.113.2"), firstSamSession);
+			accounts.updatePlayerSessions("creative", Map.of(), firstSamSession + 20 * 60 * 1000L);
+
+			JsonObject statistics = createService(accounts).playerStatistics("7d", "survival", null);
+			JsonArray leaderboard = statistics.getAsJsonArray("leaderboard");
+			assertEquals(2, leaderboard.size());
+			JsonObject alex = leaderboard.get(0).getAsJsonObject();
+			assertEquals("Alex", alex.get("nickname").getAsString());
+			assertEquals(90 * 60 * 1000L, alex.get("totalPlaytimeMillis").getAsLong());
+			assertEquals(2, alex.get("sessionCount").getAsLong());
+			assertTrue(alex.get("dailyAverageMillis").getAsLong() >= 29 * 60 * 1000L);
+			assertTrue(alex.get("dailyAverageMillis").getAsLong() <= 31 * 60 * 1000L);
+			assertTrue(alex.get("dedicationPercent").getAsDouble() > 2.0);
+			assertTrue(alex.get("dedicationPercent").getAsDouble() < 2.2);
+			JsonObject sam = leaderboard.get(1).getAsJsonObject();
+			assertEquals("Sam", sam.get("nickname").getAsString());
+			assertEquals(20 * 60 * 1000L, sam.get("totalPlaytimeMillis").getAsLong());
+			assertEquals(1, sam.get("sessionCount").getAsLong());
+		}
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-AUD-002")
 	void auditsSuccessfulAndFailedActionsWithoutPersistingSensitiveFields() throws Exception {
 		try (AccountService accounts = new AccountService(temporaryDirectory.resolve("admin-audit-service.sqlite"))) {

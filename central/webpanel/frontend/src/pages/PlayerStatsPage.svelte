@@ -17,8 +17,30 @@
   let endDate = $state("");
   let serverId = $state("");
   let userId = $state("");
+  let activeTab = $state("overview");
+  let leaderboardSortColumn = $state("totalPlaytimeMillis");
+  let leaderboardSortDirection = $state("desc");
   const hasUserFilter = $derived(Boolean(userId));
   const activePlayerState = $derived(statistics?.activePlayerState);
+  const leaderboardColumns = [
+    { key: "nickname", label: "User" },
+    { key: "totalPlaytimeMillis", label: "Total Playtime" },
+    { key: "sessionCount", label: "Amount of Sessions" },
+    { key: "dailyAverageMillis", label: "Daily Average" },
+    { key: "dedicationPercent", label: "Dedication" }
+  ];
+  const sortedLeaderboard = $derived.by(() => {
+    const players = [...(statistics?.leaderboard || [])];
+    const direction = leaderboardSortDirection === "asc" ? 1 : -1;
+    return players.sort((first, second) => {
+      const firstValue = first[leaderboardSortColumn];
+      const secondValue = second[leaderboardSortColumn];
+      const comparison = leaderboardSortColumn === "nickname"
+        ? String(firstValue || "").localeCompare(String(secondValue || ""), undefined, { sensitivity: "base" })
+        : Number(firstValue || 0) - Number(secondValue || 0);
+      return comparison * direction;
+    });
+  });
   const summaryCards = $derived.by(() => {
     if (!statistics) return [];
     const live = statistics.live;
@@ -89,6 +111,31 @@
     return `${minutes}m`;
   }
 
+  function formatPercentage(value: number) {
+    return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(value || 0)}%`;
+  }
+
+  function selectTab(tab: "overview" | "leaderboard") {
+    activeTab = tab;
+  }
+
+  function handleTabKeydown(event: KeyboardEvent, currentTab: "overview" | "leaderboard") {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const nextTab = currentTab === "overview" ? "leaderboard" : "overview";
+    selectTab(nextTab);
+    document.getElementById(`statistics-${nextTab}-tab`)?.focus();
+  }
+
+  function sortLeaderboard(column: string) {
+    if (leaderboardSortColumn === column) {
+      leaderboardSortDirection = leaderboardSortDirection === "asc" ? "desc" : "asc";
+      return;
+    }
+    leaderboardSortColumn = column;
+    leaderboardSortDirection = column === "nickname" ? "asc" : "desc";
+  }
+
   function updateDateRange(filters: { range: string; startDate: string; endDate: string }) {
     range = filters.range;
     startDate = filters.startDate;
@@ -109,7 +156,19 @@
 </script>
 
 <Page viewId="view-statistics" title="Player Stats" {active}>
-  <form id="statistics-filter" class="statistics-filter page-filter-panel" onsubmit={(event) => event.preventDefault()}>
+  <div class="statistics-tabs" role="tablist" aria-label="Player Stats views">
+    <button id="statistics-overview-tab" class="statistics-tab" type="button" role="tab"
+            aria-selected={activeTab === "overview"} aria-controls="statistics-overview"
+            tabindex={activeTab === "overview" ? 0 : -1} onclick={() => selectTab("overview")}
+            onkeydown={(event) => handleTabKeydown(event, "overview")}>Overview</button>
+    <button id="statistics-leaderboard-tab" class="statistics-tab" type="button" role="tab"
+            aria-selected={activeTab === "leaderboard"} aria-controls="statistics-leaderboard"
+            tabindex={activeTab === "leaderboard" ? 0 : -1} onclick={() => selectTab("leaderboard")}
+            onkeydown={(event) => handleTabKeydown(event, "leaderboard")}>Leaderboard</button>
+  </div>
+  <div id="statistics-overview" role="tabpanel" aria-labelledby="statistics-overview-tab"
+       tabindex="0" hidden={activeTab !== "overview"}>
+    <form id="statistics-filter" class="statistics-filter page-filter-panel" onsubmit={(event) => event.preventDefault()}>
     <DateRangeFields idPrefix="statistics" {range} {startDate} {endDate} onChange={updateDateRange} />
     <FilterField label="Server" fieldId="statistics-server"><select id="statistics-server" name="serverId" value={serverId} onchange={(event) => serverId = event.currentTarget.value}>
       <option value="">All servers</option>{#each statistics?.serverOptions || [] as server (server.serverId)}<option value={server.serverId}>{server.name}</option>{/each}
@@ -215,6 +274,46 @@
           {#if statistics?.chatRelayVolume?.length}
             {#each statistics.chatRelayVolume as entry, index (`${entry.serverId}-${entry.platform}-${index}`)}<tr><td>{entry.serverId}</td><td>{entry.platform}</td><td>{formatNumber(entry.messages)}</td><td>{formatNumber(entry.fanoutFailures)}</td></tr>{/each}
           {:else if statistics}<tr><td colspan="4" class="muted">No chat or relay volume recorded.</td></tr>{/if}
+        </tbody>
+      </DataTable>
+    </Panel>
+  </div>
+  </div>
+  <div id="statistics-leaderboard" role="tabpanel" aria-labelledby="statistics-leaderboard-tab"
+       tabindex="0" hidden={activeTab !== "leaderboard"}>
+    <Panel title="Leaderboard" titleId="statistics-leaderboard-title">
+      {#snippet headingDetails()}
+        <p class="muted">Metrics use retained session history (up to 180 days); daily averages and dedication start at each player's earliest retained session.</p>
+      {/snippet}
+      <DataTable tableClass="statistics-leaderboard-table">
+        {#snippet header()}
+          <tr>
+            {#each leaderboardColumns as column (column.key)}
+              <th aria-sort={leaderboardSortColumn === column.key
+                ? (leaderboardSortDirection === "asc" ? "ascending" : "descending") : "none"}>
+                <button class="table-sort-button" type="button" data-sort-column={column.key}
+                        onclick={() => sortLeaderboard(column.key)}>
+                  {column.label}<span aria-hidden="true">{leaderboardSortColumn === column.key
+                    ? (leaderboardSortDirection === "asc" ? "↑" : "↓") : ""}</span>
+                </button>
+              </th>
+            {/each}
+          </tr>
+        {/snippet}
+        <tbody id="statistics-leaderboard-rows">
+          {#if sortedLeaderboard.length}
+            {#each sortedLeaderboard as player, index (`${player.nickname}-${index}`)}
+              <tr>
+                <td>{player.nickname}</td>
+                <td>{formatDuration(player.totalPlaytimeMillis)}</td>
+                <td>{formatNumber(player.sessionCount)}</td>
+                <td>{formatDuration(player.dailyAverageMillis)}</td>
+                <td>{formatPercentage(player.dedicationPercent)}</td>
+              </tr>
+            {/each}
+          {:else if statistics}
+            <tr><td colspan="5" class="muted">No player sessions are available in retained history.</td></tr>
+          {/if}
         </tbody>
       </DataTable>
     </Panel>

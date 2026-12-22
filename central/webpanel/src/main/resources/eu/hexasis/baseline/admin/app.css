@@ -70,6 +70,12 @@ h2 { margin: 0; font-size: 15px; font-weight: 500; letter-spacing: .1em; text-tr
 .error-home-link:hover { color: var(--button-text); background: var(--button-hover-background); }
 .error-home-link:focus-visible { outline: 1px solid var(--accent); outline-offset: 3px; }
 .page-filter-panel { padding: 10px; border: 1px solid var(--border); border-left: 2px solid var(--accent); background: var(--surface); }
+.statistics-tabs { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
+button.statistics-tab { padding: 8px 12px; color: var(--muted); border: 0; border-bottom: 2px solid transparent; background: transparent; box-shadow: none; }
+button.statistics-tab:hover { color: var(--accent); background: transparent; box-shadow: none; }
+button.statistics-tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+button.table-sort-button { display: inline-flex; align-items: center; gap: 5px; padding: 0; color: inherit; border: 0; background: transparent; box-shadow: none; font: inherit; letter-spacing: inherit; text-transform: inherit; }
+button.table-sort-button:hover { color: var(--accent); border: 0; background: transparent; box-shadow: none; }
 .filter-info { position: relative; align-self: end; }
 .filter-info-button { display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; color: #fff; border: 0; background: transparent; box-shadow: none; }
 .filter-info-button:hover { color: var(--accent); border: 0; background: transparent; box-shadow: none; }

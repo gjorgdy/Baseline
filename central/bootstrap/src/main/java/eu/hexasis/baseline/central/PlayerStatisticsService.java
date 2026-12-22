@@ -60,7 +60,8 @@ final class PlayerStatisticsService {
 		long rangeEnd = dateRange.endMillis();
 		Map<BaselineUserSubscription, UUID> userIdsByGamePlayer = new HashMap<>();
 		JsonArray userOptions = new JsonArray();
-		List<Account> linkedUsers = accounts.list().stream()
+		List<Account> allUsers = accounts.list();
+		List<Account> linkedUsers = allUsers.stream()
 				.filter(account -> account.links().stream().anyMatch(
 						link -> link.platform().equals("minecraft") || link.platform().equals("hytale")))
 				.sorted(Comparator.comparing(PlayerStatisticsService::userLabel, String.CASE_INSENSITIVE_ORDER)
@@ -81,6 +82,8 @@ final class PlayerStatisticsService {
 
 		long historyStart = Math.max(0, now - AccountService.RETENTION_PERIOD_MILLIS);
 		List<PlayerSession> history = accounts.playerSessionsBetween(historyStart, now + 1, serverId, userId);
+		List<PlayerSession> leaderboardSessions = serverId == null && userId == null
+				? history : accounts.playerSessionsBetween(historyStart, now + 1, null, null);
 		List<PlayerSession> rangeSessions = history.stream()
 				.filter(session -> overlaps(session, rangeStart, rangeEnd))
 				.toList();
@@ -134,6 +137,7 @@ final class PlayerStatisticsService {
 		response.add("activePlayerState", userId == null ? JsonNull.INSTANCE : activePlayerState(userId, now));
 		response.add("serverOptions", serverOptions());
 		response.add("userOptions", userOptions);
+		response.add("leaderboard", leaderboard(leaderboardSessions, allUsers, historyStart, now));
 		return response;
 	}
 
@@ -314,6 +318,48 @@ final class PlayerStatisticsService {
 					engagement.add(serverJson);
 				});
 		return engagement;
+	}
+
+	private JsonArray leaderboard(List<PlayerSession> sessions, List<Account> accounts, long historyStart, long now) {
+		Map<UUID, long[]> totalsByUser = new HashMap<>();
+		for (PlayerSession session : sessions) {
+			long playtimeMillis = durationInRange(session, historyStart, now, now);
+			if (playtimeMillis <= 0) {
+				continue;
+			}
+			long[] totals = totalsByUser.computeIfAbsent(session.userId(), ignored -> new long[] { 0, 0, Long.MAX_VALUE });
+			totals[0] += playtimeMillis;
+			totals[1]++;
+			totals[2] = Math.min(totals[2], session.startedAtMillis());
+		}
+
+		Map<UUID, Account> accountsById = new HashMap<>();
+		for (Account account : accounts) {
+			accountsById.put(account.id(), account);
+		}
+		List<Map.Entry<UUID, long[]>> orderedUsers = new ArrayList<>(totalsByUser.entrySet());
+		orderedUsers.sort(Comparator.<Map.Entry<UUID, long[]>>comparingLong(entry -> entry.getValue()[0])
+				.reversed()
+				.thenComparing(entry -> userLabel(accountsById.get(entry.getKey())), String.CASE_INSENSITIVE_ORDER)
+				.thenComparing(entry -> entry.getKey().toString()));
+
+		JsonArray result = new JsonArray();
+		for (Map.Entry<UUID, long[]> entry : orderedUsers) {
+			Account account = accountsById.get(entry.getKey());
+			if (account == null) {
+				continue;
+			}
+			long totalPlaytimeMillis = entry.getValue()[0];
+			long elapsedMillis = Math.max(1, now - entry.getValue()[2]);
+			JsonObject player = new JsonObject();
+			player.addProperty("nickname", userLabel(account));
+			player.addProperty("totalPlaytimeMillis", totalPlaytimeMillis);
+			player.addProperty("sessionCount", entry.getValue()[1]);
+			player.addProperty("dailyAverageMillis", Math.round(totalPlaytimeMillis * (double) DAY_MILLIS / elapsedMillis));
+			player.addProperty("dedicationPercent", totalPlaytimeMillis * 100.0 / elapsedMillis);
+			result.add(player);
+		}
+		return result;
 	}
 
 	private JsonArray chatRelayVolume(List<ChatRelayVolume> volume, String serverFilter) throws SQLException {

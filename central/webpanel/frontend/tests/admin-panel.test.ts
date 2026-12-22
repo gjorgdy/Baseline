@@ -29,6 +29,10 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     totalPlaytimeMillis: 3_600_000,
     averageSessionMillis: 1_800_000,
     medianSessionMillis: 1_200_000,
+    leaderboard: [
+      { nickname: "Alex", totalPlaytimeMillis: 3_600_000, sessionCount: 7, dailyAverageMillis: 600_000, dedicationPercent: 10 },
+      { nickname: "Sam", totalPlaytimeMillis: 7_200_000, sessionCount: 2, dailyAverageMillis: 1_200_000, dedicationPercent: 20 }
+    ],
     live: {
       playersNow: 2,
       connectedGameServers: 1,
@@ -1153,6 +1157,31 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector("#statistics-server-engagement").textContent).toContain("Survival");
     expect(target.querySelectorAll("#statistics-activity .activity-line")).toHaveLength(2);
     expect(target.querySelector("#statistics-activity-svg-description").textContent).toContain("3 active players, 2 joins");
+
+    target.querySelector("#statistics-leaderboard-tab").click();
+    await tick();
+    const leaderboardTab = target.querySelector("#statistics-leaderboard-tab");
+    const leaderboardRows = () => [...target.querySelectorAll("#statistics-leaderboard-rows tr")];
+    expect(leaderboardTab.getAttribute("aria-selected")).toBe("true");
+    expect(target.querySelector("#statistics-overview").hidden).toBe(true);
+    expect(target.querySelector("#statistics-leaderboard").hidden).toBe(false);
+    expect([...target.querySelectorAll(".statistics-leaderboard-table th")].map(header => header.textContent.trim()))
+      .toEqual(["User", "Total Playtime↓", "Amount of Sessions", "Daily Average", "Dedication"]);
+    expect(leaderboardRows().map(row => row.cells[0].textContent)).toEqual(["Sam", "Alex"]);
+    expect(leaderboardRows()[0].cells[4].textContent).toBe("20%");
+    target.querySelector('[data-sort-column="nickname"]').click();
+    await tick();
+    expect(leaderboardRows().map(row => row.cells[0].textContent)).toEqual(["Alex", "Sam"]);
+    target.querySelector('[data-sort-column="totalPlaytimeMillis"]').click();
+    await tick();
+    expect(leaderboardRows().map(row => row.cells[0].textContent)).toEqual(["Sam", "Alex"]);
+    target.querySelector('[data-sort-column="totalPlaytimeMillis"]').click();
+    await tick();
+    expect(leaderboardRows().map(row => row.cells[0].textContent)).toEqual(["Alex", "Sam"]);
+    expect(target.querySelector('[data-sort-column="totalPlaytimeMillis"]').closest("th").getAttribute("aria-sort"))
+      .toBe("ascending");
+    target.querySelector("#statistics-overview-tab").click();
+    await tick();
 
     const statisticsRange = target.querySelector("#statistics-range");
     const statisticsServer = target.querySelector("#statistics-server");
