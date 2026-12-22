@@ -60,8 +60,11 @@ tasks.withType(Test).configureEach {
 def neoforgeJarTask = tasks.named('jar', Jar)
 tasks.named('test') {
 	dependsOn neoforgeJarTask
+	dependsOn tasks.named('writeClientLegacyClasspath')
 	systemProperty 'baseline.version', project.version.toString()
 	systemProperty 'baseline.jar', neoforgeJarTask.get().archiveFile.get().asFile.absolutePath
+	systemProperty 'baseline.client.legacyClasspath',
+		layout.buildDirectory.file('moddev/clientLegacyClasspath.txt').get().asFile.absolutePath
 }
 
 sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
@@ -101,6 +104,11 @@ neoForge {
 }
 
 dependencies {
+	additionalRuntimeClasspath libs.jcodec
+	additionalRuntimeClasspath libs.jcodec.javase
+	additionalRuntimeClasspath libs.webp.imageio
+	additionalRuntimeClasspath libs.emoji.java
+	additionalRuntimeClasspath libs.json
 	additionalRuntimeClasspath "org.jetbrains.kotlin:kotlin-stdlib:${kotlinStdlibVersion}"
 }
 
