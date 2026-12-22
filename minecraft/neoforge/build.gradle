@@ -3,8 +3,21 @@ plugins {
 	id 'maven-publish'
 }
 
+def minecraftVersion = libs.versions.minecraft.neoforge.get()
+
 base {
-	archivesName = 'baseline-neoforge'
+	archivesName = 'baseline-minecraft'
+}
+
+tasks.named('jar', Jar) {
+	archiveVersion = "${project.version}+neoforge+${minecraftVersion}"
+}
+
+tasks.named('processResources') {
+	inputs.property 'minecraft_version', minecraftVersion
+	filesMatching('META-INF/neoforge.mods.toml') {
+		filter { line -> line.replace('${minecraft_version}', minecraftVersion) }
+	}
 }
 
 // Minecraft-dependent shared sources compile against this loader's mapped game dependency.

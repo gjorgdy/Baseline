@@ -3,8 +3,15 @@ plugins {
 	id 'maven-publish'
 }
 
+def modVersion = project.version.toString()
+def minecraftVersion = libs.versions.fabric.minecraft.get()
+
 base {
-	archivesName = 'baseline-fabric'
+	archivesName = 'baseline-minecraft'
+}
+
+tasks.named('jar', Jar) {
+	archiveVersion = "${modVersion}+fabric+${minecraftVersion}"
 }
 
 // Minecraft-dependent shared sources compile against this loader's mapped game dependency.
@@ -57,9 +64,6 @@ tasks.withType(JavaCompile).configureEach {
 	options.release = 25
 }
 
-
-def modVersion = version
-def minecraftVersion = libs.versions.fabric.minecraft.get()
 
 tasks.named('runClient') {
 	systemProperty 'devauth.enabled', '1'

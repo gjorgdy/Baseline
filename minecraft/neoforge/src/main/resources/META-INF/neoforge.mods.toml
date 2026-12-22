@@ -22,6 +22,6 @@ side="SERVER"
 [[dependencies.baseline]]
 modId="minecraft"
 type="required"
-versionRange="[1.21.1,1.22)"
+versionRange="[${minecraft_version},1.22)"
 ordering="NONE"
 side="SERVER"

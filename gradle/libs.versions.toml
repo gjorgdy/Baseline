@@ -14,6 +14,7 @@ fabric-mixin = "0.16.5+mixin.0.8.7"
 fabric-minecraft = "26.3"
 mixin = "0.8.7"
 neoforge = "21.1.268"
+minecraft-neoforge = "1.21.1"
 
 # Application dependencies
 gson = "2.13.1"

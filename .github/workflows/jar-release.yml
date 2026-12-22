@@ -82,9 +82,9 @@ jobs:
         run: |
           mkdir -p release-assets
           cp "central/bootstrap/build/libs/baseline-central-${RELEASE_VERSION}.jar" release-assets/
-          cp "minecraft/fabric/build/libs/baseline-fabric-${RELEASE_VERSION}.jar" release-assets/
-          cp "minecraft/neoforge/build/libs/baseline-neoforge-${RELEASE_VERSION}.jar" release-assets/
-          cp "hytale/server/build/libs/baseline-hytale-server-${RELEASE_VERSION}.jar" release-assets/
+          cp "minecraft/fabric/build/libs/baseline-minecraft-${RELEASE_VERSION}+fabric+"*.jar release-assets/
+          cp "minecraft/neoforge/build/libs/baseline-minecraft-${RELEASE_VERSION}+neoforge+"*.jar release-assets/
+          cp "hytale/server/build/libs/baseline-hytale-${RELEASE_VERSION}+"*.jar release-assets/
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3

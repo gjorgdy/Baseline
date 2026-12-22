@@ -3,7 +3,7 @@ plugins {
 }
 
 base {
-	archivesName = 'baseline-hytale-server'
+	archivesName = 'baseline-hytale'
 }
 
 repositories {
@@ -20,6 +20,10 @@ java {
 }
 
 def hytaleServerVersion = '0.8.3'
+
+tasks.named('jar', Jar) {
+	archiveVersion = "${project.version}+${hytaleServerVersion}"
+}
 
 tasks.withType(JavaCompile).configureEach {
 	options.release = 25
