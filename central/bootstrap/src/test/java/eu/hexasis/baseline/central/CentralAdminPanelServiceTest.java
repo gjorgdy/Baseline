@@ -412,6 +412,7 @@ final class CentralAdminPanelServiceTest {
 			CentralAdminPanelService service = createService(accounts);
 			JsonObject statistics = service.playerStatistics("7d", null, null);
 			assertEquals(2, statistics.get("uniquePlayers").getAsLong());
+			assertFalse(statistics.has("playerSessions"));
 			assertEquals(2, statistics.get("firstTimePlayers").getAsLong());
 			assertEquals(0, statistics.get("returningPlayers").getAsLong());
 			assertEquals(3, statistics.get("sessionCount").getAsLong());
@@ -448,6 +449,10 @@ final class CentralAdminPanelServiceTest {
 			assertEquals(1, userFiltered.get("firstTimePlayers").getAsLong());
 			assertEquals(firstUser.toString(), userFiltered.get("userId").getAsString());
 			assertTrue(userFiltered.getAsJsonArray("userOptions").toString().contains("Alex"));
+			JsonArray playerSessions = userFiltered.getAsJsonArray("playerSessions");
+			assertEquals(2, playerSessions.size());
+			assertTrue(playerSessions.toString().contains("survival"));
+			assertFalse(playerSessions.toString().contains("203.0.113.1"));
 			JsonObject geography = service.sessionGeography("7d", "survival");
 			assertEquals(2, geography.getAsJsonArray("locations").size());
 			assertFalse(geography.toString().contains("203.0.113.1"));

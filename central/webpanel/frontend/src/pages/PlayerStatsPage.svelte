@@ -111,6 +111,10 @@
     return `${minutes}m`;
   }
 
+  function formatTimestamp(milliseconds: number) {
+    return `${new Date(milliseconds).toLocaleString(undefined, { timeZone: "UTC" })} UTC`;
+  }
+
   function formatPercentage(value: number) {
     return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(value || 0)}%`;
   }
@@ -262,6 +266,32 @@
         {/if}
       </p>
     </Panel>
+    {#if hasUserFilter}
+      <Panel title="Player Sessions" titleId="statistics-player-sessions-title"
+             panelId="statistics-player-sessions-panel" panelClass="statistics-player-sessions-panel">
+        <DataTable tableClass="statistics-player-sessions-table">
+          {#snippet header()}
+            <tr><th>Server</th><th>Started</th><th>Ended</th><th>Duration</th></tr>
+          {/snippet}
+          <tbody id="statistics-player-session-rows">
+            {#if statistics?.playerSessions?.length}
+              {#each statistics.playerSessions as session, index (`${session.serverId}-${session.startedAtMillis}-${index}`)}
+                <tr>
+                  <td>{session.serverName || session.serverId}</td>
+                  <td><time datetime={new Date(session.startedAtMillis).toISOString()}>{formatTimestamp(session.startedAtMillis)}</time></td>
+                  <td>{session.endedAtMillis === null
+                    ? "Active"
+                    : formatTimestamp(session.endedAtMillis)}</td>
+                  <td>{formatDuration(session.durationMillis)}</td>
+                </tr>
+              {/each}
+            {:else if statistics}
+              <tr><td colspan="4" class="muted">No sessions in this period.</td></tr>
+            {/if}
+          </tbody>
+        </DataTable>
+      </Panel>
+    {/if}
     <Panel title="Chat and relay volume" titleId="statistics-volume-title" panelId="statistics-chat-volume-card" hidden={hasUserFilter}>
       {#snippet headingDetails()}
         <p class="muted">Counts only; message bodies and private messages are not retained.</p>

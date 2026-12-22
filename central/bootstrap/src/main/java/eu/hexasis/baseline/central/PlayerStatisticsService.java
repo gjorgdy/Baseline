@@ -138,6 +138,9 @@ final class PlayerStatisticsService {
 		response.add("serverOptions", serverOptions());
 		response.add("userOptions", userOptions);
 		response.add("leaderboard", leaderboard(leaderboardSessions, allUsers, historyStart, now));
+		if (userId != null) {
+			response.add("playerSessions", playerSessions(rangeSessions, rangeStart, rangeEnd, now));
+		}
 		return response;
 	}
 
@@ -359,6 +362,30 @@ final class PlayerStatisticsService {
 			player.addProperty("dedicationPercent", totalPlaytimeMillis * 100.0 / elapsedMillis);
 			result.add(player);
 		}
+		return result;
+	}
+
+	private JsonArray playerSessions(List<PlayerSession> sessions, long rangeStart, long rangeEnd, long now)
+			throws SQLException {
+		Map<String, String> serverNames = accounts.serverDisplayNames();
+		JsonArray result = new JsonArray();
+		sessions.stream()
+				.sorted(Comparator.comparingLong(PlayerSession::startedAtMillis).reversed()
+						.thenComparing(PlayerSession::serverId))
+				.forEach(session -> {
+					JsonObject playerSession = new JsonObject();
+					playerSession.addProperty("serverId", session.serverId());
+					playerSession.addProperty("serverName", serverNames.getOrDefault(
+							session.serverId(), session.serverId()));
+					playerSession.addProperty("startedAtMillis", session.startedAtMillis());
+					if (session.endedAtMillis() == null) {
+						playerSession.add("endedAtMillis", JsonNull.INSTANCE);
+					} else {
+						playerSession.addProperty("endedAtMillis", session.endedAtMillis());
+					}
+					playerSession.addProperty("durationMillis", durationInRange(session, rangeStart, rangeEnd, now));
+					result.add(playerSession);
+				});
 		return result;
 	}
 

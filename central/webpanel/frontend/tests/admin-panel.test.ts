@@ -197,7 +197,23 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     if (url === "/api/settings") return jsonResponse(centralSettings);
     if (url === "/api/discord-diagnostics") return jsonResponse(discordDiagnostics);
     if (url === "/api/discord-deliveries") return jsonResponse(webhookDeliveries);
-    if (url.startsWith("/api/statistics?")) return jsonResponse(statistics);
+    if (url.startsWith("/api/statistics?")) {
+      const selectedUserId = new URL(url, window.location.origin).searchParams.get("userId");
+      const currentTime = Date.now();
+      return jsonResponse({
+        ...statistics,
+        userId: selectedUserId,
+        ...(selectedUserId ? {
+          playerSessions: [{
+            serverId: "survival",
+            serverName: "Survival",
+            startedAtMillis: currentTime - 3_600_000,
+            endedAtMillis: currentTime - 1_800_000,
+            durationMillis: 1_800_000
+          }]
+        } : {})
+      });
+    }
     if (url.startsWith("/api/geography?")) return jsonResponse(geography);
     if (url === "/api/action") {
       const request = JSON.parse(options.body);
@@ -1157,6 +1173,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector("#statistics-server-engagement").textContent).toContain("Survival");
     expect(target.querySelectorAll("#statistics-activity .activity-line")).toHaveLength(2);
     expect(target.querySelector("#statistics-activity-svg-description").textContent).toContain("3 active players, 2 joins");
+    expect(target.querySelector("#statistics-player-sessions-panel")).not.toBeNull();
 
     target.querySelector("#statistics-leaderboard-tab").click();
     await tick();
@@ -1209,6 +1226,12 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(statisticsUser.options[1].textContent).toBe("Alex");
     await vi.waitFor(() => expect(target.querySelector("#statistics-active-player-card").hidden).toBe(false));
     expect(target.querySelector("#statistics-active-player-card").hidden).toBe(false);
+    const playerSessionsPanel = target.querySelector("#statistics-player-sessions-panel");
+    expect(playerSessionsPanel).not.toBeNull();
+    expect(playerSessionsPanel.classList.contains("statistics-player-sessions-panel")).toBe(true);
+    expect(target.querySelectorAll("#statistics-player-session-rows tr")).toHaveLength(1);
+    expect(target.querySelector("#statistics-player-session-rows").textContent).toContain("Survival");
+    expect(target.querySelector("#statistics-player-session-rows").textContent).toContain("30m");
     expect(target.querySelector("#statistics-active-player-state").textContent).toContain("Active on Survival");
     expect(target.querySelector("#statistics-live-card").hidden).toBe(true);
     expect(target.querySelector("#statistics-chat-volume-card").hidden).toBe(true);
@@ -1221,6 +1244,7 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
     expect(target.querySelector("#statistics-end-date").value).toBe("");
     expect(statisticsServer.value).toBe("");
     expect(statisticsUser.value).toBe("");
+    expect(target.querySelector("#statistics-player-sessions-panel")).toBeNull();
 
     const statisticsAccessibility = await axe.run(statisticsView, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
