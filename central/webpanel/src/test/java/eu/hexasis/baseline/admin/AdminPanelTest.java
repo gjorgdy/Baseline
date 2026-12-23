@@ -636,9 +636,9 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains(".overview-trend-panel { display: flex; flex-direction: column; }"));
 			assertTrue(styles.body().contains(".overview-trend-panel .overview-activity-trend { display: flex; flex: 1; flex-direction: column; min-height: 0; }"));
 			assertTrue(styles.body().contains(".overview-trend-chart { display: block; flex: 1; width: 100%; min-height: 0; height: 100%; overflow: visible; }"));
-			assertTrue(styles.body().contains(".overview-list-scroll { gap: 0; max-height: 180px; padding-right: 4px; overflow-y: auto; overscroll-behavior: contain; }"));
-			assertTrue(styles.body().contains(".overview-player-list { max-height: 108px; }"));
-			assertTrue(styles.body().contains(".overview-server-list { max-height: 168px; }"));
+			String normalizedStyles = styles.body().replaceAll("\\s+", " ");
+			assertTrue(normalizedStyles.contains(".overview-grid > .card > .item-list, .overview-grid > .card > .overview-player-activity, .overview-grid > .card > .overview-audit-list { flex: 1 1 auto; min-height: 0; max-height: 300px; overflow-y: auto; overscroll-behavior: contain; }"));
+			assertTrue(styles.body().contains(".overview-list-scroll { align-content: start; gap: 0; padding-right: 4px; }"));
 			assertTrue(styles.body().contains(".overview-player-list .list-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }"));
 			assertTrue(styles.body().contains(".overview-player-name, .overview-server-name { display: inline-flex; align-items: center; justify-self: start; gap: 5px; min-width: 0; }"));
 			assertTrue(styles.body().contains(".overview-goto-button, .account-links-button, .link-account-action-button { display: inline-grid; flex: none; place-items: center; width: 16px; height: 16px; padding: 0; color: inherit; border: 0; background: transparent; box-shadow: none; line-height: 1; vertical-align: middle; }"));
@@ -646,12 +646,10 @@ final class AdminPanelTest {
 			assertTrue(styles.body().contains(".overview-server-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-width: 0; }"));
 			assertTrue(styles.body().contains(".overview-server-heading > .status { justify-self: end; }"));
 			assertTrue(styles.body().contains(".overview-server-heading strong { min-width: 0; overflow-wrap: anywhere; font-size: 12px; font-weight: 500; }"));
-			assertTrue(styles.body().contains(".overview-player-activity { display: grid; max-height: 132px; overflow-y: auto; overscroll-behavior: contain; }"));
-			String normalizedStyles = styles.body().replaceAll("\\s+", " ");
+			assertTrue(styles.body().contains(".overview-player-activity { display: grid; }"));
 			assertTrue(normalizedStyles.contains(".scroll-fade-active { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent 100%); mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent 100%); }"));
-			assertTrue(styles.body().contains("#overview-audit-panel { display: flex; flex-direction: column; max-height: 300px; }"));
 			assertTrue(styles.body().contains(".overview-player-activity-details strong { font-size: 12px; font-weight: 500; }"));
-			assertTrue(styles.body().contains(".overview-audit-list { display: grid; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }"));
+			assertTrue(styles.body().contains(".overview-audit-list { display: grid; }"));
 			assertTrue(styles.body().contains(".overview-audit-details strong { font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }"));
 			assertTrue(normalizedStyles.contains(".link-user-filter-control { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; width: 100%; max-width: none; min-width: 0; margin: 0; }"));
 			assertTrue(styles.body().contains("#view-operations .management-grid { margin-top: 0; }"));
