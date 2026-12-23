@@ -1,4 +1,4 @@
-name: Jar Release
+name: Release
 
 on:
   push:
