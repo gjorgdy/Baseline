@@ -1,5 +1,13 @@
-## [1.0.7] - 2026-12-23
+## [1.0.8] - 2026-12-23
+
+### Added
+
+- Added `:central:bootstrap:runWebPanelDemo` with in-memory sample player, server, location, audit, and simulated Discord data.
 
 ### Changed
 
-- Rename the Docker-only workflow to `Docker Build` and the JAR/Docker publishing workflow to `Release`.
+- Adjusted Overview panel sizing and list scrolling, and wired panel navigation actions to their destination pages.
+
+### Fixed
+
+- Fixed Discord channel topics retaining an obsolete online status after the server goes offline.
