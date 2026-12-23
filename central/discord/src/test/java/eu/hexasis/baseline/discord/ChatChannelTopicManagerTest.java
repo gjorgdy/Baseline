@@ -81,6 +81,38 @@ final class ChatChannelTopicManagerTest {
 	}
 
 	@Test
+	@Tag("TestID=VCS-UT-TOP-006")
+	void reappliesOfflineStatusWhenTheChannelTopicHasRevertedToAnOldOnlineStatus() {
+		String channelId = "123456789012345678";
+		AtomicReference<String> topic = new AtomicReference<>("Welcome");
+		TextChannel channel = textChannel(channelId, topic);
+		Guild guild = proxy(Guild.class, (ignored, method, arguments) -> switch (method.getName()) {
+			case "getTextChannelById" -> channel;
+			case "getSelfMember" -> memberWithTopicPermission(true);
+			default -> null;
+		});
+		AccountStore accounts = proxy(AccountStore.class, (ignored, method, arguments) -> switch (method.getName()) {
+			case "globalServerId" -> "baseline";
+			case "serverDisplayNames" -> Map.of("survival", "Survival");
+			case "discordChannelMappings" -> Map.of("survival/general",
+					new AccountStore.ChannelMapping(channelId, null, null));
+			default -> null;
+		});
+		ChatChannelTopicManager manager = new ChatChannelTopicManager(accounts,
+				new Warnings(new Configuration(false, null, null, Set.of(), null, null)), guild, "baseline/general");
+		manager.synchronize();
+		manager.update(new BaselineServerStatus("survival", "Survival", 3_600, 20,
+				List.of(new BaselineServerStatus.Player(new UUID(0, 1), "Alex"))));
+		manager.markOffline("survival", 1_700_000_000_123L);
+		topic.set("Welcome ⠀⠀|⠀⠀Online: Alex");
+
+		manager.synchronize();
+
+		assertEquals("Welcome ⠀⠀|⠀⠀Server was last online <t:1700000000:R>", topic.get());
+		manager.close();
+	}
+
+	@Test
 	@Tag("TestID=VCS-UT-TOP-005")
 	void repairsTheTopicWhenAnOlderDiscordEditCompletesAfterANewerPlayerStatus() {
 		String channelId = "123456789012345678";

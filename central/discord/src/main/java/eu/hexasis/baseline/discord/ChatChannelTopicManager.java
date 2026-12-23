@@ -159,10 +159,7 @@ final class ChatChannelTopicManager implements AutoCloseable {
 		if (topicState == null) {
 			topicState = new TopicState(topicBase(currentTopic), null);
 		} else if (!Objects.equals(currentTopic, topicState.lastRequestedTopic())) {
-			String actualBase = topicBase(currentTopic);
-			if (!actualBase.equals(topicState.baseTopic())) {
-				topicState = new TopicState(actualBase, null);
-			}
+			topicState = new TopicState(topicBase(currentTopic), null);
 		}
 
 		String updatedTopic = formatTopicWithBase(topicState.baseTopic(), status);
