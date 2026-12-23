@@ -2,7 +2,7 @@
 # Gradle plugins
 dependency-updates = "0.67.0"
 fabric-loom = "1.19.6"
-neoforged-moddev = "2.0.149"
+neoforged-moddev = "2.0.151"
 jmh-plugin = "0.7.4"
 
 # Minecraft platforms and tooling
