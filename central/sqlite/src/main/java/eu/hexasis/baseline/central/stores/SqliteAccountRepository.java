@@ -57,6 +57,42 @@ public final class SqliteAccountRepository implements AccountRepository {
 	 * @throws SQLException if the database cannot be initialized
 	 */
 	public SqliteAccountRepository(Path databasePath) throws SQLException {
+		this(openFileConnection(databasePath), databasePath.toAbsolutePath().normalize());
+	}
+
+	/**
+	 * Creates an isolated SQLite repository whose database exists only for this process.
+	 *
+	 * @return an initialized in-memory repository
+	 * @throws SQLException if the in-memory database cannot be initialized
+	 */
+	public static SqliteAccountRepository inMemory() throws SQLException {
+		return new SqliteAccountRepository(DriverManager.getConnection("jdbc:sqlite::memory:"), null);
+	}
+
+	private SqliteAccountRepository(Connection connection, Path databaseFile) throws SQLException {
+		this.connection = connection;
+		roleStore = new RoleStore(this);
+		channelStore = new ChannelStore(this);
+		try {
+			AccountDatabaseSchema.initialize(connection);
+			purgeExpiredAdminActions(System.currentTimeMillis());
+			recoverInterruptedPlayerSessions();
+			purgeExpiredPlayerSessions(System.currentTimeMillis());
+			purgeExpiredRelayVolume(System.currentTimeMillis());
+			if (databaseFile != null) {
+				restrictDatabaseFilePermissions(databaseFile);
+			}
+		} catch (SQLException e) {
+			connection.close();
+			throw e;
+		}
+	}
+
+	private static Connection openFileConnection(Path databasePath) throws SQLException {
+		if (databasePath == null) {
+			throw new IllegalArgumentException("Database path must not be null");
+		}
 		Path absolutePath = databasePath.toAbsolutePath().normalize();
 		Path parent = absolutePath.getParent();
 		try {
@@ -67,20 +103,7 @@ public final class SqliteAccountRepository implements AccountRepository {
 		} catch (IOException e) {
 			throw new SQLException("Could not create database directory " + parent, e);
 		}
-		connection = DriverManager.getConnection("jdbc:sqlite:" + absolutePath);
-		roleStore = new RoleStore(this);
-		channelStore = new ChannelStore(this);
-		try {
-			AccountDatabaseSchema.initialize(connection);
-			purgeExpiredAdminActions(System.currentTimeMillis());
-			recoverInterruptedPlayerSessions();
-			purgeExpiredPlayerSessions(System.currentTimeMillis());
-			purgeExpiredRelayVolume(System.currentTimeMillis());
-			restrictDatabaseFilePermissions(absolutePath);
-		} catch (SQLException e) {
-			connection.close();
-			throw e;
-		}
+		return DriverManager.getConnection("jdbc:sqlite:" + absolutePath);
 	}
 
 	Connection connection() {

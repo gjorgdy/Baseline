@@ -37,6 +37,17 @@ tasks.named('run', JavaExec) {
 	standardInput = System.in
 }
 
+tasks.register('runWebPanelDemo', JavaExec) {
+	group = 'application'
+	description = 'Runs Central with in-memory sample data and simulated game servers for web panel testing.'
+	dependsOn tasks.named('classes')
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = application.mainClass.get()
+	args '--demo'
+	workingDir rootProject.projectDir
+	standardInput = System.in
+}
+
 tasks.register('releaseJar', Jar) {
 	group = 'distribution'
 	description = 'Builds a standalone, versioned Central server JAR for GitHub releases.'

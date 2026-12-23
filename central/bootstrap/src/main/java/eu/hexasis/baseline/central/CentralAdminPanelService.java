@@ -59,6 +59,7 @@ final class CentralAdminPanelService implements AdminPanelService {
 	private final CentralServerOperations server;
 	private final PlayerStatisticsService playerStatistics;
 	private final Supplier<Integration> discordIntegration;
+	private final DemoDiscordBot demoDiscordBot;
 	private final DiscordEnvironmentSettings discordEnvironmentSettings;
 	private final CentralEnvironmentSettings centralEnvironmentSettings;
 	private volatile String centralServerName;
@@ -99,12 +100,25 @@ final class CentralAdminPanelService implements AdminPanelService {
 			String webAdminLogo, GameProfileResolver profileResolver, ExternalUsernameCache discordUsernameCache,
 			ExternalUsernameCache minecraftUsernameCache, ExternalUsernameCache hytaleUsernameCache,
 			Runnable restartCentral) {
+		this(accounts, server, playerStatistics, discordIntegration, discordEnvironmentSettings,
+				centralEnvironmentSettings, centralServerName, centralServerId, webAdminLogo, profileResolver,
+				discordUsernameCache, minecraftUsernameCache, hytaleUsernameCache, restartCentral, null);
+	}
+
+	CentralAdminPanelService(AccountService accounts, CentralServerOperations server,
+			PlayerStatisticsService playerStatistics, Supplier<Integration> discordIntegration,
+			DiscordEnvironmentSettings discordEnvironmentSettings,
+			CentralEnvironmentSettings centralEnvironmentSettings, String centralServerName, String centralServerId,
+			String webAdminLogo, GameProfileResolver profileResolver, ExternalUsernameCache discordUsernameCache,
+			ExternalUsernameCache minecraftUsernameCache, ExternalUsernameCache hytaleUsernameCache,
+			Runnable restartCentral, DemoDiscordBot demoDiscordBot) {
 		this.accounts = Objects.requireNonNull(accounts);
 		this.server = Objects.requireNonNull(server);
 		this.playerStatistics = Objects.requireNonNull(playerStatistics);
 		this.discordIntegration = Objects.requireNonNull(discordIntegration);
 		this.discordEnvironmentSettings = Objects.requireNonNull(discordEnvironmentSettings);
 		this.centralEnvironmentSettings = Objects.requireNonNull(centralEnvironmentSettings);
+		this.demoDiscordBot = demoDiscordBot;
 		this.centralServerName = Objects.requireNonNull(centralServerName);
 		this.webAdminLogo = AdminBrandingImage.normalizeUrl(webAdminLogo);
 		this.restartCentral = Objects.requireNonNull(restartCentral);
@@ -148,6 +162,9 @@ final class CentralAdminPanelService implements AdminPanelService {
 			discordStatus.addProperty("onlineUsers", onlineDiscordUsers);
 			discordStatus.addProperty("lastHeartbeatAtMillis", integration.lastHeartbeatAtMillis());
 			overview.add("discordStatus", discordStatus);
+		} else if (demoDiscordBot != null) {
+			statisticsJson.addProperty("onlineDiscordUsers", DemoDiscordBot.ONLINE_USER_COUNT);
+			overview.add("discordStatus", demoDiscordBot.overviewStatus());
 		}
 		overview.add("statistics", statisticsJson);
 		overview.addProperty("globalChannel", formatChannelReference(server.adminGlobalChannel()));

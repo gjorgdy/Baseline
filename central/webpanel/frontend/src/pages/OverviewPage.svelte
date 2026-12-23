@@ -225,7 +225,7 @@
         {#if overviewData?.discordStatus}
           {@const discord = overviewData.discordStatus}
           {@const heartbeat = discord.lastHeartbeatAtMillis}
-          <div class="list-row"><strong>Bot connection</strong><span class={`status ${discord.connected === true ? "online" : "offline"}`}>{discord.connected === true ? "Connected" : "Disconnected"}</span></div>
+          <div class="list-row"><strong>Bot connection</strong><span class={`status ${discord.connected === true ? "online" : "offline"}`}>{discord.connected === true ? (discord.demo === true ? "Connected (simulated)" : "Connected") : "Disconnected"}</span></div>
           <div class="list-row"><strong>{discord.guildName || "Configured guild"}</strong><span>{discord.onlineUsers === 1 ? "1 online user" : `${discord.onlineUsers ?? 0} online users`}</span></div>
           <div class="list-row"><strong>Last heartbeat</strong>
             {#if isValidTimestamp(heartbeat)}

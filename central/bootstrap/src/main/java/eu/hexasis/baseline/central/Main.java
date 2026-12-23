@@ -6,6 +6,7 @@ import eu.hexasis.baseline.admin.AdminPanel;
 import eu.hexasis.baseline.admin.PocketIdOidcClient;
 import eu.hexasis.baseline.central.stores.AccountRepositoryFactory;
 import eu.hexasis.baseline.central.stores.AccountService;
+import eu.hexasis.baseline.central.stores.SqliteAccountRepository;
 import eu.hexasis.baseline.discord.Configuration;
 import eu.hexasis.baseline.discord.DiscordEnvironmentSettings;
 import eu.hexasis.baseline.discord.DiscordListenerFactory;
@@ -33,26 +34,31 @@ public final class Main {
 	}
 
 	public static void main(String[] args) throws Exception {
+		boolean demoMode = Arrays.asList(args).contains("--demo");
 		Map<String, String> environment =
 				AdminOidcConfiguration.readEnvironmentFile(Path.of(".env"), System.getenv());
-		CentralEnvironmentSettings centralEnvironment = CentralEnvironmentSettings.fromEnvironment(environment);
+		CentralEnvironmentSettings centralEnvironment = demoMode
+				? CentralEnvironmentSettings.empty()
+				: CentralEnvironmentSettings.fromEnvironment(environment);
 		if (args.length > 0 && args[0].equals("account")) {
 			AccountManagementCli.runCommandLine(Arrays.copyOfRange(args, 1, args.length), centralEnvironment);
 			return;
 		}
 
 		String host = "127.0.0.1";
-		Integer portOverride = null;
+		Integer portOverride = demoMode ? 25580 : null;
 		String adminHost = "127.0.0.1";
-		Integer adminPortOverride = null;
-		boolean adminEnabled = parseBoolean(environment.getOrDefault("WEB_ADMIN_ENABLED", "true"),
+		Integer adminPortOverride = demoMode ? 8080 : null;
+		boolean adminEnabled = demoMode || parseBoolean(environment.getOrDefault("WEB_ADMIN_ENABLED", "true"),
 				"WEB_ADMIN_ENABLED");
 		Path databaseFile = Path.of("data", "baseline.sqlite");
+		boolean databaseSpecified = false;
 		String channelPrefix = "baseline";
 		String generalChannelName = "general";
 
 		for (int i = 0; i < args.length; i++) {
 			switch (args[i]) {
+				case "--demo" -> demoMode = true;
 				case "--host" -> host = requireValue(args, ++i, "--host");
 				case "--port" -> portOverride = CentralSettings.parsePort(
 					requireValue(args, ++i, "--port"), "--port");
@@ -61,7 +67,10 @@ public final class Main {
 					requireValue(args, ++i, "--admin-port"), "--admin-port");
 				case "--admin-enabled" -> adminEnabled = parseBoolean(requireValue(args, ++i, "--admin-enabled"),
 						"--admin-enabled");
-				case "--database" -> databaseFile = Path.of(requireValue(args, ++i, "--database"));
+				case "--database" -> {
+					databaseFile = Path.of(requireValue(args, ++i, "--database"));
+					databaseSpecified = true;
+				}
 				case "--channel-prefix" -> channelPrefix =
 						requireValue(args, ++i, "--channel-prefix");
 				case "--general-channel-name" -> generalChannelName =
@@ -69,8 +78,15 @@ public final class Main {
 				default -> throw new IllegalArgumentException("Unknown option: " + args[i]);
 			}
 		}
+		if (demoMode && databaseSpecified) {
+			throw new IllegalArgumentException("--database cannot be used with --demo; demo data is always in memory");
+		}
+		if (demoMode && (!InetAddress.getByName(host).isLoopbackAddress()
+				|| !InetAddress.getByName(adminHost).isLoopbackAddress())) {
+			throw new IllegalArgumentException("Demo mode only allows loopback relay and web-panel hosts");
+		}
 		BaselineServer.validateChannelNames(channelPrefix, generalChannelName);
-		Optional<AdminOidcConfiguration> oidcConfiguration = adminEnabled
+		Optional<AdminOidcConfiguration> oidcConfiguration = adminEnabled && !demoMode
 				? AdminOidcConfiguration.fromEnvironmentIfConfigured(environment)
 				: Optional.empty();
 		CentralEnvironmentSettings configuredCentralEnvironment =
@@ -80,13 +96,18 @@ public final class Main {
 					adminHost);
 			adminHost = "127.0.0.1";
 		}
-		DiscordEnvironmentSettings discordEnvironment = DiscordEnvironmentSettings.fromEnvironment(environment);
-		GameProfileResolver profileResolver = new PlayerDbProfileResolver(
+		DiscordEnvironmentSettings discordEnvironment = demoMode
+				? DiscordEnvironmentSettings.empty()
+				: DiscordEnvironmentSettings.fromEnvironment(environment);
+		GameProfileResolver profileResolver = demoMode ? new DemoGameProfileResolver() : new PlayerDbProfileResolver(
 				HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build(),
 				URI.create("https://playerdb.co/api/player/"), "Baseline central");
+		DemoDiscordBot demoDiscordBot = demoMode ? new DemoDiscordBot() : null;
 
 		try (AccountService accounts = new AccountService(
-				AccountRepositoryFactory.openDefault(databaseFile), channelPrefix, generalChannelName)) {
+				demoMode ? SqliteAccountRepository.inMemory() : AccountRepositoryFactory.openDefault(databaseFile),
+				channelPrefix, generalChannelName)) {
+			Map<String, String> demoServerTokens = demoMode ? DemoDataSeeder.seed(accounts) : Map.of();
 			AdminAuthenticator authenticator = oidcConfiguration.map(PocketIdOidcClient::new).orElse(null);
 			while (true) {
 				CentralSettings storedSettings = CentralSettings.loadOrInitialize(accounts);
@@ -104,7 +125,15 @@ public final class Main {
 				String adminListenHost = adminHost;
 				ChatScopeConfiguration chatScopes = new ChatScopeConfiguration(channelPrefix, generalChannelName);
 				Warnings discordWarnings = new Warnings(effectiveDiscord);
-				try (EventTaskExecutor discordEventTasks = new EventTaskExecutor(discordWarnings)) {
+				try (DemoGameServerSimulator demoSimulator = demoMode
+						? new DemoGameServerSimulator(
+							demoRelayUri(relayHost, relayPort, centralSettings.websocketPath()), demoServerTokens)
+						: null;
+						EventTaskExecutor discordEventTasks = new EventTaskExecutor(discordWarnings)) {
+					if (demoSimulator != null) {
+						demoSimulator.start();
+						System.out.println("Web panel demo is using in-memory data, simulated servers, and loopback-only listeners.");
+					}
 					IpGeolocationClient geolocationClient = new IpGeolocationClient(HttpClient.newBuilder()
 							.connectTimeout(Duration.ofSeconds(3))
 							.followRedirects(HttpClient.Redirect.NEVER)
@@ -124,7 +153,8 @@ public final class Main {
 									discordWarnings, discordEventTasks),
 						server -> {
 							CentralAdminPanelService panelService = createAdminPanelService(accounts, server, profileResolver,
-									discordEnvironment, configuredCentralEnvironment, centralSettings, server::requestRestart);
+									discordEnvironment, configuredCentralEnvironment, centralSettings, server::requestRestart,
+									demoDiscordBot);
 							return new AdminPanel(new InetSocketAddress(adminListenHost, adminListenPort), panelService,
 									authenticator, server.startupTimeMillis(), panelService::serverName, panelService::webAdminLogo);
 						});
@@ -143,10 +173,15 @@ public final class Main {
 		}
 	}
 
+	private static URI demoRelayUri(String host, int port, String websocketPath) throws Exception {
+		String loopbackAddress = InetAddress.getByName(host).getHostAddress();
+		return new URI("ws", null, loopbackAddress, port, websocketPath, null, null);
+	}
+
 	private static CentralAdminPanelService createAdminPanelService(AccountService accounts, BaselineServer server,
 			GameProfileResolver profileResolver, DiscordEnvironmentSettings discordEnvironmentSettings,
 			CentralEnvironmentSettings centralEnvironmentSettings, CentralSettings centralSettings,
-			Runnable restartCentral) {
+			Runnable restartCentral, DemoDiscordBot demoDiscordBot) {
 		ExternalUsernameCache discordUsernameCache = new ExternalUsernameCache(discordUserId -> {
 			Integration integration = server.discordIntegration();
 			return integration == null
@@ -160,7 +195,7 @@ public final class Main {
 		return new CentralAdminPanelService(accounts, server, new PlayerStatisticsService(accounts, server),
 				server::discordIntegration, discordEnvironmentSettings, centralEnvironmentSettings,
 				centralSettings.serverName(), centralSettings.serverId(), centralSettings.webAdminLogo(), profileResolver,
-				discordUsernameCache, minecraftUsernameCache, hytaleUsernameCache, restartCentral);
+				discordUsernameCache, minecraftUsernameCache, hytaleUsernameCache, restartCentral, demoDiscordBot);
 	}
 
 	private static String requireValue(String[] args, int index, String option) {
