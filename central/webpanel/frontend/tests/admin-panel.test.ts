@@ -444,6 +444,19 @@ it("[Trait ('TestID', 'VCS-UT-WEB-001')] supports audit and live traffic workflo
       "Go to Player Stats page", "Go to Player Stats page", "Go to Player Stats page",
       "Go to Servers page", "Go to Status page", "Go to Audit Log page"
     ]);
+    target.querySelector('[data-view-target="overview"]').click();
+    await tick();
+    expect(target.querySelector<HTMLElement>("#view-overview").hidden).toBe(false);
+    expect(target.querySelector<HTMLElement>("#view-overview").inert).toBe(false);
+    const overviewNavigationRoutes = ["/statistics", "/statistics", "/statistics", "/servers", "/status", "/audit"];
+    const overviewNavigationButtons = [...target.querySelectorAll("#view-overview .card-heading [data-open-view]")].slice(1);
+    for (const [index, button] of overviewNavigationButtons.entries()) {
+      button.click();
+      await tick();
+      expect(window.location.pathname).toBe(overviewNavigationRoutes[index + 1]);
+      target.querySelector('[data-view-target="overview"]').click();
+      await tick();
+    }
     expect(target.querySelector("#overview-discord-panel").hidden).toBe(false);
     expect(target.querySelector("#overview-discord-status").textContent).toContain("Connected");
     expect(target.querySelector("#overview-discord-status .list-row:last-child strong").textContent)

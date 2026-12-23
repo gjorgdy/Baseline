@@ -123,7 +123,7 @@
     </Panel>
     <Panel title="Recent Player Joins &amp; Leaves" titleId="overview-player-activity-title">
       {#snippet actions()}
-        <button class="quiet-button" type="button" data-open-view="statistics">Go to Player Stats page</button>
+        <button class="quiet-button" type="button" data-open-view="statistics" onclick={(event) => openPage(event, "statistics")}>Go to Player Stats page</button>
       {/snippet}
       <div id="overview-player-activity" class="overview-player-activity" aria-live="polite">
         {#if overviewData}
@@ -149,7 +149,7 @@
     </Panel>
     <Panel title="Activity Trend" titleId="overview-activity-trend-title" panelClass="overview-trend-panel">
       {#snippet actions()}
-        <button class="quiet-button" type="button" data-open-view="statistics">Go to Player Stats page</button>
+        <button class="quiet-button" type="button" data-open-view="statistics" onclick={(event) => openPage(event, "statistics")}>Go to Player Stats page</button>
       {/snippet}
       <div id="overview-activity-trend" class="overview-activity-trend" aria-live="polite">
         {#if overviewData}
@@ -172,7 +172,7 @@
     </Panel>
     <Panel title="Server Capacity &amp; Health" titleId="overview-servers-title">
       {#snippet actions()}
-        <button class="quiet-button" type="button" data-open-view="servers">Go to Servers page</button>
+        <button class="quiet-button" type="button" data-open-view="servers" onclick={(event) => openPage(event, "servers")}>Go to Servers page</button>
       {/snippet}
       <div id="overview-servers" class="item-list overview-list-scroll overview-server-list" aria-live="polite">
         {#if overviewData}
@@ -217,11 +217,11 @@
         {/if}
       </div>
     </Panel>
-    <Panel title="Discord Bot" titleId="overview-discord-title" panelId="overview-discord-panel" hidden={!overviewData?.discordStatus}>
+    <Panel title="Discord Bot" titleId="overview-discord-title" panelId="overview-discord-panel" panelClass="overview-discord-panel" hidden={!overviewData?.discordStatus}>
       {#snippet actions()}
-        <button class="quiet-button" type="button" data-open-view="status">Go to Status page</button>
+        <button class="quiet-button" type="button" data-open-view="status" onclick={(event) => openPage(event, "status")}>Go to Status page</button>
       {/snippet}
-      <div id="overview-discord-status" class="item-list">
+      <div id="overview-discord-status" class="item-list overview-list-scroll overview-discord-list">
         {#if overviewData?.discordStatus}
           {@const discord = overviewData.discordStatus}
           {@const heartbeat = discord.lastHeartbeatAtMillis}
@@ -239,7 +239,7 @@
     </Panel>
     <Panel title="Recent Audit Log" titleId="overview-audit-title" panelId="overview-audit-panel" viewerHide hidden={viewerMode}>
       {#snippet actions()}
-        <button class="quiet-button" type="button" data-open-view="audit">Go to Audit Log page</button>
+        <button class="quiet-button" type="button" data-open-view="audit" onclick={(event) => openPage(event, "audit")}>Go to Audit Log page</button>
       {/snippet}
       <div id="overview-audit" class="overview-audit-list" aria-live="polite">
         {#if auditEntries.length}
